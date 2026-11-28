@@ -25,19 +25,20 @@ const GOAL_TOOLS = ['create_goal', 'update_goal', 'get_goal']
 // end with the conversation part that started them; Bots hand work to other Bots.
 // Agent Teams' teammates are such children too (#973).
 const DELEGATION_TOOLS = ['subagent', 'subagent_fork', 'subagent_codex', 'subagent_claude_code', 'list_subagent_models', 'send_message', 'interrupt_agent', 'list_agents', 'workflow', 'ralph', 'spawn_teammate', 'wait_agent', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update']
+// DSH's schedule tools: a Bot on a model would have them and a Bot on a local agent CLI
+// would not, and they can deliver to a new Session outside the team. Every Bot schedules
+// with the automation tool instead (schedules.js), which runs in its own chat.
+const SCHEDULE_TOOLS = ['schedule_create', 'schedule_edit', 'schedule_view', 'schedule_list']
 // restrict() refuses a whole list when one name is registered in the Agent's own
 // scope, so each group is masked on its own.
-const HIDDEN_TOOL_GROUPS = [[BLOCKING_QUESTION_TOOL, ...GOAL_TOOLS], DELEGATION_TOOLS]
+const HIDDEN_TOOL_GROUPS = [[BLOCKING_QUESTION_TOOL, ...GOAL_TOOLS], DELEGATION_TOOLS, SCHEDULE_TOOLS]
 const HIDDEN_TOOLS = HIDDEN_TOOL_GROUPS.flat()
 // The guidance DSH writes into the prompt for the hidden tools. Agent Teams makes
 // every root Session a Team Lead and tells it to spawn teammates in `team:policy`;
 // its `team:identity` context is required, so DSH puts it back after any filter.
-const HIDDEN_SECTIONS = new Set([...HIDDEN_TOOLS.map(name => `tool:${name}`), 'tool:goal', 'team:policy'])
+const HIDDEN_SECTIONS = new Set([...HIDDEN_TOOLS.map(name => `tool:${name}`), 'tool:goal', 'tool:schedule', 'team:policy'])
 const GOAL_REFUSAL = 'Bot chats do not run /goal. To give a group a goal, use Set a goal in its + menu.'
-// DSH 0.2.2's schedule tools can deliver to a new Session, which is outside the team and
-// has no Bot; a Bot's tasks deliver to its own chat, which Godbot moves on with each part.
-const SCHEDULE_TARGET_TOOLS = ['schedule_create', 'schedule_edit']
-const SCHEDULE_TARGET_REFUSAL = 'A Bot’s scheduled tasks run in its own chat. Use target "this_session".'
+const SCHEDULE_REFUSAL = 'Bots schedule work with the automation tool: it runs in your own chat and the user sees it under Automation.'
 const DELEGATION_REFUSAL = 'Bots do not start subagents, teammates or workflows. Do the work yourself, or hand it to another Bot with message_bot.'
 const MODE_PARAM = {
   type: 'string',
@@ -1263,9 +1264,9 @@ export function install(rt) {
 
   // dsh's own question tool holds the turn open until the user answers, and every
   // message from another Bot or a group round queues behind it. Bot Sessions ask
-  // through ask_user instead, so it is taken out of their tool list, as are the goal
-  // and delegation tools. The restricts are kept with the Session's scope, so they
-  // lift with it.
+  // through ask_user instead, so it is taken out of their tool list, as are the goal,
+  // delegation and schedule tools. The restricts are kept with the Session's scope, so
+  // they lift with it.
   const hideBotUnusedTools = (agent) => {
     shareBotTools(agent)
     const id = agent?.session?.id
@@ -1291,13 +1292,12 @@ export function install(rt) {
   ctx.on('tools/change', () => reapplyToolMasks())
   // A new Bot, part, or group Session gets its Agent before godbot records it, so the
   // recording path resolves it again once the session is known as a Bot's; meanwhile
-  // the guard refuses the question and delegation tools in any Bot Session, and a
-  // goal made there is blocked.
+  // the guard refuses the question, delegation and schedule tools in any Bot Session,
+  // and a goal made there is blocked.
   ctx.tools.guard((exec) => {
     if (!rt.isBotSession(exec.agent?.id)) return undefined
     if (exec.name === BLOCKING_QUESTION_TOOL) return `Bots cannot use ${BLOCKING_QUESTION_TOOL}. Ask with ask_user in your own chat, or ask in your reply.`
-    const target = exec.arguments?.target
-    if (SCHEDULE_TARGET_TOOLS.includes(exec.name) && target !== undefined && target !== 'this_session') return SCHEDULE_TARGET_REFUSAL
+    if (SCHEDULE_TOOLS.includes(exec.name)) return SCHEDULE_REFUSAL
     return DELEGATION_TOOLS.includes(exec.name) ? DELEGATION_REFUSAL : undefined
   })
   // Creation waits for this listener, so the Agent's first step already lacks the tool.

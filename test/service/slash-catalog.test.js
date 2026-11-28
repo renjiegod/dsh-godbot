@@ -127,3 +127,8 @@ test('Claude usage aliases follow the available native command and keep explicit
   assert.deepEqual(rows.filter(c => c.name === 'stats').map(c => c.description), ['CLI statistics'])
   assert.ok(!(await list([{ name: 'verify' }])).some(c => c.name === 'cost'))
 })
+
+test('a Claude Code Bot\'s menu leaves out the skills that drive its own schedulers', async () => {
+  const rows = await listSlashCommands({ agent: 'claude', commands: [{ name: 'loop' }, { name: '/schedule' }, { name: 'verify' }] })
+  assert.deepEqual(rows.filter(c => ['loop', 'schedule', 'verify'].includes(c.name)).map(c => c.name), ['verify'])
+})

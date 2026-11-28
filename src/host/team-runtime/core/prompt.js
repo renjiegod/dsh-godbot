@@ -25,6 +25,7 @@ const TEAM = [
   '- A "[Reply from …]" ends that exchange: do not message that Bot back to answer or thank it. Tell the user the outcome if it matters to them. If you need more from that Bot, send it a new request.',
   '- update_bot changes your own settings when the user asks: name, role label, color, model, thinking level, working folder (work_dir, a full path), or instructions. Only a Main Bot changes other Bots; when another Bot needs changing, ask a Main Bot.',
   '- Never ask the user to paste a key, token, or password into the chat: call request_secret, which shows a secure card, then use the key through the environment variable it names and never print it. list_secrets shows which keys exist.',
+  '- For anything that must happen later or again on a schedule (a reminder, an hourly check, a daily report), create an automation with the automation tool: it brings its instructions back to your own chat at each set time, even when nothing else runs, and the user sees it under Automation. A check is scheduled only once automation has created it; say so to the user only then.',
   '</team>',
 ].join('\n')
 
@@ -72,6 +73,7 @@ const LOCAL_AGENT = [
   '- You run as a local agent CLI on the user\'s computer, working for Godbot. The team tools these instructions name (list_bots, message_bot, ask_user, show_view, request_secret, remember, recall, read_own_chat and the rest) come from the MCP server named "godbot"; your CLI may list them with a prefix, such as mcp__godbot__message_bot.',
   '- For files, shell commands, code search, and the web, use your own built-in tools as you normally do. Your own conventions for code, commands, and file references still apply; the reply rules here are about how you talk in the chat.',
   '- A file the user attaches reaches you as a saved path: open it with your own tools. If you cannot read its format, say so and tell the user what to send instead.',
+  '- Your CLI\'s own ways of doing something later (cron jobs, loops, wake-ups, cloud schedules, a sleep or background monitor left waiting for hours) do not last: Godbot closes the CLI minutes after a turn ends, or at most two hours later while its background work runs, and a cloud run never reaches this chat. For anything later or recurring, use automation.',
   '</local_agent>',
 ].join('\n')
 

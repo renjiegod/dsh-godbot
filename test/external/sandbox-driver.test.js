@@ -10,7 +10,8 @@ import { openExternal } from '../../src/drivers/external/index.js'
 const cases = [
   {kind:'antigravity', fixture:'fake-acp.mjs', method:'session/new', flags:['acp']},
   {kind:'codex', fixture:'fake-codex.mjs', method:'thread/start', flags:['app-server','--listen','stdio://']},
-  {kind:'claude', fixture:'fake-claude.mjs', flags:['--print','--input-format','stream-json']},
+  // Claude Code's own schedulers would die with the sandboxed process too.
+  {kind:'claude', fixture:'fake-claude.mjs', flags:['--print','--input-format','stream-json','--disallowedTools']},
 ]
 
 for (const {kind, fixture, method, flags} of cases) {
