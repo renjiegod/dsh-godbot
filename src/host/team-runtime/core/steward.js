@@ -81,20 +81,26 @@ export function stewardRequest({ lines, midTurn, checkpoints, group }) {
 }
 
 // The last JSON object with an action is the answer: a model may first quote one
-// it saw in the messages.
-export function parseDecision(text) {
+// it saw in the messages. Its reason goes to the diagnostics log with the decision.
+export function readDecision(text) {
   const objects = String(text ?? '').match(/\{[^{}]*\}/g) ?? []
   for (const object of objects.reverse()) {
-    let action
+    let answer
     try {
-      action = JSON.parse(object)?.action
+      answer = JSON.parse(object)
     } catch {
       continue
     }
-    if (action !== undefined) return action === 'switch' || action === 'compact' ? action : undefined
+    const action = answer?.action
+    if (action === undefined) continue
+    if (action !== 'switch' && action !== 'compact') return undefined
+    const reason = typeof answer.reason === 'string' ? answer.reason.trim().slice(0, 300) : ''
+    return { action, ...(reason !== '' ? { reason } : {}) }
   }
   return undefined
 }
+
+export const parseDecision = text => readDecision(text)?.action
 
 // A checkpoint's first line numbers it, so the next one, and the steward, can count.
 // The backend wraps it in this tag.

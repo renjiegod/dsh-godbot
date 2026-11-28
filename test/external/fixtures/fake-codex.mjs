@@ -10,7 +10,8 @@
 //   "late-ask" -> an approval request whose answer likewise arrives after the turn ended
 //   "hold-ask" -> an approval request that keeps its turn alive, so the answer steers it
 //   otherwise  -> an activity item, an agentMessage, thread/tokenUsage/updated,
-//                 turn/completed
+//                 turn/completed; "self-compact" in the text also condenses the
+//                 thread's context inside that turn, as Codex does on its own
 // thread/compact/start condenses in a turn of its own. Usage and compaction take the
 // shapes Codex 0.166 sends (test/fixtures/recorded/codex-app-server-0.166.json).
 // `--exit-after-turn` exits once a turn completes, and `--text-only` sends no
@@ -253,6 +254,12 @@ function runTurn(thread, turnId, text, effort, images = []) {
     const failure = text.includes('raw-shell-receipts')
     notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i1', type: 'commandExecution', status: 'completed',
       exitCode: failure ? 8 : 0, ...(failure ? { aggregatedOutput: 'fixture command output' } : {}) } })
+  }
+  // A turn in which the CLI condenses its own context, as Codex does near its window.
+  if (text.includes('self-compact')) {
+    notice('item/started', { threadId: thread.id, turnId, item: { type: 'contextCompaction', id: `cc-${turnId}` } })
+    thread.used = 29_000
+    notice('item/completed', { threadId: thread.id, turnId, item: { type: 'contextCompaction', id: `cc-${turnId}` } })
   }
   const suffix = images.length > 0 ? ` images=${JSON.stringify(images)}` : ''
   notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: `ok: ${text.slice(0, 60)} effort=${effort ?? 'none'}${suffix}` } })

@@ -22,7 +22,7 @@ import { openTurnAt } from './btw.js'
 import { BACKGROUND_ROLE, BOT_GOAL_ROLE, HANDOFF_ACK, HISTORY_TIMEOUT_MS, REPLY_KIND, SOURCE_KIND } from './constants.js'
 import { assembleLlmStream } from './models.js'
 import { parseReplies, relayRange, stackReplies } from '../shared/group-replies.js'
-import { CHECKPOINT_PROMPT, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, linesFor, parseDecision, stewardRequest } from './steward.js'
+import { CHECKPOINT_PROMPT, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, linesFor, readDecision, stewardRequest } from './steward.js'
 import { RESUME_DELAY_MS } from './resume.js'
 import { clip, createClock, escapeRegExp, estimateTokens, reminderPrompts, splitRef, stripLongNote, textOf } from './text.js'
 import { pageThinkingMs } from './thinking.js'
@@ -715,7 +715,8 @@ export function install(rt) {
   }
 
   // The steward's call: the latest messages of this part, and nothing of the Bot's
-  // own prefix, so it stays small. Undefined when its answer names no action.
+  // own prefix, so it stays small. Its decision with the reason it gave; undefined when
+  // its answer names no action.
   async function askSteward(agent, { midTurn }) {
     const session = agent.session
     const local = localPart(session)
@@ -731,7 +732,7 @@ export function install(rt) {
     const checkpoints = local ? rt.localAgentContext?.(agent.id)?.compactions ?? 0 : checkpointCount(session.deriveMessages())
     const request = stewardRequest({ lines, midTurn, checkpoints, group })
     // A part on a local agent CLI asks its own CLI and model, in a one-off session.
-    if (local) return parseDecision(await rt.localAgentAsk(agent.id, { system: STEWARD_SYSTEM, prompt: request, signal: AbortSignal.timeout(STEWARD_TIMEOUT_MS) }))
+    if (local) return readDecision(await rt.localAgentAsk(agent.id, { system: STEWARD_SYSTEM, prompt: request, signal: AbortSignal.timeout(STEWARD_TIMEOUT_MS) }))
     const route = own
     const info = await ctx.llm.resolveModelInfo(route.provider, route.model).catch(() => undefined)
     // The decision needs no long thinking.
@@ -750,21 +751,43 @@ export function install(rt) {
     const assembler = await (rt.assembleLlm ? rt.assembleLlm(callOptions) : assembleLlmStream(ctx, callOptions, { backoff: rt.config?.llmRetryBackoff }))
     const finish = assembler.finish
     if (finish.kind === 'error' || finish.kind === 'aborted') throw new Error(finish.failure?.message ?? finish.kind)
-    return parseDecision(assembler.blocks().filter(block => block.type === 'text').map(block => block.text).join('\n'))
+    return readDecision(assembler.blocks().filter(block => block.type === 'text').map(block => block.text).join('\n'))
   }
 
-  // What the steward decides; a part that cannot be condensed, or a steward that
-  // gives no answer, moves on as it always could.
-  async function decide(agent, { midTurn }) {
-    if (!localPart(agent.session) && engineOf(agent) === undefined) return 'switch'
-    try {
-      const action = await askSteward(agent, { midTurn })
-      if (action !== undefined) return action
-      rt.warn('godbot: the context steward gave no usable answer for %s; moving on to a fresh part', agent.id)
-    } catch (error) {
-      rt.warn('godbot: the context steward failed for %s; moving on to a fresh part: %s', agent.id, error)
+  // What the steward decides: 'switch', 'compact', or 'wait'. A part that cannot be
+  // condensed moves on, as it always could. A steward that fails or gives no usable
+  // answer decides nothing below the hard line: a fresh part is a new conversation for
+  // the Bot, so a failure is no reason for one. The part goes on as it is and is asked
+  // about again after a pause. Past the hard line room has to be made, so it moves on.
+  async function decide(agent, { midTurn, hard = false, tokens, lines }) {
+    const measured = contextFields(agent, tokens, lines)
+    if (!localPart(agent.session) && engineOf(agent) === undefined) {
+      noteContext(agent, { text: 'The conversation cannot be condensed in place, so it moves on to a fresh part', action: 'switch', midTurn, ...measured })
+      return 'switch'
     }
-    return 'switch'
+    let failure
+    try {
+      const decision = await askSteward(agent, { midTurn })
+      if (decision !== undefined) {
+        stewardFailures.delete(agent.id)
+        noteContext(agent, { text: 'The context steward decided', action: decision.action, reason: decision.reason, midTurn, ...measured })
+        return decision.action
+      }
+    } catch (error) {
+      failure = error
+    }
+    const what = failure === undefined ? 'gave no usable answer' : 'failed'
+    if (hard) {
+      if (failure === undefined) rt.warn('godbot: the context steward %s for %s past the hard line; moving on to a fresh part', what, agent.id)
+      else rt.warn('godbot: the context steward %s for %s past the hard line; moving on to a fresh part: %s', what, agent.id, failure)
+      return 'switch'
+    }
+    const count = (stewardFailures.get(agent.id)?.count ?? 0) + 1
+    const wait = NOTE_COOLDOWN_MS[Math.min(count, NOTE_COOLDOWN_MS.length) - 1]
+    stewardFailures.set(agent.id, { count, until: Date.now() + wait })
+    if (failure === undefined) rt.warn('godbot: the context steward %s for %s; the conversation goes on as it is, next try in %ds', what, agent.id, wait / 1000)
+    else rt.warn('godbot: the context steward %s for %s; the conversation goes on as it is, next try in %ds: %s', what, agent.id, wait / 1000, failure)
+    return 'wait'
   }
 
   // Condenses the part through its own backend. `inTurn`: before a step of a running
@@ -797,6 +820,7 @@ export function install(rt) {
     const after = tokensOf(agent.session) ?? before
     partBase.set(agent.id, after)
     ctx.logger.info('godbot: %s condensed from %d to %d tokens (check line %d, hard line %d)', agent.id, before ?? -1, after ?? -1, lines.check, lines.hard)
+    noteContext(agent, { text: 'The conversation was condensed in place', before, ...contextFields(agent, after, lines) })
     return after < lines.check
   }
 
@@ -831,6 +855,7 @@ export function install(rt) {
     partBase.set(agent.id, after ?? 0)
     if (after === undefined) condensedUnmeasured.add(agent.id)
     ctx.logger.info('godbot: %s condensed by its local agent from %d to %d tokens (check line %d, hard line %d)', agent.id, before ?? -1, after ?? -1, lines.check, lines.hard)
+    noteContext(agent, { text: 'The agent CLI condensed the conversation when asked', before, ...contextFields(agent, after, lines) })
     return after === undefined || after < lines.check
   }
 
@@ -975,6 +1000,9 @@ export function install(rt) {
   // Parts whose note failed below the hard line: failures in a row, and the time
   // before which the check line does not try again.
   const noteFailures = new Map()
+  // Parts whose steward failed below the hard line: failures in a row, and the time
+  // before which the check line does not ask again.
+  const stewardFailures = new Map()
   // Parts the steward is deciding about at the end of a turn.
   const checking = new Set()
   // Per part on a local agent CLI: the compactions already looked at, and the parts
@@ -1049,6 +1077,25 @@ export function install(rt) {
   // would fail the same way, so an unloaded failure is noted once at info instead.
   const unloaded = error => ctx.fiber?.uid === null || /in inactive context/.test(String(error?.message ?? error))
   const noteInfo = (template, ...args) => { try { ctx.logger.info(template, ...args) } catch {} }
+  // Where a part stands, for the diagnostics log: how full it is and its lines, and for a
+  // part on a local agent CLI how often the CLI condensed it on its own.
+  const contextFields = (agent, tokens, lines) => ({
+    used: tokens, window: lines?.window, checkLine: lines?.check, hardLine: lines?.hard,
+    ...(localPart(agent.session) ? { compactions: rt.localAgentContext?.(agent.id)?.compactions } : {}),
+  })
+  // Why a part moved on, as the diagnostics log names it.
+  const moveCause = job => (job.manual ? 'new-session' : job.engine ? 'engine' : job.folder ? 'folder'
+    : job.failed !== undefined ? 'failure' : job.overflow ? 'overflow' : job.cutoff === true ? 'cutoff' : 'size')
+  // Every decision about the context of a Bot's conversation, and every move to a fresh
+  // part, goes to the diagnostics log, so a fresh part can be traced to why it was made.
+  const noteContext = (agent, { text, ...fields }) => {
+    const place = placeOf(agent.id)
+    const room = place?.roomId === undefined ? undefined : rt.roomOf(place.roomId)
+    rt.noteFailure?.({
+      source: 'context', level: 'info', text, sessionId: agent.id, bot: rt.botOf(place?.botId)?.name,
+      where: room !== undefined ? `group "${room.name}"` : place?.botId !== undefined ? 'own chat' : undefined, ...fields,
+    })
+  }
 
   // A message's inbox boundary, the same one forward() delivers it to.
   const inboxTargetOf = message => (message.source?.kind === 'user' || message.source?.kind === SOURCE_KIND || message.source?.kind === REPLY_KIND ? 'next-turn' : 'next-step')
@@ -1385,6 +1432,10 @@ export function install(rt) {
     if (now !== undefined && (now.ref !== picked?.ref || now.effort !== picked?.effort)) await selectRoute({ name }, freshId, now)
     if (job.failed !== undefined) rescued.set(freshId, job.bare ? 'bare' : 'carried')
     job.moved = true
+    noteContext(agent, {
+      text: 'The conversation moved on to a fresh part', to: freshId, part: number + 1, cause: moveCause(job),
+      forced: job.hard === true || undefined, note: written !== undefined ? 'written' : noted.fallback, used: tokens,
+    })
     const resume = job.resume || job.overflow
     // Then what the old part held: the stopped turn's input, then whatever waited. It
     // moves first; only after that does the old inbox give it up, so a failure keeps it.
@@ -1477,7 +1528,7 @@ export function install(rt) {
     const lines = await contextLines(agent.session).catch(() => undefined)
     const tokens = tokensOf(agent.session)
     if (lines === undefined || tokens === undefined || tokens < lines.hard || !grown(agent.id, tokens, lines) || readOnly()) return next()
-    if (await decide(agent, { midTurn: payload.step > 1 }) === 'compact' && await condense(agent, lines, { inTurn: true, signal: payload.signal })) return next()
+    if (await decide(agent, { midTurn: payload.step > 1, hard: true, tokens, lines }) === 'compact' && await condense(agent, lines, { inTurn: true, signal: payload.signal })) return next()
     if (!await canMakeRoom(agent, payload.messages)) return next()
     return switchBeforeStep(agent, payload, { hard: true })
   }, { prepend: true })
@@ -1645,10 +1696,12 @@ export function install(rt) {
     const tokens = tokensOf(agent.session)
     if (lines === undefined || tokens === undefined || tokens < lines.check || !grown(agent.id, tokens, lines)) return
     const hard = tokens >= lines.hard
-    if (!hard && Date.now() < (noteFailures.get(agent.id)?.until ?? 0)) return
+    if (!hard && Date.now() < Math.max(noteFailures.get(agent.id)?.until ?? 0, stewardFailures.get(agent.id)?.until ?? 0)) return
     checking.add(agent.id)
     try {
-      if (await decide(agent, { midTurn: false }) === 'compact') {
+      const action = await decide(agent, { midTurn: false, hard, tokens, lines })
+      if (action === 'wait') return
+      if (action === 'compact') {
         const condensed = await condense(agent, lines, { inTurn: false })
         if (condensed !== false) return
       }
@@ -1660,10 +1713,12 @@ export function install(rt) {
     }
   }
 
-  // A part on a local agent CLI, at the end of a turn. The CLI also condenses on its
-  // own near its window, which may lie below the check line: each time it did, the
-  // steward decides as well, so the part moves on at a stopping point instead of being
-  // condensed again and again; the compactions so far make a fresh part likelier.
+  // A part on a local agent CLI, at the end of a turn. The CLI holds the working context
+  // and condenses it on its own near its window. A part it left below the check line
+  // has room: a fresh part would bring none, and costs the conversation its CLI session
+  // and its place in the chat, so nothing is decided until the part grows past the line.
+  // Past it, the steward decides as for any part, and the compactions so far count
+  // toward a stopping point.
   async function checkLocal(agent) {
     const context = rt.localAgentContext?.(agent.id)
     const lines = await contextLines(agent.session).catch(() => undefined)
@@ -1681,17 +1736,20 @@ export function install(rt) {
       }
     }
     const past = tokens !== undefined && tokens >= lines.check && grown(agent.id, tokens, lines)
-    if (!past && !condensed) return
+    if (!past) {
+      if (condensed) {
+        partBase.set(agent.id, tokens ?? 0)
+        noteContext(agent, { text: 'The agent CLI condensed the conversation on its own; it goes on in the same part', ...contextFields(agent, tokens, lines) })
+      }
+      return
+    }
+    const hard = tokens >= lines.hard
+    if (!hard && Date.now() < (stewardFailures.get(agent.id)?.until ?? 0)) return
     checking.add(agent.id)
     try {
-      if (await decide(agent, { midTurn: false }) === 'compact') {
-        // The CLI has just condensed: there is nothing more to do until it grows.
-        if (!past) {
-          partBase.set(agent.id, tokens ?? 0)
-          return
-        }
-        if (await condense(agent, lines, { inTurn: false }) !== false) return
-      }
+      const action = await decide(agent, { midTurn: false, hard, tokens, lines })
+      if (action === 'wait') return
+      if (action === 'compact' && await condense(agent, lines, { inTurn: false }) !== false) return
       if (switches.has(agent.id) || !await canMakeRoom(agent)) return
       startSwitch(agent, { hard: (sizeOf(agent.session) ?? tokens ?? 0) >= lines.hard })
     } finally {
