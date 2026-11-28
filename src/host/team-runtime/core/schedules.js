@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { output } from './tools.js'
+import { conversationOf, threadOfPart } from './threads.js'
 
 const MAX_TITLE = 120
 // A time input reports HH:mm, or HH:mm:ss when the browser's picker shows seconds.
@@ -175,10 +176,11 @@ function timingText(when) {
   }
 }
 
-// One automation as a list line: id, name, timing, state, next run.
-export function automationLine(item) {
+// One automation as a list line: id, name, timing, state, next run, and where it runs
+// when the caller can tell (`where`).
+export function automationLine(item, where = '') {
   const next = item.nextAt ? `next ${localTime(item.nextAt)}` : 'no next run'
-  return `- ${item.id} · "${item.title}" · ${timingText(item.trigger?.when)} · ${item.status} · ${next}${item.checkOnly ? ' · check only' : ''}`
+  return `- ${item.id} · "${item.title}" · ${timingText(item.trigger?.when)} · ${item.status} · ${next}${item.checkOnly ? ' · check only' : ''}${where ? ` · ${where}` : ''}`
 }
 
 export function install(rt) {
@@ -292,7 +294,7 @@ export function install(rt) {
   // DSH's own schedule_* tools are hidden from Bots (tools.js): this is the one way in.
   rt.teamTools.push(defineTool({
     name: 'automation',
-    description: 'Schedule work for later or on a repeat: a reminder, an hourly check, a daily report. An automation sends its instructions to your own chat as a new message at each set time, and you do them in that turn, even when nothing else is running; the user sees and changes it under Automation. Your CLI\'s own timers, loops and cloud schedules, if you have any, do not last: use this instead, and never promise a check that is not scheduled here. create takes a title, the instructions, and exactly one timing: every_minutes, at, time (with weekdays for chosen days), or cron. Write the instructions as the message you want to receive, with every detail the run needs (ids, links, limits, who to tell and where), since nothing else from this conversation comes with it. check_only makes every run read-only: it checks and reports, and leaves files and outside systems unchanged. list shows your automations with their ids and next run; update, pause, resume, run (once, now) and delete take an id. You see and change only the automations of your own chat.',
+    description: 'Schedule work for later or on a repeat: a reminder, an hourly check, a daily report. An automation sends its instructions as a new message at each set time to the conversation you create it in (from a group chat, to your own chat), and you do them in that turn, even when nothing else is running; if the user closes that conversation, it goes on in the one they continue in. The user sees and changes it under Automation. Your CLI\'s own timers, loops and cloud schedules, if you have any, do not last: use this instead, and never promise a check that is not scheduled here. create takes a title, the instructions, and exactly one timing: every_minutes, at, time (with weekdays for chosen days), or cron. Write the instructions as the message you want to receive, with every detail the run needs (ids, links, limits, who to tell and where), since nothing else from this conversation comes with it. check_only makes every run read-only: it checks and reports, and leaves files and outside systems unchanged. list shows your automations with their ids, next run and the conversation each runs in; update, pause, resume, run (once, now) and delete take an id. You see and change only the automations of your own chat.',
     parameters: {
       action: { type: 'string', required: true, enum: AUTOMATION_ACTIONS, description: 'What to do' },
       id: { type: 'string', description: 'update, pause, resume, run, delete: the automation id from list or create' },
@@ -322,9 +324,19 @@ export function install(rt) {
       // A Bot's own automations deliver to its chat: the Automation page lists them with
       // the Bot as their target, whichever part of the chat they run in.
       const own = item => item.source === 'message' && item.target?.kind === 'message' && item.target.id === bot.id
+      // Each one runs in one conversation of that chat: the one it was made in, while that
+      // one is live, whichever is on screen. The call's own conversation, when it comes
+      // from the Bot's own chat rather than a group, tells the Bot which runs where.
+      const caller = exec.agent?.id
+      const here = conversationOf(bot, caller)
+      const whereOf = (item) => {
+        const conversation = conversationOf(bot, item.sessionId)
+        if (conversation === undefined) return ''
+        return conversation.id === here?.id ? 'runs in this conversation' : `runs in conversation ${conversation.id}`
+      }
       if (action === 'list') {
         const mine = (await view()).filter(own)
-        return mine.length === 0 ? 'You have no automations.' : ['Your automations:', ...mine.map(automationLine)].join('\n')
+        return mine.length === 0 ? 'You have no automations.' : ['Your automations:', ...mine.map(item => automationLine(item, whereOf(item)))].join('\n')
       }
       if (action === 'create') {
         const title = String(args.title ?? '').trim()
@@ -334,13 +346,18 @@ export function install(rt) {
         if (instructions === '') throw invalid('Say in instructions what to do each time')
         const when = whenOf(args, true)
         await view()
+        // Made from a part of the Bot's own chat, it runs in that part's conversation;
+        // from a group, in the Bot's current conversation.
+        const from = threadOfPart(bot, caller) !== undefined ? { sessionId: caller } : {}
         const created = await rt.automationSetup({
           action: 'automation.setup.create', requestId: requestIdOf(exec.callId),
-          target: { kind: 'message', id: bot.id }, trigger: { kind: 'schedule', when },
+          target: { kind: 'message', id: bot.id, ...from }, trigger: { kind: 'schedule', when },
           title, instructions, checkOnly: args.check_only === true,
         })
         const item = (await view()).find(entry => own(entry) && entry.id === created?.id)
-        return `Created: ${item ? automationLine(item).slice(2) : created?.id}. It runs in your own chat; the user sees it under Automation.`
+        const where = item === undefined ? '' : whereOf(item)
+        const runs = where === 'runs in this conversation' ? 'It runs in this conversation' : 'It runs in your own chat'
+        return `Created: ${item ? automationLine(item).slice(2) : created?.id}. ${runs}; the user sees it under Automation.`
       }
       const id = String(args.id ?? '').trim()
       if (id === '') throw invalid(`${action} takes the id of one of your automations; list shows them`)
@@ -363,7 +380,7 @@ export function install(rt) {
       if (action === 'delete') return `Deleted ${id}.`
       const after = (await view()).find(entry => own(entry) && entry.id === id)
       const done = { update: 'Updated', pause: 'Paused', resume: 'Resumed', run: 'Started a run of' }[action]
-      return `${done}: ${after ? automationLine(after).slice(2) : id}.`
+      return `${done}: ${after ? automationLine(after, whereOf(after)).slice(2) : id}.`
     },
   }))
 

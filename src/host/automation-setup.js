@@ -85,7 +85,12 @@ export function planAutomation(req) {
     : { ownerId: targetId, criteria: instructions }
   if (trigger.kind === 'schedule') {
     const when = scheduleOf(trigger.when, message)
-    if (message) return { action: 'team-workspace.scheduleCreate', title, prompt: instructions, target: targetId, when, checkOnly }
+    if (message) {
+      // `target.sessionId`: the part of the Bot's own chat a Bot's automation tool ran in,
+      // so the task delivers to that conversation (team-schedules.js targetSession).
+      const from = typeof target.sessionId === 'string' && target.sessionId !== '' ? { sessionId: target.sessionId } : {}
+      return { action: 'team-workspace.scheduleCreate', title, prompt: instructions, target: targetId, ...from, when, checkOnly }
+    }
     return { action: 'automation.routine.create', title, schedule: when, target: workflow ? 'workflow' : 'member', checkOnly, ...fields }
   }
   if (message) throw new Error('事件触发器可派工或运行已保存的工作流')
