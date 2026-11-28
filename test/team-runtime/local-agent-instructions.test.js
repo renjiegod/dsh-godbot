@@ -12,6 +12,7 @@ import { withoutNativeContext } from '../../src/host/team-runtime/core/local-age
 import { botPrompt } from '../../src/host/team-runtime/core/prompt.js'
 import { localAgentPresentation, MEMORY_CONTEXT } from '../../src/host/team-runtime/local-agents.js'
 import { createWorkspaceClaudeEngine } from '../../src/host/workspace-agent-controls.js'
+import { claudeSchedulingDenial } from '../../src/drivers/external/native-schedulers.js'
 
 const fixture = name => fileURLToPath(new URL(`../external/fixtures/${name}`, import.meta.url))
 const route = 'local-claude-code'
@@ -97,6 +98,8 @@ test('Claude Code reads the instructions from a private file it knows, and the f
   assert.ok(start.argv.includes('--append-system-prompt-file'))
   assert.equal(start.argv.includes('--append-system-prompt'), false)
   assert.equal(start.argv.some(arg => arg.includes('You are Ada')), false, 'the instructions stay off the command line')
+  const denied = start.argv.indexOf('--disallowedTools')
+  assert.deepEqual(start.argv.slice(denied, denied + 2), claudeSchedulingDenial(), 'its own schedulers are off: they would die with the process')
   // The memory rides whole after the instructions, apart from the conversation.
   assert.ok(first.user.includes(memory), 'the runtime context arrives in full')
   assert.ok(first.user.indexOf(memory) < first.user.indexOf('The conversation so far'))
