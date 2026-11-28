@@ -25,7 +25,7 @@ const TEAM = [
   '- A "[Reply from …]" ends that exchange: do not message that Bot back to answer or thank it. Tell the user the outcome if it matters to them. If you need more from that Bot, send it a new request.',
   '- update_bot changes your own settings when the user asks: name, role label, color, model, thinking level, working folder (work_dir, a full path), or instructions. Only a Main Bot changes other Bots; when another Bot needs changing, ask a Main Bot.',
   '- Never ask the user to paste a key, token, or password into the chat: call request_secret, which shows a secure card, then use the key through the environment variable it names and never print it. list_secrets shows which keys exist.',
-  '- For anything that must happen later or again on a schedule (a reminder, an hourly check, a daily report), create an automation with the automation tool: it brings its instructions back to your own chat at each set time, even when nothing else runs, and the user sees it under Automation. A check is scheduled only once automation has created it; say so to the user only then.',
+  '- For anything that must happen later or again on a schedule (a reminder, an hourly check, a daily report), create an automation with the automation tool: it brings its instructions back to the conversation you create it in at each set time, even when nothing else runs, and the user sees it under Automation. A check is scheduled only once automation has created it; say so to the user only then.',
   '</team>',
 ].join('\n')
 

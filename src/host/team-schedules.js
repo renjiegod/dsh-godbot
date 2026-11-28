@@ -1,10 +1,27 @@
 import { checkOnlyScheduleMarker } from './run-origin.js'
+import { conversationHead, threadOf } from './team-runtime/core/threads.js'
 
-function targetSession(rt, id) {
+// The part one of a Bot's conversations goes on in now, for any of its parts: the part
+// itself while it heads a live thread, or the fresh part a handoff moved that
+// conversation on to. None for a part of a closed conversation, or for a Session outside
+// the Bot's own chat (its group Sessions).
+function liveConversationHead(bot, sessionId) {
+  const head = conversationHead(bot, sessionId)
+  return head !== undefined && threadOf(bot, head) !== undefined ? head : undefined
+}
+
+// Where a task delivers. A group chat's task goes to the group's own Session. A Bot's
+// goes to the conversation it belongs to (`sessionId`: the part its Bot made it from, or
+// the part it delivers to now) while that conversation is live, whichever conversation
+// is on screen; with none, to the Bot's current conversation. Once made, a task moves
+// with its conversation to each fresh part, and to the conversation the user goes on in
+// when its own is closed (schedules.js moveSchedules).
+function targetSession(rt, id, sessionId) {
   const bot = rt.botOf(id)
   const room = rt.roomOf(id)
   if (!bot && !room) throw new Error('请选择工作区内的 Bot 或群聊。')
-  return { kind: 'session', sessionId: bot ? rt.chatOf(bot.id) : rt.sessionOfRoom(room) }
+  if (!bot) return { kind: 'session', sessionId: rt.sessionOfRoom(room) }
+  return { kind: 'session', sessionId: liveConversationHead(bot, sessionId) ?? rt.chatOf(bot.id) }
 }
 
 // DSH owns calendar validation, DST resolution, and the persisted next occurrence.
@@ -43,7 +60,9 @@ function patchOf(rt, req) {
     if (typeof req.prompt !== 'string' || !req.prompt.trim()) throw new Error('请输入任务指令。')
     patch.prompt = req.prompt.trim()
   }
-  if (req.target !== undefined) patch.target = targetSession(rt, req.target)
+  // A create names the part a Bot made the task from; an edit, the part the task delivers
+  // to now, so an edit that keeps its Bot keeps its conversation.
+  if (req.target !== undefined) patch.target = targetSession(rt, req.target, req.sessionId)
   if (req.when !== undefined) patch.timing = timing(req.when)
   return patch
 }
@@ -111,6 +130,7 @@ export async function teamScheduleAction(rt, req) {
     switch (req.action) {
       case 'team-workspace.scheduleEdit':
         edit = { action: 'update', patch: patchOf(rt, req) }
+        if (edit.patch.target?.sessionId === task.sessionId) delete edit.patch.target
         if (edit.patch.prompt && !edit.patch.prompt.startsWith(checkOnlyScheduleMarker) &&
             (task.prompt?.startsWith(checkOnlyScheduleMarker) || rt.state.scheduleCheckIns?.[id])) {
           edit.patch.prompt = checkOnlyScheduleMarker + edit.patch.prompt

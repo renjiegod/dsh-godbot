@@ -12,20 +12,25 @@ const item = (id, botId, extra = {}) => ({
   nextAt: '2026-11-28T15:07:00.000Z', sessionId: `chat-${botId}`, updatedAt: `u-${id}`, ...extra,
 })
 
+const plainBots = { ada: { id: 'ada', name: 'Ada' }, bo: { id: 'bo', name: 'Bo' } }
+const plainSelves = { 'chat-ada': 'ada', 'group-ada': 'ada', 'chat-bo': 'bo' }
+
 // A team of Ada (the caller) and Bo, whose automations go through a recorded automationSetup.
-function harness({ available = true, items = [] } = {}) {
+function harness({ available = true, items = [], bots = plainBots, selves = plainSelves } = {}) {
   const calls = []
   const rt = {
     ctx: {},
     teamTools: [],
     load: async () => {},
-    selfOf: sessionId => ({ 'chat-ada': 'ada', 'group-ada': 'ada', 'chat-bo': 'bo' })[sessionId],
-    botOf: id => ({ ada: { id: 'ada', name: 'Ada' }, bo: { id: 'bo', name: 'Bo' } })[id],
+    selfOf: sessionId => selves[sessionId],
+    botOf: id => bots[id],
     automationSetup: async (request) => {
       calls.push(request)
       if (request.action === 'automation.setup.view') return { version: 1, available, items }
       if (request.action === 'automation.setup.create') {
-        items.push(item('s-new', request.target.id, { title: request.title, checkOnly: request.checkOnly }))
+        // The host keeps it in the conversation named (team-schedules.js); recorded as named.
+        const at = request.target.sessionId === undefined ? {} : { sessionId: request.target.sessionId }
+        items.push(item('s-new', request.target.id, { title: request.title, checkOnly: request.checkOnly, ...at }))
         return { version: 1, mode: 'messages', id: 's-new' }
       }
       return {}
@@ -81,6 +86,35 @@ test('list shows only the caller\'s automations; another chat\'s cannot be chang
   const update = calls.findLast(call => call.action === 'automation.setup.change')
   assert.deepEqual(update.when, { kind: 'cron', expression: '7 * * * *', timeZone: 'Asia/Shanghai' })
   assert.equal(update.operation, 'update')
+})
+
+// Ada's own chat: the conversation on screen (front), and one that goes on beside it and
+// was moved on once to a fresh part (side-1 → side-2).
+const threadedBots = () => ({
+  ada: { id: 'ada', name: 'Ada', sessionId: 'ada-front', segments: [], openParts: [{ sessionId: 'ada-side-2', segments: [{ sessionId: 'ada-side-1' }] }] },
+})
+const threadedSelves = { 'ada-front': 'ada', 'ada-side-1': 'ada', 'ada-side-2': 'ada', 'group-ada': 'ada' }
+
+test('an automation runs in the conversation it is made in, not the one on screen', async () => {
+  const { calls, run, items } = harness({ bots: threadedBots(), selves: threadedSelves })
+  const reply = await run({ action: 'create', title: 'Side check', instructions: 'Report.', every_minutes: 60 }, 'ada-side-2')
+  const create = calls.find(call => call.action === 'automation.setup.create')
+  assert.deepEqual(create.target, { kind: 'message', id: 'ada', sessionId: 'ada-side-2' })
+  assert.match(reply, /It runs in this conversation; the user sees it under Automation\.$/)
+
+  // The list says where each runs, naming a conversation by the ID it keeps through its handoffs.
+  items.push(item('f1', 'ada', { sessionId: 'ada-front' }))
+  const fromSide = await run({ action: 'list' }, 'ada-side-2')
+  assert.match(fromSide, /- s-new · "Side check" .+ · runs in this conversation$/m)
+  assert.match(fromSide, /- f1 · .+ · runs in conversation ada-front$/m)
+  const fromFront = await run({ action: 'list' }, 'ada-front')
+  assert.match(fromFront, /- s-new · .+ · runs in conversation ada-side-1$/m)
+  assert.match(fromFront, /- f1 · .+ · runs in this conversation$/m)
+
+  // From a group Session, it goes to the Bot's own chat, where the host picks the current conversation.
+  const fromGroup = await run({ action: 'create', title: 'Group check', instructions: 'Report.', every_minutes: 30 }, 'group-ada', 'call-2')
+  assert.deepEqual(calls.findLast(call => call.action === 'automation.setup.create').target, { kind: 'message', id: 'ada' })
+  assert.match(fromGroup, /It runs in your own chat/)
 })
 
 test('a create needs one clear timing, and nothing is made when it is wrong', async () => {
