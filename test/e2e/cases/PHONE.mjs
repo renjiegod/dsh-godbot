@@ -2,7 +2,7 @@
 // end-to-end encrypted link, sends a photo to a sandbox ACP agent, and gets an encrypted push through (fake) FCM
 // for a Bot reply while it is offline. Removing the phone on the computer locks it out.
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { saveEvidence } from '../artifacts.mjs'
@@ -50,12 +50,13 @@ async function openLink(offer, phone, pairingCode) {
 }
 
 export default async function check({ makeHost, candidate, reportDir, scratch, note }) {
-  const relay = await startRelay(scratch, note)
+  const phoneScratch = await mkdtemp(join(scratch, 'phone-'))
+  const relay = await startRelay(phoneScratch, note)
   try {
-    const registry = join(scratch, 'phone-account-registry')
+    const registry = join(phoneScratch, 'phone-account-registry')
     await mkdir(registry, { mode: 0o700 })
     const host = await makeHost({ env: { GODBOT_SANDBOX_ACCOUNTS_DIR: registry } })
-    const { roots } = await prepareProviderAccounts(scratch, host, registry)
+    const { roots } = await prepareProviderAccounts(phoneScratch, host, registry)
     await host.install(candidate)
     await host.start()
 
