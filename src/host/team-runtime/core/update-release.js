@@ -81,9 +81,8 @@ export function sidecarDigest(text) {
 export function releaseDetails(release) {
   const notesUrl = /^https?:\/\//i.test(release.html_url ?? '') ? release.html_url : null
   const body = typeof release.body === 'string' ? release.body.replace(/\r\n?/g, '\n') : ''
-  const generated = /^##[ \t]+what['’]s changed[ \t]*$/im.exec(body)
-  const source = generated ? body.slice(generated.index + generated[0].length).split(/^#{1,2}[ \t]+/m, 1)[0] : body
-  const paragraphs = source.split(/^(?:\*\*)?Full Changelog\b|^## New Contributors\b/im, 1)[0]
+  // Hand-written notes can sit on either side of GitHub's generated changelog.
+  const paragraphs = body.replace(/^[ \t]*(?:\*\*Full Changelog\*\*|Full Changelog):[ \t]*https?:\/\/\S+[ \t]*$/gim, '\n')
     .replace(/^#{1,6}[ \t]+.*$/gm, '\n')
     .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, '\n\n')
     .split(/\n[ \t]*\n/)
@@ -93,6 +92,7 @@ export function releaseDetails(release) {
       .replace(/\[([^\]\n]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')
       .replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()
     if (!text || /^(?:https?:\/\/\S+$|The corresponding source for the bundled Mac video encoder\b)/i.test(text)) continue
+    if (/^@\S+ made their first contribution(?: in https:\/\/github\.com\/\S+\/pull\/\d+)?$/i.test(text)) continue
     changes.push(text)
   }
   return { notesUrl, notes: changes.join('\n') }
