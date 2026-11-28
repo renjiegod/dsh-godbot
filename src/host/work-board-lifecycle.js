@@ -23,6 +23,7 @@ const finalStates = new Set(['done', 'cancelled'])
 const inputRole = new Set(['request', 'room', 'goal', BOT_GOAL_ROLE, 'continue', 'resume'])
 const settled = new Set(['review', 'done'])
 const noSession = 'No available conversation for this work item.'
+const uncertainFailover = 'Failover delivery needs checking before this work can be retried.'
 const stale = () => Object.assign(new Error('This work item or its evidence has changed. Refresh and try again.'), { code: 'bot/stale' })
 const denied = () => Object.assign(new Error('This work item is unavailable in this conversation.'), { code: 'bot/not-found' })
 const informative = /^(?:hi|hello|hey|good (?:morning|evening)|thanks(?: a lot)?|thank you|ok(?:ay)?|got it|understood|ack(?:nowledged)?|你好|您好|谢谢|感谢|好的?|收到|明白|知道了|辛苦了)[\s.!！。~～,，]*$/iu
@@ -303,7 +304,7 @@ export class WorkBoardLifecycle {
     const rt = this.rt
     const exchange = source.exchangeId
     const work = rt.workOf?.(source)
-    for (const id of new Set([exchange, work].filter(Boolean))) {
+    for (const id of new Set([exchange, work].filter(id => typeof id === 'string' && id))) {
       const old = this.fromAlias(sourceKey('exchange', id))
       if (old) return old
       const delivery = this.store.get('botTaskDeliveries', id)
@@ -502,6 +503,7 @@ export class WorkBoardLifecycle {
     const { work } = meta
     work.execution = { botId, sessionId, turnId: turn, ...(meta.room ? { roomId: meta.room } : {}) }
     work.sessionId = sessionId
+    delete work.pendingFailover
     delete work.waits.report
     delete work.waits.paused
     delete work.waits.resume
@@ -805,6 +807,38 @@ export class WorkBoardLifecycle {
     return reference(this.fromAlias(sourceKey('exchange', exchangeId)))?.workItemId
   }
 
+  transferForFailover(source, { sessionId, botId, targetSessionId, exchangeId }) {
+    if (!this.writable() || !validCard(source?.workItemId)) return false
+    return this.store.transaction(() => {
+      const row = this.row(Number(source.workItemId.slice(3))), meta = this.state(row)
+      if (!meta) return false
+      const { work } = meta
+      if (work.state !== 'blocked' || work.attempt !== source.workAttempt || work.execution?.sessionId !== sessionId
+        || meta.owner !== this.ownerOf(sessionId) || this.liveForCard.get(row.number)) throw stale()
+      const reason = 'Automatic failover from ' + (this.rt.botOf(meta.owner)?.name ?? 'the previous Bot') + '.'
+      this.resetAttempt(meta, reason)
+      meta.owner = botId
+      meta.assignee = 'bot/' + botId
+      if (!work.refs.includes(meta.assignee)) work.refs.push(meta.assignee)
+      work.sessionId = targetSessionId
+      work.pendingFailover = exchangeId
+      this.bind.run(sourceKey('exchange', exchangeId), row.number, work.attempt)
+      this.move(row, meta, 'queue', { kind: 'failover', text: reason })
+      this.refreshParent(meta)
+      return true
+    })
+  }
+
+  failoverDeliveryUnknown(exchangeId) {
+    const bound = this.fromAlias(sourceKey('exchange', exchangeId))
+    if (!bound || !this.writable()) return
+    this.store.transaction(() => {
+      const row = this.row(bound.number), meta = this.state(row)
+      if (meta?.work.attempt === bound.attempt && meta.work.state === 'queued' && meta.work.pendingFailover === exchangeId)
+        this.block(row, meta, 'unknown', uncertainFailover)
+    })
+  }
+
   admissionFailed(exchangeId) {
     const key = sourceKey('exchange', exchangeId)
     const bound = this.fromAlias(key)
@@ -1034,6 +1068,9 @@ export class WorkBoardLifecycle {
         JOIN board_cards b ON b.number=w.number AND b.kind='work' WHERE w.status IN ('running','background')
         UNION SELECT number,attempt FROM board_work_outbox WHERE state='sending'`).all()
       this.db.exec("UPDATE board_work_turns SET status='interrupted' WHERE status IN ('running','background'); UPDATE board_work_outbox SET state='unknown' WHERE state='sending'")
+      const unconfirmed = this.db.prepare(`SELECT * FROM board_cards WHERE kind='work'
+        AND json_extract(meta,'$.work.state')='queued' AND json_extract(meta,'$.work.pendingFailover') IS NOT NULL`)
+      for (const row of unconfirmed.all()) this.block(row, this.state(row), 'unknown', uncertainFailover)
       for (const { number, attempt } of open) {
         const row = this.row(number), meta = this.state(row)
         if (!meta || meta.work.attempt !== attempt || !['running', 'waiting', 'queued'].includes(meta.work.state)) continue
@@ -1114,6 +1151,7 @@ export class WorkBoardLifecycle {
     delete work.blockerCode
     delete work.proof
     delete work.execution
+    delete work.pendingFailover
     work.review = reason || ''
     work.evidence = ''
     work.evidenceRefs = []

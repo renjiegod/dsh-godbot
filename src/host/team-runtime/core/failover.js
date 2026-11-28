@@ -346,13 +346,22 @@ export function install(rt) {
       const fullText = note + input.text
       const long = fullText.length > MESSAGE_INLINE_MAX ? await rt.attachLong(fullText, 'Failover task.txt') : undefined
       if (!active(bot, row) || row.status === 'stopped' || !eligibleTarget(bot, rt.botOf(id), sourceSession, room)) return false
-      row.submitted = true
-      await rt.deliver({
-        fromId: bot.id, fromPart: row.sessionId, toId: id, sessionId, exchangeId: row.exchangeId,
-        role: room ? 'room' : 'request', ...(room ? { roomId: room.id, note: 'automatic failover' } : { audience: 'user' }),
-        text: long?.text ?? fullText, images: input.images, files: [...input.files, ...(long?.files ?? [])],
-        ...(long?.length === undefined ? {} : { length: long.length }), initiator: row.initiator,
+      const exchangeId = row.exchangeId
+      const tracked = rt.workTracking?.transferForFailover(input.source, {
+        sessionId: sourceSession, botId: id, targetSessionId: sessionId, exchangeId,
       })
+      row.submitted = true
+      try {
+        await rt.deliver({
+          fromId: bot.id, fromPart: row.sessionId, toId: id, sessionId, exchangeId,
+          role: room ? 'room' : 'request', ...(room ? { roomId: room.id, note: 'automatic failover' } : { audience: 'user' }),
+          text: long?.text ?? fullText, images: input.images, files: [...input.files, ...(long?.files ?? [])],
+          ...(long?.length === undefined ? {} : { length: long.length }), initiator: row.initiator,
+        })
+      } catch (error) {
+        if (tracked) rt.workTracking?.failoverDeliveryUnknown(exchangeId)
+        throw error
+      }
       return true
     }
     return false

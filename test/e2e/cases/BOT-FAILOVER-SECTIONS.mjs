@@ -225,7 +225,27 @@ else {
   assert.equal(expected('Your own chat with the user so far')(roomRequest.body), false)
   await until(async () => (await call('room-chat', { roomId: room.id })).items.find(item =>
     item.kind === 'bot' && item.botId === outsider.id && item.text === 'Room task recovered.'), 'the recovered reply is posted to the original group chat')
-  note('room-handoff', { triedConfiguredOrder: true, returnedToRoom: true })
+    .catch(async error => {
+      note('room-reply-diagnostics', {
+        handoff: roomHandoff,
+        items: (await call('room-chat', { roomId: room.id })).items.map(({ kind, botId, event, text }) => ({ kind, botId, event, text })),
+        target: (await call('chat', { botId: outsider.id, sessionId: roomHandoff.targetSessionId }).catch(() => ({}))).items
+          ?.slice(-6).map(({ kind, botId, turn, text }) => ({ kind, botId, turn, text })),
+      })
+      throw error
+    })
+  const work = await until(async () => {
+    const board = await call('board-view', { room: room.id, search: 'ROOM-BACKUP' })
+    const items = board.columns.flatMap(column => column.items)
+    assert.ok(items.length <= 2, 'the failed deliveries share one child work item')
+    const item = items.find(item => item.owner === outsider.id)
+    if (!item || item.lifecycleState !== 'review') return undefined
+    return call('board-item', { id: item.id })
+  }, 'the recovered attempt reports evidence to the original work item')
+  assert.equal(work.attempt, 3)
+  assert.deepEqual(work.events.filter(event => event.kind === 'failover').map(event => event.attempt), [2, 3])
+  assert.equal(work.evidence, 'Room task recovered.')
+  note('room-handoff', { triedConfiguredOrder: true, returnedToRoom: true, workItemId: work.id, attempt: work.attempt })
 
   const claudeModel = (await state()).models.find(model => model.ref.startsWith('local-claude-code/'))
   assert.ok(claudeModel)

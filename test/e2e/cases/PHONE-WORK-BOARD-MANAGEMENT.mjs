@@ -93,7 +93,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     const hostId = new URL(pairing.uri).searchParams.get('host')
     assert.ok(hostId)
     ui.openUrl('godbot://work/view/' + shared.id + '?host=' + encodeURIComponent(hostId))
-    await ui.waitFor(n => ui.find(n, /Paired acceptance timeline/) && ui.find(n, /Timeline view|甘特图/), 'open the shared timeline on Android')
+    await ui.waitFor(n => ui.find(n, '2026-12-14 → 2026-12-20') && ui.find(n, 'person/owner'), 'open the shared timeline on Android')
     await ui.scrollTo(n => ui.find(n, ownedCard), 'the timeline includes the matching card')
     assert.ok(!ui.find(ui.dumpUi().nodes, new RegExp(outside.id + '.*Excluded')))
     note('android-board-management', { id: work.id, descriptionBothWays: true, attachmentVersions: 2, conclusion: second.commentId,
