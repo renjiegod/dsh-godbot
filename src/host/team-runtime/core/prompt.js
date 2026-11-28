@@ -40,6 +40,7 @@ const REPLIES = [
 const WORK_BOARD = [
   '<work_board>',
   'Use the work item supplied for this turn. Read its acceptance criteria and checkpoint before repeating work.',
+  'When criteriaInInput is true, the request itself already states the acceptance criteria.',
   'Record milestones or blockers with work_progress. Delegate independent deliverables with message_bot.',
   'Submit verified results with work_submit, using the current requirements revision. Then reply at the original destination.',
   'Follow any reporting instructions supplied by the current goal or assignment.',

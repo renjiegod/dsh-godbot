@@ -39,6 +39,8 @@ const reference = row => row && { workItemId: cardId(row.number), workAttempt: r
 const validCard = id => typeof id === 'string' && /^GB-[1-9]\d{0,14}$/.test(id)
 const canContinueInTerminal = (work) => work.state === 'waiting' && !work.terminal
   && Object.keys(work.waits).length === 1 && !!work.waits.report
+const inputText = (source, raw) => source.kind === 'schedule' ? reminderText(raw)
+  : source.kind === SOURCE_KIND && source.form === 'relay' ? raw.replace(/^\[[^\n]*\]\n/u, '') : raw
 
 export function workTransition(state, command) {
   return Object.hasOwn(edges, state) && Object.hasOwn(edges[state], command) ? edges[state][command] : undefined
@@ -382,8 +384,7 @@ export class WorkBoardLifecycle {
     if (queued && !user && !schedule) return undefined
     const raw = textOf(message.content)
     if (schedule && raw.startsWith('[SCHEDULE CHANGE]\n')) return undefined
-    const content = relay && source.form === 'relay' ? raw.replace(/^\[[^\n]*\]\n/u, '') : schedule ? reminderText(raw) : raw
-    const text = content.trim()
+    const text = inputText(source, raw).trim()
     const exchangeKey = sourceKey('exchange', source.exchangeId)
     const rpcKey = sourceKey('request', user && source.rpcId && this.requestScope(sessionId) + '/' + source.rpcId)
     const key = rpcKey ?? exchangeKey ?? messageKey(message)
@@ -477,9 +478,12 @@ export class WorkBoardLifecycle {
           if (receipt.message_id !== message.id || receipt.session_id !== sessionId || receipt.turn_id !== turn) return null
         }
       }
-      if (this.ownerOf(sessionId)) active.bindings.set(bound.number, {
-        ...bound, auxiliary, requirements: meta?.work.requirements,
-      })
+      if (this.ownerOf(sessionId)) {
+        const previousBinding = active.bindings.get(bound.number)
+        const criteriaInInput = meta && (meta.criteria === this.safe(inputText(src ?? {}, textOf(message.content)), 8000)
+          || (previousBinding?.requirements === meta.work.requirements && previousBinding.criteriaInInput))
+        active.bindings.set(bound.number, { ...bound, auxiliary, requirements: meta?.work.requirements, criteriaInInput })
+      }
       return { ...message, source: { ...message.source, ...reference(bound) } }
     }).filter(Boolean))
     if (active.bindings.size) this.active.set(sessionId, active)
@@ -767,14 +771,16 @@ export class WorkBoardLifecycle {
   prompt(sessionId) {
     const bound = this.workOf(sessionId)
     if (!bound.length) return ''
-    const context = bound.flatMap(({ number, attempt }) => {
+    const context = bound.flatMap(({ number, attempt, criteriaInInput, requirements }) => {
       const row = this.row(number)
       const meta = this.state(row) ?? JSON.parse(row.meta)
       const summary = row.summary && JSON.parse(row.summary)
       if (!summary || this.ownerOf(sessionId) !== summary.owner && row.kind === 'work') return []
       const task = row.kind === 'task' ? this.store.get('tasks', row.source_id) : undefined
+      const criteria = criteriaInInput && meta.work?.requirements === requirements
+        ? { criteriaInInput: true } : { title: summary.title, criteria: meta.criteria ?? task?.criteria }
       return [{ id: cardId(number), attempt, requirementsRevision: meta.work?.requirements ?? task?.boardRequirementsRevision,
-        title: summary.title, criteria: meta.criteria ?? task?.criteria, checkpoint: meta.work?.progress,
+        ...criteria, checkpoint: meta.work?.progress,
         waits: meta.work && Object.values(meta.work.waits).map(wait => wait.reason),
         parent: meta.parent, executor: summary.owner }]
     })
