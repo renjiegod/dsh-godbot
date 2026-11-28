@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { cleanEnv, findEngineExecutable, launchOf, spawnAgent } from '../../../../drivers/external/discover.js'
 import { ClaudeTurns } from '../../../../drivers/external/claude-turns.js'
 import { tasksNeedingProcess } from '../../../../drivers/external/claude-tasks.js'
+import { claudeSchedulingDenial } from '../../../../drivers/external/native-schedulers.js'
 import { claudeResultFailed, claudeResultInterrupted, claudeTurnError } from '../../../../drivers/external/agent-errors.js'
 
 // Whether a Claude Code takes `--append-system-prompt-file`, asked once per
@@ -172,6 +173,8 @@ class ClaudeSession {
     // permission is refused outright. `stdio` sends it here as a
     // control_request, which becomes the Bot's approval card.
     args.push('--permission-prompt-tool', 'stdio')
+    // Its own timers would die with this process; the Bot schedules with automation.
+    args.push(...claudeSchedulingDenial())
     if (mcp !== undefined) {
       args.push('--mcp-config', JSON.stringify({
         mcpServers: { godbot: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } } },

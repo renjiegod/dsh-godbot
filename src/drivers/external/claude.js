@@ -9,6 +9,7 @@ import { cleanEnv, findEngineExecutable, spawnAgent } from './discover.js'
 import { claudeToolResult } from './tool-results.js'
 import { ClaudeTurns } from './claude-turns.js'
 import { tasksNeedingProcess } from './claude-tasks.js'
+import { claudeSchedulingDenial } from './native-schedulers.js'
 import { claudeResultFailed, claudeResultInterrupted, claudeTurnError } from './agent-errors.js'
 
 // Claude Code tools that only read; the rest may change files or run something.
@@ -126,6 +127,8 @@ class ClaudeSession extends ClaudeControlSession {
     // permission is refused outright. `stdio` sends it here as a
     // control_request, which becomes the Bot's approval card.
     args.push('--permission-prompt-tool', 'stdio')
+    // Its own timers would die with this process; the Bot schedules with automation.
+    args.push(...claudeSchedulingDenial())
     if (mcp !== undefined) {
       args.push('--mcp-config', JSON.stringify({
         mcpServers: { godbot: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } } },

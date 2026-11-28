@@ -19427,33 +19427,41 @@ function backgroundRunning(bot, roster, turns) {
   return beside + (worksInBackground(roster, turns, current2) ? 1 : 0);
 }
 var lastActivity = (bot, stamps) => Math.max(0, ...ownPartIds(bot).map((id) => stamps[id] ?? 0)) || bot.createdAt;
+function botConversations(bot) {
+  if (Array.isArray(bot?.conversations)) return bot.conversations;
+  return ownPartIds(bot).map((id) => ({ id, head: id, parts: [id] }));
+}
+var conversationOfPart = (bot, sessionId) => bot === void 0 || sessionId === void 0 ? void 0 : botConversations(bot).find((conversation) => conversation.parts.includes(sessionId));
 function botSessions(bot, roster) {
   const current2 = currentPart(bot);
   const empty2 = new Set(roster.emptyParts?.[bot.id] ?? []);
   const running = roster.partsRunning ?? {};
   const background = new Set((bot.openParts ?? []).map((part) => part.sessionId));
-  const ids = ownPartIds(bot);
-  const order = [...bot.partOrder ?? [], ...[...ids].reverse()].filter((id, index, list) => list.indexOf(id) === index);
+  const conversations = botConversations(bot);
+  const ids = new Set(conversations.map((conversation) => conversation.id));
+  const order = [...bot.partOrder ?? [], ...ownPartIds(bot).toReversed()].filter((id, index, list) => ids.has(id) && list.indexOf(id) === index);
   const numbers = new Map(order.map((id, index) => [id, index + 1]));
-  return ids.filter((id) => id === current2 || running[id] === true || !empty2.has(id)).map((id) => ({
+  return conversations.filter(({ parts }) => parts.includes(current2) || parts.some((id) => running[id] === true || !empty2.has(id))).map(({ id, head, parts }) => ({
     id,
+    head,
+    parts,
     number: numbers.get(id),
-    current: id === current2,
-    background: background.has(id),
-    running: running[id] === true,
-    waiting: roster.questions?.[id] !== void 0,
-    title: roster.partTitles?.[id] ?? ""
+    current: parts.includes(current2),
+    background: background.has(head),
+    running: parts.some((part) => running[part] === true),
+    waiting: parts.some((part) => roster.questions?.[part] !== void 0),
+    title: parts.map((part) => roster.partTitles?.[part]).find((title2) => typeof title2 === "string" && title2 !== "") ?? ""
   })).sort((a3, b2) => (b2.number ?? 0) - (a3.number ?? 0));
 }
-var sessionDetails = (row2) => {
-  const at3 = row2?.updatedAt ?? row2?.createdAt;
-  return { rowTitle: row2?.title, at: Number.isFinite(at3) && at3 > 0 ? at3 : 0 };
+var sessionDetails = (byId, entry) => {
+  const stamps = entry.parts.map((part) => byId?.[part]).map((row2) => row2?.updatedAt ?? row2?.createdAt).filter((at3) => Number.isFinite(at3) && at3 > 0);
+  return { rowTitle: byId?.[entry.id]?.title ?? byId?.[entry.head]?.title, at: stamps.length > 0 ? Math.max(...stamps) : 0 };
 };
 var detailsEqual = (a3, b2) => a3.length === b2.length && a3.every((row2, index) => row2.rowTitle === b2[index].rowTitle && row2.at === b2[index].at);
 var runningRank = (entry) => Number(entry.running && !entry.waiting);
 function useBotSessionRows(bot, roster, useSessions) {
   const entries2 = botSessions(bot, roster);
-  const details = useSessions((list) => entries2.map((entry) => sessionDetails(list.byId?.[entry.id])), detailsEqual);
+  const details = useSessions((list) => entries2.map((entry) => sessionDetails(list.byId, entry)), detailsEqual);
   return entries2.map((entry, index) => ({ ...entry, ...details[index] })).sort((a3, b2) => runningRank(b2) - runningRank(a3) || b2.at - a3.at || b2.number - a3.number);
 }
 function sessionLabel(entry, { bot, roster, rowTitle }) {
@@ -19468,7 +19476,7 @@ function conversationTitle(sessionId, { bot, room: room2, roster, title: title2 
   if (bot) {
     const sessions = botSessions(bot, roster ?? {});
     const partIndex = (bot.partOrder ?? []).indexOf(sessionId);
-    const entry = sessions.find((e) => e.id === sessionId) ?? {
+    const entry = sessions.find((e) => e.parts.includes(sessionId)) ?? {
       id: sessionId,
       number: partIndex >= 0 ? partIndex + 1 : 1,
       current: currentPart(bot) === sessionId,
@@ -51406,7 +51414,7 @@ function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
   const pick2 = (entry) => {
     close();
     if (entry.current) return;
-    void Promise.resolve(actions.openPart(bot.id, entry.id)).catch((error) => actions.reportError(error, "open-session"));
+    void Promise.resolve(actions.openPart(bot.id, entry.head)).catch((error) => actions.reportError(error, "open-session"));
   };
   return (0, import_react65.createElement)(
     import_react65.Fragment,
@@ -51729,12 +51737,13 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
         !away && bot && currentPart(bot) === sessionId ? (0, import_react66.createElement)(BotHeaderModel, { key: bot.appliedModel ?? bot.model, bot, roster, actions, sessionId }) : null,
         !away && failover ? (0, import_react66.createElement)(FailoverActivity, { row: failover, roster, actions }) : null
       ),
-      // The open conversation's ID, to copy when reporting a problem with it.
+      // The open conversation's ID, to copy when reporting a problem with it. A Bot's
+      // conversation keeps its first part's ID when Godbot moves it on to a fresh part.
       !away && roster?.ready !== false ? (0, import_react66.createElement)(
         "div",
         { className: "gb-chat-title", title: conversationTitleValue || void 0 },
         conversationTitleValue ? (0, import_react66.createElement)("span", { className: "gb-chat-title-text" }, conversationTitleValue) : null,
-        (0, import_react66.createElement)(CopyIdButton, { id: sessionId })
+        (0, import_react66.createElement)(CopyIdButton, { id: (bot && conversationOfPart(bot, sessionId)?.id) ?? sessionId })
       ) : null,
       !away && (0, import_react66.createElement)(
         "div",
@@ -56066,7 +56075,7 @@ function BotSessions({ bot, part, run: run2, useSessions, actions, roster }) {
             "aria-current": entry.current || void 0,
             className: `bt-agent-session${entry.current ? " is-current" : ""}${entry.running ? " is-running" : ""}`,
             title: [label2, sessionTime(entry.at), hint].filter(Boolean).join("\n"),
-            onClick: entry.current ? void 0 : () => run2(actions.openPart(bot.id, entry.id))
+            onClick: entry.current ? void 0 : () => run2(actions.openPart(bot.id, entry.head))
           },
           (0, import_react81.createElement)("span", { className: "bt-agent-session-name" }, label2),
           (0, import_react81.createElement)(
@@ -65227,8 +65236,14 @@ function apply(ctx, godbot) {
     // Reopening an archived part can clear the shell's main view. Reserve the exact
     // destination before asking the Host to switch, then open it once it is live. A part
     // that runs takes input like the current one always does: the composer queues or
-    // steers, while the part the user left goes on in the background.
-    openPart: (botId, sessionId) => sessionSelection2.open(sessionId, show2, () => after(call("bot-open-part", { botId, sessionId }))),
+    // steers, while the part the user left goes on in the background. Any part of a
+    // conversation names it, and the conversation opens at its head with every part:
+    // the Host opens it whole (parts.js selectPart).
+    openPart: (botId, sessionId) => {
+      const bot = roster.getSnapshot().byId[botId];
+      const target = (bot === void 0 ? void 0 : conversationOfPart(bot, sessionId)?.head) ?? sessionId;
+      return sessionSelection2.open(target, show2, () => after(call("bot-open-part", { botId, sessionId: target })));
+    },
     // The follow starts before the ask: DSH can clear the view before the answer lands.
     newPart: async (botId) => {
       const follow = followFreshPart(botId, partFor(botId));

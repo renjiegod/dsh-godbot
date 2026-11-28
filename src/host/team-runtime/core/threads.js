@@ -23,7 +23,11 @@ export function currentConversationParts(bot, sessionId) {
 }
 
 // Each live thread can also hold archived conversations behind a New session or
-// session-selection boundary. Only the contiguous parts share a conversation.
+// session-selection boundary. Only the contiguous parts share a conversation: a handoff
+// adds a part to it, and the user sees one conversation. Its first part names it (`id`)
+// for as long as it lasts, so the ID the user copies outlives every handoff; `sessionId`
+// is its head, the part it goes on in. `current` marks the conversation on screen,
+// `background` one that goes on beside it.
 export function ownConversations(bot) {
   if (bot === undefined) return []
   const open = []
@@ -33,14 +37,19 @@ export function ownConversations(bot) {
     for (const segment of thread.segments ?? []) {
       parts.push(segment.sessionId)
       if (!endsConversation(segment)) continue
-      archived.push({ sessionId: segment.sessionId, parts, endedAt: segment.endedAt ?? 0 })
+      archived.push({ id: parts[0], sessionId: segment.sessionId, parts, endedAt: segment.endedAt ?? 0 })
       parts = []
     }
     const sessionId = thread === bot ? currentSession(bot) : thread.sessionId
-    open.push({ sessionId, parts: [...parts, sessionId] })
+    parts.push(sessionId)
+    open.push({ id: parts[0], sessionId, parts, ...(thread === bot ? { current: true } : { background: true }) })
   }
   return [...open, ...archived.sort((a, b) => b.endedAt - a.endedAt)]
 }
+
+// The conversation a part belongs to, whichever of its parts names it.
+export const conversationOf = (bot, partId) => (partId === undefined ? undefined
+  : ownConversations(bot).find(conversation => conversation.parts.includes(partId)))
 
 export function conversationHead(bot, partId) {
   if (partId === undefined) return undefined
@@ -116,17 +125,53 @@ export function addBackgroundConversation(bot, sessionId, now = Date.now()) {
   ;(bot.openParts ??= []).push({ sessionId, segments: [], startedAt: now, threadStartedAt: now })
 }
 
-export function reopenBackgroundConversation(bot, sessionId, now = Date.now()) {
-  const place = earlierPlace(bot, sessionId)
-  if (place === undefined || !endsConversation(place.segments[place.at])) return false
+// Takes a whole archived conversation out of the chain it sits in. The conversations on
+// either side of it share no part with it, so the chain needs no new seam; a chain that
+// loses its first conversation begins where that one ended. Returns the parts before its
+// head, and when it began.
+function takeConversation(bot, place) {
   const { segments, at } = place
   const owner = place.thread === 'current' ? bot : bot.openParts[place.index]
   const floor = sessionFloor(segments, at)
-  const startedAt = floor > 0 ? segments[floor - 1].endedAt : owner.threadStartedAt ?? bot.createdAt
-  const earlier = segments.splice(floor, at - floor + 1)
-  const head = earlier.pop()
+  const begun = floor > 0 ? segments[floor - 1].endedAt : owner.threadStartedAt ?? bot.createdAt
+  const parts = segments.splice(floor, at - floor + 1)
+  const head = parts.pop()
   if (floor === 0 && Number.isFinite(head.endedAt)) owner.threadStartedAt = head.endedAt
-  ;(bot.openParts ??= []).push({ sessionId, segments: earlier, startedAt: now, ...threadBegun(startedAt) })
+  return { earlier: parts, begun }
+}
+
+const archivedPlace = (bot, head) => {
+  const place = earlierPlace(bot, head)
+  return place !== undefined && endsConversation(place.segments[place.at]) ? place : undefined
+}
+
+export function reopenBackgroundConversation(bot, sessionId, now = Date.now()) {
+  const place = archivedPlace(bot, sessionId)
+  if (place === undefined) return false
+  const { earlier, begun } = takeConversation(bot, place)
+  ;(bot.openParts ??= []).push({ sessionId, segments: earlier, startedAt: now, ...threadBegun(begun) })
+  return true
+}
+
+// Opening an archived conversation makes it current with every part it has, so a
+// conversation Godbot moved on to a fresh part opens as the one conversation it is, at
+// its head. The conversation that was current is archived at the end of its chain, or,
+// while it works (`busy`), goes on in the background with its chain, its turn untouched,
+// as a New session leaves it. Returns false for a part that heads no archived
+// conversation.
+export function openArchivedConversation(bot, head, { busy = false, now = Date.now() } = {}) {
+  const place = archivedPlace(bot, head)
+  if (place === undefined) return false
+  const { earlier, begun } = takeConversation(bot, place)
+  if (busy) {
+    ;(bot.openParts ??= []).push({ sessionId: currentSession(bot), segments: bot.segments ?? [], startedAt: now, ...threadBegun(bot.threadStartedAt) })
+    bot.segments = earlier
+    if (Number.isFinite(begun)) bot.threadStartedAt = begun
+    else delete bot.threadStartedAt
+  } else {
+    ;(bot.segments ??= []).push({ sessionId: currentSession(bot), endedAt: now, cut: true }, ...earlier)
+  }
+  bot.sessionId = head
   return true
 }
 
@@ -172,56 +217,6 @@ export function earlierPlace(bot, sessionId) {
     if (found !== -1) return { thread: 'open', index, at: found, segments: part.segments }
   }
   return undefined
-}
-
-// A chain without one of its parts. The parts on either side of it never followed each
-// other, so the one before it is marked `cut`: pages of the part after it stop there.
-const withoutPart = (segments, at) => segments.flatMap((segment, index) => (index === at ? [] : index === at - 1 ? [{ ...segment, cut: true }] : [segment]))
-
-// Takes an earlier part out of its chain. A chain that loses its first part now begins
-// where that part ended, which is when the next one began. Returns when the part itself
-// began.
-function takeOut(bot, place) {
-  const chainBegun = place.thread === 'current' ? bot.threadStartedAt : bot.openParts[place.index].threadStartedAt
-  const begun = place.at > 0 ? place.segments[place.at - 1]?.endedAt : chainBegun
-  const restBegun = place.at === 0 ? place.segments[0]?.endedAt : chainBegun
-  const rest = withoutPart(place.segments, place.at)
-  if (place.thread === 'current') {
-    bot.segments = rest
-    if (Number.isFinite(restBegun)) bot.threadStartedAt = restBegun
-  } else {
-    bot.openParts[place.index] = { ...bot.openParts[place.index], segments: rest, ...threadBegun(restBegun) }
-  }
-  return begun
-}
-
-// Opening an earlier part while the current one runs: the running part goes on in the
-// background, its turn untouched, with its own chain, as a New session leaves it. The
-// part opened leaves the chain it sat in and becomes current as a thread of its own,
-// begun when the part itself began. Returns false for a part that is in no chain.
-export function openEarlierBeside(bot, sessionId, now = Date.now()) {
-  const place = earlierPlace(bot, sessionId)
-  if (place === undefined) return false
-  const begun = takeOut(bot, place)
-  bot.openParts ??= []
-  bot.openParts.push({ sessionId: currentSession(bot), segments: bot.segments ?? [], startedAt: now, ...threadBegun(bot.threadStartedAt) })
-  bot.sessionId = sessionId
-  bot.segments = []
-  if (Number.isFinite(begun)) bot.threadStartedAt = begun
-  else delete bot.threadStartedAt
-  return true
-}
-
-// Opening an earlier part of a background thread while the current part is idle: it
-// leaves that chain, and the current part joins the current chain's earlier parts in
-// its place. Returns false for a part that is in no background chain.
-export function openEarlierOfThread(bot, sessionId, now = Date.now()) {
-  const place = earlierPlace(bot, sessionId)
-  if (place?.thread !== 'open') return false
-  takeOut(bot, place)
-  ;(bot.segments ??= []).push({ sessionId: currentSession(bot), endedAt: now, cut: true })
-  bot.sessionId = sessionId
-  return true
 }
 
 // Every session this Bot keeps outside its current thread, for cleanup, memory and the

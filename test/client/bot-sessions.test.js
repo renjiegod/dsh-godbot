@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { backgroundRunning, botSessions, conversationTitle, documentTitle, lastActivity, ownPartIds, sessionLabel, sessionMeta, shortList, useBotSessionRows, worksInBackground } from '../../src/client/team-ui/bot-sessions.js'
+import { backgroundRunning, botSessions, conversationOfPart, conversationTitle, documentTitle, lastActivity, ownPartIds, sessionLabel, sessionMeta, shortList, useBotSessionRows, worksInBackground } from '../../src/client/team-ui/bot-sessions.js'
 
 // The Codex Bot from the report as the host lists it: p4 current and running, p5 a
 // busy-time part nobody talked in, p6 another one still running in the background with
@@ -21,10 +21,36 @@ const roster = {
 test('every session of the chat is listed newest first, background chains included', () => {
   const entries = botSessions(bot, roster)
   assert.deepEqual(entries.map(entry => entry.id), ['p6', 'p4', 'p3', 'p2', 'p0', 'p1'], 'the empty busy-time part is left out')
-  assert.deepEqual(entries.find(entry => entry.id === 'p4'), { id: 'p4', number: 5, current: true, background: false, running: true, waiting: false, title: 'continue working on issues/2020' })
+  assert.deepEqual(entries.find(entry => entry.id === 'p4'), { id: 'p4', head: 'p4', parts: ['p4'], number: 5, current: true, background: false, running: true, waiting: false, title: 'continue working on issues/2020' })
   assert.equal(entries.find(entry => entry.id === 'p6').background, true)
   assert.equal(entries.find(entry => entry.id === 'p3').waiting, true)
   assert.equal(entries.find(entry => entry.id === 'p0').number, 2)
+})
+
+// The report: Godbot moved the chat on to a fresh part (eec) while the user read the
+// first one (7ec). The host lists them as one conversation, so the list shows one session
+// named after the first prompt, its ID stays the first part's, and it opens at eec.
+test('a conversation Godbot moved on to a fresh part is one session with its first ID', () => {
+  const moved = {
+    id: 'bot', name: 'Codex', sessionId: 'eec', parts: ['old', '7ec'], partOrder: ['old', '7ec', 'eec'],
+    conversations: [
+      { id: '7ec', head: 'eec', parts: ['7ec', 'eec'], current: true },
+      { id: 'old', head: 'old', parts: ['old'] },
+    ],
+  }
+  const titles = { partTitles: { old: 'earlier chat', '7ec': 'integrate the work board', eec: 'is publish finished' }, partsRunning: { eec: true }, questions: { eec: { callId: 'c' } } }
+  const entries = botSessions(moved, titles)
+  assert.deepEqual(entries.map(({ id, head, number, current, running, waiting, title }) => [id, head, number, current, running, waiting, title]), [
+    ['7ec', 'eec', 2, true, true, true, 'integrate the work board'],
+    ['old', 'old', 1, false, false, false, 'earlier chat'],
+  ])
+  assert.equal(conversationOfPart(moved, 'eec').id, '7ec', 'the ID to copy is the conversation\'s')
+  assert.equal(conversationOfPart(moved, '7ec').head, 'eec', 'any part opens the conversation at its head')
+  assert.equal(conversationOfPart(moved, 'nowhere'), undefined)
+  assert.equal(conversationTitle('eec', { bot: moved, roster: titles }), 'integrate the work board')
+  const byId = { '7ec': { title: 'Release check', updatedAt: 100 }, eec: { title: 'Codex', updatedAt: 300 }, old: { updatedAt: 50 } }
+  const rows = useBotSessionRows(moved, titles, select => select({ byId }))
+  assert.deepEqual(rows.map(({ id, rowTitle, at }) => [id, rowTitle, at]), [['7ec', 'Release check', 300], ['old', undefined, 50]])
 })
 
 test('a session is named by its first prompt, else by its own title, else New session or its number', () => {

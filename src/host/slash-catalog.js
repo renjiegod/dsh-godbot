@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path'
 import { createInterface } from 'node:readline'
 import { cleanEnv, findExecutable, refreshSearchDirs, spawnAgent, terminateChild } from '../drivers/external/discover.js'
 import { JsonRpcPeer } from '../drivers/external/jsonrpc.js'
+import { CLAUDE_SCHEDULING_SKILLS } from '../drivers/external/native-schedulers.js'
 
 const drivers = {
   claude: ['claude', []],
@@ -64,6 +65,8 @@ function menu(agent, advertised) {
     if (!validName.test(name) || names.has(name)) continue
     // In Codex "/review" belongs to the TUI even if a skill is also named review.
     if (agent === 'codex' && entry.skillPath && Object.hasOwn(terminal.codex, name)) continue
+    // A Claude Code Bot runs without its own schedulers; it schedules with automation.
+    if (agent === 'claude' && CLAUDE_SCHEDULING_SKILLS.includes(name)) continue
     names.add(name)
     const description = (typeof entry.description === 'string' && entry.description) ||
       (Object.hasOwn(terminal[agent] ?? {}, name) ? terminal[agent][name] : '')
