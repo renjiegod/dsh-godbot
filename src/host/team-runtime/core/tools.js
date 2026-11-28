@@ -331,6 +331,11 @@ export function install(rt) {
         const send = () => callInGroup(exec, room, sender, target, text.trim())
         return request === undefined ? await send() : answer(await rt.admitRequest(request, send))
       }
+      const requestedFollowup = args.work_intent === 'follow-up' && args.work_item_id
+        ? rt.workTracking?.followup(args.work_item_id, sender.id, target.id) : undefined
+      const boundPart = requestedFollowup && conversationHead(target, requestedFollowup.sessionId)
+      if (requestedFollowup && (!boundPart || newConversation || namedPart && namedPart !== boundPart))
+        refuse('The work item belongs to a different conversation. Send the follow-up to its existing conversation.')
       const posted = calledInPosts.get(exec.agent?.id)
       const postedIn = posted !== undefined && posted.turn === turnOf(exec) ? posted.calls.get(target.id) : undefined
       if (postedIn !== undefined) refuse(`Not sent: you called ${target.name} in "${postedIn}" in this turn, and it works on that there. Send each task one way only; to add to it, post in that group.`)
@@ -348,7 +353,7 @@ export function install(rt) {
         const fromPart = callerPart(exec).fromPart
         // The conversation this message belongs to, when one is known: named, the
         // handoff's origin, or named by session ID in the message.
-        const destination = newConversation ? undefined : rt.botMessageDestination(sender, target, { fromPart, named: namedPart, text })
+        const destination = newConversation ? undefined : rt.botMessageDestination(sender, target, { fromPart, named: boundPart ?? namedPart, text })
         const originPart = destination?.part
         const filename = `Message from ${sender.name}.txt`
         const original = await rt.attachLong(text, filename)

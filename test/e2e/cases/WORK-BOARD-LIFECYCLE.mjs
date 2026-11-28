@@ -153,6 +153,41 @@ export default async function check({ makeHost, candidate, note }) {
     const after = await inspect(first.id)
     assert.equal(after.lifecycleState, 'done')
     assert.equal(after.evidenceRevision, 2)
-    note('work-board-lifecycle', { parent: first.id, child: child.id, attempt: after.attempt, evidenceRevision: after.evidenceRevision })
+
+    const routeRequest = 'LIFECYCLE_ROUTE_REQUEST delegate an independent measurement'
+    const routeChild = 'LIFECYCLE_ROUTE_CHILD measure the final distance'
+    const followupRequest = 'LIFECYCLE_UPDATE_REQUEST send the missing input'
+    const addedInput = 'Use 525 millimeters for the measurement.'
+    let delegatedRoute = false, followedRoute = false, followupId
+    host.model.reply = (body, call) => {
+      const input = JSON.stringify(body.messages)
+      if (call.sessionId === lead.id) {
+        if (input.includes(followupRequest) && !followedRoute) {
+          followedRoute = true
+          return submit('message_bot', {
+            to: worker.name, message: addedInput, work_intent: 'follow-up', work_item_id: followupId, request_id: 'board-followup-route',
+          })
+        }
+        if (input.includes(routeRequest) && !delegatedRoute) {
+          delegatedRoute = true
+          return submit('message_bot', { to: worker.name, message: routeChild, work_intent: 'delegate', new_conversation: true })
+        }
+        return 'The request was sent to the verifier.'
+      }
+      if (input.includes(addedInput)) return 'The verified distance is 52.5 centimeters.'
+      return 'Thank you.'
+    }
+    await send(lead, routeRequest, 'board-followup-parent')
+    const routeCard = await until(() => find(routeChild), 'the follow-up target has a card')
+    const awaitingInput = await cardIn(routeCard.id, 'waiting')
+    followupId = awaitingInput.id
+    await host.restart()
+    await send(lead, followupRequest, 'board-followup-user')
+    const measured = await cardIn(followupId, 'review')
+    assert.equal(measured.execution.sessionId, awaitingInput.execution.sessionId)
+    assert.equal(measured.attempt, awaitingInput.attempt)
+    assert.equal(measured.evidence, 'The verified distance is 52.5 centimeters.')
+    note('work-board-lifecycle', { parent: first.id, child: child.id, attempt: after.attempt,
+      evidenceRevision: after.evidenceRevision, followup: measured.id, followupSession: measured.execution.sessionId })
   } finally { release() }
 }

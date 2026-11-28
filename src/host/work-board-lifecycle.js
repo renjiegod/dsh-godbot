@@ -4,6 +4,7 @@ import { turnOutcome, restartInterrupted } from './team-runtime/shared/turn-outc
 import { SOURCE_KIND, REPLY_KIND, BACKGROUND_ROLE, BOT_GOAL_ROLE, HANDOFF_ACK } from './team-runtime/core/constants.js'
 import { headOf, textOf } from './team-runtime/core/text.js'
 import { reminderText } from './team-runtime/core/schedules.js'
+import { conversationHead } from './team-runtime/core/threads.js'
 
 const edges = {
   planned: { queue: 'queued', wait: 'waiting', cancel: 'cancelled' },
@@ -796,9 +797,10 @@ export class WorkBoardLifecycle {
       if (existing) return existing
       let bound
       if (intent === 'follow-up' && validCard(args.workItemId)) {
-        bound = this.scoped(args.workItemId, args.toId, args.roomId)
-        const meta = bound && this.state(this.row(bound.number))
-        if (!meta || meta.work.requester !== args.fromId) throw denied()
+        const current = this.followup(args.workItemId, args.fromId, args.toId)
+        const bot = this.rt.botOf(args.toId)
+        if (!bot || conversationHead(bot, current.sessionId) !== args.sessionId) throw stale()
+        bound = current.binding
         this.bind.run(key, bound.number, bound.attempt)
         return bound
       }
@@ -808,6 +810,17 @@ export class WorkBoardLifecycle {
         source: args.roomId ? 'group' : 'delegation', parent, initiator: args.initiator,
       })
     })
+  }
+
+  followup(id, fromId, toId) {
+    const binding = this.scoped(id, toId)
+    const meta = binding && this.state(this.row(binding.number))
+    if (!meta || meta.work.requester !== fromId) throw denied()
+    const { work } = meta
+    if (!['queued', 'running', 'waiting'].includes(work.state)) throw stale()
+    const sessionId = work.execution?.sessionId ?? work.sessionId
+    if (!sessionId) throw stale()
+    return { binding, sessionId }
   }
 
   exchangeCard(exchangeId) {
