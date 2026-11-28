@@ -6,7 +6,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { install as installBtw } from './btw.js'
 import { install as installSide } from './side.js'
 import { handoffReply, questionReply, viewReply } from './parts.js'
-import { currentConversationParts, ownChatParts, threadCurrentOfPart } from './threads.js'
+import { currentConversationParts, ownChatParts, ownConversations, threadCurrentOfPart } from './threads.js'
 import { validateViewAnswer } from 'deep-view/core'
 import { COLORS, EXTRA_COLORS, HISTORY_TIMEOUT_MS, ROUTE } from './constants.js'
 import { dshRestart } from './dsh-restart.js'
@@ -109,9 +109,13 @@ export function install(rt) {
     mainBotId: state.mainBotIds[0] ?? null,
     mainBotIds: state.mainBotIds,
     // `sessionId` is the Bot's current own-chat part; `parts` its earlier ones.
+    // `conversations` are what the session lists show: each one's parts, oldest first,
+    // its head (the part it goes on in), and its ID, the first part's, which stays the
+    // same when Godbot moves the conversation on to a fresh part.
     // `waiting`: the Bot holds its greeting until the user picks its model or fixes
     // what failed it. `blocked`: the facts of a failure only the user can fix (turns.js).
-    bots: Object.values(state.bots).map(({ segments, kickoff, openParts, failoverHistory, ...bot }) => {
+    bots: Object.values(state.bots).map((stored) => {
+      const { segments, kickoff, openParts, failoverHistory, ...bot } = stored
       const tail = rt.chatTail(rt.chatOf(bot.id))
       // `openParts` are the parts opened while the Bot was busy: live, with their own
       // earlier parts, and each one's run state read from the live turns.
@@ -120,8 +124,11 @@ export function install(rt) {
         startedAt: part.startedAt ?? 0,
         parts: (part.segments ?? []).map(segment => segment.sessionId),
       }))
+      const conversations = ownConversations(stored).map(({ id, sessionId, parts, current, background }) => ({
+        id, head: sessionId, parts, ...(current ? { current: true } : {}), ...(background ? { background: true } : {}),
+      }))
       return {
-        ...bot, sessionId: rt.chatOf(bot.id), parts: (segments ?? []).map(segment => segment.sessionId),
+        ...bot, sessionId: rt.chatOf(bot.id), parts: (segments ?? []).map(segment => segment.sessionId), conversations,
         ...(open.length > 0 ? { openParts: open } : {}), ...(kickoff ? { waiting: true } : {}),
         // `engine` is the Bot's local-agent route, present only on abots.
         ...(rt.localAgentBadge?.(bot.model ?? bot.appliedModel) !== undefined ? { engine: rt.localAgentBadge(bot.model ?? bot.appliedModel) } : {}),

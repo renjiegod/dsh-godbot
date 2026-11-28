@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { conversationHead, earlierPlace, focusOpenPart, openEarlierBeside, openEarlierOfThread, ownChatParts, ownConversations, reopenBackgroundConversation, startOpenPart, threadOfPart, threadStart } from '../../src/host/team-runtime/core/threads.js'
-import { sessionFloor } from '../../src/host/team-runtime/core/parts.js'
+import { conversationHead, conversationOf, earlierPlace, focusOpenPart, openArchivedConversation, ownChatParts, ownConversations, pushThreadPart, reopenBackgroundConversation, startOpenPart, threadStart } from '../../src/host/team-runtime/core/threads.js'
 
 const botWith = () => ({
   id: 'bot', createdAt: 1_000, sessionId: 'part-3',
@@ -81,51 +80,56 @@ test('an earlier part is found in the current chain or in a background one', () 
   assert.deepEqual(ownChatParts({ id: 'fresh' }), ['fresh'])
 })
 
-test('opening an earlier part beside a running one leaves the running one going on with its chain', () => {
+test('a conversation keeps the ID of its first part when Godbot moves it on', () => {
   const bot = codexBot()
-  assert.equal(openEarlierBeside(bot, 'p3', 9_000), true)
-  assert.equal(bot.sessionId, 'p3', 'the part the user opened is current')
-  assert.deepEqual(bot.segments, [], 'it begins a thread of its own')
-  assert.equal(bot.threadStartedAt, 3_000, 'that thread began when the part did')
-  assert.deepEqual(bot.openParts, [
-    { sessionId: 'p5', segments: [], threadStartedAt: 4_500 },
-    { sessionId: 'p4', segments: [{ sessionId: 'p1', endedAt: 2_000, note: '## Goals' }, { sessionId: 'p2', endedAt: 3_000, fallback: 'manual', manual: true, cut: true }], startedAt: 9_000 },
+  assert.deepEqual(ownConversations(bot), [
+    { id: 'p4', sessionId: 'p4', parts: ['p4'], current: true },
+    { id: 'p5', sessionId: 'p5', parts: ['p5'], background: true },
+    { id: 'p3', sessionId: 'p3', parts: ['p3'], endedAt: 4_000 },
+    { id: 'p1', sessionId: 'p2', parts: ['p1', 'p2'], endedAt: 3_000 },
   ])
-  // The running part reads its own history, and the parts on either side of the one that
-  // left no longer page into each other.
-  assert.equal(threadOfPart(bot, 'p1')?.thread, 'open')
-  assert.equal(threadStart(bot, 'p4'), undefined, 'the running thread still began with the Bot')
-  const running = [...bot.openParts[1].segments, { sessionId: 'p4' }]
-  assert.equal(sessionFloor(running, 2), 2)
-  // Every part is still one of the Bot's.
-  assert.deepEqual(ownChatParts(bot).toSorted(), ['p1', 'p2', 'p3', 'p4', 'p5'])
-  assert.equal(openEarlierBeside(bot, 'nowhere'), false)
+  assert.equal(conversationOf(bot, 'p2').id, 'p1')
+  assert.equal(conversationOf(bot, 'p1').sessionId, 'p2', 'any part names the conversation, which goes on in its head')
+  assert.equal(conversationOf(bot, 'nowhere'), undefined)
+  // A handoff adds a part; the conversation and its ID stay.
+  assert.ok(pushThreadPart(bot, 'p4', 'p6', { sessionId: 'p4', endedAt: 5_000, note: '## Goals' }))
+  assert.deepEqual(ownConversations(bot)[0], { id: 'p4', sessionId: 'p6', parts: ['p4', 'p6'], current: true })
+  assert.equal(conversationHead(bot, 'p4'), 'p6')
 })
 
-test('the first part of a chain opened beside a running one begins with its chain', () => {
+test('an archived conversation opens whole while the current one is idle', () => {
   const bot = codexBot()
-  bot.threadStartedAt = 1_200
-  assert.equal(openEarlierBeside(bot, 'p1', 9_000), true)
-  assert.equal(bot.threadStartedAt, 1_200)
-  assert.deepEqual(bot.openParts.at(-1).segments.map(segment => segment.sessionId), ['p2', 'p3'])
-  assert.equal(bot.openParts.at(-1).threadStartedAt, 2_000, 'the running thread now begins where the part that left it ended')
-  // Opening a part of that background chain beside the now running p1 moves p1 aside too.
-  assert.equal(openEarlierBeside(bot, 'p2', 9_500), true)
+  assert.equal(openArchivedConversation(bot, 'p1', { now: 9_000 }), false, 'a part before the head names no archived conversation to open')
+  assert.equal(openArchivedConversation(bot, 'p4', { now: 9_000 }), false, 'the current part is open already')
+  assert.equal(openArchivedConversation(bot, 'p2', { now: 9_000 }), true)
   assert.equal(bot.sessionId, 'p2')
-  assert.equal(bot.threadStartedAt, 2_000, 'it began when the part before it ended')
-  assert.deepEqual(bot.openParts.map(part => part.sessionId), ['p5', 'p4', 'p1'])
-  assert.deepEqual(bot.openParts[1].segments.map(segment => segment.sessionId), ['p3'])
-  assert.equal(bot.openParts[1].threadStartedAt, 3_000)
-  assert.equal(bot.openParts[2].threadStartedAt, 1_200, 'p1 took the start its chain had')
+  assert.deepEqual(bot.segments.map(({ sessionId, cut }) => [sessionId, cut === true]), [['p3', false], ['p4', true], ['p1', false]])
+  assert.equal(bot.threadStartedAt, 3_000, 'the chain lost its first conversation and begins where it ended')
+  assert.deepEqual(ownConversations(bot).map(({ id, sessionId, parts }) => [id, sessionId, parts]), [
+    ['p1', 'p2', ['p1', 'p2']], ['p5', 'p5', ['p5']], ['p4', 'p4', ['p4']], ['p3', 'p3', ['p3']],
+  ])
+  assert.deepEqual(ownChatParts(bot).toSorted(), ['p1', 'p2', 'p3', 'p4', 'p5'])
 })
 
-test('opening an earlier part of a background chain while idle archives the current part in the current chain', () => {
+test('an archived conversation opened while the current one works leaves that one going on', () => {
   const bot = codexBot()
-  bot.openParts[0].segments = [{ sessionId: 'o1', endedAt: 4_100 }, { sessionId: 'o2', endedAt: 4_200 }]
-  assert.equal(openEarlierOfThread(bot, 'p2', 9_000), false, 'a part of the current chain is not one')
-  assert.equal(openEarlierOfThread(bot, 'o2', 9_000), true)
+  assert.equal(openArchivedConversation(bot, 'p2', { busy: true, now: 9_000 }), true)
+  assert.equal(bot.sessionId, 'p2')
+  assert.deepEqual(bot.segments.map(segment => segment.sessionId), ['p1'], 'the conversation keeps its earlier part')
+  assert.equal(bot.threadStartedAt, 1_000, 'its thread began when its first part did')
+  assert.deepEqual(bot.openParts.at(-1), { sessionId: 'p4', segments: [{ sessionId: 'p3', endedAt: 4_000, fallback: 'manual', manual: true }], startedAt: 9_000, threadStartedAt: 3_000 })
+  assert.deepEqual(ownConversations(bot).map(({ id, sessionId, current, background }) => [id, sessionId, current ?? background]), [
+    ['p1', 'p2', true], ['p4', 'p4', true], ['p5', 'p5', true], ['p3', 'p3', undefined],
+  ])
+})
+
+test('an archived conversation of a background chain opens with its parts', () => {
+  const bot = codexBot()
+  bot.openParts[0].segments = [{ sessionId: 'o1', endedAt: 4_100 }, { sessionId: 'o2', endedAt: 4_200, manual: true }]
+  assert.equal(openArchivedConversation(bot, 'o2', { now: 9_000 }), true)
   assert.equal(bot.sessionId, 'o2')
-  assert.deepEqual(bot.openParts[0].segments, [{ sessionId: 'o1', endedAt: 4_100, cut: true }])
-  assert.deepEqual(bot.segments.at(-1), { sessionId: 'p4', endedAt: 9_000, cut: true })
-  assert.deepEqual(ownChatParts(bot).toSorted(), ['o1', 'o2', 'p1', 'p2', 'p3', 'p4', 'p5'])
+  assert.deepEqual(bot.openParts[0].segments, [])
+  assert.equal(bot.openParts[0].threadStartedAt, 4_200)
+  assert.deepEqual(bot.segments.slice(-2), [{ sessionId: 'p4', endedAt: 9_000, cut: true }, { sessionId: 'o1', endedAt: 4_100 }])
+  assert.deepEqual(conversationOf(bot, 'o2'), { id: 'o1', sessionId: 'o2', parts: ['o1', 'o2'], current: true })
 })

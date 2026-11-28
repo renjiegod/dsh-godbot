@@ -31,37 +31,58 @@ export function backgroundRunning(bot, roster, turns) {
 // an older session changes which one is current, not this, so the Bot stays in place.
 export const lastActivity = (bot, stamps) => Math.max(0, ...ownPartIds(bot).map(id => stamps[id] ?? 0)) || bot.createdAt
 
-// Every session of a Bot's own chat: the current one, each one going on in the
-// background, and the earlier ones of every chain, in reverse creation order. A session
-// nobody talked in is left out, unless it is current or still running.
-// `number` counts sessions in the order they were made; `title` is the first thing the
-// user asked in it, as the host reads it (`roster.partTitles`).
+// The conversations of a Bot's own chat, as the host groups its parts
+// (`bot.conversations`): each with its ID (its first part's, which stays the same when
+// Godbot moves the conversation on to a fresh part), its head (the part it goes on in)
+// and its parts, oldest first. A host that sends none lists every part on its own.
+export function botConversations(bot) {
+  if (Array.isArray(bot?.conversations)) return bot.conversations
+  return ownPartIds(bot).map(id => ({ id, head: id, parts: [id] }))
+}
+
+// The conversation a part belongs to, whichever of its parts it is.
+export const conversationOfPart = (bot, sessionId) => (bot === undefined || sessionId === undefined ? undefined
+  : botConversations(bot).find(conversation => conversation.parts.includes(sessionId)))
+
+// Every session of a Bot's own chat, one per conversation: the current one, each one
+// going on in the background, and the earlier ones of every chain, in reverse creation
+// order. A conversation Godbot moved on to a fresh part is one session. One nobody
+// talked in is left out, unless it is current or still running.
+// `id` is the conversation's, to copy; `head` the part to open. `number` counts sessions
+// in the order they were made; `title` is the first thing the user asked in it, as the
+// host reads it (`roster.partTitles`).
 export function botSessions(bot, roster) {
   const current = currentPart(bot)
   const empty = new Set(roster.emptyParts?.[bot.id] ?? [])
   const running = roster.partsRunning ?? {}
   const background = new Set((bot.openParts ?? []).map(part => part.sessionId))
-  const ids = ownPartIds(bot)
+  const conversations = botConversations(bot)
+  const ids = new Set(conversations.map(conversation => conversation.id))
   // The host orders parts by when DSH made them; one it has not ordered yet comes last.
-  const order = [...(bot.partOrder ?? []), ...[...ids].reverse()].filter((id, index, list) => list.indexOf(id) === index)
+  const order = [...(bot.partOrder ?? []), ...ownPartIds(bot).toReversed()]
+    .filter((id, index, list) => ids.has(id) && list.indexOf(id) === index)
   const numbers = new Map(order.map((id, index) => [id, index + 1]))
-  return ids
-    .filter(id => id === current || running[id] === true || !empty.has(id))
-    .map(id => ({
+  return conversations
+    .filter(({ parts }) => parts.includes(current) || parts.some(id => running[id] === true || !empty.has(id)))
+    .map(({ id, head, parts }) => ({
       id,
+      head,
+      parts,
       number: numbers.get(id),
-      current: id === current,
-      background: background.has(id),
-      running: running[id] === true,
-      waiting: roster.questions?.[id] !== undefined,
-      title: roster.partTitles?.[id] ?? '',
+      current: parts.includes(current),
+      background: background.has(head),
+      running: parts.some(part => running[part] === true),
+      waiting: parts.some(part => roster.questions?.[part] !== undefined),
+      title: parts.map(part => roster.partTitles?.[part]).find(title => typeof title === 'string' && title !== '') ?? '',
     }))
     .sort((a, b) => (b.number ?? 0) - (a.number ?? 0))
 }
 
-const sessionDetails = row => {
-  const at = row?.updatedAt ?? row?.createdAt
-  return { rowTitle: row?.title, at: Number.isFinite(at) && at > 0 ? at : 0 }
+// A row's DSH details: the title its first part was made with, and its latest activity
+// in any of its parts.
+const sessionDetails = (byId, entry) => {
+  const stamps = entry.parts.map(part => byId?.[part]).map(row => row?.updatedAt ?? row?.createdAt).filter(at => Number.isFinite(at) && at > 0)
+  return { rowTitle: byId?.[entry.id]?.title ?? byId?.[entry.head]?.title, at: stamps.length > 0 ? Math.max(...stamps) : 0 }
 }
 const detailsEqual = (a, b) => a.length === b.length && a.every((row, index) => row.rowTitle === b[index].rowTitle && row.at === b[index].at)
 const runningRank = entry => Number(entry.running && !entry.waiting)
@@ -70,7 +91,7 @@ const runningRank = entry => Number(entry.running && !entry.waiting)
 // display. The creation number breaks ties, including when there is no DSH summary.
 export function useBotSessionRows(bot, roster, useSessions) {
   const entries = botSessions(bot, roster)
-  const details = useSessions(list => entries.map(entry => sessionDetails(list.byId?.[entry.id])), detailsEqual)
+  const details = useSessions(list => entries.map(entry => sessionDetails(list.byId, entry)), detailsEqual)
   return entries
     .map((entry, index) => ({ ...entry, ...details[index] }))
     .sort((a, b) => runningRank(b) - runningRank(a) || b.at - a.at || b.number - a.number)
@@ -96,7 +117,7 @@ export function conversationTitle(sessionId, { bot, room, roster, title } = {}) 
   if (bot) {
     const sessions = botSessions(bot, roster ?? {})
     const partIndex = (bot.partOrder ?? []).indexOf(sessionId)
-    const entry = sessions.find(e => e.id === sessionId) ?? {
+    const entry = sessions.find(e => e.parts.includes(sessionId)) ?? {
       id: sessionId,
       number: partIndex >= 0 ? partIndex + 1 : 1,
       current: currentPart(bot) === sessionId,

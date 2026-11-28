@@ -29,7 +29,7 @@ import { pageThinkingMs } from './thinking.js'
 import { mobileToolRows, openChatPage, withInterruptedAttempts, withLiveAttempt } from '../mobile-tool-timeline.js'
 import { canBeUpdateRestart, turnOutcome } from '../shared/turn-outcome.js'
 import { viaOf } from '../shared/im-platforms.js'
-import { addBackgroundConversation, conversationHead, currentConversationParts, earlierPlace, focusOpenPart, isOpenPart, openEarlierBeside, openEarlierOfThread, ownChatSessions, pushThreadPart, reopenBackgroundConversation, sessionFloor, startOpenPart, successorOfMovedPart, threadCurrent, threadCurrentOfPart, threadOf, threadOfPart, threadStart } from './threads.js'
+import { addBackgroundConversation, conversationHead, currentConversationParts, focusOpenPart, isOpenPart, openArchivedConversation, ownChatSessions, pushThreadPart, reopenBackgroundConversation, sessionFloor, startOpenPart, successorOfMovedPart, threadCurrent, threadCurrentOfPart, threadOf, threadOfPart, threadStart } from './threads.js'
 import { firstPrompt, partTitle, requestTitle } from './part-titles.js'
 import { checkShownView, normalizeView, readViewReply, viewCardText, viewReply, viewReplyText } from 'deep-view/core'
 
@@ -2483,8 +2483,7 @@ export function install(rt) {
     }
   }
 
-  // Opening an earlier part again: it becomes the current one and the part that
-  // was current joins the earlier ones where it sat.
+  // Opening a conversation from the session list. Picks run one after another per Bot.
   async function switchPart(botId, partId) {
     await rt.load()
     // Each request must read the current part after the previous switch has
@@ -2499,33 +2498,36 @@ export function install(rt) {
     }
   }
 
+  // Any part of a conversation names it, and the conversation opens whole, at its head:
+  // one Godbot moved on to a fresh part stays the one conversation the user sees, with
+  // the same ID. False when it is the conversation on screen already.
   async function selectPart(botId, partId) {
     const bot = rt.botOf(botId)
     if (bot === undefined) throw Object.assign(new Error('Unknown Bot'), { code: 'bot/not-found' })
     const current = rt.chatOf(botId)
-    if (partId === current) return false
+    const head = conversationHead(bot, partId)
+    if (head === undefined) throw Object.assign(new Error('Unknown part'), { code: 'bot/not-found' })
+    if (head === current) return false
     // A New session on its way is about to be the current part; the pick waits for it.
     if (newParts.has(botId)) throw Object.assign(new Error('A new session is starting; try again in a moment'), { code: 'bot/busy' })
-    // A part opened while the Bot was busy is live. Making it current swaps the two
-    // threads; both stay live and neither is archived or stopped.
-    if (isOpenPart(bot, partId)) {
-      focusOpenPart(bot, partId)
+    // A conversation opened while the Bot was busy is live. Making it current swaps the
+    // two threads; both stay live and neither is archived or stopped.
+    if (isOpenPart(bot, head)) {
+      focusOpenPart(bot, head)
       await rt.applyModel(bot, { force: true }).catch(error => rt.warn('godbot: model for %s not applied: %s', bot.name, error))
-      await rt.applyPermission(bot, partId, undefined).catch(() => {})
+      await rt.applyPermission(bot, head, undefined).catch(() => {})
       await rt.save()
       return true
     }
-    // An earlier part, of the current thread or of one going on in the background.
-    if (earlierPlace(bot, partId) === undefined) throw Object.assign(new Error('Unknown part'), { code: 'bot/not-found' })
-    // DSH turns away every step of an archived Session and every task aimed at it, so
-    // the part leaves the archive before it becomes current.
-    const wasArchived = ctx.workspaceRegistry.archivedSessionIds.includes(partId)
-    await ctx.workspaceRegistry.unarchiveSession(partId)
-    const place = earlierPlace(bot, partId)
-    if (rt.botOf(botId) !== bot || rt.chatOf(botId) !== current || place === undefined || newParts.has(botId)) {
-      if (wasArchived && rt.pastOwners.get(partId)?.botId === botId) {
-        await ctx.workspaceRegistry.archiveSession(partId)
-          .catch(error => rt.warn('godbot: earlier part %s not archived: %s', partId, error))
+    // An archived conversation, of the current thread or of one going on in the
+    // background. DSH turns away every step of an archived Session and every task aimed
+    // at it, so its head leaves the archive before it becomes current.
+    const wasArchived = ctx.workspaceRegistry.archivedSessionIds.includes(head)
+    await ctx.workspaceRegistry.unarchiveSession(head)
+    if (rt.botOf(botId) !== bot || rt.chatOf(botId) !== current || conversationHead(bot, partId) !== head || newParts.has(botId)) {
+      if (wasArchived && rt.pastOwners.get(head)?.botId === botId) {
+        await ctx.workspaceRegistry.archiveSession(head)
+          .catch(error => rt.warn('godbot: earlier part %s not archived: %s', head, error))
       }
       throw Object.assign(new Error('Another session became current meanwhile; open this one again'), { code: 'bot/busy' })
     }
@@ -2534,28 +2536,17 @@ export function install(rt) {
     // and its tasks, cards and schedules stay with it. So does a part whose CLI still
     // works with no turn running: archived, the reply the CLI gives when its background
     // task ends would have nowhere to show. Only an idle part is archived.
-    if (switches.has(current) || rt.live.get(current)?.turn !== undefined || cliWorks(current) || rt.activeBotGoal?.(current)) {
-      openEarlierBeside(bot, partId)
-      rt.chatOwners.set(partId, botId)
-      rt.pastOwners.delete(partId)
+    const busy = switches.has(current) || rt.live.get(current)?.turn !== undefined || cliWorks(current) || rt.activeBotGoal?.(current) === true
+    if (!openArchivedConversation(bot, head, { busy })) throw Object.assign(new Error('Unknown part'), { code: 'bot/not-found' })
+    rt.chatOwners.set(head, botId)
+    rt.pastOwners.delete(head)
+    if (busy) {
       await rt.applyModel(bot, { force: true }).catch(error => rt.warn('godbot: model for %s not applied: %s', bot.name, error))
-      await rt.applyPermission(bot, partId, undefined).catch(() => {})
+      await rt.applyPermission(bot, head, undefined).catch(() => {})
       await rt.save()
       return true
     }
-    if (place.thread === 'current') {
-      const segments = place.segments
-      segments.splice(place.at, 1)
-      // The swap leaves the thread out of order: the part that left takes the opened one's
-      // place, and the opened one follows the last earlier part. `cut` keeps pages of
-      // earlier parts (sessionFloor) from reading across either seam.
-      segments.splice(place.at, 0, { sessionId: current, endedAt: Date.now(), cut: true })
-      segments[segments.length - 1] = { ...segments.at(-1), cut: true }
-      bot.sessionId = partId
-    } else openEarlierOfThread(bot, partId)
     rt.chatOwners.delete(current)
-    rt.chatOwners.set(partId, botId)
-    rt.pastOwners.delete(partId)
     rt.pastOwners.set(current, { botId })
     // Marked as a switch until its tasks sit on the opened part and it is archived, so
     // the restart pass (handOnHeld) finishes a move that fails here.
@@ -2569,12 +2560,11 @@ export function install(rt) {
       delete state.views[current]
     }
     await rt.applyModel(bot, { force: true }).catch(error => rt.warn('godbot: model for %s not applied: %s', bot.name, error))
-    const room = undefined
-    await rt.applyPermission(bot, partId, room).catch(() => {})
+    await rt.applyPermission(bot, head, undefined).catch(() => {})
     await rt.save()
     // The stop that archiving runs removes the tasks still on the part, so they move first.
     try {
-      await rt.moveSchedules?.(current, partId)
+      await rt.moveSchedules?.(current, head)
       await ctx.workspaceRegistry.archiveSession(current, { stopActivity: true })
       delete state.switching[current]
       await rt.save()

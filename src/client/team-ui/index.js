@@ -15,6 +15,7 @@ import { installSettingsShell, SETTINGS_SHELL_CSS } from './settings-shell.js'
 import { frameLayout, readSidebar, writeSidebar, toggledPref } from './frame-layout.js'
 import { installFrameWatch } from './frame-watch.js'
 import { HeaderPill } from './header.js'
+import { conversationOfPart } from './bot-sessions.js'
 import { ComposerPlus, ComposerVoice, menuIcons } from './composer.js'
 import { CHATS_SOURCE, atSources } from './at-menu.js'
 import { BtwDock, BtwTurnTail } from './btw.js'
@@ -756,8 +757,14 @@ export function apply(ctx, godbot) {
     // Reopening an archived part can clear the shell's main view. Reserve the exact
     // destination before asking the Host to switch, then open it once it is live. A part
     // that runs takes input like the current one always does: the composer queues or
-    // steers, while the part the user left goes on in the background.
-    openPart: (botId, sessionId) => sessionSelection.open(sessionId, show, () => after(call('bot-open-part', { botId, sessionId }))),
+    // steers, while the part the user left goes on in the background. Any part of a
+    // conversation names it, and the conversation opens at its head with every part:
+    // the Host opens it whole (parts.js selectPart).
+    openPart: (botId, sessionId) => {
+      const bot = roster.getSnapshot().byId[botId]
+      const target = (bot === undefined ? undefined : conversationOfPart(bot, sessionId)?.head) ?? sessionId
+      return sessionSelection.open(target, show, () => after(call('bot-open-part', { botId, sessionId: target })))
+    },
     // The follow starts before the ask: DSH can clear the view before the answer lands.
     newPart: async (botId) => {
       const follow = followFreshPart(botId, partFor(botId))
