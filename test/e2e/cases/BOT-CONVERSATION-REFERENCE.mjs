@@ -27,8 +27,13 @@ export default async function botConversationReference({ makeHost, candidate, no
   let origin
   let publisherPart
   const tool = input => [{ type: 'tool_use', name: 'message_bot', input: { to: engineerName, ...input } }]
+  const lastInput = body => {
+    const content = body.messages?.findLast(message => message.role === 'user')?.content
+    return JSON.stringify((Array.isArray(content) ? content : [{ type: 'text', text: content ?? '' }]).map(block =>
+      block.type === 'text' ? { ...block, text: block.text?.replace(/\[Godbot work board\]\n\[[^\n]*\]/gu, '') } : block))
+  }
   host.model.reply = async body => {
-    const last = JSON.stringify(body.messages?.findLast(message => message.role === 'user')?.content ?? '')
+    const last = lastInput(body)
     if (last.includes('tool_result')) return 'Fixture acknowledged.'
     for (const [trigger, args] of followups) {
       if (!last.includes(trigger)) continue
@@ -55,7 +60,7 @@ export default async function botConversationReference({ makeHost, candidate, no
   const idle = id => until(async () => (await roster()).partsRunning?.[id] !== true, 'turn finished in ' + id)
   const send = (sessionId, text) => host.bot('send', { sessionId, text })
   const calls = (body, header = '') => until(() => host.model.calls.find(call => {
-    const last = JSON.stringify(call.body.messages?.findLast(message => message.role === 'user')?.content ?? '')
+    const last = lastInput(call.body)
     return last.includes(body) && last.includes(header)
   }), 'model received ' + body, 15_000)
   const toolResult = text => calls(text, 'tool_result')

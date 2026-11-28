@@ -484,7 +484,9 @@ export class WorkBoardLifecycle {
         const previousBinding = active.bindings.get(bound.number)
         const criteriaInInput = meta && (meta.criteria === this.safe(inputText(src ?? {}, textOf(message.content)), 8000)
           || (previousBinding?.requirements === meta.work.requirements && previousBinding.criteriaInInput))
-        active.bindings.set(bound.number, { ...bound, auxiliary, requirements: meta?.work.requirements, criteriaInInput })
+        const criteriaByReference = previousBinding?.criteriaByReference || src?.resumed === true || typeof src?.resumeOf === 'string'
+          || src?.kind === REPLY_KIND || ['resume', 'reply', BACKGROUND_ROLE].includes(src?.role)
+        active.bindings.set(bound.number, { ...bound, auxiliary, requirements: meta?.work.requirements, criteriaInInput, criteriaByReference })
       }
       return { ...message, source: { ...message.source, ...reference(bound) } }
     }).filter(Boolean))
@@ -773,14 +775,15 @@ export class WorkBoardLifecycle {
   prompt(sessionId) {
     const bound = this.workOf(sessionId)
     if (!bound.length) return ''
-    const context = bound.flatMap(({ number, attempt, criteriaInInput, requirements }) => {
+    const context = bound.flatMap(({ number, attempt, criteriaInInput, criteriaByReference, requirements }) => {
       const row = this.row(number)
       const meta = this.state(row) ?? JSON.parse(row.meta)
       const summary = row.summary && JSON.parse(row.summary)
       if (!summary || this.ownerOf(sessionId) !== summary.owner && row.kind === 'work') return []
       const task = row.kind === 'task' ? this.store.get('tasks', row.source_id) : undefined
-      const criteria = criteriaInInput && meta.work?.requirements === requirements
-        ? { criteriaInInput: true } : { title: summary.title, criteria: meta.criteria ?? task?.criteria }
+      const criteria = criteriaByReference ? { readCriteriaWith: 'work_context' }
+        : criteriaInInput && meta.work?.requirements === requirements ? { criteriaInInput: true }
+          : { title: summary.title, criteria: meta.criteria ?? task?.criteria }
       return [{ id: cardId(number), attempt, requirementsRevision: meta.work?.requirements ?? task?.boardRequirementsRevision,
         ...criteria, checkpoint: meta.work?.progress,
         waits: meta.work && Object.values(meta.work.waits).map(wait => wait.reason),
