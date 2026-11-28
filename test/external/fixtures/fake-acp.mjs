@@ -323,7 +323,8 @@ async function runPrompt(session, prompt, requestId) {
   update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'execute', status: 'in_progress', rawInput: { command: 'npm test' } })
   update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' })
   const suffix = images.length > 0 ? ` images=${JSON.stringify(images.map(block => ({ mimeType: block.mimeType, data: block.data })))}` : ''
-  finish(`ok: ${text.slice(0, 60)}${suffix}`)
+  const photoMarker = images.length ? /\bPHONE-image-\d+\b/u.exec(text)?.[0] : undefined
+  finish(`ok: ${photoMarker ?? text.slice(0, 60)}${suffix}`)
 }
 
 let rest = ''
