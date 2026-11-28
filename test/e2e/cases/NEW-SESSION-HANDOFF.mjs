@@ -22,6 +22,18 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
     const current = await chat()
     return current.items.some(item => item.kind === 'bot') && current.sessionId
   }, 'Codex greeted the user')
+  const log = () => host.bot('diagnostics-log')
+
+  // The CLI condenses its own context inside a turn and leaves the part far below the
+  // check line: it made the room itself, so the conversation stays in its part.
+  const replies = async () => (await chat()).items.filter(item => item.kind === 'bot').length
+  const answered = await replies()
+  await host.bot('send', { sessionId: first, text: 'Keep going on the fixture task self-compact' })
+  await until(async () => await replies() > answered && (await state()).partsRunning?.[first] !== true, 'Codex answered after condensing on its own')
+  await until(async () => (await log()).includes('The agent CLI condensed the conversation on its own'), 'the CLI compaction is in the diagnostics log')
+  await new Promise(resolve => setTimeout(resolve, 1_500))
+  assert.equal((await chat()).sessionId, first, 'a conversation the CLI condensed below the check line stays in its part')
+  assert.ok(!(await log()).includes('The conversation moved on to a fresh part'))
 
   // The fixture reports a context size past the hard limit after this turn.
   const prompt = 'Finish the Codex fixture task grow:430000'
@@ -41,6 +53,10 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
   assert.ok(continued.cursor, 'the handoff retained earlier messages in the same conversation')
   assert.ok((await chat(continued.cursor)).items.some(item => item.kind === 'user' && item.text === prompt))
   assert.notEqual((await state()).newSessions?.[bot.id], 'empty', 'the host counts messages before the handoff')
+  assert.ok((await log()).includes('The conversation moved on to a fresh part'), 'the move and its reason are in the diagnostics log')
+  const conversationOf = async part => (await state()).bots.find(item => item.id === bot.id).conversations.find(item => item.parts.includes(part))
+  assert.deepEqual(await conversationOf(continued.sessionId), { id: first, head: continued.sessionId, parts: [first, continued.sessionId], current: true },
+    'the handoff keeps one conversation with the first part\'s ID')
 
   await host.restart()
   await openFullTeam(host)
@@ -59,9 +75,13 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
   assert.equal(await host.bot('bot-new-part', { botId: bot.id }), false, 'an unused conversation still blocks a duplicate')
   assert.ok(!(await state()).emptyParts?.[bot.id]?.includes(first), 'the part with the original messages stays in the switcher')
 
+  // Opening the conversation by its ID opens it whole, at the part it went on in.
   assert.equal(await host.bot('bot-open-part', { botId: bot.id, sessionId: first }), true)
   const reopened = await chat()
-  assert.equal(reopened.sessionId, first)
-  assert.ok(reopened.items.some(item => item.kind === 'user' && item.text === prompt), 'the prior transcript is still readable')
+  assert.equal(reopened.sessionId, continued.sessionId, 'the conversation opens at its head')
+  assert.ok(reopened.cursor, 'its earlier part is still one page up')
+  assert.ok((await chat(reopened.cursor)).items.some(item => item.kind === 'user' && item.text === prompt), 'the prior transcript is still readable')
+  assert.deepEqual(await conversationOf(first), { id: first, head: continued.sessionId, parts: [first, continued.sessionId], current: true })
+  assert.equal(await host.bot('bot-open-part', { botId: bot.id, sessionId: first }), false, 'opening the conversation on screen changes nothing')
   note('new-session-after-handoff', { previous: first, continued: continued.sessionId, fresh: fresh.sessionId })
 }
