@@ -77,6 +77,18 @@ export function turnsOf(events) {
   return turns
 }
 
+// Godbot's own nudges: picking a turn up after a restart, and trying a failed turn again.
+// Each is about the moment it was sent. A turn of the same conversation that started
+// after it and ended took the conversation on from there, so the nudge is stale: sent at
+// a later start it would replay an old interruption into whatever the conversation is
+// doing by then. A turn a restart cut does not count; it is picked up again itself.
+const NUDGE_ROLES = new Set(['resume', 'continue'])
+export function staleNudge(item, events) {
+  if (!NUDGE_ROLES.has(item?.args?.role) || !Number.isFinite(item?.at)) return false
+  return turnsOf(events ?? []).some(turn => Number.isFinite(turn.since) && turn.since > item.at
+    && turn.reason !== undefined && !restartInterrupted(turn.reason) && !legacyNativeClose(turn.reason))
+}
+
 // The last turn that took up an exchange: what it said and how it ended. A turn cut
 // by a user steer keeps going in the turn that starts right after it, so the reason
 // that counts is the continuation's.
@@ -238,6 +250,31 @@ export function install(rt) {
       return
     }
   }
+  // The turn that took a delivery up. A turn can take one and end before it writes the
+  // message: a step that fails before its first request leaves no user/message, and the
+  // delivery would stay noted forever and go out again at every start, wherever its Bot
+  // goes on by then. So a delivery is settled when the turn that took it ends, however it
+  // ended; only a turn the restart cut keeps it, and the next start sends it again.
+  const claimQueued = (exchangeId, sessionId, turn) => {
+    for (const [key, list] of Object.entries(queued)) {
+      const at = list.findIndex(item => item.args.exchangeId === exchangeId)
+      if (at === -1) continue
+      if (list[at].claimed?.sessionId === sessionId && list[at].claimed.turn === turn) return
+      queued = { ...queued, [key]: list.with(at, { ...list[at], claimed: { sessionId, turn } }) }
+      persist()
+      return
+    }
+  }
+  const restartCut = (sessionId, reason, turn) => hostClosing() || restartInterrupted(reason)
+    || (legacyNativeClose(reason) && rt.executionHistory?.restartCheckpoint(sessionId, turn) !== undefined)
+  const settleClaimed = (sessionId, event) => {
+    const turn = event.data?.turn
+    if (!Number.isSafeInteger(turn) || restartCut(sessionId, event.data?.reason, turn)) return
+    const settled = Object.values(queued).flat()
+      .filter(item => item.claimed?.sessionId === sessionId && item.claimed.turn === turn)
+      .map(item => item.args.exchangeId)
+    for (const exchangeId of settled) forgetQueued(exchangeId)
+  }
   const noteQueued = (sessionId, args) => {
     if ((queued[sessionId] ?? []).some(item => item.args.exchangeId === args.exchangeId)) return
     queued = { ...queued, [sessionId]: [...(queued[sessionId] ?? []), { at: Date.now(), args }] }
@@ -301,6 +338,8 @@ export function install(rt) {
     persist()
   })
   ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
+    const exchangeId = message?.source?.kind === SOURCE_KIND ? message.source.exchangeId : undefined
+    if (typeof exchangeId === 'string' && Number.isSafeInteger(turn)) claimQueued(exchangeId, agent.id, turn)
     const item = inputs[agent.id]?.find(item => item.message.id === message.id)
     if (!item) return
     item.turn = turn
@@ -335,6 +374,7 @@ export function install(rt) {
       forgetQueued(event.data.source.exchangeId)
     }
     if (event.type === 'user/message' && event.data?.id) discardInput(id, item => item.message.id === event.data.id)
+    if (event.type === 'turn/end') settleClaimed(id, event)
     if (!rt.isBotSession(id)) return
     switch (event.type) {
       case 'turn/start': {
@@ -457,7 +497,8 @@ export function install(rt) {
   }
 
   async function resendQueued(sessionId, list, events) {
-    for (const { args } of list.toSorted((a, b) => Number(!!b.args.resumeOf) - Number(!!a.args.resumeOf))) {
+    for (const item of list.toSorted((a, b) => Number(!!b.args.resumeOf) - Number(!!a.args.resumeOf))) {
+      const { args } = item
       if (rt.inboxHas?.(args.exchangeId) || !rt.botOf(args.toId)) {
         forgetQueued(args.exchangeId)
         continue
@@ -472,6 +513,12 @@ export function install(rt) {
           : source?.exchangeId === args.exchangeId && source.replyTo === args.replyTo)
       }
       if (history.some(wasTaken)) { forgetQueued(args.exchangeId); continue }
+      if (staleNudge(item, history) || (target !== sessionId && staleNudge(item, await readDeliveryEvents(rt, sessionId) ?? []))) {
+        forgetQueued(args.exchangeId)
+        rt.noteFailure?.({ source: 'delivery', level: 'info', text: 'Godbot dropped a stale nudge instead of sending it again',
+          role: args.role, exchangeId: args.exchangeId, sessionId, target, resumeOf: args.resumeOf })
+        continue
+      }
       const agent = await rt.resolveAgent(target)
       if (!(queued[sessionId] ?? []).some(item => item.args.exchangeId === args.exchangeId)) continue
       const parked = [...agent.inbox.nextStep, ...agent.inbox.nextTurn].find(item => item.source?.exchangeId === args.exchangeId)
