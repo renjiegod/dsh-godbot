@@ -15,7 +15,7 @@ import { NewSessionButton } from './new-session.js'
 import { FailoverActivity } from './bot-failover.js'
 import { SessionMenu } from './session-menu.js'
 import { CopyIdButton } from './copy-id.js'
-import { conversationTitle, documentTitle, worksInBackground } from './bot-sessions.js'
+import { conversationOfPart, conversationTitle, documentTitle, worksInBackground } from './bot-sessions.js'
 import { GodbotModal } from '../modal.js'
 import { nativeTabs } from '../native-agent-target.js'
 import { viewBottom } from './motion.js'
@@ -234,11 +234,12 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
             ? h(BotHeaderModel, { key: bot.appliedModel ?? bot.model, bot, roster, actions, sessionId })
             : null,
           !away && failover ? h(FailoverActivity, { row: failover, roster, actions }) : null),
-        // The open conversation's ID, to copy when reporting a problem with it.
+        // The open conversation's ID, to copy when reporting a problem with it. A Bot's
+        // conversation keeps its first part's ID when Godbot moves it on to a fresh part.
         !away && roster?.ready !== false
           ? h('div', { className: 'gb-chat-title', title: conversationTitleValue || undefined },
             conversationTitleValue ? h('span', { className: 'gb-chat-title-text' }, conversationTitleValue) : null,
-            h(CopyIdButton, { id: sessionId }))
+            h(CopyIdButton, { id: (bot && conversationOfPart(bot, sessionId)?.id) ?? sessionId }))
           : null,
         !away && h('div', { className: 'gb-chat-tools' },
           // Start a fresh conversation with this Bot.

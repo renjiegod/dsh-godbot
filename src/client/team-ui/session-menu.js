@@ -63,7 +63,7 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
   const pick = (entry) => {
     close()
     if (entry.current) return
-    void Promise.resolve(actions.openPart(bot.id, entry.id)).catch(error => actions.reportError(error, 'open-session'))
+    void Promise.resolve(actions.openPart(bot.id, entry.head)).catch(error => actions.reportError(error, 'open-session'))
   }
   return h(Fragment, null,
     h('button', {
@@ -78,8 +78,9 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
     h('div', { className: 'bt-smenu-list' }, entries.map(entry => {
       const name = sessionLabel(entry, { bot, roster, rowTitle: entry.rowTitle })
       const meta = sessionMeta(entry, entry.at)
-      // Each row's ID can be copied for troubleshooting; the copy button sits beside
-      // the item, so picking and copying stay apart.
+      // Each row's ID can be copied for troubleshooting: the conversation's, which stays
+      // the same when Godbot moves it on to a fresh part. The copy button sits beside the
+      // item, so picking and copying stay apart.
       return h('div', { key: entry.id, className: 'bt-smenu-row', role: 'none', 'data-current': entry.current || undefined },
         h('button', {
           type: 'button', role: 'menuitemradio', 'aria-checked': entry.current,

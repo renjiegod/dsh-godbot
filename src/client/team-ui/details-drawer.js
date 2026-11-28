@@ -279,7 +279,7 @@ function BotSessions({ bot, part, run, useSessions, actions, roster }) {
           'aria-current': entry.current || undefined,
           className: `bt-agent-session${entry.current ? ' is-current' : ''}${entry.running ? ' is-running' : ''}`,
           title: [label, sessionTime(entry.at), hint].filter(Boolean).join('\n'),
-          onClick: entry.current ? undefined : () => run(actions.openPart(bot.id, entry.id)),
+          onClick: entry.current ? undefined : () => run(actions.openPart(bot.id, entry.head)),
         },
           h('span', { className: 'bt-agent-session-name' }, label),
           h('span', { className: 'bt-agent-session-meta', 'data-tone': meta.tone },
