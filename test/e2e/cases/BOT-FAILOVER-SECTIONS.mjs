@@ -229,8 +229,9 @@ else {
       note('room-reply-diagnostics', {
         handoff: roomHandoff,
         items: (await call('room-chat', { roomId: room.id })).items.map(({ kind, botId, event, text }) => ({ kind, botId, event, text })),
-        target: (await call('chat', { botId: outsider.id, sessionId: roomHandoff.targetSessionId }).catch(() => ({}))).items
+        target: (await call('chat', { botId: outsider.id, partId: roomHandoff.targetSessionId }).catch(() => ({}))).items
           ?.slice(-6).map(({ kind, botId, turn, text }) => ({ kind, botId, turn, text })),
+        diagnostics: host.diagnostics(),
       })
       throw error
     })

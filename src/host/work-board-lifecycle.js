@@ -327,7 +327,7 @@ export class WorkBoardLifecycle {
         return { number: row.number, attempt }
       }
       const comment = this.board.discussion.run.get(id)
-      if (comment?.bot_id === bot) {
+      if (comment && comment.bot_id === bot) {
         this.bind.run(sourceKey('exchange', id), comment.number, 0)
         return { number: comment.number, attempt: 0, auxiliary: true }
       }
@@ -381,6 +381,7 @@ export class WorkBoardLifecycle {
     const relay = source.kind === SOURCE_KIND
     const question = source.kind === REPLY_KIND
     if (!user && !schedule && !relay && !question) return undefined
+    if (relay && source.role === 'post') return undefined
     if (queued && !user && !schedule) return undefined
     const raw = textOf(message.content)
     if (schedule && raw.startsWith('[SCHEDULE CHANGE]\n')) return undefined

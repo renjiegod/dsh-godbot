@@ -256,6 +256,9 @@ export async function createHost({ scratch, browser, reportDir, note }, options 
       child = undefined
     },
     async restart() { await host.stop(); await host.start() },
+    diagnostics() {
+      return redact(output).split('\n').filter(line => /godbot|error|invalid|sqlite/iu.test(line)).slice(-25).join('\n').slice(-4500)
+    },
     async capture(name) {
       const path = join(reportDir, name + '.png')
       const secrets = page.locator('pre, input, textarea, [data-sensitive], [data-secret], [role=status]:has-text("仅显示一次"), [role=status]:has-text("邀请链接")')
