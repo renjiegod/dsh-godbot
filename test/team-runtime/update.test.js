@@ -213,8 +213,12 @@ test('release notes keep published changes from generated and hand-written relea
   const notes = body => releaseDetails({ body }).notes
   assert.equal(notes([sourceNotice, "## What's Changed", '### Improvements',
     '* Show **Bot mentions** by @example in https://github.com/example/project/pull/1',
-    '- Keep [work](https://example.org/work) running', '  across restarts.', changelog,
-    '## New Contributors', '* @example made a first contribution'].join('\r\n')), 'Show Bot mentions\nKeep work running across restarts.')
+    '- Keep [work](https://example.org/work) running', '  across restarts.',
+    '## New Contributors', '* @example made their first contribution in https://github.com/example/project/pull/1',
+    changelog, '在左上角升级提示直接显示新版本改动。'].join('\r\n')),
+    'Show Bot mentions\nKeep work running across restarts.\n在左上角升级提示直接显示新版本改动。')
+  assert.equal(notes(['Restart is required.', '', "## What's Changed", '* Upgrade in place'].join('\n')),
+    'Restart is required.\nUpgrade in place')
   assert.equal(notes('# 更新说明\n\n修复侧栏。\n\n### 其他改进\n1. 支持键盘操作。\n2. 保留选中的会话。'),
     '修复侧栏。\n支持键盘操作。\n保留选中的会话。')
   assert.equal(notes([sourceNotice, '', changelog].join('\n')), '')

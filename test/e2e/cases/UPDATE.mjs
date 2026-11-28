@@ -119,10 +119,12 @@ export default async function UPDATE(suite) {
   const trap = join(scratch, 'update-reload-trap')
   const data = await readFile(next.path)
   const name = `dsh-godbot-${version}.tgz`
-  const changes = ['Highlight Bot mentions in the task board.', 'Keep active conversations when DSH restarts.']
+  const generated = ['Highlight Bot mentions in the task board.', 'Keep active conversations when DSH restarts.']
+  const extraNote = 'Read the release notes even if the release feed is temporarily unavailable after restart.'
+  const changes = [...generated, extraNote]
   const releaseBody = ['The corresponding source for the bundled Mac video encoder is attached.',
-    "## What's Changed", ...changes.map((change, i) => `* ${change} by @example in https://github.com/example/project/pull/${i + 1}`),
-    '', '**Full Changelog**: https://github.com/example/project/compare/v1...v2'].join('\n')
+    "## What's Changed", ...generated.map((change, i) => `* ${change} by @example in https://github.com/example/project/pull/${i + 1}`),
+    '', '**Full Changelog**: https://github.com/example/project/compare/v1...v2', '', extraNote].join('\n')
   const asked = []
   let published = false
   let heldAfterRestart = false
