@@ -749,7 +749,7 @@ export function BotPanel({ pane, leaving, room, overlay, roster, actions, useSes
         : view === 'work'
           ? h('div', { key: `work:${pane.id}:${work.botId}:${work.sessionId ?? ''}:${work.turn ?? ''}`, className: 'bt-panel-view' },
             h(MemberWorkView, { roomId: pane.id, at: work, roster, actions: panelActions, useWork }))
-          : h('div', { key: `details:${pane.id}:${pane.renaming ? 'rename' : ''}:${native ? 'native-agent' : pane.tab ?? ''}`, className: 'bt-panel-view' },
+          : h('div', { key: `details:${pane.id}:${pane.renaming ? 'rename' : ''}:${native ? 'native-agent' : pane.tab === 'settings' ? 'settings' : ''}`, className: 'bt-panel-view' },
             h(DetailsDrawer, {
               sessionId: pane.id, startRenaming: pane.renaming, startTab: pane.tab, terminalWorkItem: pane.terminalWorkItem, hasStrip,
               roster, actions: panelActions, useSessions, useSessionStatus, useActivity, useWork, useBrowserTabs, useBrowserPages, useComputer,

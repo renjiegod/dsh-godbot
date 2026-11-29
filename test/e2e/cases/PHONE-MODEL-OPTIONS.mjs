@@ -57,7 +57,7 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
     await ui.waitFor(nodes => !ui.find(nodes, 'Close team list', '关闭团队列表'), 'the team list to close')
     // The chat header opens the Bot's details, whose model trigger opens the sheet.
     await tap('open the Bot details', nodes => nodes.find(node => node.clickable && (node.desc === bot.name || node.desc.startsWith(bot.name + ', '))))
-    await ui.waitFor(nodes => ui.find(nodes, 'Edit Bot', '编辑 Bot'), 'the Bot details', { timeout: 60_000 })
+    await ui.waitFor(nodes => ui.find(nodes, 'View Bot work', '查看负责的工作'), 'the Bot details', { timeout: 60_000 })
     await tap('open the model sheet', named('Model', '模型'))
     // The sheet reads the CLI's catalog: the model's speeds appear once it has.
     await tap('pick Fast on Android', named('Fast', '快速'))

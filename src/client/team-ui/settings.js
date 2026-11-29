@@ -8,7 +8,7 @@ import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, Con
 import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
 import { useEscape } from './overlay-hooks.js'
-import { BotSettingsForm, Switch } from './bot-settings.js'
+import { Switch } from './bot-settings.js'
 import { Segmented, useGlide } from './motion.js'
 import { GroupSettingsForm, NewGroupForm } from './group-settings.js'
 import { CreateBot } from './create-bot.js'
@@ -265,9 +265,9 @@ function BotsPage({ roster, actions, run }) {
   return [
     h(MainBotsSection, { key: 'main', roster, actions, run }),
     h(MotionSection, { key: 'motion', roster, actions, run }),
-    creating ? h(CreateBot, { key: 'create', roster, actions, inline: true, onBack: () => setCreating(false), onCreated: bot => actions.openSettings('bots', bot.id) }) : null,
+    creating ? h(CreateBot, { key: 'create', roster, actions, inline: true, onBack: () => setCreating(false), onCreated: bot => actions.openBotDetails(bot.id) }) : null,
     h(SetSection, { key: 'bots', title: t('Bots · {count}', { count: roster.bots.length }), action: newBotBtn },
-      roster.bots.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-set-row', onClick: () => actions.openSettings('bots', bot.id) },
+      roster.bots.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-set-row', onClick: () => actions.openBotDetails(bot.id) },
         h('span', { className: 'bt-set-bot' },
           h(BotAvatar, { bot, size: 28, badge: false, live: false }),
           h('span', { className: 'bt-row-title' }, bot.name),
@@ -321,8 +321,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const run = promise => Promise.resolve(promise)
     .then(() => { setError(''); return true })
     .catch(failure => { setError(failure?.message ?? String(failure)); return false })
-  // A Bot or group deleted while its form is open leaves its page on the list.
-  const bot = page === 'bots' && id ? roster.byId[id] : undefined
+  // A group deleted while its form is open leaves its page on the list.
   const room = page === 'groups' && id ? roster.roomsById[id] : undefined
   const capabilityBot = page === 'capabilities' && id ? roster.byId[id] : undefined
   const pages = SETTINGS_PAGES.filter(([key]) => key !== 'models' || actions.providers !== undefined)
@@ -337,15 +336,15 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const usageShown = shown === 'usage' && !usageLimits
   const label = section ? section.label : advanced ? t('Advanced settings')
     : usageLimits ? t('Usage limits and fallback models') : t(pages.find(([key]) => key === shown)[1])
-  const back = capabilityBot ? t('Back to Bot settings') : bot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus || usageLimits ? t('All usage') : advanced ? t('Back to models') : null
+  const back = capabilityBot ? t('Back to details') : room ? t('Back to group chats') : usageFocus || usageLimits ? t('All usage') : advanced ? t('Back to models') : null
   const nav = useGlide(section ? `dsh:${section.id}` : shown, { axis: 'y' })
   // A page enters from the right when it is one level in, from the left when it comes
   // back out, and from below beside it. Usage keeps its own entrance and its data
   // across its own levels, so they share one page.
   const localAgentUsage = shown === 'local-agents' && id === 'usage'
   const agentPage = shown === 'local-agents' || shown === 'sandboxes'
-  const pageKey = `${shown}:${bot?.id ?? room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : agentPage ? id ?? '' : '')}`
-  const depth = bot || room || advanced || usageLimits ? 1 : 0
+  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : agentPage ? id ?? '' : '')}`
+  const depth = room || advanced || usageLimits ? 1 : 0
   const last = useRef({ key: pageKey, depth, move: 'up' })
   if (last.current.key !== pageKey) {
     last.current = { key: pageKey, depth, move: depth > last.current.depth ? 'in' : depth < last.current.depth ? 'out' : 'up' }
@@ -376,8 +375,8 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
         pages.filter(([key]) => LAST_PAGES.has(key)).map(([key, text]) => pageButton(key, text))),
       h('div', { className: 'bt-settings-main' },
         h('div', { className: 'bt-settings-head' },
-          back ? h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': back, title: back, onClick: () => capabilityBot ? actions.openSettings('bots', capabilityBot.id) : actions.openSettings(shown) }, h(ChevronLeftIcon)) : null,
-          h('h2', { key: bot?.id ?? room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : shown) }, bot?.name ?? room?.name ?? label),
+          back ? h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': back, title: back, onClick: capabilityBot ? close : () => actions.openSettings(shown) }, h(ChevronLeftIcon)) : null,
+          h('h2', { key: room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : shown) }, room?.name ?? label),
           h('div', { className: 'bt-settings-actions' },
             usageShown && !usageFocus ? h('button', {
               type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => actions.openSettings('local-agents', 'usage'),
@@ -400,8 +399,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
             openSandboxSettings: route => actions.openSettings('sandboxes', route),
           }) : null,
           shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: id, readOnly: roster.readOnly, run }) : null,
-          bot ? h('div', { className: 'bt-settings-form' }, h(BotSettingsForm, { key: bot.id, bot, roster, actions, run })) : null,
-          shown === 'bots' && !bot ? h(BotsPage, { roster, actions, run }) : null,
+          shown === 'bots' ? h(BotsPage, { roster, actions, run }) : null,
           shown === 'bot-models' ? h(BotModelsPage, { roster, actions, run, Section: SetSection }) : null,
           room ? h('div', { className: 'bt-settings-form' }, h(GroupSettingsForm, { key: room.id, room, roster, actions, run })) : null,
           shown === 'groups' && !room ? h(GroupsPage, { roster, actions, run }) : null,
