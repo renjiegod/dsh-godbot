@@ -27,6 +27,8 @@ export default async function check({ makeHost, candidate, note }) {
     return card.lifecycleState === status && card
   }, id + ' reaches ' + status)
 
+  const directTitle = 'LIFECYCLE_DIRECT Write a one-line review note'
+  const directReply = 'Both sample inputs are ready to review.'
   const title = 'LIFECYCLE_REQUEST verify the sample calculation'
   const childTitle = 'LIFECYCLE_CHILD verify the second addition'
   const independentTitle = 'Record the two verification cases for reuse'
@@ -35,7 +37,11 @@ export default async function check({ makeHost, candidate, note }) {
   const revisedEvidence = 'Revised evidence: 2 + 5 equals 7 and 3 + 4 equals 7.'
   let release
   const gate = new Promise(resolve => { release = resolve })
+  let allowOpen
+  const openGate = new Promise(resolve => { allowOpen = resolve })
+  let sawUnbound = false
   let sawGate = false
+  let initialSubmitted = false
   let delegated = false
   let ask = true
   let postedFirst = false
@@ -65,6 +71,11 @@ export default async function check({ makeHost, candidate, note }) {
       return 'Both checks are recorded on the work item.'
     }
     if (input.includes(title) && ask) {
+      if (!sawUnbound) {
+        sawUnbound = true
+        await openGate
+        return submit('work_open', { title, criteria: 'Verify 2 + 5 equals 7 and request a second check.' })
+      }
       if (!postedFirst) {
         postedFirst = true
         return submit('work_progress', { text: firstMilestone })
@@ -79,17 +90,30 @@ export default async function check({ makeHost, candidate, note }) {
       return submit('message_bot', { to: worker.name, message: childTitle, title: childTitle, work_intent: 'delegate',
         acceptance: 'Return a second equation that totals 7.', request_id: 'lifecycle-child-delivery' })
     }
-    if (input.includes('answer_to_pending_question') || input.includes('Verification evidence:'))
+    if (input.includes('answer_to_pending_question') || input.includes('Verification evidence:')) {
+      if (!initialSubmitted) {
+        initialSubmitted = true
+        return submit('work_submit', { summary: 'Verified: 2 + 5 equals 7.', requirements_revision: 1 })
+      }
       return 'Result: 2 + 5 equals 7. The verification evidence is on the related card.'
-    return 'Thank you.'
+    }
+    return input.includes(directTitle) ? directReply : 'Thank you.'
   }
 
   try {
     await openBotChat(host, lead)
+    await send(lead, directTitle, 'lifecycle-direct-answer')
+    await host.page.locator('p').filter({ hasText: directReply }).waitFor()
+    const direct = (await chat(lead)).items.find(item => item.kind === 'user' && item.text === directTitle)
+    assert.ok(direct && !direct.workItemId)
+    assert.equal(await find(directTitle), undefined)
     await send(lead, title, 'lifecycle-user-request')
-    await until(() => sawGate, 'the provider is about to execute')
+    await until(() => sawUnbound, 'the model received an unbound request')
+    assert.equal(await find(title), undefined)
+    allowOpen()
+    await until(() => sawGate, 'the Bot started the work it opened')
     const opened = await find(title)
-    assert.ok(opened, 'the card exists while the very first model call is held')
+    assert.ok(opened)
     const first = await cardIn(opened.id, 'running')
     assert.equal(first.owner, lead.id)
     assert.ok(host.model.calls.some(call => JSON.stringify(call.body.messages).includes(first.id)), 'the Bot received the card context')
@@ -157,9 +181,19 @@ export default async function check({ makeHost, candidate, note }) {
     const stopTitle = 'LIFECYCLE_STOP check one more receipt'
     let finishStopped
     const stoppedGate = new Promise(resolve => { finishStopped = resolve })
-    let holding = true
+    let holding = true, openedStop = false, submittedStop = false
     host.model.reply = async body => {
-      if (holding && JSON.stringify(body.messages).includes(stopTitle)) await stoppedGate
+      if (JSON.stringify(body.messages).includes(stopTitle)) {
+        if (!openedStop) {
+          openedStop = true
+          return submit('work_open', { title: stopTitle, criteria: 'Verify the final sample receipt.' })
+        }
+        if (holding) await stoppedGate
+        else if (!submittedStop) {
+          submittedStop = true
+          return submit('work_submit', { summary: 'Verified the final sample receipt.', requirements_revision: 1 })
+        }
+      }
       return 'Verified the final sample receipt.'
     }
     try {
@@ -222,5 +256,5 @@ export default async function check({ makeHost, candidate, note }) {
     assert.equal(measured.evidence, 'The verified distance is 52.5 centimeters.')
     note('work-board-lifecycle', { parent: first.id, child: child.id, attempt: after.attempt,
       evidenceRevision: after.evidenceRevision, followup: measured.id, followupSession: measured.execution.sessionId })
-  } finally { release() }
+  } finally { allowOpen(); release() }
 }

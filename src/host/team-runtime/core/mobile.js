@@ -135,7 +135,7 @@ function replyItem(reply, id, extra = {}) {
 // user's messages, Bots' posts from outside the group, and one group_relay call per
 // round. A round's result names where its rows are in the group's book of the ledger
 // (`rowsOf` reads them); one from before the ledger lists the replies itself.
-export function roomItems(events, rowsOf = () => []) {
+export function roomItems(events, rowsOf = () => [], workItemFor = () => undefined) {
   const items = []
   const relays = new Map()
   for (const event of events) {
@@ -144,9 +144,10 @@ export function roomItems(events, rowsOf = () => []) {
       const source = event.data?.source
       const content = Array.isArray(event.data?.content) ? event.data.content : []
       if (source?.kind === 'user') {
+        const workItemId = source.workItemId ?? workItemFor(seq)
         const imageBlocks = content.filter(block => block?.type === 'image' && block.attachment !== undefined)
         const imageRefs = imageBlocks.map(block => ({ attachmentId: block.attachment.attachmentId, mime: mediaOf(block.attachment), name: block.attachment.name }))
-        items.push({ id: `${seq}`, kind: 'user', text: textOf(content), ...(source.workItemId ? { workItemId: source.workItemId } : {}), ...(imageBlocks.length > 0 ? { images: imageBlocks.length, imageRefs } : {}), time: event.time ?? null })
+        items.push({ id: `${seq}`, kind: 'user', text: textOf(content), ...(workItemId ? { workItemId } : {}), ...(imageBlocks.length > 0 ? { images: imageBlocks.length, imageRefs } : {}), time: event.time ?? null })
       } else if (source?.kind === 'schedule') {
         items.push({ id: `${seq}`, kind: 'event', event: 'schedule', text: reminderText(textOf(content)), ...(source.workItemId ? { workItemId: source.workItemId } : {}), time: event.time ?? null })
       } else if (source?.kind === SOURCE_KIND && source.role === 'post') {
@@ -351,7 +352,8 @@ export function install(rt) {
       maxMessages: ROOM_PAGE,
     }, AbortSignal.timeout(HISTORY_TIMEOUT_MS))
     const events = page.records.map(record => record.event)
-    const { items, open } = roomItems(events, range => rt.groupRows?.(room.id, range.from, range.to, range.anchor) ?? [])
+    const { items, open } = roomItems(events, range => rt.groupRows?.(room.id, range.from, range.to, range.anchor) ?? [],
+      seq => rt.workTracking?.chatMessageWorkId(part.sessionId, seq))
     for (const item of items) {
       if (item.sessionId === undefined && (item.kind === 'bot' || item.kind === 'post' || item.kind === 'user')) item.sessionId = part.sessionId
     }

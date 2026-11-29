@@ -1279,7 +1279,13 @@ export function install(rt) {
             const content = Array.isArray(event.data.content) ? event.data.content : []
             const images = content.filter(block => block?.type === 'image' && !block.offloaded).map(block => block.attachment)
             const files = content.filter(block => block?.type === 'file' && block.attachment !== undefined).map(block => block.attachment)
-            queueRoomMessage(rt.roomOf(id).id, { text: textOf(event.data.content), workItemId: source.workItemId, initiator: rt.governance?.messageSource(id, source, event.data.content), ...(images.length > 0 ? { images } : {}), ...(files.length > 0 ? { files } : {}), ...(viaOf(source) ? { via: viaOf(source) } : {}) })
+            const roomId = rt.roomOf(id).id
+            const workOrigin = event.seq == null ? undefined
+              : { roomId, sessionId: id, messageId: String(event.seq), turnId: entry.turn }
+            queueRoomMessage(roomId, { text: textOf(event.data.content), workOrigin, workItemId: source.workItemId,
+              initiator: rt.governance?.messageSource(id, source, event.data.content),
+              ...(images.length > 0 ? { images } : {}), ...(files.length > 0 ? { files } : {}),
+              ...(viaOf(source) ? { via: viaOf(source) } : {}) })
           }
           const own = rt.chatOwners.get(id)
           if (own !== undefined) rt.userWrote(own)

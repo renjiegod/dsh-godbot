@@ -748,8 +748,9 @@ export function install(rt) {
   // called it, which answers what the turn posts after the round moved on. What the
   // member writes before its last step is posted at once and collected in `said`, and
   // `heard` takes each such line once it is posted.
-  async function roomTurn(room, member, sessionId, { text, images = [], files = [] }, note, signal, round, by, said = [], heard = () => {}, onWork = () => {}) {
+  async function roomTurn(room, member, sessionId, { text, images = [], files = [] }, note, signal, round, slot, said = [], heard = () => {}, onWork = () => {}) {
     if (signal.aborted) return null
+    const { by, workOrigin } = slot
     const initiator = round.initiator ?? runOrigin("person")
     const startedAt = Date.now()
     const exchangeId = randomUUID()
@@ -790,6 +791,7 @@ export function install(rt) {
         sessionId, botId: member.id, roomId: room.id, resolve: finish, fail: failure => finish({ failure }),
         touch, work, say, approval: () => finish({ approval: true }),
         failoverInput: by === undefined ? round.failoverInput : undefined,
+        workOrigin,
       })
       signal.addEventListener('abort', () => finish(null), { once: true })
     })
@@ -862,7 +864,7 @@ export function install(rt) {
   // it up the order, any other call lets it start at once. A call of another Bot stays
   // a call of its own, so that Bot is woken for its own work. `by` is the calling
   // member, if a member called.
-  function callIn(round, callees, note, by, { ordered = false } = {}) {
+  function callIn(round, callees, note, by, { ordered = false, workOrigin } = {}) {
     if (callees.length === 0) return
     round.batches = (round.batches ?? 0) + 1
     const batchKey = registerBatch(round.roomId, by, callees)
@@ -874,6 +876,7 @@ export function install(rt) {
       if (moves && waiting !== -1) round.slots.splice(waiting, 1)
       slot.note = note
       slot.batch = round.batches
+      slot.workOrigin = workOrigin
       if (batchKey !== undefined) slot.batchKey = batchKey
       if (by === undefined) delete slot.by
       else slot.by = by
@@ -1135,7 +1138,7 @@ export function install(rt) {
       markSlotWorked(room.id, slot)
     }
     const reply = await roomTurn(
-      room, member, session.id, { text, images: prompt.images, files: prompt.files }, slot.note ?? 'your turn', signal, round, slot.by, said,
+      room, member, session.id, { text, images: prompt.images, files: prompt.files }, slot.note ?? 'your turn', signal, round, slot, said,
       (line) => {
         posted.push(room.seq)
         callFrom(room, round, member, line, called, { worked, byBot: answeredBot })
@@ -1298,7 +1301,7 @@ export function install(rt) {
       rt.goalUserMessage?.(room.id)
       const { all, found } = mentionsIn(post.text ?? '', members)
       const { speakers, ordered } = openingCall(room, { text: post.text ?? '' })
-      callIn(round, speakers, all || found.length > 0 ? 'the user mentioned you' : 'new message from the user', undefined, { ordered })
+      callIn(round, speakers, all || found.length > 0 ? 'the user mentioned you' : 'new message from the user', undefined, { ordered, workOrigin: post.workOrigin })
     }
     releaseParked(room, round)
     round.nudge?.()
@@ -1439,6 +1442,7 @@ export function install(rt) {
       ...(references.length > 0 ? { references, shown: [] } : {}),
       slots: speakers.map(member => ({
         id: member.id, name: member.name, status: 'waiting', batch: 1,
+        workOrigin: opener.workOrigin,
         ...(ordered ? { ordered: true } : {}),
         // A round a Bot's post opened: what its members answer is Bot-to-Bot, counted
         // by the idle guard even though no one is named (#853).

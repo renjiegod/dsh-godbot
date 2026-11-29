@@ -1950,7 +1950,8 @@ export function install(rt) {
       }
       if (event.type !== 'user/message') continue
       const source = event.data?.source
-      const workLink = source?.workItemId ? { workItemId: source.workItemId } : {}
+      const workItemId = source?.workItemId ?? rt.workTracking?.messageWorkId(partId, event.data)
+      const workLink = workItemId ? { workItemId } : {}
       if (source?.kind === 'user') {
         const content = Array.isArray(event.data.content) ? event.data.content : []
         const imageRefs = content.filter(block => block?.type === 'image' && block.attachment !== undefined)

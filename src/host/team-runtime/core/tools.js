@@ -244,7 +244,7 @@ export function install(rt) {
       to: { type: 'string', required: true, description: 'Exact Bot name from list_bots' },
       message: { type: 'string', required: true, description: 'Self-contained message; the other Bot cannot see this conversation' },
       work_intent: { type: 'string', enum: ['delegate', 'follow-up', 'information'],
-        description: 'Use delegate for a deliverable, follow-up for an existing work item, information for a message that asks for no new work.' },
+        description: 'In one-to-one Bot messages, use delegate to track a deliverable or follow-up with its work item ID. By default the message only goes to the Bot.' },
       work_item_id: { type: 'string', description: 'The recipient’s work item for follow-up.' },
       acceptance: { type: 'string', description: 'How to verify a delegated deliverable. Defaults to the request.' },
       reply_to: {
@@ -332,6 +332,7 @@ export function install(rt) {
         const send = () => callInGroup(exec, room, sender, target, text.trim())
         return request === undefined ? await send() : answer(await rt.admitRequest(request, send))
       }
+      if (args.work_intent === 'follow-up' && !args.work_item_id) refuse('Choose the existing work item for this follow-up.')
       const requestedFollowup = args.work_intent === 'follow-up' && args.work_item_id
         ? rt.workTracking?.followup(args.work_item_id, sender.id, target.id) : undefined
       const boundPart = requestedFollowup && conversationHead(target, requestedFollowup.sessionId)

@@ -20,19 +20,37 @@ export default async function check(context) {
   const milestone = 'I matched the first sample receipt and am checking the second.'
   const beforeMilestone = Promise.withResolvers()
   const beforeEvidence = Promise.withResolvers()
-  let reported = false
+  const beforeOpen = Promise.withResolvers()
+  let requested = false, opened = false, reported = false, submitted = false, revised = false
+  const firstResult = 'First result: the first sample receipt matches.'
+  const revisedResult = 'Revised result: both sample receipts match.'
   host.model.reply = async body => {
     const input = JSON.stringify(body.messages)
-    if (input.includes('Verify the second sample')) return 'Revised result: both sample receipts match.'
+    const tool = (name, args) => [{ type: 'tool_use', name, input: args }]
+    if (input.includes('Verify the second sample')) {
+      if (revised) return revisedResult
+      revised = true
+      return tool('work_submit', { summary: revisedResult, requirements_revision: 1 })
+    }
     if (input.includes(prompt)) {
+      if (!opened) {
+        requested = true
+        opened = true
+        await beforeOpen.promise
+        return tool('work_open', { title: prompt, criteria: 'Verify the two sample receipts.' })
+      }
       if (!reported) {
         reported = true
         await beforeMilestone.promise
-        return [{ type: 'tool_use', name: 'work_progress', input: { text: milestone } }]
+        return tool('work_progress', { text: milestone })
       }
       await beforeEvidence.promise
+      if (!submitted) {
+        submitted = true
+        return tool('work_submit', { summary: firstResult, requirements_revision: 1 })
+      }
     }
-    return 'First result: the first sample receipt matches.'
+    return firstResult
   }
   const read = id => channel(host, 'board-item', { id })
   await withAndroidBotChat(context, host, bot, async ui => {
@@ -41,6 +59,12 @@ export default async function check(context) {
     ui.tap(composer)
     ui.typeText(prompt)
     await tap('send the work from Android', 'Send', '发送')
+    await until(() => requested, 'Android request reached the Bot before its decision')
+    const untracked = (await host.bot('chat', { botId: bot.id })).items.find(row => row.kind === 'user' && row.text === prompt)
+    assert.ok(untracked && !untracked.workItemId)
+    const initialBoard = await channel(host, 'board-view', { search: prompt })
+    assert.equal(initialBoard.columns.flatMap(column => column.items).length, 0)
+    beforeOpen.resolve()
     const running = await until(async () => {
       const { items } = await host.bot('chat', { botId: bot.id })
       const user = items.find(item => item.kind === 'user' && item.text === prompt)
@@ -118,6 +142,7 @@ export default async function check(context) {
     context.note('android-work-lifecycle', { id, attempt: updated.attempt, evidenceRevision: 2,
       milestoneComment: comment.id, originalSession, newSession })
   }).finally(() => {
+    beforeOpen.resolve()
     beforeMilestone.resolve()
     beforeEvidence.resolve()
   })

@@ -26,9 +26,14 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     const room = await host.bot('create-room', { name: 'Mobile mention check', members: [main, worker.id], admin: main })
     const roomReply = 'The selected group Bot received the mention.'
     const roomMilestone = 'I found the paired group request.'
-    let postedMilestone = false
+    const evaluationTitle = 'Verify the paired group request'
+    let openedWork = false, postedMilestone = false
     host.model.reply = body => {
       if (!JSON.stringify(body.messages).includes('ANDROID_MENTION_PROBE')) return 'I have read the phone comment.'
+      if (!openedWork) {
+        openedWork = true
+        return [{ type: 'tool_use', name: 'work_open', input: { title: evaluationTitle, criteria: 'Verify the requested group message.' } }]
+      }
       if (postedMilestone) return roomReply
       postedMilestone = true
       return [{ type: 'tool_use', name: 'work_progress', input: { text: roomMilestone } }]
@@ -131,9 +136,10 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await ui.scrollTo(nodes => ui.find(nodes, /^(?:👍|&#128077;) 1$/), 'Web reaction appeared on Android')
     await writeFile(join(reportDir, 'discussion-android.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
 
-    const groupCard = await channel(host, 'board-item', { id: groupMessage.workItemId })
-    const memberCard = groupCard.planning.children.find(child => child.title === groupCard.title + ' · ' + worker.name)
-    assert.ok(memberCard)
+    const memberCard = await channel(host, 'board-item', { id: groupMessage.workItemId })
+    assert.equal(memberCard.title, evaluationTitle)
+    assert.equal(memberCard.owner, worker.id)
+    assert.equal(memberCard.origin.roomId, room.id)
     const { entries: activity } = await channel(host, 'board-discussion', { id: memberCard.id })
     const progress = activity.find(comment => comment.body === roomMilestone)
     assert.equal(progress?.author, worker.name)
