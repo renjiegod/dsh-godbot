@@ -41,8 +41,9 @@ export default async function check({ makeHost, candidate, reportDir, note }) {
     return { color, fontSize, lineHeight, backgroundColor, borderRadius }
   })
   await drawer.screenshot({ path: join(reportDir, 'details-web.png') })
-  await page.getByRole('button', { name: /^(讨论|Discussion)$/ }).click()
-  assert.deepEqual(await drawer.boundingBox(), bounds, 'switching tabs keeps the same drawer geometry')
+  // The activity stream sits below the details in the same drawer, like an issue.
+  await drawer.locator('.wb-activity .wb-comment-composer').scrollIntoViewIfNeeded()
+  assert.deepEqual(await drawer.boundingBox(), bounds, 'reaching the activity stream keeps the same drawer geometry')
   const input = page.getByRole('textbox', { name: /^(评论|Comment)$/ })
   const mention = page.getByRole('button', { name: /^(?:@ Bot|Mention a Bot)$/ })
   const dropdown = page.getByRole('listbox', { name: /^(?:@ Bot|Mention a Bot)$/ })

@@ -35,7 +35,6 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     }
     const draft = await channel(host, 'board-action', { op: 'create', title: 'Shared discussion fixture', requestId: 'draft' })
     await host.page.goto(host.url + '/#/godbot/work/' + draft.id)
-    await host.page.getByRole('button', { name: /^(讨论|Discussion)$/ }).click()
     await host.page.getByRole('textbox', { name: /^(评论|Comment)$/ }).fill('Question from the Web client')
     await host.page.getByRole('button', { name: /^(发表评论|Post comment)$/ }).click()
     const discussion = (req = {}) => channel(host, 'board-discussion', { id: draft.id, ...req })

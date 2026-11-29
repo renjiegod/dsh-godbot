@@ -172,8 +172,10 @@ export default async function check({ makeHost, candidate, previous, note }) {
     requestId: 'same-message',
   })
   assert.equal(same.id, linked.id)
-  await shell.locator('.wb-detail header button').click()
-  await shell.locator('.wb-detail header button').click()
+  // The first close leaves the source record, the second closes the drawer.
+  const closeDrawer = shell.locator('.wb-detail header').getByRole('button', { name: /^(Close|关闭)$/ })
+  await closeDrawer.click()
+  await closeDrawer.click()
   await shell.getByRole('button', { name: /Close work board|关闭工作看板/ }).click()
   const group = await host.bot('create-room', {
     name: 'Board group',
