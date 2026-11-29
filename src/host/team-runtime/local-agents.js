@@ -760,6 +760,9 @@ export function install(rt) {
     // What a Bot's CLI says by itself shows in a turn of its own (delivery.js); sandbox
     // parts get this with the rest of these deps.
     onBackground: (sessionId, background) => rt.deliverBackground?.(sessionId, background) ?? false,
+    // A change to a CLI's background tasks changes `work.background` with no Session
+    // event of its own: the feed tells the windows and the phone to read the team again.
+    onBackgroundTasks: () => rt.liveChanged?.(),
     // A change that rides along with the next save: the CLI reports its context on
     // every model call.
     patchRecord: (sessionId, patch) => {
@@ -1184,6 +1187,11 @@ export function install(rt) {
     // A part whose CLI still works in the background (adapter.backgroundWork) is not
     // idle, though no turn of its Session runs.
     localAgentBackground: sessionId => partAdapter(sessionId).backgroundWork(String(sessionId)),
+    // What that background work is (its CLI's background tasks, adapter.backgroundTaskView),
+    // the end of one task's output, and one task's stop.
+    localAgentBackgroundTasks: sessionId => partAdapter(sessionId).backgroundTaskView(String(sessionId)),
+    localAgentTaskOutput: (sessionId, taskId) => partAdapter(sessionId).backgroundTaskOutput(String(sessionId), String(taskId)),
+    localAgentStopTask: (sessionId, taskId) => partAdapter(sessionId).stopBackgroundTask(String(sessionId), String(taskId)),
     localAgentCompact: (sessionId, signal) => maintenance('compact', sessionId, signal),
     localAgentNote: (sessionId, text, signal) => maintenance('note', sessionId, text, signal),
     localAgentAsk: (sessionId, request) => maintenance('ask', sessionId, request),

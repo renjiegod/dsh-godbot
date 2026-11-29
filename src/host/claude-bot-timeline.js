@@ -26,6 +26,8 @@ export function attachClaudeBotTimeline(session, { cwd, onControl, usageDelivery
   }
 
   function reportTool(block, parentId, partial, messageId) {
+    // A background task names the call that started it; the whole input is here.
+    if (!partial) session.tasks?.noteCall(block)
     if (block.name?.startsWith('mcp__godbot__')) return // The host records this call.
     const { id, name, input } = block
     const path = input?.file_path ?? input?.path

@@ -22,6 +22,7 @@ import { sandboxSettingsStyle } from './bot-settings-style.js'
 import { AgentSetup } from './agent-setup.js'
 import { ConnectorToolsPanel } from './connector-tools.js'
 import { DelegatedToolsDialog, executionStyle, ExecutionProcess, InlineExecution, useExecutionTools } from './execution-history.js'
+import { BackgroundTasksDialog, backgroundTasksStyle } from './background-tasks.js'
 import { openWorkspace } from './workspace-entry.js'
 import { botHome } from './session-links.js'
 import { Icon } from './chat-ui.js'
@@ -367,6 +368,10 @@ function mountProduct(ctx, client, navigation, target, ready) {
     delegatedTools: (ref, useWork, close) => h(DelegatedToolsDialog, {
       key: JSON.stringify([ref.sessionId, ref.turn]), client, ...ref, useWork, close,
     }),
+    // One chat part's background tasks, opened from its status line.
+    backgroundTasks: (ref, useWork, actions, readOnly) => h(BackgroundTasksDialog, {
+      key: ref.sessionId, sessionId: ref.sessionId, useWork, readOnly, actions,
+    }),
     providerAgents: ({ readOnly, ...props }) => h(ProviderAgentsPage, {
       client, call, builtins, AgentLogo, AgentForm, readOnly,
       SignIn: readOnly ? undefined : LocalSignInPanel, ...props,
@@ -452,7 +457,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       try {
         applyBot(child, teamControls)
         child.effect(() => {
-          const style = installStyles(controlsStyle + executionStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
+          const style = installStyles(controlsStyle + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
           return () => style.remove()
         }, 'Godbot team styles')
         ready()

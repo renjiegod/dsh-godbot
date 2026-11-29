@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { ClaudeControlSession, configureClaude, configureClaudeSpeed, describeClaude } from '../drivers/external/claude-settings.js'
 import { attachClaudeBotTimeline } from './claude-bot-timeline.js'
+import { readTaskOutput, stopBackgroundTask } from '../drivers/external/claude-tasks.js'
 
 import { ClaudeEngine } from './team-runtime/core/local-agents/claude.js'
 import { claudeSpeedOption } from './team-runtime/core/local-agents/model-options.js'
@@ -109,6 +110,20 @@ class WorkspaceClaudeEngine extends ClaudeEngine {
 
   steer(session, input) {
     return session.prompt(Array.isArray(input) ? input : [{ type: 'text', text: input }], { steer: true })
+  }
+
+  // A background shell's or Monitor's output, and a background task's stop, through the
+  // control session Godbot attached to the process (claude-tasks.js).
+  taskOutput(session, taskId) {
+    const control = this.controls.get(session)
+    if (control === undefined || session.dead) return Promise.reject(new Error('Claude input is closed'))
+    return readTaskOutput(control, taskId)
+  }
+
+  stopTask(session, taskId) {
+    const control = this.controls.get(session)
+    if (control === undefined || session.dead) return Promise.reject(new Error('Claude input is closed'))
+    return stopBackgroundTask(control, taskId)
   }
 
   cancel(session) {

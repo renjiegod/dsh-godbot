@@ -97,6 +97,39 @@ test('a part with background work and no turn reads as running, with no turn of 
   assert.deepEqual((await live()).partsRunning, {}, 'it stops reading as running once its work is done')
 })
 
+// The status line says what that work is: each task with its command, and a listed task's
+// output and stop go to the CLI that runs it.
+test('the background work of a part is listed task by task, with its output and its stop', async t => {
+  const { home, owner, stateDir } = await profile(t)
+  const workspace = join(stateDir, 'team-workspace')
+  await mkdir(workspace, { recursive: true })
+  await writeFile(join(workspace, 'state.json'), JSON.stringify({
+    version: 1, mainBotId: 'm1', bots: { m1: { id: 'm1', name: 'Lead', createdAt: 1 }, w1: { id: 'w1', name: 'Worker', createdAt: 2 } },
+    rooms: {}, exchanges: [], exchangeTurns: {}, questions: {},
+  }))
+  mountTeamRuntime(owner, stateDir, { updateCheck: false, github: false, diagnosticsFile: false, home: join(home, 'bot') })
+  await owner.started
+  const rt = await getTeamRuntime(owner)
+  const live = async () => (await rt.channelCall('state', {})).value
+  assert.deepEqual((await live()).work.background, {})
+  const task = { id: 'b1', kind: 'monitor', title: 'Watch the release train', command: 'gh run watch 42', since: 100, output: true, stop: true }
+  let tasks = [task]
+  const asked = []
+  rt.localAgentBackground = id => id === 'w1' && tasks.length > 0
+  rt.localAgentBackgroundTasks = id => (id === 'w1' ? tasks : [])
+  rt.localAgentTaskOutput = async (id, taskId) => { asked.push(['output', id, taskId]); return { output: 'line 1\n', shownBytes: 7, totalBytes: 7, truncated: false } }
+  rt.localAgentStopTask = async (id, taskId) => { asked.push(['stop', id, taskId]); tasks = []; return true }
+  const value = await live()
+  assert.deepEqual(value.partsRunning, { w1: true })
+  assert.deepEqual(value.work.background, { w1: [task] })
+  assert.deepEqual((await rt.channelCall('background-output', { sessionId: 'w1', taskId: 'b1' })).value, { output: 'line 1\n', shownBytes: 7, totalBytes: 7, truncated: false })
+  assert.equal((await rt.channelCall('background-output', { sessionId: 'm1', taskId: 'b1' })).error?.code, 'bot/stale', 'a task the part does not list')
+  assert.equal((await rt.channelCall('background-stop', { sessionId: 'w1', taskId: 'b1' })).value, true)
+  assert.equal((await rt.channelCall('background-stop', { sessionId: 'w1', taskId: 'b1' })).error?.code, 'bot/stale', 'a task that has ended')
+  assert.deepEqual(asked, [['output', 'w1', 'b1'], ['stop', 'w1', 'b1']])
+  assert.deepEqual((await live()).work.background, {})
+})
+
 test('a Main Bot that kept the old defaults Chief, Chief of Staff becomes GodBot, Team Lead once', async t => {
   async function open(extra) {
     const { home, owner, stateDir } = await profile(t)

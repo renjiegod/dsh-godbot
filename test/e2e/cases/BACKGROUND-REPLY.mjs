@@ -130,6 +130,29 @@ else import(${JSON.stringify(fixture.href)}).catch(e => { console.error(e); proc
   const busy = (await thread()).current
   await until(() => working(busy), 'the open session reads as working while its task runs')
   await page.locator('.bt-typing').filter({ hasText: '后台任务运行中' }).waitFor({ timeout: 10_000 })
+  // The host lists that work task by task, with the command that started it, and reads
+  // the end of its output for the phone and the web alike.
+  const [listed] = (await host.bot('state')).work.background[busy]
+  assert.equal(listed.kind, 'shell')
+  assert.equal(listed.title, 'Run the e2e suite')
+  assert.equal(listed.command, 'npm run test:e2e')
+  const printed = await until(async () => {
+    const read = await host.bot('background-output', { sessionId: busy, taskId: listed.id })
+    return read.output.includes('line 2') && read
+  }, 'the task to print its lines')
+  assert.doesNotMatch(printed.output, /\u001b/u, 'the output reads as plain text')
+  // The status line names the task and opens the list.
+  const tasksButton = page.locator('.bt-typing .bt-typing-tasks')
+  await tasksButton.filter({ hasText: 'Shell 命令 · Run the e2e suite' }).waitFor({ timeout: 10_000 })
+  await tasksButton.click()
+  const taskList = page.locator('[data-gb-background-tasks]')
+  const listedCard = taskList.locator(`[data-gb-background-task="${listed.id}"]`)
+  await listedCard.locator('[data-gb-background-command]').filter({ hasText: 'npm run test:e2e' }).waitFor()
+  await listedCard.locator('.gb-background-clock').filter({ hasText: '已运行' }).waitFor()
+  await listedCard.locator('[data-gb-background-output]').filter({ hasText: 'line 3' }).waitFor({ timeout: 10_000 })
+  await host.capture('background-task-details')
+  await page.keyboard.press('Escape')
+  await taskList.waitFor({ state: 'detached' })
   await row.locator('.bt-row-preview').filter({ hasText: '1 个会话在后台运行' }).waitFor({ timeout: 10_000 })
   await page.locator('.bt-head .bt-smenu-btn').click()
   await page.locator('.bt-smenu-item[data-current][data-tone="run"]').waitFor()
@@ -138,5 +161,24 @@ else import(${JSON.stringify(fixture.href)}).catch(e => { console.error(e); proc
   const done = await until(async () => (await answers(quiet)).find(notice => notice.text === AUTONOMOUS), 'the CLI answered once its long task ended', 45_000)
   assert.equal(done.sessionId, busy, 'the answer shows in the session that worked in the background')
   await page.locator('.bt-typing').filter({ hasText: '后台任务运行中' }).waitFor({ state: 'detached', timeout: 15_000 })
+
+  // A task stopped from the list ends; its CLI tells the model, whose answer shows in the
+  // session that ran it.
+  const stopFrom = (await host.bot('hello', {})).seq
+  await host.bot('send', { sessionId: bot.id, text: 'TASK until stopped' })
+  await until(async () => (await botTexts()).at(-1) === 'started a background task', bot.name + ' started a task that runs until stopped')
+  const stopping = (await thread()).current
+  // The window reads the team every few seconds: the list shows this task once it has.
+  const [running] = await until(async () => (await host.bot('state')).work.background?.[stopping], 'the host to list the task')
+  await tasksButton.click()
+  const card = taskList.locator(`[data-gb-background-task="${running.id}"]`)
+  await card.locator('[data-gb-background-stop]').click()
+  await card.getByText('Bot 会收到通知').waitFor()
+  await card.locator('[data-gb-background-confirm]').click()
+  await taskList.getByText('后台任务都已结束').waitFor({ timeout: 15_000 })
+  const stopped = await until(async () => (await answers(stopFrom)).find(notice => notice.text === 'autonomous: the background task was stopped'), 'the CLI answered the stop', 30_000)
+  assert.equal(stopped.sessionId, stopping)
+  await page.keyboard.press('Escape')
+  await until(async () => !(await working(stopping)), 'the stopped session is done')
   context.note('background-reply', { botId: bot.id, replies: after.slice(-3), notices: notices.filter(notice => notice.botId === bot.id).length, backgroundSession: second })
 }

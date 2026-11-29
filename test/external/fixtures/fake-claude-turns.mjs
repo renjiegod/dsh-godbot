@@ -8,10 +8,13 @@
 //   after "BACKGROUND <ms>") and wakes the model into a turn of its own
 //   ("BACKGROUND SLOW": that turn streams slowly);
 // - "TASK <ms>": the reply starts a background task reported the way Claude Code does
-//   (background_tasks_changed with every live task, task_started, task_updated,
+//   (the Bash call with run_in_background, background_tasks_changed with every live
+//   task, task_started naming that call, its tool_result, then task_updated and
 //   task_notification) that ends <ms> later and wakes the model; without <ms> it never
-//   ends (`sleep infinity`). "AMBIENT" and "OFF_HOST" start one the CLI marks so,
-//   which never ends either;
+//   ends (`sleep infinity`). It prints a line every 200 ms, which get_task_output reads;
+//   stop_task kills it and wakes the model the same way. "MONITOR <ms>" starts one from
+//   a Monitor call. "AMBIENT" and "OFF_HOST" start one the CLI marks so, which never
+//   ends either;
 // - "MERGE": a foreground tool runs until a second message arrives, which joins the
 //   running turn (its completed comes before the turn's result);
 // - "STREAM": the reply streams slowly; a message sent meanwhile cannot join it and
@@ -45,27 +48,68 @@ async function say(text, pause = 0) {
 const queue = [] // messages written to stdin, waiting for a turn
 const wakeups = [] // turns the CLI starts by itself
 const tasks = new Map() // task_id -> its background_tasks_changed entry
+const outputs = new Map() // task_id -> what its command printed, kept after it ends
+const timers = new Map() // task_id -> its timers
 let working = false
 let arrived
 
 const tasksChanged = () => send({ type: 'system', subtype: 'background_tasks_changed', tasks: [...tasks.values()], uuid: randomUUID() })
 
-function startTask(entry, ms) {
+function startTask({ command, tool: toolName = 'Bash', ...entry }, ms) {
   const id = `b${randomUUID().slice(0, 8)}`
-  // A task that starts in the background joins the set before its task_started.
+  // The model's call comes first; the task joins the set before its task_started, which
+  // names that call, and the call's result follows.
+  const tool = command === undefined ? undefined : `toolu_${randomUUID()}`
+  if (tool !== undefined) send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, content: [{ type: 'tool_use', id: tool, name: toolName,
+    input: { command, description: entry.description, ...(toolName === 'Bash' ? { run_in_background: true } : {}) } }] } })
   tasks.set(id, { task_id: id, ...entry })
   tasksChanged()
-  send({ type: 'system', subtype: 'task_started', task_id: id, description: entry.description, task_type: entry.task_type, is_backgrounded: true, uuid: randomUUID() })
+  send({ type: 'system', subtype: 'task_started', task_id: id, ...(tool === undefined ? {} : { tool_use_id: tool }), description: entry.description, task_type: entry.task_type, is_backgrounded: true, uuid: randomUUID() })
+  if (tool !== undefined) send({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: tool, content: `Command running in background with ID: ${id}.` }] } })
+  if (entry.task_type === 'local_bash') {
+    let line = 0
+    outputs.set(id, '')
+    const print = setInterval(() => outputs.set(id, `${outputs.get(id)}\u001b[32mline ${++line}\u001b[0m\n`), 200)
+    timers.set(id, [print])
+  }
   if (ms === undefined) return
-  setTimeout(() => {
-    // A finished task leaves the set after its task_updated and task_notification.
-    send({ type: 'system', subtype: 'task_updated', task_id: id, patch: { status: 'completed', end_time: Date.now() }, uuid: randomUUID() })
-    send({ type: 'system', subtype: 'task_notification', task_id: id, status: 'completed', summary: `${entry.description} finished`, uuid: randomUUID() })
-    tasks.delete(id)
-    tasksChanged()
-    wakeups.push({ text: 'autonomous: the background task finished', notified: true })
-    void pump()
-  }, ms)
+  timers.set(id, [...(timers.get(id) ?? []), setTimeout(() => endTask(id, 'completed'), ms)])
+}
+
+// A task leaves the set after its task_updated and task_notification, and the model
+// wakes into a turn of its own.
+function endTask(id, status) {
+  const entry = tasks.get(id)
+  if (entry === undefined) return
+  for (const timer of timers.get(id) ?? []) clearTimeout(timer)
+  timers.delete(id)
+  if (status === 'killed') outputs.set(id, `${outputs.get(id) ?? ''}\n[killed]\n`)
+  send({ type: 'system', subtype: 'task_updated', task_id: id, patch: { status, end_time: Date.now() }, uuid: randomUUID() })
+  send({ type: 'system', subtype: 'task_notification', task_id: id, status: status === 'killed' ? 'stopped' : status, summary: `${entry.description} finished`, uuid: randomUUID() })
+  tasks.delete(id)
+  tasksChanged()
+  wakeups.push({ text: status === 'killed' ? 'autonomous: the background task was stopped' : 'autonomous: the background task finished', notified: true })
+  void pump()
+}
+
+// The CLI's control requests: the end of a task's output, a task's stop; anything else
+// is acknowledged.
+function control(message) {
+  const request = message.request ?? {}
+  const answer = response => send({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response } })
+  const refuse = error => send({ type: 'control_response', response: { subtype: 'error', request_id: message.request_id, error } })
+  if (request.subtype === 'get_task_output') {
+    const output = outputs.get(request.task_id)
+    if (output === undefined) return refuse('get_task_output: no shell or Monitor task with that task_id in this session')
+    const tail = output.slice(-8192)
+    return answer({ output: tail, total_bytes: Buffer.byteLength(output), truncated: tail.length < output.length })
+  }
+  if (request.subtype === 'stop_task') {
+    if (!tasks.has(request.task_id)) return refuse('stop_task: no running task with that task_id')
+    endTask(request.task_id, 'killed')
+    return answer({})
+  }
+  answer({})
 }
 
 async function updateRestartFixture(text) {
@@ -132,8 +176,10 @@ async function turnFor({ uuid, text }) {
     return
   }
   const task = /\bTASK(?: (\d+))?/u.exec(text)
-  if (task !== null || text.includes('AMBIENT') || text.includes('OFF_HOST')) {
-    if (task !== null) startTask({ task_type: 'local_bash', description: 'Run the e2e suite' }, task[1] === undefined ? undefined : Number(task[1]))
+  const monitor = /\bMONITOR(?: (\d+))?/u.exec(text)
+  if (task !== null || monitor !== null || text.includes('AMBIENT') || text.includes('OFF_HOST')) {
+    if (task !== null) startTask({ task_type: 'local_bash', description: 'Run the e2e suite', command: 'npm run test:e2e' }, task[1] === undefined ? undefined : Number(task[1]))
+    if (monitor !== null) startTask({ task_type: 'local_bash', description: 'Watch the release train', command: 'gh run watch 42 --exit-status', tool: 'Monitor' }, monitor[1] === undefined ? undefined : Number(monitor[1]))
     if (text.includes('AMBIENT')) startTask({ task_type: 'monitor_ws', description: 'Watch the pull request', ambient: true })
     if (text.includes('OFF_HOST')) startTask({ task_type: 'mcp_task', description: 'Poll a remote job', off_host: true, tool_use_id: `toolu_${randomUUID()}` })
     await say('started a background task')
@@ -210,7 +256,7 @@ process.stdin.on('data', chunk => {
     let message
     try { message = JSON.parse(line) } catch { continue }
     if (message.type === 'control_request') {
-      send({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: {} } })
+      control(message)
       continue
     }
     if (message.type !== 'user') continue

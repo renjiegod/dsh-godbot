@@ -73,6 +73,48 @@ describe('a CLI that still works after its turn', { concurrency: true }, () => {
         assert.equal(adapter.backgroundWork('part'), true, 'the answer waits for a turn of its Session to show it')
       })
 
+      test('the part lists each background task with the command that started it, its output and its stop', { timeout: 15000 }, async (t) => {
+        const opened = []
+        const changes = []
+        const adapter = adapterFor(engine, { onBackground: (sessionId, id) => { opened.push(id); return false }, onBackgroundTasks: id => changes.push(id) })
+        t.after(() => adapter.dispose())
+        assert.deepEqual(adapter.backgroundTaskView('part'), [], 'a part with no CLI yet')
+        await ask(adapter, 'TASK')
+        const [task, ...rest] = adapter.backgroundTaskView('part')
+        assert.deepEqual(rest, [])
+        assert.equal(task.kind, 'shell')
+        assert.equal(task.title, 'Run the e2e suite')
+        assert.equal(task.command, 'npm run test:e2e')
+        assert.equal(task.output, true)
+        assert.equal(task.stop, true)
+        assert.ok(Math.abs(Date.now() - task.since) < 10_000)
+        assert.deepEqual(adapter.backgroundTaskView('elsewhere'), [])
+        assert.deepEqual(changes, ['part'], 'the list changed once, when the task started')
+        // The command prints a line every 200 ms; the CLI hands over its colours, the host
+        // plain text.
+        await delay(700)
+        const read = await adapter.backgroundTaskOutput('part', task.id)
+        assert.match(read.output, /^line 1\nline 2\n/u)
+        assert.doesNotMatch(read.output, /\u001b/u)
+        assert.equal(read.truncated, false)
+        assert.equal(await adapter.backgroundTaskOutput('part', 'no-such-task'), undefined)
+        assert.equal(await adapter.stopBackgroundTask('part', task.id), true)
+        await until(() => adapter.backgroundTaskView('part').length === 0, 'the stopped task to leave the list')
+        assert.deepEqual(changes, ['part', 'part'], 'and once more when it stopped')
+        assert.equal(await adapter.stopBackgroundTask('part', task.id), false, 'a task no longer listed')
+        await until(() => opened.length > 0, 'the CLI to answer the stop by itself')
+      })
+
+      test('a Monitor lists as one', { timeout: 15000 }, async (t) => {
+        const adapter = adapterFor(engine, { onBackground: () => false })
+        t.after(() => adapter.dispose())
+        await ask(adapter, 'MONITOR')
+        const [task] = adapter.backgroundTaskView('part')
+        assert.equal(task.kind, 'monitor')
+        assert.equal(task.title, 'Watch the release train')
+        assert.equal(task.command, 'gh run watch 42 --exit-status')
+      })
+
       test('a reply no Session takes is dropped and keeps nothing working', { timeout: 15000 }, async (t) => {
         let refused = 0
         const adapter = adapterFor(engine, { onBackground: () => { refused += 1; return false } })

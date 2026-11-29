@@ -15,7 +15,7 @@ export function shortSessionId(id) {
 
 // The clipboard API needs a secure context; a plain http address over the network
 // has none, so a hidden field and the copy command stand in.
-function writeText(text) {
+export function writeText(text) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text)
   return new Promise((resolve, reject) => {
     const field = document.createElement('textarea')
