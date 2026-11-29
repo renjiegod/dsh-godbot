@@ -45,11 +45,12 @@ else await import(${JSON.stringify(fixture.href)});
   assert.equal((await status()).boot, background.boot)
   await channel(host, 'update-restart-cancel')
 
+  const earlierTools = new Set((await chat()).filter(item => item.kind === 'tool').map(item => item.toolId))
   await send('UPDATE-RESTART-ASK')
   const question = await until(async () => (await host.bot('state')).questions?.[part], 'the native Claude question card')
   await host.bot('answer-question', { sessionId: part, questionId: question.id, answer: { selected: ['Proceed'] } })
   const tool = await until(async () => (await chat()).find(item => item.kind === 'tool' && item.turn
-    && item.name === 'Bash' && item.status === 'completed'), 'Claude completed the tool after receiving the answer')
+    && item.name === 'Bash' && item.status === 'completed' && !earlierTools.has(item.toolId)), 'Claude completed the tool after receiving the answer')
   const answersPath = join(scratch, 'answered.jsonl')
   const answer = JSON.parse((await readFile(answersPath, 'utf8')).trim())
   assert.equal(answer.selected, 'Proceed')
