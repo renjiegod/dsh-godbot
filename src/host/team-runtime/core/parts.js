@@ -1139,6 +1139,7 @@ export function install(rt) {
     await rt.load()
     if (rt.readOnly() !== undefined) return
     for (const [sessionId, owner] of Object.entries(state.switching ?? {})) {
+      if (switches.has(sessionId)) continue
       try {
         const agent = await rt.resolveAgent(sessionId)
         const held = [...agent.inbox.nextStep, ...agent.inbox.nextTurn]
@@ -1151,6 +1152,11 @@ export function install(rt) {
           await rt.moveSchedules?.(sessionId, target)
           await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
             .catch(error => rt.warn('godbot: earlier part %s not archived: %s', sessionId, error))
+        } else if (offEngine(agent, placeOf(sessionId))) {
+          // The selected engine changed before the earlier switch finished.
+          // Move first, then deliver any pending input to the new engine.
+          startSwitch(agent, { engine: true })
+          continue
         } else {
           try { wake(agent) } catch (error) { rt.warn('godbot: part %s could not be woken for its kept input: %s', sessionId, error) }
         }
@@ -1197,7 +1203,10 @@ export function install(rt) {
         }
         if (folder) folderRetry.set(agent.id, Date.now() + FOLDER_RETRY_MS)
         if (job.engine) engineRetry.set(agent.id, Date.now() + FOLDER_RETRY_MS)
-        if (!job.noteFailed) partBase.set(agent.id, sizeOf(agent.session) ?? 0)
+        // Context accounting must not prevent the recovery of claimed input.
+        if (!job.noteFailed && !job.engine) {
+          try { partBase.set(agent.id, sizeOf(agent.session) ?? 0) } catch {}
+        }
         // The stopped turn goes on where it was. A retry finds the note among the
         // input this part kept, so it is added once.
         const back = job.carry.splice(0)
@@ -1211,8 +1220,9 @@ export function install(rt) {
               : { kind: SOURCE_KIND, form: 'relay', role: 'resume', exchangeId: randomUUID(), senderName: 'Godbot', ...carried }),
           }))
         }
-        await forward(job, back, threadTargetOf(agent.id, job)).then(() => {
-          delete state.switching[agent.id]
+        const target = threadTargetOf(agent.id, job)
+        await forward(job, back, target).then(() => {
+          if (target !== agent.id || !offEngine(agent, job)) delete state.switching[agent.id]
         }).catch((error) => {
           job.kept = true
           try { restore(agent, back) } catch {}
@@ -1322,11 +1332,13 @@ export function install(rt) {
     const thread = bot === undefined || room !== undefined ? undefined : threadOf(bot, agent.id)
     if (bot !== undefined && room === undefined && thread === undefined) return
     // A switch for another reason that lands on a moved part makes no request either.
-    job.engine ||= engineMoved(agent, job)
+    job.engine ||= offEngine(agent, job)
     const name = bot?.name ?? room?.name ?? agent.id
     const session = agent.session
-    const tokens = sizeOf(session)
-    const lines = await contextLines(session).catch(() => undefined)
+    // The old sandbox binding can no longer authorize native reads after an
+    // account change. A handoff to a different engine only needs the saved chat.
+    const tokens = job.engine ? undefined : sizeOf(session)
+    const lines = job.engine ? undefined : await contextLines(session).catch(() => undefined)
     const parts = bot === undefined ? partsOf(undefined, room.id) : partsOf(bot.id, room?.id, thread?.segments, thread === undefined ? undefined : agent.id)
     const number = parts.length
     const budget = Math.min(RECENT_TOKENS, Math.floor((lines?.check ?? 4 * RECENT_TOKENS) / 4))
@@ -1681,6 +1693,7 @@ export function install(rt) {
   async function checkContext(agent) {
     if (switches.has(agent.id) || freshParts.has(agent.id) || checking.has(agent.id) || readOnly()) return
     if (lastTurnEnd(agent)?.data?.reason?.kind === 'error') return
+    if (offEngine(agent, placeOf(agent.id))) return
     if (localPart(agent.session)) return checkLocal(agent)
     // Twice in a row stopped by the route's window (nothing written, or a short answer
     // far below any real output limit): the request is over the window the route really
