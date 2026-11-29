@@ -11,6 +11,7 @@ import { createGodbotRemote } from './dsh-remote.js'
 import { dshModelCatalog } from './dsh-models.js'
 import { teamRuntimeStatus, getTeamRuntime, mountTeamRuntime } from './team-runtime.js'
 import { prepareWorkspaceIndex } from './web-index.js'
+import { readDelegatedTools } from './team-runtime/delegated-tools.js'
 
 export const name = 'dsh-godbot'
 export const inject = ['profileContext', 'agents', 'sessionController', 'agentDefaultModel', 'llm', 'tools', 'typertGateway']
@@ -183,7 +184,7 @@ export async function apply(ctx, config = {}) {
       if (request.action === 'terminal.history') return terminals.history(request.terminalId)
       if (request.action === 'execution.history') {
         await rt.refresh()
-        return rt.executionHistory.read(request)
+        return request.scope === 'delegated' ? readDelegatedTools(rt, request) : rt.executionHistory.read(request)
       }
       if (request.action.startsWith('browser.')) {
         if (rt.readOnly()) throw new Error(rt.readOnly())

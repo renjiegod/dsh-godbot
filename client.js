@@ -15686,6 +15686,12 @@ var HOST_ZH = {
   "Recent steps": "最近的操作",
   "Work process": "工作过程",
   "View process": "查看过程",
+  "Tool details": "工具详情",
+  "View tool details": "查看工具详情",
+  "Could not load tool details": "无法读取工具详情",
+  "No tool calls recorded": "没有记录到工具调用",
+  "Running": "运行中",
+  "{seconds} s": "{seconds} 秒",
   "This turn has ended": "这一轮已结束",
   "{name} is not working in this group now": "{name} 现在没有在这个群里干活",
   "Show the turn it runs now": "查看正在进行的一轮",
@@ -16354,6 +16360,8 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     openExchange: (a3, b2) => {
       if (a3 && b2) ui3.set((state) => ({ ...state, exchange: [a3, b2] }));
     },
+    openDelegatedTools: (ref) => ui3.set((state) => ({ ...state, delegatedTools: ref })),
+    closeDelegatedTools: () => ui3.set((state) => ({ ...state, delegatedTools: null })),
     openVoice: (id) => {
       if (id) ui3.set((state) => ({ ...state, voice: id, menu: null }));
     },
@@ -40994,6 +41002,9 @@ function turnOutcome(reason) {
   }
 }
 
+// src/host/team-runtime/shared/inbox-delivery.js
+var isPrivateDelegation = (source) => source?.kind === "bot" && source.role === "request" && typeof source.senderSessionId === "string" && source.senderSessionId !== "" && !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== "user";
+
 // src/client/team-ui/cells.js
 function Bubbles({ nativeReport, texts: texts2, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = "compact" }) {
   const onClick = (event) => {
@@ -41914,7 +41925,7 @@ function useRestartStatus(botId, sessionId, turn, enabled) {
   }, [botId, sessionId, turn, enabled]);
   return enabled && receipt?.sessionId === sessionId && receipt?.turn === turn ? receipt.restart : null;
 }
-function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi, useTurnClock, actions }) {
+function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi, useTurnClock, useTurnTriggers, useTurnContext, actions }) {
   const open = turnProcess === void 0 || !turnProcess.foldable || turnProcess.open;
   (0, import_react42.useEffect)(() => {
     if (!open) turnProcess.setOpen(true);
@@ -41934,6 +41945,14 @@ function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi, useTu
   });
   const elapsed = location2?.end?.time - start;
   const outcome = useTurnOutcome(location2, roster, sessionId, actions);
+  if (hidden && location2?.end && ownExecutionChat(roster, sessionId)) return (0, import_react42.createElement)(DelegatedTurnDetails, {
+    actions,
+    botId: roster.byId[sessionId].id,
+    sessionId,
+    turn,
+    useTurnTriggers,
+    useTurnContext
+  });
   const complete = !hidden && usesConversationLayout(roster, sessionId) && Number.isFinite(elapsed) && outcome?.status === "completed";
   if (!complete) return fresh ? (0, import_react42.createElement)(NewDivider) : (0, import_react42.createElement)(CellEmpty);
   return (0, import_react42.createElement)(import_react42.Fragment, null, fresh && (0, import_react42.createElement)(NewDivider), (0, import_react42.createElement)(
@@ -41941,6 +41960,26 @@ function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi, useTu
     { className: "gb-turn-duration" },
     t("Completed in {duration}", { duration: elapsedLabel(Math.max(1e3, elapsed)) })
   ));
+}
+function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers, useTurnContext }) {
+  const triggers = useTurnTriggers(String(turn));
+  const contexts = useTurnContext(String(turn));
+  const opener = triggers[0] ?? contexts.find((context) => context.source?.kind === "bot");
+  return isPrivateDelegation(opener?.source) ? (0, import_react42.createElement)("div", { className: "gb-turn-duration" }, (0, import_react42.createElement)(DelegatedToolsButton, { actions, botId, sessionId, turn })) : (0, import_react42.createElement)(CellEmpty);
+}
+function DelegatedToolsButton({ actions, botId, sessionId, turn }) {
+  if (!botId || !Number.isSafeInteger(turn)) return null;
+  return (0, import_react42.createElement)(
+    "button",
+    {
+      type: "button",
+      className: "bt-delegated-tools",
+      "aria-haspopup": "dialog",
+      "data-gb-delegated-turn": turn,
+      onClick: () => actions.openDelegatedTools({ botId, sessionId, turn })
+    },
+    t("View tool details")
+  );
 }
 function ContextCell({ node, sessionId, useRoster }) {
   const visible = useRoster((roster) => usesConversationLayout(roster, sessionId) && !isHiddenTurn(roster, sessionId, node.location?.turn?.turn));
@@ -42687,10 +42726,15 @@ function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useLive, us
     const { activity: activity2, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock);
     return (0, import_react_dom5.createPortal)((0, import_react43.createElement)(
       "div",
-      { className: "bt-delegated-progress", role: "status" },
-      (0, import_react43.createElement)("strong", null, activity2),
-      milestone ? (0, import_react43.createElement)("span", null, milestone) : null,
-      (0, import_react43.createElement)("small", null, detail)
+      { className: "bt-delegated-progress" },
+      (0, import_react43.createElement)(
+        "div",
+        { role: "status" },
+        (0, import_react43.createElement)("strong", null, activity2),
+        milestone ? (0, import_react43.createElement)("span", null, milestone) : null,
+        (0, import_react43.createElement)("small", null, detail)
+      ),
+      !roster.readOnly && delegated.canInspect && (0, import_react43.createElement)(DelegatedToolsButton, { actions, botId: bot?.id, sessionId, turn: delegated.turn })
     ), host);
   }
   if (!host || phase === null || !shown) return null;
@@ -62157,6 +62201,7 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
     if (previous.current === current2) return;
     previous.current = current2;
     if (current2) actions.followPanel?.(current2);
+    if (ui3.delegatedTools) actions.closeDelegatedTools();
   }, [current2]);
   const open = ui3.details ? { id: ui3.details, view: ui3.view ?? "details", renaming: ui3.renaming, tab: ui3.tab, side: ui3.side, work: ui3.work, terminalWorkItem: ui3.terminalWorkItem } : null;
   const layout = frameLayout({
@@ -62201,6 +62246,7 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
     ui3.palette ? (0, import_react_dom14.createPortal)((0, import_react94.createElement)(CommandPalette, { key: ui3.palette.token, start: ui3.palette.query, token: ui3.palette.token, roster, actions, useSessions }), document.body) : null,
     ui3.groupSearch && roster.roomsById[ui3.groupSearch.roomId] ? (0, import_react_dom14.createPortal)((0, import_react94.createElement)(GroupSearch, { key: ui3.groupSearch.token, room: roster.roomsById[ui3.groupSearch.roomId], roster, token: ui3.groupSearch.token, actions }), document.body) : null,
     ui3.exchange ? (0, import_react_dom14.createPortal)((0, import_react94.createElement)(ExchangeDialog, { pair: ui3.exchange, paneLeft: layout.column, roster, actions }), document.body) : null,
+    ui3.delegatedTools ? (0, import_react_dom14.createPortal)(actions.godbot.delegatedTools?.(ui3.delegatedTools, useWork, actions.closeDelegatedTools), document.body) : null,
     ui3.voice ? (0, import_react_dom14.createPortal)((0, import_react94.createElement)(VoiceMode, { key: ui3.voice, sessionId: ui3.voice, paneLeft: layout.column, roster, actions, useSessions, useSessionStatus }), document.body) : null,
     menu ? (0, import_react_dom14.createPortal)((0, import_react94.createElement)(ContextMenu, { key: `${menu.kind ?? ""}:${menu.id}:${menu.x}:${menu.y}`, menu, roster, actions, useWork, leaving: menuLeaving }), document.body) : null,
     settings2 ? (0, import_react_dom14.createPortal)((0, import_react94.createElement)(SettingsDialog, { page: settings2.page, id: settings2.id, roster, actions, useUpdate, leaving: settingsLeaving }), document.body) : null,
@@ -64584,6 +64630,20 @@ body[data-gb-conversation] [data-conversation-scroll] .gb-execution-tool[data-st
   overflow-wrap: anywhere;
 }
 .bt-delegated-progress small { color: var(--bt-ink-3); }
+.bt-delegated-progress > [role="status"] { display: grid; gap: 3px; }
+.bt-delegated-tools {
+  justify-self: start;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bt-accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bt-delegated-tools:hover { background: var(--bt-hover); }
+.bt-delegated-tools:focus-visible { outline: 2px solid var(--bt-accent); }
 `;
 
 // src/client/team-ui/draft-hold.js
@@ -69408,7 +69468,7 @@ var executionStyle = `
 .gb-execution-process .gb-execution-tool > summary > span { flex: none; margin-inline-end: 0; white-space: nowrap; }
 .gb-execution-process .gb-execution-tool > summary > .gb-execution-target { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 `;
-function useExecution(client, botId, sessionId, { turn, toolId, expanded = true, running = false, live = false } = {}) {
+function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded = true, running = false, live = false } = {}) {
   const [snapshot, setSnapshot] = (0, import_react111.useState)({});
   const [refresh, setRefresh] = (0, import_react111.useState)(0);
   const [loading, setLoading] = (0, import_react111.useState)(false);
@@ -69427,7 +69487,8 @@ function useExecution(client, botId, sessionId, { turn, toolId, expanded = true,
       botId,
       sessionId,
       ...turn != null ? { turn } : {},
-      ...toolId != null ? { toolId } : {}
+      ...toolId != null ? { toolId } : {},
+      ...scope ? { scope } : {}
     };
     const load = async () => {
       try {
@@ -69455,7 +69516,7 @@ function useExecution(client, botId, sessionId, { turn, toolId, expanded = true,
       disposed = true;
       clearTimeout(timer);
     };
-  }, [client, botId, sessionId, turn, toolId, expanded, running, live, refresh]);
+  }, [client, botId, sessionId, turn, toolId, scope, expanded, running, live, refresh]);
   return { ...snapshot, loading, reload: () => setRefresh((count) => count + 1) };
 }
 function useExecutionTools(client, botId, sessionId, turn, enabled) {
@@ -69535,15 +69596,16 @@ function ToolOutput({ value, truncated }) {
     Object.keys(rest).length > 0 && (0, import_react111.createElement)(Code, { value: rest })
   ));
 }
-function ToolRow({ event, target, running, visible }) {
-  const [expanded, setExpanded] = (0, import_react111.useState)(false);
-  const { client, botId, sessionId, turn } = target;
+function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
+  const [expanded, setExpanded] = (0, import_react111.useState)(initiallyOpen);
+  const { client, botId, sessionId, turn, scope } = target;
   const live = running && (event.status === "running" || event.status === "pending");
   const fetchable = typeof event.id === "string" && event.id !== "";
   const readDetail = visible && fetchable && expanded;
   const info = useExecution(client, botId, sessionId, {
     turn,
     toolId: event.id,
+    scope,
     expanded: readDetail,
     running: readDetail && live
   });
@@ -69599,10 +69661,17 @@ function ToolRow({ event, target, running, visible }) {
     )
   );
 }
-function Rows({ events, target, running, transcript = false, visible = true }) {
+function Rows({ events, target, running, transcript = false, visible = true, initialToolId }) {
   return (0, import_react111.createElement)("div", { className: "gb-execution-list", hidden: !visible }, events.map((event, index) => {
     const key = event.type + ":" + (event.id ?? event.seq ?? index);
-    if (event.type === "tool") return (0, import_react111.createElement)(ToolRow, { key, event, target, running, visible });
+    if (event.type === "tool") return (0, import_react111.createElement)(ToolRow, {
+      key,
+      event,
+      target,
+      running,
+      visible,
+      initiallyOpen: initialToolId !== void 0 && event.id === initialToolId
+    });
     if (!transcript || !event.text) return null;
     if (event.type === "text") return (0, import_react111.createElement)(
       "div",
@@ -69691,6 +69760,35 @@ function ExecutionProcess({ client, botId, sessionId, turn, running }) {
     "div",
     { className: "gb-execution-process", "data-running": live || void 0 },
     segments.map((segment, index) => segment.type === "tools" ? (0, import_react111.createElement)(ToolRun, { key: segment.key, events: segment.events, target, running: live, newest: index === newest }) : (0, import_react111.createElement)(Rows, { key: segment.key, events: [segment.event], target, running: live, transcript: true }))
+  );
+}
+function DelegatedToolsDialog({ client, botId, sessionId, turn, useWork, close }) {
+  const running = useWork((work) => work.delegated?.[sessionId]?.turn === turn);
+  const scope = "delegated";
+  const info = useExecution(client, botId, sessionId, { turn, scope, running, live: true });
+  const { data } = info;
+  const events = data?.events ?? [];
+  const active2 = data?.running ?? running;
+  const newest = (active2 ? events.findLast((item) => item.id && ["pending", "running"].includes(item.status)) : void 0) ?? events.findLast((item) => item.id && toolKind(item.name, item.target, item.activityKind) === "command") ?? events.findLast((item) => item.id);
+  const [initialToolId, setInitialToolId] = (0, import_react111.useState)();
+  (0, import_react111.useEffect)(() => {
+    if (newest?.id) setInitialToolId((previous) => previous ?? newest.id);
+  }, [newest?.id]);
+  return (0, import_react111.createElement)(
+    GodbotModal,
+    { title: t("Tool details"), close, closeLabel: t("Close"), wide: true },
+    (0, import_react111.createElement)(
+      "div",
+      { className: "gb-execution-process", "data-gb-delegated-details": "", "data-running": active2 || void 0 },
+      (0, import_react111.createElement)("p", { className: "gb-execution-note", role: "status" }, active2 ? t("Running") : data ? t("This turn has ended") : t("Loading…")),
+      info.error ? (0, import_react111.createElement)("p", { role: "alert", className: "gb-execution-error" }, t("Could not load tool details"), press(t("Retry"), info.reload)) : data && events.length === 0 ? (0, import_react111.createElement)("p", { className: "gb-execution-note" }, t("No tool calls recorded")) : null,
+      (0, import_react111.createElement)(Rows, {
+        events: events.toReversed(),
+        target: { client, botId, sessionId, turn, scope },
+        running: active2,
+        initialToolId: initialToolId ?? newest?.id
+      })
+    )
   );
 }
 
@@ -76350,6 +76448,13 @@ function mountProduct(ctx, client, navigation, target, ready) {
       sessionId,
       turn,
       running
+    }),
+    delegatedTools: (ref, useWork, close) => (0, import_react132.createElement)(DelegatedToolsDialog, {
+      key: JSON.stringify([ref.sessionId, ref.turn]),
+      client,
+      ...ref,
+      useWork,
+      close
     }),
     providerAgents: ({ readOnly, ...props }) => (0, import_react132.createElement)(ProviderAgentsPage, {
       client,

@@ -35,6 +35,7 @@ import { skillNameFromPath, toolKind } from '../../host/team-runtime/shared/tool
 import { commandLabel } from '../../host/team-runtime/tool-activity.js'
 import { hasProcess, workAt } from './member-work-model.js'
 import { canBeUpdateRestart, turnOutcome } from '../../host/team-runtime/shared/turn-outcome.js'
+import { isPrivateDelegation } from '../../host/team-runtime/shared/inbox-delivery.js'
 
 export { clockLabel }
 
@@ -942,7 +943,7 @@ function useRestartStatus(botId, sessionId, turn, enabled) {
   return enabled && receipt?.sessionId === sessionId && receipt?.turn === turn ? receipt.restart : null
 }
 
-export function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi, useTurnClock, actions }) {
+export function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi, useTurnClock, useTurnTriggers, useTurnContext, actions }) {
   const open = turnProcess === undefined || !turnProcess.foldable || turnProcess.open
   useEffect(() => {
     if (!open) turnProcess.setOpen(true)
@@ -966,10 +967,29 @@ export function TurnProcessCell({ node, sessionId, turnProcess, useRoster, useUi
   })
   const elapsed = location?.end?.time - start
   const outcome = useTurnOutcome(location, roster, sessionId, actions)
+  if (hidden && location?.end && ownExecutionChat(roster, sessionId)) return h(DelegatedTurnDetails, {
+    actions, botId: roster.byId[sessionId].id, sessionId, turn, useTurnTriggers, useTurnContext,
+  })
   const complete = !hidden && usesConversationLayout(roster, sessionId) && Number.isFinite(elapsed) && outcome?.status === 'completed'
   if (!complete) return fresh ? h(NewDivider) : h(CellEmpty)
   return h(Fragment, null, fresh && h(NewDivider), h('div', { className: 'gb-turn-duration' },
     t('Completed in {duration}', { duration: elapsedLabel(Math.max(1000, elapsed)) })))
+}
+
+function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers, useTurnContext }) {
+  const triggers = useTurnTriggers(String(turn))
+  const contexts = useTurnContext(String(turn))
+  const opener = triggers[0] ?? contexts.find(context => context.source?.kind === 'bot')
+  return isPrivateDelegation(opener?.source)
+    ? h('div', { className: 'gb-turn-duration' }, h(DelegatedToolsButton, { actions, botId, sessionId, turn }))
+    : h(CellEmpty)
+}
+
+export function DelegatedToolsButton({ actions, botId, sessionId, turn }) {
+  if (!botId || !Number.isSafeInteger(turn)) return null
+  return h('button', { type: 'button', className: 'bt-delegated-tools', 'aria-haspopup': 'dialog',
+    'data-gb-delegated-turn': turn, onClick: () => actions.openDelegatedTools({ botId, sessionId, turn }) },
+  t('View tool details'))
 }
 
 export function ContextCell({ node, sessionId, useRoster }) {

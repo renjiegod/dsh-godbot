@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { assembleAssistantStream } from '@deepseek-ai/dsh-llm'
 import { bindToolSlots, readToolActivity, toolSlots } from './shared/tool-timeline.js'
 import { turnOutcome } from './shared/turn-outcome.js'
+import { readDelegatedTools } from './delegated-tools.js'
+import { toolKind } from './shared/tool-kind.js'
 
 // A follow opening is a consistent cut of the saved events and the current
 // assistant attempt. Returning from the loop also releases the subscription.
@@ -52,12 +54,14 @@ export function withInterruptedAttempts(events) {
 
 const interactive = new Set(['ask_user', 'request_secret', 'show_view', 'group_relay'])
 
-export async function mobileToolDetail(rt, { botId, sessionId, turn, toolId }, { associatedWork = false } = {}) {
+export async function mobileToolDetail(rt, { botId, sessionId, turn, toolId, scope }, { associatedWork = false } = {}) {
   const history = rt.executionHistory
+  const delegated = scope === 'delegated'
   if (!history || typeof botId !== 'string' || history.ownerOf(sessionId) !== botId ||
       typeof toolId !== 'string' || !toolId || !Number.isSafeInteger(turn) ||
-      (!associatedWork && rt.state.exchangeTurns?.[sessionId]?.includes(turn))) throw new Error('Tool call unavailable')
-  const { events } = await history.read({ botId, sessionId, turn, toolId })
+      (!associatedWork && !delegated && rt.state.exchangeTurns?.[sessionId]?.includes(turn))) throw new Error('Tool call unavailable')
+  const target = { botId, sessionId, turn, toolId }
+  const { events } = await (delegated ? readDelegatedTools(rt, target) : history.read(target))
   const tool = events[0]
   if (!tool || interactive.has(tool.name)) throw new Error('Tool call unavailable')
   const fields = {}
@@ -82,11 +86,13 @@ const clip = (text, max) => text.length > max ? text.slice(0, max) + '…' : tex
 const locationText = location => typeof location === 'string' ? location : typeof location?.path === 'string'
   ? location.path + (location.line != null ? ':' + location.line : '') : ''
 
-export async function mobileTurnProcess(rt, { botId, sessionId, turn, knownRev, before }, { associatedWork = false } = {}) {
+export async function mobileTurnProcess(rt, { botId, sessionId, turn, knownRev, before, scope }, { associatedWork = false } = {}) {
   const history = rt.executionHistory
+  const delegated = scope === 'delegated'
   if (!history || typeof botId !== 'string' || typeof sessionId !== 'string' || history.ownerOf(sessionId) !== botId ||
-      !Number.isSafeInteger(turn) || (!associatedWork && rt.state.exchangeTurns?.[sessionId]?.includes(turn))) throw new Error('Work process unavailable')
-  const { events, running } = await history.read({ botId, sessionId, turn })
+      !Number.isSafeInteger(turn) || (!associatedWork && !delegated && rt.state.exchangeTurns?.[sessionId]?.includes(turn))) throw new Error('Work process unavailable')
+  const target = { botId, sessionId, turn }
+  const { events, running } = await (delegated ? readDelegatedTools(rt, target) : history.read(target))
   const clean = text => rt.redactSecrets?.(text) ?? text
   const rows = []
   for (const event of events) {
@@ -101,6 +107,7 @@ export async function mobileTurnProcess(rt, { botId, sessionId, turn, knownRev, 
         ...(id !== undefined && !interactive.has(event.name) ? { toolId: id } : {}),
         name: typeof event.name === 'string' && event.name !== '' ? event.name : id ?? '',
         ...(typeof event.status === 'string' ? { status: event.status } : {}),
+        ...(delegated ? { activityKind: toolKind(event.name, target, event.activityKind) } : {}),
         ...(typeof target === 'string' && target !== '' ? { text: clip(clean(target), PROCESS_TARGET) } : {}),
         ...(Number.isFinite(event.exitCode) ? { exitCode: event.exitCode } : {}),
         ...(Number.isFinite(event.durationMs) ? { durationMs: event.durationMs } : {}),

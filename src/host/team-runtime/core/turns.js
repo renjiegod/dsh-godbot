@@ -14,6 +14,7 @@ import { viaOf } from '../shared/im-platforms.js'
 import { reminderText } from './schedules.js'
 import { usageChunk } from './usage.js'
 import { restartInterrupted, turnOutcome } from '../shared/turn-outcome.js'
+import { isPrivateDelegation } from '../shared/inbox-delivery.js'
 
 // Failures only the user can fix: a key, a sign-in, a balance. They block the Bot
 // until it is fixed (`bot.blocked`, for the repair card).
@@ -756,6 +757,7 @@ export function install(rt) {
         || !state.exchangeTurns[id]?.includes(entry.turn)) continue
       const progress = state.botInbox?.[info.exchangeId]?.progress
       result[id] = { turn: entry.turn, since: entry.since, fromId: info.senderSessionId, count: entry.toolCount ?? 0,
+        ...(isPrivateDelegation(info) ? { canInspect: true } : {}),
         lastActivityAt: Math.max(entry.since, entry.lastToolAt ?? 0, progress?.at ?? 0),
         ...(entry.tool ? { tool: entry.tool } : {}), ...(progress ? { progress } : {}) }
     }
