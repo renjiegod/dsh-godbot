@@ -148,7 +148,19 @@ export default async function check({ makeHost, candidate, previous, note }) {
   )
   await openFullTeam(host)
   await openBotChat(host, model)
+  const trackMessage = title => {
+    const summary = 'I verified the source message and saved the result.'
+    let step = 0
+    host.model.reply = body => {
+      if (!JSON.stringify(body.messages).includes(title)) return 'Sample message received.'
+      step++
+      if (step === 1) return [{ type: 'tool_use', name: 'work_open', input: { title, criteria: 'Verify that the source message is linked.' } }]
+      if (step === 2) return [{ type: 'tool_use', name: 'work_submit', input: { summary, requirements_revision: 1 } }]
+      return summary
+    }
+  }
   const message = 'Capture this source message in the board'
+  trackMessage(message)
   await host.bot('send', {
     sessionId: model.id,
     requestId: 'board-source-message',
@@ -158,7 +170,7 @@ export default async function check({ makeHost, candidate, previous, note }) {
   await bubble.getByRole('button', { name: /^Open work item GB-\d+$|^打开工作项 GB-\d+$/ }).click()
   const linked = await until(
     async () => (await board()).columns.flatMap((c) => c.items).find((c) => c.title === message),
-    'the chat request created a card',
+    'the Bot opened a card for the chat request',
   )
   const source = await item(linked.id)
   assert.ok(source.origin?.messageId)
@@ -182,7 +194,8 @@ export default async function check({ makeHost, candidate, previous, note }) {
   })
   await page.locator('[data-room-id="' + group.id + '"]').click()
   const groupText = 'Group work should stay linked to this message'
-  await host.bot('send', { sessionId: group.id, text: groupText })
+  trackMessage(groupText)
+  await host.bot('send', { sessionId: group.id, text: '@' + model.name + ' ' + groupText })
   const groupBubble = page.locator('.bt-umsg').filter({ hasText: groupText }).last()
   await groupBubble.getByRole('button', { name: /^Open work item GB-\d+$|^打开工作项 GB-\d+$/ }).click()
   const groupCard = await until(
