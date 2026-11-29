@@ -137,7 +137,6 @@ else {
   const policy = { triggers: ['timeout', 'network', 'authentication'], agents: [pro], bots: [backup.id], timeoutSeconds: 1 }
   await openBotChat(host, primary)
   await page.locator('.bt-head .bt-pill-name').click()
-  await page.locator('[data-info-row="settings"]').click()
   await page.getByRole('button', { name: '配置故障转移' }).click()
   const failoverEditor = page.locator('[data-godbot-failover-form]')
   await failoverEditor.getByRole('checkbox', { name: '限流或额度不足' }).uncheck()

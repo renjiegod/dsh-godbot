@@ -20,13 +20,16 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
   // `view` is the next view, since its minimum decides what fits; a yield already
   // given stays.
   const yieldTo = (state, view) => state.panelYield === true || panelFolded?.(view) === true
+  const leaveWorkBoardUrl = () => {
+    if (typeof window !== 'undefined' && location.hash.startsWith('#/godbot/work')) history.replaceState(history.state, '', '#/godbot')
+  }
   // The panel on a side chat's view, on the chat the strip tab or menu named.
   const openSideChat = (sessionId, chatId) => {
     ui.set(state => ({ ...state, details: sessionId, view: 'side', side: chatId ?? null, renaming: false, tab: null, panelYield: yieldTo(state, 'side') }))
   }
   // `id` can identify a detail page or the Bot that opened the capability library.
   const openSettings = (page = 'general', id = null) => {
-    if(typeof window!=='undefined' && location.hash.startsWith('#/godbot/work')) history.replaceState(history.state,'','#/godbot')
+    leaveWorkBoardUrl()
     if (page === 'schedules') {
       page = 'automation'
       if (typeof id === 'string') id = id.startsWith('bot:') || id.startsWith('room:')
@@ -45,7 +48,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
         menu: null, details: null, sectionContext: null, leftDrawer: false }))
     },
     closeWorkBoard: () => {
-      if (typeof window !== 'undefined' && location.hash.startsWith('#/godbot/work')) history.replaceState(history.state, '', '#/godbot')
+      leaveWorkBoardUrl()
       ui.set(state => ({ ...state, workBoard: null }))
     },
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
@@ -86,6 +89,12 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
       })
     },
     showDetails: (id, tab = null, terminalWorkItem = null) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: false, tab, terminalWorkItem, panelYield: yieldTo(state, 'details') })) },
+    openBotDetails: id => {
+      leaveWorkBoardUrl()
+      ui.set(state => ({ ...state, details: id, view: 'details', renaming: false, tab: null,
+        terminalWorkItem: null, workBoard: null, settings: null, menu: null, palette: null, newChat: null,
+        leftDrawer: false, panelYield: yieldTo(state, 'details') }))
+    },
     // A group member's work, in the panel beside the group: the turn `at` names (a group
     // line's), else the one it runs there now. The panel follows the group's current
     // part, as its details do.
@@ -125,7 +134,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
       ui.set(state => (state.details && state.view === 'side' && state.side === chatId ? { ...state, view: 'details', side: null } : state))
       return after(call('side-close', { chatId }))
     },
-    closePanel: () => { ui.set(state => (state.details ? { ...state, details: null, view: 'details', renaming: false, tab: null, side: null, work: null } : state)) },
+    closePanel: (id) => { ui.set(state => (state.details && (id === undefined || state.details === id) ? { ...state, details: null, view: 'details', renaming: false, tab: null, side: null, work: null } : state)) },
     quote: (sessionId, text) => ui.set(state => ({ ...state, quote: { sessionId, text, token: Date.now() } })),
     // A long paste becomes a card; its text stays here until it goes back into the box.
     addPaste: (sessionId, text, name) => {

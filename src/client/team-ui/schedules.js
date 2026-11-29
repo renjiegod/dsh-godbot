@@ -1,16 +1,8 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, useEffect, useState } from 'react'
 import { triggerText } from '../automation-editor.js'
-import { ChevronRightIcon, ClockIcon } from './icons.js'
+import { ClockIcon } from './icons.js'
 import { t } from './i18n.js'
-
-export function BotSchedules({ bot, actions }) {
-  return h('section', { className: 'bt-set-section' },
-    h('h3', null, t('Automation')),
-    h('div', { className: 'bt-set-card' },
-      h('button', { type: 'button', className: 'bt-set-row', onClick: () => actions.openSettings('automation', { scope: bot.id }) },
-        h('span', { className: 'bt-set-copy' }, t('View automations for this Bot')), h(ChevronRightIcon))))
-}
 
 export function ScheduleSummary({ bot, actions }) {
   const [items, setItems] = useState([])

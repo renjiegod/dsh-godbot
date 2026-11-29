@@ -62,7 +62,6 @@ export default async function run({ makeHost, candidate, note }) {
     let c = await host.bot('create-bot', { name: 'Sandbox C' })
     await page.locator('[data-bot-id="' + c.id + '"]').click()
     await page.locator('.bt-head .bt-pill').click()
-    await page.locator('[data-info-row=settings]').click()
     const binding = page.getByRole('region', { name: '运行环境' })
     await binding.getByLabel('提供商').selectOption('antigravity')
     await binding.getByLabel('运行账号').selectOption(samples[2].id)

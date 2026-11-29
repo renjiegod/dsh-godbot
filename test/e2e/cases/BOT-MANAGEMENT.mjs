@@ -20,13 +20,22 @@ async function checkBotCapabilities(host, worker) {
   assert.deepEqual((await state()).capabilities, [])
 
   const dialog = page.getByRole('dialog', { name: '设置', exact: true })
-  const card = dialog.locator('.bt-settings-form .bt-set-section').filter({ has: page.getByRole('heading', { name: '能力', exact: true }) })
+  const details = page.getByRole('complementary', { name: '对话详情', exact: true })
+  const card = details.locator('.bt-set-section').filter({ has: page.getByRole('heading', { name: '能力', exact: true }) })
   const openBot = async name => {
     await openSettingsPage(host, /^(Bot|Bots)$/u)
     await dialog.locator('button.bt-set-row').getByText(name, { exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await details.getByRole('button', { name: `重命名 ${name}`, exact: true }).waitFor()
     await card.getByRole('heading', { name: '能力', exact: true }).waitFor()
   }
   await openBot(worker.name)
+  await details.getByRole('button', { name: '编辑 Bot 形象', exact: true }).click()
+  const avatar = details.getByRole('dialog').filter({ has: page.getByRole('button', { name: '黄', exact: true }) })
+  await avatar.getByRole('button', { name: '黄', exact: true }).click()
+  await until(async () => (await state()).bots.find(bot => bot.id === worker.id)?.color === 'yellow', 'avatar color saved from Details')
+  await page.keyboard.press('Escape')
+  await avatar.waitFor({ state: 'hidden' })
   await card.getByText('添加技能或 MCP 服务后，可在这里为此 Bot 启用。', { exact: true }).waitFor()
   await card.getByRole('button', { name: /共享能力/u }).click()
 
@@ -49,13 +58,16 @@ async function checkBotCapabilities(host, worker) {
     await form.getByLabel('URL', { exact: true }).fill(tickets.url)
     await save()
 
-    await dialog.getByRole('button', { name: '返回 Bot 设置', exact: true }).click()
-    await dialog.getByRole('heading', { name: worker.name, exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '返回详情', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await details.getByRole('button', { name: `重命名 ${worker.name}`, exact: true }).waitFor()
     const toggle = name => card.getByRole('switch', { name, exact: true })
     await toggle('review-skill').click()
     await until(async () => (await state()).bots.find(bot => bot.id === worker.id)?.capabilities?.includes('review-skill'), 'skill enabled for the original Bot')
 
-    await openBot(peer.name)
+    await page.locator(`[data-bot-id="${peer.id}"]`).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '详情', exact: true }).click()
+    await details.getByRole('button', { name: `重命名 ${peer.name}`, exact: true }).waitFor()
     assert.equal(await toggle('review-skill').getAttribute('aria-checked'), 'false')
     await toggle('project-tickets').click()
     const ready = await until(async () => {

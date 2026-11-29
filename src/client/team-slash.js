@@ -71,7 +71,7 @@ export function teamSlashSource(roster, actions, client, { goalFace } = {}) {
         if (attachments?.length) throw new Error('请将附件作为单独的消息发送，原生命令仅接收文本。')
         if (command.kind === 'terminal') {
           if (settings.has(name) && !args.trim()) {
-            actions.openSettings('bots', here.botId)
+            actions.openBotDetails(here.botId)
             return { kind: 'success' }
           }
           if (name === 'status' && !args.trim()) {

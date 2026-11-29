@@ -130,8 +130,8 @@ export function RunModeCard({ bot, roster, actions, run, Card }) {
       h('span', { className: 'bt-set-copy' },
         h('span', { className: 'bt-bs-label' }, bot.engine === undefined ? t('Godbot model') : engineName, bot.engine === undefined ? null : h(AgentBadge, { engine: bot.engine })),
         h('span', { className: 'bt-set-hint' }, bot.engine === undefined ? t('Answers with a model served by Godbot, with Godbot\'s tools.') : t('Answers through this CLI on your computer, with its own tools and sign-in.'))),
-      h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': open, onClick: () => (open ? setOpen(false) : start()) }, open ? t('Cancel') : t('Change'))),
-    open ? h('div', { className: 'bt-runmode' },
+      roster.readOnly ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': open, onClick: () => (open ? setOpen(false) : start()) }, open ? t('Cancel') : t('Change'))),
+    open && !roster.readOnly ? h('div', { className: 'bt-runmode' },
       h(RunModeSwitch, { mode, setMode: switchMode }),
       mode === 'local'
         ? h(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: entry => setTarget(`${entry.route}/default`), actions })
