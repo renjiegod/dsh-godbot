@@ -67,6 +67,19 @@ function ExpandableText({ text }) {
     long ? button(t(open ? 'Show less' : 'Show more'), () => setOpen(!open), { className: 'wb-link-btn' }) : null)
 }
 
+// Like an issue's "changed the description", long text edits name the field and keep both
+// versions behind a toggle instead of repeating the whole text in the stream.
+const longFields = new Set(['description', 'criteria'])
+function LongChange({ change }) {
+  const [open, setOpen] = useState(false)
+  return h('li', { className: 'wb-note-long' },
+    h('strong', null, t(auditFields[change.field] ?? change.field)), ' ',
+    button(t(open ? 'Hide changes' : 'Show changes'), () => setOpen(!open), { className: 'wb-link-btn', 'aria-expanded': open }),
+    open ? h('div', { className: 'wb-note-versions' },
+      h('div', { className: 'wb-mono-block wb-note-before' }, String(change.before ?? '') || '—'),
+      h('div', { className: 'wb-mono-block' }, String(change.after ?? '') || '—')) : null)
+}
+
 export function HistoryNote({ entry, roster, catalog, openExecution }) {
   const { event, audit } = entry
   if (audit) {
@@ -85,10 +98,11 @@ export function HistoryNote({ entry, roster, catalog, openExecution }) {
               added.length ? [h('span', { key: 'a' }, t('Added labels')), ...added.map(label => h(LabelPill, { key: '+' + label, label }))] : null,
               removed.length ? [h('span', { key: 'r' }, t('Removed labels')), ...removed.map(label => h(LabelPill, { key: '-' + label, label }))] : null)
           }
+          if (longFields.has(change.field)) return h(LongChange, { key: change.field, change })
           return h('li', { key: change.field },
             h('strong', null, t(auditFields[change.field] ?? change.field)), ' ',
-            h('span', { className: 'wb-note-before' }, auditValue(change.before, change.field, catalog)), ' → ',
-            h('span', null, auditValue(change.after, change.field, catalog)))
+            h('span', { className: 'wb-note-before' }, auditValue(change.before, change.field, catalog)), ' ',
+            h('span', null, '→ ' + auditValue(change.after, change.field, catalog)))
         }))))
   }
   const phrase = eventPhrases[event.kind]
