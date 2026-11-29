@@ -9,6 +9,12 @@ export const commentActivityLabels = {
   started: 'Started work', progress: 'Progress update', blocked: 'Blocker', reported: 'Submitted for review',
 }
 
+// The text a comment shows. The host files activity comments for a Bot and can write the
+// body itself, such as why the work is blocked, in English for Bots and people alike, so
+// a client shows it through its hostText(). A Bot's own words never match a whole host
+// message and read as written, and so does every comment a person or Bot posts.
+export const commentText = (entry, hostText) => entry.activity && entry.body ? hostText(entry.body) : entry.body
+
 // Scan only visible Markdown text. Code, links, URL labels and images are inert.
 function visibleText(tokens, visit) {
   for (const token of tokens) {
