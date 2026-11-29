@@ -70,6 +70,25 @@ function propertyValue(def, value, people) {
   }
 }
 
+// Labels in use on cards the viewer can see, most used first, for pickers and filters.
+// The scan runs once per board revision and access scope.
+const labelCache = new WeakMap()
+function usedLabels(db, access) {
+  const allowed = JSON.stringify([...access.allowed].sort())
+  const revision = db.prepare('SELECT revision FROM board_version WHERE id=1').get()?.revision ?? 0
+  const cached = labelCache.get(db)
+  if (cached?.revision === revision && cached.allowed === allowed) return cached.labels
+  // instr() skips the JSON parse for the many cards without labels; json_each decides.
+  const labels = db.prepare(`SELECT label.value AS name, count(*) AS count
+    FROM board_cards, json_each(board_cards.meta,'$.labels') AS label
+    WHERE instr(board_cards.meta,'"labels":["')>0 AND summary IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM json_each(summary,'$.refs') WHERE value NOT IN (SELECT value FROM json_each(?)))
+    GROUP BY label.value ORDER BY count DESC, label.value LIMIT 200`).all(allowed)
+    .map(({ name, count }) => ({ name, count }))
+  labelCache.set(db, { revision, allowed, labels })
+  return labels
+}
+
 export function boardCatalog(db, access) {
   const read = db.prepare('SELECT data FROM records WHERE collection=? ORDER BY seq')
   const rows = (name) => read.all(name).map(row => JSON.parse(row.data))
@@ -77,6 +96,7 @@ export function boardCatalog(db, access) {
     statuses: rows(settingCollections.status),
     properties: rows(settingCollections.property),
     views: rows(settingCollections.view),
+    labels: usedLabels(db, access),
     assignees: [
       { id: 'person/owner', name: 'Workspace owner', kind: 'person' },
       ...rows('humanPeople').filter(p => !p.disabled && !p.revoked && !p.revokedAt && p.id && p.name)

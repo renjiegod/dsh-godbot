@@ -5,7 +5,6 @@ import { commentRunLabels } from '../team/work-board-discussion-format.js'
 import { useBoardRead } from '../host/team-runtime/shared/work-board.js'
 
 const button = (label, onClick, props = {}) => h('button', { type: 'button', onClick, ...props }, label)
-const heading = label => h('h3', null, t(label))
 const stamp = value => value ? new Date(value).toLocaleString(dateLocale()) : ''
 const runStatus = run => t(commentRunLabels[run.status] ?? run.status)
 
@@ -18,84 +17,6 @@ export async function downloadBoardFile(id, fileId, commentId, snapshot = false)
   link.href = url
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-export function PlanningDetails({ item, pick, seed, openComment, annotate, readOnly }) {
-  const [error, setError] = useState('')
-  const plan = item.planning
-  if (!plan) return null
-  const fields = item.fields
-  const links = (title, refs) => refs.length ? h('section', { className: 'wb-related' }, heading(title),
-    ...refs.map(ref => button(ref.id + ' · ' + ref.title + (ref.stage ? ' · ' + t('Stage') + ' ' + ref.stage : ''),
-      () => pick(ref.id), { key: ref.id, className: 'wb-btn wb-btn-soft' }))) : null
-  async function snapshotFile(file) {
-    try { await downloadBoardFile(item.id, file.id, undefined, true) }
-    catch (cause) { setError(cause.message) }
-  }
-  function selectQuote(e) {
-    const selection = window.getSelection()
-    if (!selection || selection.isCollapsed || !e.currentTarget.contains(selection.anchorNode)
-      || !e.currentTarget.contains(selection.focusNode)) return
-    const range = selection.getRangeAt(0)
-    const prefix = range.cloneRange()
-    prefix.selectNodeContents(e.currentTarget)
-    prefix.setEnd(range.startContainer, range.startOffset)
-    const start = prefix.toString().length
-    const length = range.toString().length
-    if (length > 0 && length <= 4000) annotate({ start, end: start + length, quote: fields.description.slice(start, start + length) })
-  }
-  const hasRelations = plan.parent || plan.prerequisites.length || plan.dependents.length || plan.duplicateOf || plan.duplicates.length
-  const pct = plan.progress.total ? Math.round((100 * plan.progress.completed) / plan.progress.total) : 0
-  return h('div', { className: 'wb-planning-detail' },
-    plan.waiting ? h('div', { className: 'wb-callout', role: 'status', 'data-tone': 'info' },
-      t('Waiting for prerequisites') + ' · ' + plan.waiting) : null,
-    item.reviewBlocked ? h('div', { className: 'wb-callout', role: 'status' },
-      t('Evidence must match the current requirements and prerequisites. Request changes before accepting.')) : null,
-    fields.description ? h('section', { className: 'wb-section-card' },
-      h('div', { className: 'wb-section-head' },
-        heading('Task description'),
-        !readOnly ? button(t('Add description annotation'), () => annotate({ text: fields.description }), { className: 'wb-btn wb-btn-soft' }) : null),
-      h('div', { className: 'wb-mono-block', onMouseUp: readOnly ? undefined : selectQuote }, fields.description)) : null,
-    h('section', { className: 'wb-section-card' },
-      h('div', { className: 'wb-section-head' },
-        heading('Subtasks'),
-        plan.progress.total ? h('span', { className: 'wb-tab-badge' }, plan.progress.completed + ' / ' + plan.progress.total) : null,
-        !readOnly ? button(t('New subtask'), () => seed({ parent: item.id }), { className: 'wb-btn wb-btn-soft' }) : null),
-      plan.progress.total ? h('div', { className: 'wb-progress-track' },
-        h('div', { className: 'wb-progress-fill', style: { width: pct + '%' } })) : null,
-      plan.children.length ? h('div', { className: 'wb-related' },
-        ...plan.children.map(ref => button(ref.id + ' · ' + ref.title + (ref.stage ? ' · ' + t('Stage') + ' ' + ref.stage : ''),
-          () => pick(ref.id), { key: ref.id, className: 'wb-btn' }))) : null),
-    hasRelations ? h('section', { className: 'wb-section-card' },
-      heading('Task relationships'),
-      links('Parent work item', plan.parent ? [plan.parent] : []),
-      links('Waits for', plan.prerequisites),
-      links('Blocks', plan.dependents),
-      links('Duplicate of', plan.duplicateOf ? [plan.duplicateOf] : []),
-      links('Duplicates', plan.duplicates)) : null,
-    plan.snapshot ? h('details', { className: 'wb-section-card' }, h('summary', null, t('Source discussion snapshot')),
-      h('div', { className: 'wb-tools', style: { marginTop: '8px' } },
-        button(plan.snapshot.id + ' · ' + t('Go to source comment'), () => openComment(plan.snapshot.id, plan.snapshot.commentId), { className: 'wb-btn' }),
-        h('small', { className: 'wb-subtext' }, stamp(plan.snapshot.at))),
-      h('strong', null, plan.snapshot.context.title),
-      h('div', { className: 'wb-mono-block' }, plan.snapshot.context.description),
-      ...plan.snapshot.context.comments.map((c, i) => h('blockquote', { key: i, className: 'wb-annotation' },
-        h('strong', null, c.author), h('div', { className: 'wb-mono-block' }, c.text))),
-      plan.snapshot.attachments.length ? h('div', { className: 'wb-tools' },
-        ...plan.snapshot.attachments.map(file => button(file.name, () => void snapshotFile(file), { key: file.id, className: 'wb-btn' }))) : null) : null,
-    plan.audit.length ? h('details', { className: 'wb-section-card' }, h('summary', null, t('Edit history')),
-      ...plan.audit.map(entry => h('section', { key: entry.id, className: 'wb-activity-item' },
-        h('small', { className: 'wb-subtext' }, stamp(entry.at), entry.reason ? ' · ' + entry.reason : ''),
-        ...entry.changes.map(change => h('div', { key: change.field }, h('strong', null, t({
-          description: 'Task description', title: 'Title', criteria: 'Acceptance criteria', priority: 'Priority',
-          labels: 'Labels', startDate: 'Start date', dueDate: 'Due date', statusId: 'Task status',
-          assignee: 'Owner', parent: 'Parent work item', stage: 'Stage', blockedBy: 'Waits for',
-          duplicateOf: 'Duplicate of', customValues: 'Custom property', archived: 'Archived', pendingDispatch: 'Queued',
-        }[change.field] ?? change.field)), h('div', { className: 'wb-mono-block' },
-          String(typeof change.before === 'object' ? JSON.stringify(change.before) : change.before ?? '—') + '\n→ ' +
-          String(typeof change.after === 'object' ? JSON.stringify(change.after) : change.after ?? '—'))))))) : null,
-    error ? h('p', { className: 'gb-alert', role: 'alert' }, error) : null,
-  )
 }
 
 export function BoardRunsPanel({ id, initialRun, subscribe, modify, readOnly, openExecution, openComment }) {

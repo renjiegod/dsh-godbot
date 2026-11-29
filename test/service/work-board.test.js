@@ -446,6 +446,42 @@ test('manual tasks accept catalog fields, preserve edits, reopen and support sco
   assert.deepEqual((await board.item({ id: task.id })).fields.labels, ['Release', 'Verified'])
 })
 
+test('card faces count visible subtasks and comments, and the catalog lists the labels in use', async t => {
+  const { board, rt } = setup(t)
+  rt.newBotConversation = async bot => 'counter-' + bot.id
+  let n = 0
+  const act = (op, inputs, item) => board.action({
+    op, id: item?.id, version: item?.version, requestId: 'counter-' + n++, ...inputs,
+  })
+  const parent = await act('create', { title: 'Release train', labels: ['release', 'web'] })
+  const first = await act('create', { title: 'Build candidate', parent: parent.id, labels: ['release'] })
+  await act('create', { title: 'Verify upgrade', parent: parent.id })
+  await act('complete', {}, first)
+  await board.discussion.action({ id: parent.id, op: 'post', body: 'Candidate is ready', requestId: 'counter-comment-1' })
+  const reply = await board.discussion.action({ id: parent.id, op: 'post', body: 'Second note', requestId: 'counter-comment-2' })
+  await board.discussion.action({
+    id: parent.id, op: 'delete', commentId: reply.commentId, expectedRevision: 1, requestId: 'counter-comment-3',
+  })
+  const view = await board.view({})
+  const card = view.columns.flatMap(column => column.items).find(item => item.id === parent.id)
+  assert.deepEqual(card.children, { total: 2, done: 1 })
+  assert.equal(card.comments, 1, 'a deleted comment is not counted')
+  const leaf = view.columns.flatMap(column => column.items).find(item => item.title === 'Verify upgrade')
+  assert.equal(leaf.children, undefined)
+  assert.equal(leaf.comments, undefined)
+  assert.deepEqual(view.catalog.labels, [{ name: 'release', count: 2 }, { name: 'web', count: 1 }])
+
+  // A card that becomes private leaves the counts and the label list.
+  const hidden = await act('create', { title: 'Private follow-up', owner: 'c', parent: parent.id, labels: ['secret'] })
+  assert.ok(hidden.id)
+  rt.state.bots.c.private = true
+  board.changed()
+  const restricted = await board.view({})
+  assert.deepEqual(restricted.columns.flatMap(column => column.items).find(item => item.id === parent.id).children,
+    { total: 2, done: 1 })
+  assert.equal(restricted.catalog.labels.some(label => label.name === 'secret'), false)
+})
+
 test('the unassigned label and the unassigned assignee are independent board filters', async t => {
   const { board } = setup(t)
   const labelled = await board.action({

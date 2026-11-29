@@ -178,6 +178,7 @@ export function queryBoard(db, access, req, readOnly) {
   const limit = Math.max(1, Math.min(100, Math.floor(Number(req.limit) || 30)))
   const visibleParent = db.prepare(`SELECT 1 FROM board_cards WHERE number=? AND summary IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM json_each(summary,'$.refs') WHERE value NOT IN (SELECT value FROM json_each(?)))`)
+  const counters = cardCounters(db, access, allowedRefs)
   const columns = phases.map((p) => {
     const after = req.after?.[p]
     const params = [...values, p]
@@ -202,7 +203,7 @@ export function queryBoard(db, access, req, readOnly) {
     const items = rows.slice(0, limit).map(row => {
       const card = publicCard(row)
       if (card.parent && !visibleParent.get(Number(card.parent.slice(3)), allowedRefs)) delete card.parent
-      return card
+      return counters(card)
     })
     const last = rows[limit - 1]
     const total = totals.find((t) => t.phase === p)
@@ -220,6 +221,29 @@ export function queryBoard(db, access, req, readOnly) {
     revision: db.prepare('SELECT revision FROM board_version WHERE id=1').get().revision,
     bots: access.bots.map(({ id, name }) => ({ id, name })),
     rooms: access.rooms.map(({ id, name }) => ({ id, name })),
+  }
+}
+
+// Card faces show subtask progress and the comment count, like an issue board. Both read
+// through indexes (board_parent, board_comment_thread) and only for the cards on the page.
+// A comment by a Bot the viewer cannot see is not counted, matching the discussion search.
+function cardCounters(db, access, allowedRefs) {
+  const has = name => db.prepare('SELECT 1 FROM sqlite_schema WHERE name=?').get(name)
+  const children = has('board_parent') ? db.prepare(`SELECT count(*) AS total,
+      COALESCE(sum(json_extract(summary,'$.phase')='done'),0) AS done
+    FROM board_cards WHERE json_extract(meta,'$.parent')=? AND summary IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM json_each(summary,'$.refs') WHERE value NOT IN (SELECT value FROM json_each(?)))`) : null
+  const comments = has('board_comments') ? db.prepare(`SELECT count(*) AS n FROM board_comments
+    WHERE number=? AND COALESCE(json_extract(data,'$.deleted'),0)=0
+      AND (json_extract(data,'$.botId') IS NULL OR json_extract(data,'$.botId') IN (SELECT value FROM json_each(?)))`) : null
+  const allBots = JSON.stringify(access.bots.map(bot => bot.id))
+  const roomBots = new Map(access.rooms.map(room => [room.id, JSON.stringify(room.members)]))
+  return card => {
+    const family = children?.get(card.id, allowedRefs)
+    if (family?.total) card.children = { total: family.total, done: Number(family.done) }
+    const talk = comments?.get(card.number, card.room ? roomBots.get(card.room) ?? '[]' : allBots)
+    if (talk?.n) card.comments = talk.n
+    return card
   }
 }
 

@@ -1,14 +1,14 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { t } from './team-ui/i18n.js'
-import { GearIcon, SlidersIcon } from './team-ui/icons.js'
+import { ChevronDownIcon, GearIcon, SlidersIcon } from './team-ui/icons.js'
 import { writeClipboard } from './team-ui/dsh-primitives.js'
-import { sourceNames, useBoardLookup } from '../host/team-runtime/shared/work-board.js'
+import { useBoardLookup } from '../host/team-runtime/shared/work-board.js'
 import {
   boardLayouts, boardPropertyTypes, boardSorts, cardGroups, filterLink, manualStatuses, priorities, timelineBars,
 } from '../team/work-board-planning.js'
 import {
-  DateChip, LAYOUT_SHORT_LABELS, LayoutIcon, OwnerMark, PHASE_TITLES, PriorityBadge, StatusPill, statusLabel,
+  DateChip, LAYOUT_SHORT_LABELS, LayoutIcon, MiniIcon, OwnerMark, PHASE_TITLES, PriorityBadge, StatusPill, statusLabel,
 } from './work-board-ui.js'
 
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
@@ -42,7 +42,7 @@ export function RelationPicker({ title, value, onChange, multi = false, exclude 
   )
 }
 
-function PropertyInput({ property, catalog, value, change }) {
+export function PropertyInput({ property, catalog, value, change }) {
   const people = assigneeChoices(catalog).filter(([id]) => id.startsWith('person/'))
   switch (property.kind) {
     case 'select': return select(value ?? '', change, [['', t('Not set')], ...property.options.map(item => [item, item])])
@@ -129,22 +129,34 @@ function CatalogEditor({ entry, filters, display, onSave, onClose, busy }) {
     h('button', { type: 'submit', className: 'wb-primary', disabled: busy }, t(entry.archived ? 'Restore' : 'Save changes'))))
 }
 
-/** Compact toolbar view-switcher + collapsible popovers for secondary filters & board management. */
+/**
+ * Board-level controls, arranged like an issue board toolbar: a switcher for saved views,
+ * view options (layout, grouping, sorting and what cards show), bulk selection, the board
+ * configuration and focus mode.
+ */
 export function useBoardControls({ catalog, filters, display, setDisplay, setFilter, onApplyView, refresh, readOnly,
-  selection, selectedItems, enabled, setEnabled, clearSelection, error, setError, sections = [], resetFilters }) {
+  selection, selectedItems, enabled, setEnabled, clearSelection, error, setError, ui, setUi }) {
   const [panel, setPanel] = useState('')
   const [entry, setEntry] = useState(null)
   const [busy, setBusy] = useState(false)
   const [bulk, setBulk] = useState(null)
   const [result, setResult] = useState(null)
   const pending = useRef(null)
+  const root = useRef(null)
   useEffect(() => {
     if (!panel) return
     const onKey = e => {
       if (e.key === 'Escape') setPanel('')
     }
+    const away = e => {
+      if (!e.target.closest?.('.wb-switcher, .wb-toolbar-right, .wb-popover')) setPanel('')
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    document.addEventListener('mousedown', away)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', away)
+    }
   }, [panel])
   const change = (key, value) => setFilter(old => ({ ...old, [key]: value }))
   const activeProperties = (catalog?.properties ?? []).filter(property => !property.archived)
@@ -153,12 +165,11 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
     ['parent', t('Parent work item')], ['label', t('Label')], ['priority', t('Priority')], ['source', t('Source')],
     ...activeProperties.filter(property => property.kind === 'select').map(p => ['property/' + p.id, p.name]),
   ]
-  const secondaryCount = [
-    filters.section, filters.source, filters.assignee, filters.statusId, filters.priority,
-    filters.label, filters.startBefore, filters.dueBefore, filters.property,
+  const optionCount = [
     filters.sort && filters.sort !== 'priority' ? filters.sort : '',
     display.groupBy !== 'phase' ? display.groupBy : '',
-    selection,
+    !ui.showLabels ? 'labels' : '',
+    !ui.showHint ? 'hint' : '',
   ].filter(Boolean).length
 
   async function command(op, payload) {
@@ -191,6 +202,58 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
     }
   }
   const togglePanel = name => setPanel(current => current === name ? '' : name)
+  const views = (catalog?.views ?? []).filter(view => !view.archived)
+  const current = views.find(view => view.id === selection)
+
+  const switcher = catalog ? h('div', { className: 'wb-switcher', ref: root },
+    button([
+      h('span', { key: 'i', className: 'wb-switch-icon', 'aria-hidden': true }, h(LayoutIcon, { kind: 'board' })),
+      h('span', { key: 'l', className: 'wb-switch-name' }, current?.name ?? t('Default view')),
+      h(ChevronDownIcon, { key: 'c' }),
+    ], () => togglePanel('views'), {
+      className: 'wb-switch-btn', 'aria-haspopup': 'menu', 'aria-expanded': panel === 'views', title: t('Switch view'),
+    }),
+    panel === 'views' ? h('div', { className: 'wb-dropdown', role: 'menu', 'aria-label': t('Switch view') },
+      h('div', { className: 'wb-dropdown-head' }, t('Switch view')),
+      button(t('Default view'), () => { onApplyView(undefined); setPanel('') },
+        { role: 'menuitemradio', 'aria-checked': !current, className: 'wb-dropdown-item' }),
+      ...views.map(view => button([
+        h('span', { key: 'n' }, view.name),
+        view.visibility === 'shared' ? h('small', { key: 's' }, t('Share by link')) : null,
+      ], () => { onApplyView(view); setPanel('') }, { key: view.id, role: 'menuitemradio', 'aria-checked': view.id === selection, className: 'wb-dropdown-item' })),
+      h('hr', { role: 'separator' }),
+      button(t('Save current view…'), () => { setEntry({ kind: 'view' }); setPanel('') },
+        { role: 'menuitem', disabled: readOnly, className: 'wb-dropdown-item' }),
+      current ? button(t('Edit this view…'), () => { setEntry({ ...current, kind: 'view' }); setPanel('') },
+        { role: 'menuitem', disabled: readOnly, className: 'wb-dropdown-item' }) : null,
+      current?.visibility === 'shared' ? button(t('Copy view link'), async () => {
+        try { await writeClipboard(new URL(filterLink(current.id), location.href).href); setPanel('') }
+        catch (cause) { setError(cause.message) }
+      }, { role: 'menuitem', className: 'wb-dropdown-item' }) : null,
+    ) : null) : null
+
+  const toggleRow = (label, key) => h('label', { className: 'wb-switch-row' },
+    h('span', null, t(label)),
+    h('input', { type: 'checkbox', role: 'switch', checked: ui[key], onChange: e => setUi(old => ({ ...old, [key]: e.target.checked })) }))
+  const collapsed = Object.values(ui.collapsed ?? {}).filter(Boolean).length
+  const optionsPanel = h('section', { className: 'wb-popover wb-popover-options', 'aria-label': t('Display options') },
+      h('div', { className: 'wb-popover-head' },
+        h('strong', null, t('Display options')),
+        button('×', () => setPanel(''), { className: 'wb-icon-close', 'aria-label': t('Close') })),
+      h('div', { className: 'wb-filter-grid' },
+        h('label', { className: 'wb-field wb-layout-select' }, t('Layout'),
+          select(display.layout, layout => setDisplay({ ...display, layout,
+            groupBy: layout === 'swimlane' && display.groupBy === 'phase' ? 'parent' : display.groupBy }),
+          Object.entries(boardLayouts).map(([kind, name]) => [kind, t(name)]))),
+        field('Group by', select(display.groupBy, groupBy => setDisplay({ ...display, groupBy }), groupChoices, { 'aria-label': t('Group by') })),
+        field('Sort by', select(filters.sort || 'priority', v => change('sort', v), [
+          ...options(boardSorts), ...activeProperties.filter(p => ['number', 'date'].includes(p.kind)).map(p => ['property/' + p.id, p.name]),
+        ], { 'aria-label': t('Sort by') }))),
+      h('div', { className: 'wb-switch-list' },
+        toggleRow('Show labels', 'showLabels'),
+        toggleRow('Show latest progress', 'showHint')),
+      collapsed ? button(t('Expand all lists'), () => setUi(old => ({ ...old, collapsed: {} })), { className: 'wb-btn wb-btn-soft' }) : null,
+    )
 
   const controls = h('div', { className: 'wb-toolbar-right' },
     h('div', { className: 'wb-seg', role: 'group', 'aria-label': t('Layout') },
@@ -206,20 +269,26 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
           groupBy: kind === 'swimlane' && display.groupBy === 'phase' ? 'parent' : display.groupBy,
         }),
       }, h(LayoutIcon, { kind }), h('span', { className: 'wb-seg-label' }, t(LAYOUT_SHORT_LABELS[kind] ?? boardLayouts[kind]))))),
-    catalog ? button(
-      [h(SlidersIcon, { key: 'i' }), h('span', { key: 'l' }, t('More filters')),
-        secondaryCount ? h('span', { key: 'c', className: 'wb-count-dot' }, secondaryCount) : null],
-      () => togglePanel('filters'),
-      { className: 'wb-tool-btn', 'aria-expanded': panel === 'filters', 'data-active': secondaryCount > 0 || undefined },
-    ) : null,
+    catalog ? h('div', { className: 'wb-anchor' },
+      button(
+        [h(SlidersIcon, { key: 'i' }), h('span', { key: 'l', className: 'wb-tool-label' }, t('Display options')),
+          optionCount ? h('span', { key: 'c', className: 'wb-count-dot' }, optionCount) : null],
+        () => togglePanel('options'),
+        { className: 'wb-tool-btn', 'aria-expanded': panel === 'options', 'data-active': optionCount > 0 || undefined, title: t('Display options') },
+      ),
+      panel === 'options' ? optionsPanel : null) : null,
     catalog ? button(t(enabled ? 'Finish selecting' : 'Select work items'),
       () => { setEnabled(!enabled); clearSelection([]); setBulk(null) },
-      { className: 'wb-tool-btn', 'aria-pressed': enabled, 'data-active': enabled || undefined }) : null,
+      { className: 'wb-tool-btn wb-select-toggle', 'aria-pressed': enabled, 'data-active': enabled || undefined }) : null,
     catalog ? button(
-      [h(GearIcon, { key: 'i' }), h('span', { key: 'l' }, t('Manage board'))],
+      [h(GearIcon, { key: 'i' }), h('span', { key: 'l', className: 'wb-tool-label' }, t('Configure board'))],
       () => togglePanel('manage'),
-      { className: 'wb-tool-btn', 'aria-expanded': panel === 'manage' },
+      { className: 'wb-tool-btn', 'aria-expanded': panel === 'manage', title: t('Configure board') },
     ) : null,
+    button(h(MiniIcon, { kind: ui.focus ? 'collapse' : 'focus' }), () => setUi(old => ({ ...old, focus: !old.focus })), {
+      className: 'wb-tool-btn wb-tool-icon', 'aria-pressed': ui.focus, title: t(ui.focus ? 'Exit focus mode' : 'Focus mode'),
+      'aria-label': t(ui.focus ? 'Exit focus mode' : 'Focus mode'),
+    }),
   )
 
   const popover = !catalog ? null : h('div', { className: 'wb-management' },
@@ -229,56 +298,27 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
         () => { setResult(null); setBulk({ fields: {}, priority: '' }) }, { className: 'wb-primary', disabled: readOnly }) : null,
       button(t('Finish selecting'), () => { setEnabled(false); clearSelection([]); setBulk(null) }, { className: 'wb-btn' }),
     ) : null,
-    panel === 'filters' ? h('section', { className: 'wb-popover', 'aria-label': t('More filters') },
+    panel === 'manage' ? h('section', { className: 'wb-popover', 'aria-label': t('Configure board') },
       h('div', { className: 'wb-popover-head' },
-        h('strong', null, t('More filters')),
-        h('div', { className: 'wb-tools' },
-          button(t('Clear filters'), () => { resetFilters?.(); setDisplay({ layout: display.layout, groupBy: 'phase' }) }, { className: 'wb-btn wb-btn-soft' }),
-          button('×', () => setPanel(''), { className: 'wb-icon-close', 'aria-label': t('Close') }))),
-      h('div', { className: 'wb-filter-grid' },
-        field('Group by', select(display.groupBy, groupBy => setDisplay({ ...display, groupBy }), groupChoices, { 'aria-label': t('Group by') })),
-        field('Sort by', select(filters.sort || 'priority', v => change('sort', v), [
-          ...options(boardSorts), ...activeProperties.filter(p => ['number', 'date'].includes(p.kind)).map(p => ['property/' + p.id, p.name]),
-        ], { 'aria-label': t('Sort by') })),
-        field('Saved views', select(selection ?? '', value => onApplyView(catalog.views.find(view => view.id === value)),
-          [['', t('Saved views')], ...catalog.views.map(view => [view.id, view.name])], { 'aria-label': t('Saved views') })),
-        field('All sections', select(filters.section ?? '', v => change('section', v),
-          [['', t('All sections')], ...sections.map(s => [s.id, s.name])])),
-        field('Source', select(filters.source ?? '', v => change('source', v),
-          [['', t('All sources')], ...Object.entries(sourceNames).map(([k, l]) => [k, t(l)])])),
-        field('Owner', select(filters.assignee ?? '', v => change('assignee', v), [['', t('All owners')], ...assigneeChoices(catalog)])),
-        field('Task status', select(filters.statusId ?? '', v => change('statusId', v), [
-          ['', t('All statuses')], ...Object.entries(manualStatuses).map(([id, status]) => [id, t(status.name)]),
-          ...catalog.statuses.filter(status => !status.archived).map(status => [status.id, status.name]),
-        ])),
-        field('Priority', select(filters.priority ?? '', v => change('priority', v), [['', t('All priorities')], ...options(priorities)])),
-        field('Label', input(filters.label, v => change('label', v), { placeholder: t('Label') })),
-        field('Start on or before', input(filters.startBefore, v => change('startBefore', v), { type: 'date' })),
-        field('Due on or before', input(filters.dueBefore, v => change('dueBefore', v), { type: 'date' })),
-        field('Custom property', select(filters.property ?? '', v => setFilter(old => ({ ...old, property: v, propertyValue: '' })),
-          [['', t('All properties')], ...activeProperties.map(p => [p.id, p.name])])),
-        filters.property ? field('Property value', input(filters.propertyValue, v => change('propertyValue', v))) : null),
-    ) : null,
-    panel === 'manage' ? h('section', { className: 'wb-popover', 'aria-label': t('Manage board') },
-      h('div', { className: 'wb-popover-head' },
-        h('strong', null, t('Manage board')),
+        h('strong', null, t('Configure board')),
         h('div', { className: 'wb-tools' },
           button(t('Save view'), () => setEntry({ kind: 'view' }), { className: 'wb-btn', disabled: readOnly }),
           button(t('New status'), () => setEntry({ kind: 'status' }), { className: 'wb-btn', disabled: readOnly }),
           button(t('New property'), () => setEntry({ kind: 'property' }), { className: 'wb-btn', disabled: readOnly }),
           button('×', () => setPanel(''), { className: 'wb-icon-close', 'aria-label': t('Close') }))),
-      h('div', { className: 'wb-tools' },
-        ...[
-          ...catalog.statuses.map(value => ({ ...value, kind: 'status' })),
-          ...catalog.properties.map(value => ({ ...value, propertyType: value.kind, kind: 'property' })),
-          ...catalog.views.map(value => ({ ...value, kind: 'view' })),
-        ].map(item => h('div', { className: 'wb-tools', key: item.id },
+      ...[
+        ['Task statuses', catalog.statuses.map(value => ({ ...value, kind: 'status' }))],
+        ['Custom properties', catalog.properties.map(value => ({ ...value, propertyType: value.kind, kind: 'property' }))],
+        ['Saved views', catalog.views.map(value => ({ ...value, kind: 'view' }))],
+      ].map(([title, rows]) => h('div', { key: title, className: 'wb-config-group' },
+        h('h4', null, t(title)),
+        rows.length ? h('div', { className: 'wb-tools' }, ...rows.map(item => h('div', { className: 'wb-tools', key: item.id },
           button(item.name + (item.archived ? ' · ' + t('Archived') : ''), () => setEntry(item), { disabled: readOnly, className: 'wb-btn wb-btn-soft' }),
           item.kind === 'view' && item.visibility === 'shared'
             ? button(t('Copy view link'), async () => {
                 try { await writeClipboard(new URL(filterLink(item.id), location.href).href) }
                 catch (cause) { setError(cause.message) }
-              }, { className: 'wb-btn' }) : null))),
+              }, { className: 'wb-btn' }) : null))) : h('p', { className: 'wb-subtext' }, t('None')))),
     ) : null,
     entry ? h(CatalogEditor, { key: entry.id ?? entry.kind, entry, filters, display, onSave: configure, onClose: () => setEntry(null), busy }) : null,
     bulk ? h('form', { className: 'wb-config', onSubmit: applyBulk },
@@ -294,7 +334,7 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
     error ? h('p', { className: 'gb-alert', role: 'alert' }, error) : null,
   )
 
-  return { controls, popover }
+  return { controls, popover, switcher }
 }
 
 export function boardGroupName(key, group, catalog) {
