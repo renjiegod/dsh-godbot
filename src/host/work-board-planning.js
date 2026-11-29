@@ -10,30 +10,30 @@ const invalid = (message) => Object.assign(new Error(message), { code: 'bot/refu
 
 function date(value) {
   if (!value) return ''
-  if (typeof value !== 'string' || !datePattern.test(value)) throw invalid('请输入有效日期（YYYY-MM-DD）。')
+  if (typeof value !== 'string' || !datePattern.test(value)) throw invalid('Enter a valid date (YYYY-MM-DD).')
   const millis = Date.parse(value)
   if (!Number.isFinite(millis) || new Date(millis).toISOString().slice(0, 10) !== value)
-    throw invalid('请输入有效日期（YYYY-MM-DD）。')
+    throw invalid('Enter a valid date (YYYY-MM-DD).')
   return value
 }
 
 function texts(value, size, max) {
   if (!Array.isArray(value) || value.length > size || value.some(item => typeof item !== 'string' || item.length > max))
-    throw invalid('字段的项目数量或长度超出限制。')
+    throw invalid('A field has too many entries or is too long.')
   return [...new Set(value.map(item => clean(item, max)).filter(Boolean))]
 }
 
 function boardId(value) {
   if (value == null || value === '') return ''
-  if (typeof value !== 'string' || !idPattern.test(value)) throw invalid('请选择有效的工作项。')
+  if (typeof value !== 'string' || !idPattern.test(value)) throw invalid('Choose a valid work item.')
   return value
 }
 
 function link(value) {
   let url
-  try { url = new URL(value) } catch { throw invalid('请输入有效链接。') }
+  try { url = new URL(value) } catch { throw invalid('Enter a valid link.') }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-    throw invalid('链接需要使用 HTTP 或 HTTPS。')
+    throw invalid('Links must use HTTP or HTTPS.')
   return value
 }
 
@@ -42,29 +42,29 @@ function propertyValue(def, value, people) {
   switch (def.kind) {
     case 'text': return clean(value, 4000)
     case 'number':
-      if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid('请输入有效数字。')
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid('Enter a valid number.')
       return value
     case 'checkbox':
-      if (typeof value !== 'boolean') throw invalid('请选择是或否。')
+      if (typeof value !== 'boolean') throw invalid('Choose yes or no.')
       return value
     case 'date': return date(value)
     case 'url': return link(clean(value, 2048))
     case 'textList': return texts(value, 30, 500)
     case 'urlList': return texts(value, 30, 2048).map(link)
     case 'select':
-      if (!def.options.includes(value)) throw invalid('请选择属性中的选项。')
+      if (!def.options.includes(value)) throw invalid('Choose one of the options of this property.')
       return value
     case 'multiSelect': {
       const items = texts(value, 30, 100)
-      if (items.some(item => !def.options.includes(item))) throw invalid('请选择属性中的选项。')
+      if (items.some(item => !def.options.includes(item))) throw invalid('Choose one of the options of this property.')
       return items
     }
     case 'person':
-      if (!people.some(person => person.id === value)) throw invalid('请选择有效的成员。')
+      if (!people.some(person => person.id === value)) throw invalid('Choose a valid member.')
       return value
     case 'people': {
       const ids = texts(value, 30, 210)
-      if (ids.some(id => !people.some(person => person.id === id))) throw invalid('请选择有效的成员。')
+      if (ids.some(id => !people.some(person => person.id === id))) throw invalid('Choose a valid member.')
       return ids
     }
   }
@@ -123,17 +123,17 @@ export function editPlanning(meta, req, rowKind, phase, catalog) {
       case 'statusId': {
         const id = clean(req.statusId, 64)
         const status = id && statusFor(id, catalog.statuses)
-        if (id && (!status || (status.archived && meta.statusId !== id))) throw invalid('请选择有效的任务状态。')
+        if (id && (!status || (status.archived && meta.statusId !== id))) throw invalid('Choose a valid task status.')
         if (status && rowKind !== 'draft' && status.phase !== phase)
-          throw invalid('派工的状态由当前运行和验收结果决定。')
+          throw invalid('The status of assigned work follows its current run and review.')
         meta.statusId = id
         meta.statusPhase = status?.phase || ''
         break
       }
       case 'assignee': {
         const id = clean(req.assignee, 210)
-        if (id && !catalog.assignees.some(assignee => assignee.id === id)) throw invalid('请选择可访问的负责人。')
-        if (rowKind !== 'draft' && meta.assignee !== id) throw invalid('请通过转交操作修改执行负责人。')
+        if (id && !catalog.assignees.some(assignee => assignee.id === id)) throw invalid('Choose an owner you can access.')
+        if (rowKind !== 'draft' && meta.assignee !== id) throw invalid('Use Transfer to change the owner of assigned work.')
         meta.assignee = id
         if (rowKind === 'draft') meta.owner = id.startsWith('bot/') ? id.slice(4) : null
         break
@@ -141,9 +141,9 @@ export function editPlanning(meta, req, rowKind, phase, catalog) {
     }
   }
   if (meta.startDate && meta.dueDate && meta.startDate > meta.dueDate)
-    throw invalid('开始日期不能晚于截止日期。')
+    throw invalid('The start date cannot be after the due date.')
   if (Object.hasOwn(req, 'priority')) {
-    if (!Object.hasOwn(priorities, req.priority)) throw invalid('请选择有效的优先级。')
+    if (!Object.hasOwn(priorities, req.priority)) throw invalid('Choose a valid priority.')
     meta.priority = Number(req.priority)
   }
   if (req.addLabels || req.removeLabels) {
@@ -152,12 +152,12 @@ export function editPlanning(meta, req, rowKind, phase, catalog) {
     meta.labels = texts([...labels], 30, 64)
   }
   if (req.customValues != null) {
-    if (typeof req.customValues !== 'object' || Array.isArray(req.customValues)) throw invalid('无效的自定义属性。')
+    if (typeof req.customValues !== 'object' || Array.isArray(req.customValues)) throw invalid('Invalid custom property.')
     const values = { ...meta.customValues }
     const people = catalog.assignees.filter(a => a.kind === 'person')
     for (const [key, value] of Object.entries(req.customValues)) {
       const def = catalog.properties.find(p => p.id === key && !p.archived)
-      if (!def) throw invalid('该自定义属性已删除或归档。')
+      if (!def) throw invalid('This custom property was deleted or archived.')
       const next = propertyValue(def, value, people)
       if (next === undefined) delete values[key]
       else values[key] = next
@@ -168,19 +168,19 @@ export function editPlanning(meta, req, rowKind, phase, catalog) {
   if (Object.hasOwn(req, 'duplicateOf')) meta.duplicateOf = boardId(req.duplicateOf)
   if (Object.hasOwn(req, 'blockedBy')) meta.blockedBy = texts(req.blockedBy, 40, 18).map(boardId)
   if (Object.hasOwn(req, 'stage')) {
-    if (!Number.isInteger(req.stage) || req.stage < 0 || req.stage > 99) throw invalid('子任务阶段必须为 0–99。')
+    if (!Number.isInteger(req.stage) || req.stage < 0 || req.stage > 99) throw invalid('A subtask stage must be 0–99.')
     meta.stage = req.stage
   }
-  if (meta.stage && !meta.parent) throw invalid('为子任务设置阶段前，请先选择父任务。')
+  if (meta.stage && !meta.parent) throw invalid('Choose a parent work item before setting a stage.')
 }
 
 export function mutateBoardCatalog(store, req) {
-  if (!Object.hasOwn(settingCollections, req.kind)) throw invalid('未知的看板设置。')
+  if (!Object.hasOwn(settingCollections, req.kind)) throw invalid('Unknown board setting.')
   const collection = settingCollections[req.kind]
   const prior = req.id ? store.require(collection, req.id) : null
-  if (prior && prior.revision !== req.revision) throw invalid('看板设置已更新，请重新打开。')
+  if (prior && prior.revision !== req.revision) throw invalid('The board settings were updated. Open them again.')
   if (req.op === 'remove') {
-    if (!prior) throw invalid('找不到该设置。')
+    if (!prior) throw invalid('That setting was not found.')
     if (req.kind === 'view') store.remove(collection, prior.id)
     else store.update(collection, prior.id, { archived: true, revision: prior.revision + 1 })
     return { id: prior.id }
@@ -188,21 +188,21 @@ export function mutateBoardCatalog(store, req) {
   const id = prior?.id ?? randomUUID()
   const name = clean(req.name, 70)
   if (!name || store.all(collection).some(entry => entry.id !== id && !entry.archived && entry.name === name))
-    throw invalid('请填写未使用的名称。')
+    throw invalid('Enter a name that is not in use.')
   const fields = { id, name, revision: (prior?.revision ?? 0) + 1, archived: false }
   switch (req.kind) {
     case 'status':
-      if (!['todo', 'doing', 'attention', 'review', 'done', 'history'].includes(req.phase)) throw invalid('请选择状态分类。')
-      if (prior && prior.phase !== req.phase) throw invalid('已创建状态的分类不能修改。')
+      if (!['todo', 'doing', 'attention', 'review', 'done', 'history'].includes(req.phase)) throw invalid('Choose a status category.')
+      if (prior && prior.phase !== req.phase) throw invalid('The category of an existing status cannot change.')
       fields.phase = req.phase
       break
     case 'property':
-      if (!Object.hasOwn(boardPropertyTypes, req.propertyType)) throw invalid('请选择属性类型。')
-      if (prior && prior.kind !== req.propertyType) throw invalid('已创建属性的类型不能修改。')
+      if (!Object.hasOwn(boardPropertyTypes, req.propertyType)) throw invalid('Choose a property type.')
+      if (prior && prior.kind !== req.propertyType) throw invalid('The type of an existing property cannot change.')
       fields.kind = req.propertyType
       if (['select', 'multiSelect'].includes(fields.kind)) {
         fields.options = texts(req.options, 40, 100)
-        if (!fields.options.length) throw invalid('至少填写一个选项。')
+        if (!fields.options.length) throw invalid('Add at least one option.')
       }
       break
     case 'view':
@@ -252,23 +252,23 @@ export class BoardRelations {
   assertValid(row, meta, before) {
     const self = cardId(row.number)
     for (const id of [meta.parent, meta.duplicateOf, ...(meta.blockedBy ?? [])].filter(Boolean)) {
-      if (id === self) throw invalid('工作项不能关联自身。')
+      if (id === self) throw invalid('A work item cannot link to itself.')
       if (before.parent !== id && before.duplicateOf !== id && !(before.blockedBy ?? []).includes(id))
         this.checked({ id })
     }
     for (let parent = meta.parent, seen = new Set([self]); parent;) {
-      if (seen.has(parent)) throw invalid('父子任务不能形成循环。')
+      if (seen.has(parent)) throw invalid('Parent and child work items cannot form a loop.')
       seen.add(parent)
       const next = this.byId(parent)
       parent = next && JSON.parse(next.meta).parent
     }
     if (meta.duplicateOf && (JSON.parse(this.byId(meta.duplicateOf).meta).duplicateOf || this.duplicates.get(self)))
-      throw invalid('重复项只能指向一张原始工作项。')
+      throw invalid('A duplicate can point to only one original work item.')
     if (meta.duplicateOf && !before.duplicateOf && row.kind !== 'draft' && !['done', 'history'].includes(JSON.parse(row.summary).phase))
-      throw invalid('请先结束现有派工，再标记为重复。')
+      throw invalid('End the current assignment before marking this as a duplicate.')
     const expanded = new Set(), visiting = new Set()
     const walk = (id) => {
-      if (visiting.has(id)) throw invalid('任务依赖不能形成循环。')
+      if (visiting.has(id)) throw invalid('Prerequisites cannot form a loop.')
       if (expanded.has(id)) return
       const current = this.byId(id)
       if (!current) return

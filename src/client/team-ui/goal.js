@@ -4,7 +4,7 @@ import { inkText } from './inks.js'
 import { CheckIcon, ChevronDownIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
 import { SPRING_SHAPE, spring, useMorph } from './motion.js'
-import { t } from './i18n.js'
+import { hostText, t } from './i18n.js'
 
 // -------------------------------------------------------------------------
 // Group goal: the header island is the goal's status screen. One surface wraps
@@ -196,7 +196,7 @@ function GoalPanel({ goal, view, room, roster, actions, working }) {
           ? h(Fragment, null,
             goal.summary ? h('div', { className: 'bt-goal-btext' }, goal.summary) : null,
             goal.evidence ? h('div', { className: 'bt-goal-evi' }, goal.evidence) : null,
-            view.status === 'stopped' && goal.reason ? h('div', { className: 'bt-goal-evi' }, goal.reason) : null)
+            view.status === 'stopped' && goal.reason ? h('div', { className: 'bt-goal-evi' }, hostText(goal.reason)) : null)
           : h(Fragment, null,
             h('div', { className: 'bt-goal-bline' },
               h('span', { className: 'bt-goal-btitle' }, stage.title),

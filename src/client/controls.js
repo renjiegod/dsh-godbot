@@ -7,6 +7,7 @@ import {
   textOf,
   evidenceSummary,
 } from './model.js'
+import { hostText } from './team-ui/i18n.js'
 
 export const button = (label, action, props = {}) =>
   h('button', { type: 'button', onClick: action, ...props }, label)
@@ -346,7 +347,7 @@ export function TaskBoard({ workspace, bots, tasks, run, pending, readOnly, focu
           h(
             'p',
             { className: 'gb-text' },
-            `失败 · ${[task.failure.kind, task.failure.reason].filter(Boolean).join(' · ') || textOf(task.failure)}`,
+            `失败 · ${[task.failure.kind, task.failure.reason && hostText(task.failure.reason)].filter(Boolean).join(' · ') || textOf(task.failure)}`,
           ),
         task.blockedBy?.length > 0 &&
           h(

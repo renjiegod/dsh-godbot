@@ -68,6 +68,44 @@ export const actionNames = {
   note: 'Send note and mention owner',
   cancel: 'Cancel group task',
 }
+// The work item history, read alike by the desktop drawer and the Android detail page. Keys
+// are what the host writes into the history; values are English source text.
+export const lifecycleNames = {
+  planned: 'Planned', queued: 'Queued', running: 'Running', waiting: 'Waiting', blocked: 'Blocked',
+  review: 'In review', done: 'Done', cancelled: 'Cancelled',
+}
+// The verb that follows the actor in a history note ("Codex reported progress").
+export const eventPhrases = {
+  created: 'created this work item', 'goal-revised': 'revised the goal', interaction: 'is waiting for an answer or approval',
+  progress: 'reported progress', submitted: 'submitted evidence', budget: 'is waiting for budget',
+  'budget-released': 'released the budget hold', failover: 'moved the work to another engine', 'goal-rework': 'requested goal rework',
+  'prerequisites-resolved': 'cleared the prerequisites', terminal: 'continued in the native terminal', 'goal-settled': 'settled the goal',
+  interrupted: 'was interrupted', paused: 'paused the work', 'terminal-closed': 'closed the native terminal',
+  dependency: 'updated the subtask status', requirements: 'updated the requirements',
+  approve: 'accepted the evidence', block: 'marked the work blocked', cancel: 'cancelled the work', queue: 'queued the work',
+  report: 'reported a result', start: 'started the work', wait: 'is waiting', reject: 'requested changes', reopen: 'reopened the work',
+  retry: 'retried the work', transfer: 'transferred the work', dispatch: 'assigned the work', assignment: 'assigned the work',
+  ack: 'acknowledged the assignment', failure: 'reported a failure', review: 'reviewed the evidence', rework: 'requested changes',
+  note: 'left a note', 'note-delivery-unconfirmed': 'left a note that still needs a delivery check',
+}
+// A blocked move records its failure code as the kind, so a kind without a phrase reads by
+// the state the work moved to, and one that moved nothing reads as a plain update.
+const movePhrases = {
+  planned: 'reopened the work', queued: 'queued the work', running: 'started the work', waiting: 'is waiting',
+  blocked: 'marked the work blocked', review: 'reported a result', done: 'accepted the evidence', cancelled: 'cancelled the work',
+}
+export const otherEventPhrase = 'updated the work'
+export function eventPhrase(event) {
+  if (Object.hasOwn(eventPhrases, event?.kind)) return eventPhrases[event.kind]
+  if (event?.from && event.from !== event.state && Object.hasOwn(movePhrases, event.state)) return movePhrases[event.state]
+  return otherEventPhrase
+}
+export const auditFields = {
+  description: 'Task description', title: 'Title', criteria: 'Acceptance criteria', priority: 'Priority',
+  labels: 'Labels', startDate: 'Start date', dueDate: 'Due date', statusId: 'Task status',
+  assignee: 'Owner', parent: 'Parent work item', stage: 'Stage', blockedBy: 'Waits for',
+  duplicateOf: 'Duplicate of', customValues: 'Custom property', archived: 'Archived', pendingDispatch: 'Queued',
+}
 export const phaseIcons = { todo: '○', doing: '◐', attention: '!', review: '◇', done: '✓', history: '◷' }
 export const defaultFilters = { tab: 'all', search: '', owner: '', room: '', source: '', section: '' }
 

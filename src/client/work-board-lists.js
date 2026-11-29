@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
-import { t } from './team-ui/i18n.js'
+import { hostText, t } from './team-ui/i18n.js'
 import { PlusIcon } from './team-ui/icons.js'
 import { phaseIcons, phaseNames } from '../host/team-runtime/shared/work-board.js'
 import { DateChip, LabelPill, MiniIcon, OwnerMark, PriorityBadge, StatusPill, statusLabel } from './work-board-ui.js'
@@ -86,7 +86,7 @@ export function WorkCard({ card: c, view, roster, catalog, selected, selecting, 
       h(PriorityBadge, { priority: c.priority }),
       ...labels.slice(0, 6).map(label => h(LabelPill, { key: label, label })),
       labels.length > 6 ? h('span', { className: 'wb-chip' }, '+' + (labels.length - 6)) : null),
-    showHint && c.hint ? h('span', { className: 'wb-hint' }, c.hint) : null,
+    showHint && c.hint ? h('span', { className: 'wb-hint' }, hostText(c.hint)) : null,
     h('span', { className: 'wb-card-foot' },
       h('span', { className: 'wb-card-meta' },
         h('span', { className: 'wb-card-id' }, c.id),

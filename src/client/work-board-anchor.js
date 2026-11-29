@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { anchoredItems } from '../host/team-runtime/shared/work-board.js'
-import { t } from './team-ui/i18n.js'
+import { hostText, t } from './team-ui/i18n.js'
 
 // A link into an old part must not follow the owner's currently selected chat.
 export function BoardAnchor({ anchor, actions, back }) {
@@ -35,7 +35,7 @@ export function BoardAnchor({ anchor, actions, back }) {
     null,
     h('h2', null, t('Source record')),
     h('p', null, anchor.sessionId || anchor.roomId),
-    error ? h('p', { className: 'gb-alert', role: 'alert' }, error) : !value ? h('p', null, t('Loading…')) : null,
+    error ? h('p', { className: 'gb-alert', role: 'alert' }, hostText(error)) : !value ? h('p', null, t('Loading…')) : null,
     value && !pertinent.length
       ? h(
           'p',

@@ -1,6 +1,6 @@
 import { createElement as h, useState } from 'react'
 import { call } from './team-ui/api.js'
-import { dateLocale, t } from './team-ui/i18n.js'
+import { dateLocale, hostText, t } from './team-ui/i18n.js'
 import { commentRunLabels } from '../team/work-board-discussion-format.js'
 import { useBoardRead } from '../host/team-runtime/shared/work-board.js'
 
@@ -43,7 +43,7 @@ export function BoardRunsPanel({ id, initialRun, subscribe, modify, readOnly, op
         }
       }, { className: 'wb-primary' }), button(t('Cancel'), () => setConfirm(null), { className: 'wb-btn' })) : null) : null
   return h('section', { className: 'wb-run-panel' },
-    error ? h('p', { className: 'gb-alert', role: 'alert' }, error) : null,
+    error ? h('p', { className: 'gb-alert', role: 'alert' }, hostText(error)) : null,
     runId ? h('div', { className: 'wb-run-panel' },
       h('div', { className: 'wb-tools' },
         button(t('All runs'), () => open(null), { className: 'wb-btn wb-btn-soft' }),
@@ -51,7 +51,7 @@ export function BoardRunsPanel({ id, initialRun, subscribe, modify, readOnly, op
         run?.commentId ? button(t('Go to source comment'), () => openComment(id, run.commentId), { className: 'wb-btn' }) : null),
       run ? h('div', { className: 'wb-section-card' },
         h('strong', null, run.name, ' · ', runStatus(run)),
-        run.reason ? h('span', { className: 'wb-subtext' }, run.reason) : null,
+        run.reason ? h('span', { className: 'wb-subtext' }, hostText(run.reason)) : null,
         actions) : null,
       log.data?.unavailable ? h('p', { className: 'wb-subtext' }, t('Execution log becomes available when the engine reads this run.')) : null,
       before ? button(t('Latest events'), () => setBefore(null), { className: 'wb-btn' }) : null,
@@ -71,7 +71,7 @@ export function BoardRunsPanel({ id, initialRun, subscribe, modify, readOnly, op
           button((run.name ?? 'Bot') + ' · ' + runStatus(run) + (run.attempt ? ' · ' + t('Attempt {number}', { number: run.attempt }) : ''),
             () => open(run.id), { className: 'wb-btn wb-btn-soft' }),
           h('small', { className: 'wb-subtext' }, stamp(run.createdAt))),
-        run.reason ? h('p', { className: 'wb-subtext', style: { margin: '6px 0 0' } }, run.reason) : null)),
+        run.reason ? h('p', { className: 'wb-subtext', style: { margin: '6px 0 0' } }, hostText(run.reason)) : null)),
       after ? button(t('Latest runs'), () => setAfter(null), { className: 'wb-btn' }) : null,
       page.data?.next ? button(t('Earlier runs'), () => setAfter(page.data.next), { className: 'wb-btn' }) : null,
     ))
@@ -97,7 +97,7 @@ export function BoardArtifactsPanel({ id, subscribe, openComment }) {
     h('select', { value: filter, className: 'wb-pill-select', onChange: e => { setFilter(e.target.value); setPreview(null) }, 'aria-label': t('Artifact type') },
       ...[['', 'All files'], ['image', 'Images'], ['video', 'Video'], ['text', 'Text'], ['other', 'Other']]
         .map(([id, name]) => h('option', { value: id, key: id }, t(name)))),
-    page.error || error ? h('p', { className: 'gb-alert', role: 'alert' }, page.error || error) : null,
+    page.error || error ? h('p', { className: 'gb-alert', role: 'alert' }, hostText(page.error || error)) : null,
     page.data && !items.length ? h('p', { className: 'wb-subtext' }, t('No matching artifacts.')) : null,
     preview ? h('div', { className: 'wb-section-card' }, button(t('Close preview'), () => setPreview(null), { className: 'wb-btn' }), h('img', { src: preview.src, alt: preview.name })) : null,
     ...items.map(item => h('section', { key: item.id, className: 'wb-artifact' },

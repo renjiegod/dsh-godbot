@@ -12,8 +12,8 @@ import { boardConversation, WorkBoardRuns } from './work-board-runs.js'
 import { lifecycleEvents, WorkBoardLifecycle } from './work-board-lifecycle.js'
 import { boardCatalog, BoardRelations, editPlanning, mutateBoardCatalog, planningFields } from './work-board-planning.js'
 
-const denied = () => Object.assign(new Error('工作项不存在或无法访问。'), { code: 'bot/not-found' })
-const stale = () => Object.assign(new Error('工作项或交付证据已更新，请刷新后重新确认。'), { code: 'bot/refused' })
+const denied = () => Object.assign(new Error('The work item does not exist or is not accessible.'), { code: 'bot/not-found' })
+const stale = () => Object.assign(new Error('The work item or its evidence was updated. Refresh and confirm again.'), { code: 'bot/refused' })
 const textField = (s, max) => (typeof s === 'string' ? s.trim().slice(0, max) : '')
 const fingerprint = (value) =>
   createHash('sha256')
@@ -140,21 +140,21 @@ function detailFor(service, db, req, readOnly, planning) {
   return { ...item, readOnly }
 }
 export function readBoardOnly(dir, rt, endpoint, req = {}) {
-  if (['board-action', 'board-comment'].includes(endpoint)) throw new Error('当前宿主为只读。')
+  if (['board-action', 'board-comment'].includes(endpoint)) throw new Error('This host is read-only.')
   const path = join(dir, 'godbot.sqlite3')
-  if (!existsSync(path)) throw new Error('等待拥有此工作区的宿主初始化看板。')
+  if (!existsSync(path)) throw new Error('Waiting for the host that owns this workspace to set up the work board.')
   const db = new DatabaseSync(path, { readOnly: true })
   let readingRuns = false
   try {
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='board_cards'").get())
-      throw new Error('请先在拥有工作区的宿主打开新版工作看板。')
+      throw new Error('Open the new work board on the host that owns the workspace first.')
     if (endpoint === 'board-view') {
       const access = accessOf(rt)
       return { ...queryBoard(db, access, req, true), catalog: boardCatalog(db, access) }
     }
     if (['board-discussion', 'board-comment-file', 'board-artifacts'].includes(endpoint)) {
       if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='board_comments'").get())
-        throw new Error('请先在拥有工作区的宿主初始化任务讨论。')
+        throw new Error('Set up work item discussions on the host that owns the workspace first.')
       return readDiscussion(db, rt, checkedRow(db, rt, req), endpoint, req, true)
     }
     const byKey = db.prepare('SELECT data FROM records WHERE collection=? AND id=?')
@@ -230,7 +230,7 @@ export class WorkBoard {
     this.rt.boardReviewAllowed = task => {
       const row = this.source.get('task', '', task.id)
       if (row && this.planning.pending(row, JSON.parse(row.meta)).length)
-        throw new Error('仍有未结束的前置任务。')
+        throw new Error('Some prerequisites are still open.')
     }
     service.database.boardChanged = () => this.schedule()
     this.schedule()
@@ -380,7 +380,7 @@ export class WorkBoard {
   async warm() {
     // Yield between migration pages so old workspaces can still receive Bot and phone events.
     while (this.sync()) await nextTick()
-    if (this.closed) throw new Error('工作区已关闭。')
+    if (this.closed) throw new Error('The workspace is closed.')
   }
   async view(req) {
     await this.warm()
@@ -417,7 +417,7 @@ export class WorkBoard {
         throw denied()
     }
     const messageId = textField(input.messageId, 256)
-    if (!messageId) throw new Error('缺少原消息定位。')
+    if (!messageId) throw new Error('The original message location is missing.')
     return {
       botId: botId || undefined,
       roomId: roomId || undefined,
@@ -430,16 +430,16 @@ export class WorkBoard {
     if (owner && !access.bots.some((b) => b.id === owner)) throw denied()
   }
   async action(req) {
-    if (this.closed || this.rt.readOnly()) throw new Error('当前工作区为只读。')
+    if (this.closed || this.rt.readOnly()) throw new Error('This workspace is read-only.')
     const requestId = textField(req.requestId, 180)
-    if (!requestId || requestId !== req.requestId) throw new Error('操作需要有效的请求编号。')
+    if (!requestId || requestId !== req.requestId) throw new Error('This action needs a valid request ID.')
     await this.warm()
-    if (this.rt.readOnly()) throw new Error('当前工作区为只读。')
+    if (this.rt.readOnly()) throw new Error('This workspace is read-only.')
     const digest = fingerprint(req)
     if (req.op === 'configure' || req.op === 'bulk') return this.manage(req, digest)
     const previous = this.db.prepare('SELECT * FROM board_requests WHERE id=?').get(requestId)
     if (previous) {
-      if (previous.fingerprint !== digest) throw new Error('请求编号已用于另一项操作。')
+      if (previous.fingerprint !== digest) throw new Error('This request ID was already used for another action.')
       const item = await this.item({ id: cardId(previous.number) })
       if (!previous.outcome) {
         const row = this.byNumber.get(previous.number)
@@ -447,7 +447,7 @@ export class WorkBoard {
         const confirmed =
           (req.op === 'note' && task?.notes?.some((n) => n.requestId === requestId && n.delivered)) ||
           (req.op === 'cancel' && task?.boardCancelRequest === requestId)
-        if (!confirmed) throw new Error('上次操作已接收，送达结果待核对。请查看原记录。')
+        if (!confirmed) throw new Error('The last action was received, but its delivery still needs checking. See the original record.')
         this.db.prepare("UPDATE board_requests SET outcome='ok' WHERE id=?").run(requestId)
       }
       return item
@@ -476,7 +476,7 @@ export class WorkBoard {
       if (!row) throw denied()
       const detail = detailFor(this.service, this.db, { id: cardId(row.number) }, false, this.planning)
       if (!detail.actions.includes(op)) throw stale()
-      if (op === 'note' && !textField(req.text, 500)) throw new Error('请填写留言。')
+      if (op === 'note' && !textField(req.text, 500)) throw new Error('Write a note.')
       if (
         row.kind === 'run' &&
         (!textField(req.text, 8000) ||
@@ -537,7 +537,7 @@ export class WorkBoard {
       this.store.transaction(() => {
         if (op === 'create') {
           const title = textField(req.title, 160)
-          if (!title) throw new Error('请填写工作项标题。')
+          if (!title) throw new Error('Enter a title for the work item.')
           this.checkOwner(req.owner, access)
           if (req.room && !access.allowed.has('room/' + req.room)) throw denied()
           const origin = this.origin(req.origin, access)
@@ -559,7 +559,7 @@ export class WorkBoard {
             }
             editPlanning(meta, req, 'draft', 'todo', boardCatalog(this.db, access))
             if (req.commentId) {
-              if (!meta.parent) throw new Error('请选择评论所在的父任务。')
+              if (!meta.parent) throw new Error('Choose the parent work item that holds the comment.')
               meta.snapshot = this.discussion.snapshot(meta.parent, req.commentId)
             }
             const result = this.insert.run('draft', '', randomUUID(), JSON.stringify(meta), key)
@@ -590,7 +590,7 @@ export class WorkBoard {
           if (req.criteria !== undefined) meta.criteria = textField(req.criteria, 8000)
           if (req.title !== undefined) {
             meta.title = textField(req.title, 160)
-            if (!meta.title) throw new Error('请填写工作项标题。')
+            if (!meta.title) throw new Error('Enter a title for the work item.')
           }
           if (req.priority !== undefined) editPlanning(meta, { priority: req.priority }, 'draft', 'todo', {})
           meta.updated = Date.now()
@@ -640,7 +640,7 @@ export class WorkBoard {
     const assignee = meta.assignee || (meta.owner && 'bot/' + meta.owner)
     const room = assignee?.startsWith('room/') && access.rooms.find(r => r.id === assignee.slice(5))
     const owner = room ? room.admin : assignee?.startsWith('bot/') ? assignee.slice(4) : null
-    if (!owner) throw new Error('请选择 Bot 或有负责人 Bot 的群组。')
+    if (!owner) throw new Error('Choose a Bot, or a group that has an owner Bot.')
     this.checkOwner(owner, access)
     return owner
   }
@@ -649,7 +649,7 @@ export class WorkBoard {
     if (meta.archived || meta.duplicateOf || ['backlog', 'done', 'history'].includes(meta.statusId)
       || ['done', 'history'].includes(meta.statusPhase)) throw stale()
     const ownerId = this.dispatchOwner(meta, access)
-    if (!meta.criteria) throw new Error('派工前请填写验收条件。')
+    if (!meta.criteria) throw new Error('Add acceptance criteria before assigning the work.')
     if (this.planning.pending(row, meta).length) {
       meta.dispatchPending = { at: Date.now() }
       return
@@ -702,7 +702,7 @@ export class WorkBoard {
     if (req.op === 'complete') {
       if (row.kind !== 'draft' || meta.archived || meta.duplicateOf || ['done', 'history'].includes(base.phase))
         throw stale()
-      if (this.planning.pending(row, meta).length) throw new Error('仍有未结束的前置任务。')
+      if (this.planning.pending(row, meta).length) throw new Error('Some prerequisites are still open.')
       meta.statusId = 'done'
       meta.statusPhase = 'done'
       delete meta.dispatchPending
@@ -728,14 +728,14 @@ export class WorkBoard {
       editPlanning(meta, input, row.kind, base.phase, boardCatalog(this.db, access))
       if (req.title != null) {
         meta.title = textField(req.title, 160)
-        if (!meta.title) throw new Error('请填写工作项标题。')
+        if (!meta.title) throw new Error('Enter a title for the work item.')
       }
       if (req.criteria != null) {
         meta.criteria = textField(req.criteria, 8000)
-        if (!meta.criteria && row.kind === 'task') throw new Error('派工需要验收条件。')
+        if (!meta.criteria && row.kind === 'task') throw new Error('Assigned work needs acceptance criteria.')
       }
       if (row.kind === 'draft' && meta.statusPhase === 'done' && this.planning.pending(row, meta).length)
-        throw new Error('仍有未结束的前置任务。')
+        throw new Error('Some prerequisites are still open.')
       if (row.kind === 'draft' && (meta.duplicateOf || meta.statusId === 'backlog'
         || ['done', 'history'].includes(meta.statusPhase))) delete meta.dispatchPending
     }
@@ -771,7 +771,7 @@ export class WorkBoard {
   manage(req, digest) {
     const prior = this.store.get('boardManagementRequests', req.requestId)
     if (prior) {
-      if (prior.fingerprint !== digest) throw new Error('请求编号已用于另一项操作。')
+      if (prior.fingerprint !== digest) throw new Error('This request ID was already used for another action.')
       return prior.result
     }
     const access = accessOf(this.rt)
@@ -780,7 +780,7 @@ export class WorkBoard {
       if (req.op === 'configure') result = mutateBoardCatalog(this.store, { ...req.entry, op: req.entry?.op })
       else {
         if (!Array.isArray(req.items) || req.items.length > 100 || !req.items.length)
-          throw new Error('请选择 1–100 张工作卡片。')
+          throw new Error('Select 1–100 work items.')
         result = { applied: [], rejected: [] }
         for (const { id, version } of req.items) {
           if (result.applied.includes(id)) continue

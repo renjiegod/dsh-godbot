@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
-import { t, dateLocale } from './team-ui/i18n.js'
+import { dateLocale, hostText, t } from './team-ui/i18n.js'
 import { CloseIcon, PlusIcon } from './team-ui/icons.js'
 import { writeClipboard } from './team-ui/dsh-primitives.js'
 import {
@@ -595,7 +595,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
       ? h(
           'div',
           { className: 'wb-error', role: 'alert' },
-          h('span', null, error, refreshAt ? ' · ' + when(refreshAt) : ''),
+          h('span', null, hostText(error), refreshAt ? ' · ' + when(refreshAt) : ''),
           button(t('Refresh'), refresh, { className: 'wb-btn' }),
         )
       : null,

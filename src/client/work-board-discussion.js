@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
-import { dateLocale, mdLabels, t } from './team-ui/i18n.js'
+import { dateLocale, hostText, mdLabels, t } from './team-ui/i18n.js'
 import { ChevronDownIcon } from './team-ui/icons.js'
 import { BotMark } from './team-ui/mark.js'
 import { MarkdownText, writeClipboard } from './team-ui/dsh-primitives.js'
@@ -233,7 +233,7 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
     entry.runs.length || entry.unmatched ? h('div', { className: 'wb-comment-runs', 'aria-label': t('Comment executions') },
       ...entry.runs.map(run => h('div', { className: 'wb-comment-run', key: run.id },
         h('span', null, (run.name ?? t('Bot')) + ' · ' + t(commentRunLabels[run.state] ?? 'Unknown')),
-        run.reason ? h('small', null, run.reason) : null,
+        run.reason ? h('small', null, hostText(run.reason)) : null,
         openRun ? button(t('View run'), () => openRun(run.id)) : (run.sessionId ? button(t('Open execution conversation'), () => openExecution(run)) : null))),
       entry.unmatched ? h('small', null, t('An @mention did not match an available Bot.')) : null) : null,
     h('div', { className: 'wb-comment-tools' },
@@ -304,7 +304,7 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
 
   return h('section', { className: 'wb-discussion', ref: section, hidden: !active, 'aria-label': t('Discussion'), 'data-order': order },
     state.readError || state.writeError || error
-      ? h('p', { className: 'wb-discussion-error', role: 'alert' }, error || state.writeError || state.readError,
+      ? h('p', { className: 'wb-discussion-error', role: 'alert' }, hostText(error || state.writeError || state.readError),
           ' ', button(t('Refresh'), state.load)) : null,
     focus && state.roots && !state.roots.focusFound ? h('p', null, t('The linked comment is unavailable.')) : null,
     !state.roots ? h('p', null, t('Loading…')) : null,
