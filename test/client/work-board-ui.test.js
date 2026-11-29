@@ -184,3 +184,18 @@ test('history entries merge host events and edits in time order', () => {
   assert.deepEqual(entries.map(entry => entry.event?.kind ?? entry.audit.id), ['start', 'a', 'report'])
   assert.equal(planning.historyEntries({ events: [], planning: null }).length, 0)
 })
+
+test('a Bot activity comment hides the lifecycle event it mirrors', () => {
+  const mirrored = planning.mirroredHistory([
+    { activity: 'started', body: '', createdAt: 10_000 },
+    { activity: 'progress', body: 'Both receipts are now available and checked twice.', createdAt: 20_000 },
+    { activity: 'reported', body: 'Evidence: 12 passed', createdAt: 30_000, deleted: true },
+    { body: 'A person wrote this', createdAt: 40_000 },
+  ])
+  assert.equal(mirrored({ at: 10_400, event: { kind: 'start' } }), true)
+  assert.equal(mirrored({ at: 90_000, event: { kind: 'start' } }), false, 'a later start is another attempt')
+  assert.equal(mirrored({ at: 20_000, event: { kind: 'progress', text: 'Both receipts are now available' } }), true, 'a shortened copy')
+  assert.equal(mirrored({ at: 30_000, event: { kind: 'report', text: 'Evidence: 12 passed' } }), false, 'deleted comments do not hide history')
+  assert.equal(mirrored({ at: 40_000, event: { kind: 'note', text: 'A person wrote this' } }), false, 'only Bot activity mirrors events')
+  assert.equal(mirrored({ at: 1, audit: { id: 'a' } }), false)
+})

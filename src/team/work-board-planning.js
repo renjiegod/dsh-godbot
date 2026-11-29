@@ -109,6 +109,23 @@ export function historyEntries(item) {
   return entries.sort((a, b) => a.at - b.at)
 }
 
+// A Bot's activity comment (started, progress, blocker, submitted) and the lifecycle event
+// written with it tell the same thing; the stream keeps the comment. Event text may be a
+// shortened copy of the comment body.
+export function mirroredHistory(comments) {
+  const at = value => typeof value === 'number' ? value : Date.parse(value) || 0
+  const activity = (comments ?? []).filter(entry => entry.activity && !entry.deleted)
+  const bodies = activity.map(entry => String(entry.body ?? '').trim()).filter(Boolean)
+  const starts = activity.filter(entry => entry.activity === 'started').map(entry => at(entry.createdAt))
+  return note => {
+    const event = note?.event
+    if (!event) return false
+    const text = String(event.text ?? '').trim()
+    if (text) return bodies.some(body => body === text || body.startsWith(text))
+    return event.kind === 'start' && starts.some(time => Math.abs(time - note.at) < 60_000)
+  }
+}
+
 export function filterLink(id) {
   return '#/godbot/work/view/' + encodeURIComponent(id)
 }

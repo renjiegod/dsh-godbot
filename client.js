@@ -58332,6 +58332,19 @@ function historyEntries(item) {
   for (const audit of item.planning?.audit ?? []) entries2.push({ id: "audit/" + audit.id, at: at4(audit.at), audit });
   return entries2.sort((a3, b2) => a3.at - b2.at);
 }
+function mirroredHistory(comments) {
+  const at4 = (value) => typeof value === "number" ? value : Date.parse(value) || 0;
+  const activity2 = (comments ?? []).filter((entry) => entry.activity && !entry.deleted);
+  const bodies = activity2.map((entry) => String(entry.body ?? "").trim()).filter(Boolean);
+  const starts = activity2.filter((entry) => entry.activity === "started").map((entry) => at4(entry.createdAt));
+  return (note) => {
+    const event = note?.event;
+    if (!event) return false;
+    const text = String(event.text ?? "").trim();
+    if (text) return bodies.some((body) => body === text || body.startsWith(text));
+    return event.kind === "start" && starts.some((time) => Math.abs(time - note.at) < 6e4);
+  };
+}
 function filterLink(id) {
   return "#/godbot/work/view/" + encodeURIComponent(id);
 }
@@ -61544,7 +61557,8 @@ function WorkBoardDiscussionPanel({
   const times = page.map((entry) => at3(entry.createdAt));
   const lower = state.roots?.next && times.length ? Math.min(...times) : -Infinity;
   const upper = state.rootBefore && times.length ? Math.max(...times) : Infinity;
-  const notes = filter === "comments" || !renderNote ? [] : history2.filter((note) => filter === "history" || note.at >= lower && note.at <= upper);
+  const mirrored = mirroredHistory(page);
+  const notes = filter === "comments" || !renderNote ? [] : history2.filter((note) => filter === "history" ? true : note.at >= lower && note.at <= upper && !mirrored(note));
   const timeline = [
     ...filter === "history" ? [] : page.map((entry, index) => ({ at: at3(entry.createdAt), index, entry })),
     ...notes.map((note, index) => ({ at: note.at, index: index - 1e6, note }))

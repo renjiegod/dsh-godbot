@@ -9,6 +9,7 @@ import {
   chooseCommentAddress, commentActivityLabels, commentAddress, commentFileCount, commentFileLimit, commentLength,
   commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, quoteRanges,
 } from '../team/work-board-discussion-format.js'
+import { mirroredHistory } from '../team/work-board-planning.js'
 
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
 const stamp = (at) => new Date(at).toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' })
@@ -292,8 +293,9 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
   const times = page.map(entry => at(entry.createdAt))
   const lower = state.roots?.next && times.length ? Math.min(...times) : -Infinity
   const upper = state.rootBefore && times.length ? Math.max(...times) : Infinity
+  const mirrored = mirroredHistory(page)
   const notes = filter === 'comments' || !renderNote ? []
-    : history.filter(note => filter === 'history' || (note.at >= lower && note.at <= upper))
+    : history.filter(note => filter === 'history' ? true : note.at >= lower && note.at <= upper && !mirrored(note))
   const timeline = [
     ...(filter === 'history' ? [] : page.map((entry, index) => ({ at: at(entry.createdAt), index, entry }))),
     ...notes.map((note, index) => ({ at: note.at, index: index - 1e6, note })),
