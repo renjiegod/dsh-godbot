@@ -82,8 +82,8 @@ function TimingFields({ kind, original, message }) {
         weekday(day)))))
 }
 
-export function AutomationEditor({ item, initial, view, bots, rooms, busy, onSave, onCancel, openPlugins, openWorkflows }) {
-  const [type, setType] = useState(item?.target.kind ?? initial?.kind ?? (view.available ? 'message' : 'task'))
+export function AutomationEditor({ item, initial, view, bots, rooms, fixedTarget, busy, onSave, onCancel, openPlugins, openWorkflows }) {
+  const [type, setType] = useState(item?.target.kind ?? fixedTarget?.kind ?? initial?.kind ?? (view.available ? 'message' : 'task'))
   const [trigger, setTrigger] = useState('schedule')
   const original = item?.trigger.when
   const [kind, setKind] = useState(original?.kind ?? 'daily')
@@ -92,7 +92,7 @@ export function AutomationEditor({ item, initial, view, bots, rooms, busy, onSav
   const [problem, setProblem] = useState('')
   const options = type === 'workflow' ? view.workflows : type === 'task' ? bots : [...bots, ...rooms]
   const pinned = item?.target.kind === 'workflow' && item.target.id === targetId ? item.target : null
-  const target = options.find(row => row.id === targetId) ?? pinned
+  const target = fixedTarget ?? options.find(row => row.id === targetId) ?? pinned
   const versions = [...new Set([target?.revision, pinned?.revision].filter(Boolean))].sort((a, b) => b - a)
   const instructions = type === 'message' ? 'Message or instructions' : 'Instructions and acceptance criteria'
   const canCreateMessage = view.available || type !== 'message'
@@ -135,17 +135,17 @@ export function AutomationEditor({ item, initial, view, bots, rooms, busy, onSav
   return h('form', { className: 'bt-set-card gb-auto-editor', 'aria-label': t(item ? 'Edit automation' : 'New automation'), onSubmit: submit },
     h('h3', null, t(item ? 'Edit automation' : 'New automation')),
     h('fieldset', { disabled: busy, className: 'gb-auto-fields' },
-      h('div', { className: 'gb-auto-grid' },
+      h('div', { className: fixedTarget ? undefined : 'gb-auto-grid' },
         field('Automation name', input('title', { autoFocus: true, maxLength: type === 'message' ? 120 : 32000, defaultValue: item?.title })),
-        select('Action', { value: type, onChange: e => changeType(e.target.value) }, typeOptions.map(([key, label]) => option(key, t(label)))),
-        select('Target', { value: target?.id ?? '', required: true, onChange: e => setTargetId(e.target.value) },
+        !fixedTarget && select('Action', { value: type, onChange: e => changeType(e.target.value) }, typeOptions.map(([key, label]) => option(key, t(label)))),
+        !fixedTarget && select('Target', { value: target?.id ?? '', required: true, onChange: e => setTargetId(e.target.value) },
           [option('', t('Choose a target')), ...options.map(row => option(row.id, row.sessionId && rooms.some(room => room.id === row.id) ? t('Group · {name}', { name: row.name }) : row.name)),
             ...(pinned && !options.some(row => row.id === pinned.id) ? [option(pinned.id, pinned.name ?? pinned.id)] : [])]),
         type === 'workflow' && h('div', null,
           select('Pinned revision', { key: targetId, name: 'revision', defaultValue: pinned?.revision ?? target?.revision, required: true },
             versions.map(revision => option(revision, 'v' + revision))),
           !options.length && !pinned && h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: openWorkflows }, t('Open task board'))),
-        !item && select('Trigger', { value: trigger, onChange: e => setTrigger(e.target.value) }, [
+        !item && !fixedTarget && select('Trigger', { value: trigger, onChange: e => setTrigger(e.target.value) }, [
           option('schedule', t('On a schedule')),
           ...(type !== 'message' ? [option('webhook', 'Webhook'), option('github', t('GitHub public repository event'))] : []),
         ])),

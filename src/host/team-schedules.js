@@ -16,12 +16,15 @@ function liveConversationHead(bot, sessionId) {
 // is on screen; with none, to the Bot's current conversation. Once made, a task moves
 // with its conversation to each fresh part, and to the conversation the user goes on in
 // when its own is closed (schedules.js moveSchedules).
-function targetSession(rt, id, sessionId) {
+function targetSession(rt, id, sessionId, exactSession) {
   const bot = rt.botOf(id)
   const room = rt.roomOf(id)
   if (!bot && !room) throw new Error('请选择工作区内的 Bot 或群聊。')
-  if (!bot) return { kind: 'session', sessionId: rt.sessionOfRoom(room) }
-  return { kind: 'session', sessionId: liveConversationHead(bot, sessionId) ?? rt.chatOf(bot.id) }
+  const head = bot ? liveConversationHead(bot, sessionId) : rt.sessionOfRoom(room)
+  if (exactSession && (head === undefined || head !== sessionId)) {
+    throw new Error('This conversation moved or closed. Reopen it and try again.')
+  }
+  return { kind: 'session', sessionId: head ?? rt.chatOf(bot.id) }
 }
 
 // DSH owns calendar validation, DST resolution, and the persisted next occurrence.
@@ -62,7 +65,7 @@ function patchOf(rt, req) {
   }
   // A create names the part a Bot made the task from; an edit, the part the task delivers
   // to now, so an edit that keeps its Bot keeps its conversation.
-  if (req.target !== undefined) patch.target = targetSession(rt, req.target, req.sessionId)
+  if (req.target !== undefined) patch.target = targetSession(rt, req.target, req.sessionId, req.exactSession === true)
   if (req.when !== undefined) patch.timing = timing(req.when)
   return patch
 }

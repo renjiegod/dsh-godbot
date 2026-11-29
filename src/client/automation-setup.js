@@ -1,6 +1,7 @@
-import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { createElement as h, Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AutomationEditor, filterLabels, formatDate, targetLabels, triggerText } from './automation-editor.js'
-import automationStyle from './automation.css'
+import { GodbotModal } from './modal.js'
 import { pendingRequests } from './model.js'
 import { ChevronRightIcon, ClockIcon, PlusIcon } from './team-ui/icons.js'
 import { t } from './team-ui/i18n.js'
@@ -19,7 +20,7 @@ const itemKey = item => item.source + '/' + item.id
 const identity = ({ source, id, sessionId, updatedAt, revision }) => ({ source, id, sessionId, updatedAt, revision })
 const isScheduled = item => item.trigger.kind === 'schedule'
 
-function RunHistory({ client, item, actions }) {
+function RunHistory({ client, item, actions, onNavigate }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -45,7 +46,7 @@ function RunHistory({ client, item, actions }) {
     return () => { sequence.current++; clearInterval(timer) }
   }, [read])
   const showTask = id => actions.openWorkBoard({ taskId:id })
-  const openChat = id => { actions.closeSettings(); actions.openSession(id) }
+  const openChat = id => { onNavigate?.(); actions.closeSettings(); actions.openSession(id) }
   return h('section', { className: 'gb-auto-history', 'aria-label': t('Run history') },
     h('div', { className: 'gb-auto-toolbar' }, h('h4', null, t('Run history')), action('Refresh', () => read(), { disabled: loading })),
     !data && loading && h('p', { role: 'status' }, t('Loading…')),
@@ -70,7 +71,7 @@ function RunHistory({ client, item, actions }) {
       h('p', { className: 'bt-set-hint' }, t(data.earlierRecordsPruned ? 'Older runs expired.' : 'The host has no older delivery records.')))
 }
 
-function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun }) {
+function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate }) {
   const [history, setHistory] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const paused = item.status === 'paused'
@@ -82,7 +83,7 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
       h('span', { className: 'gb-auto-icon', 'aria-hidden': true }, h(ClockIcon)),
       h('span', { className: 'gb-auto-row-main' },
         h('strong', null, item.title),
-        h('span', { className: 'bt-set-hint' }, [t(targetLabels[item.target.kind]), name, trigger].filter(Boolean).join(' · '))),
+        h('span', { className: 'bt-set-hint' }, (name ? [t(targetLabels[item.target.kind]), name, trigger] : [trigger]).filter(Boolean).join(' · '))),
       h('span', { className: 'gb-auto-state', 'data-state': item.status }, t(statuses[item.status] ?? 'Finished')),
       item.nextAt != null ? h('time', { className: 'gb-auto-next', title: t('Next run') }, t('Next: {time}', { time: formatDate(item.nextAt) })) : null,
       h('span', { className: 'gb-auto-chevron', 'aria-hidden': true }, h(ChevronRightIcon))),
@@ -109,10 +110,10 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         h('span', null, t(item.source === 'message' ? 'Delete this automation and its delivery history?' : 'Delete this automation? Assigned tasks stay on the task board.')),
         action('Cancel', () => setConfirm(false), { disabled: busy }),
         action('Confirm deletion', () => onChange('delete'), { disabled: busy, className: 'bt-soft bt-soft-sm bt-danger' })),
-      scheduled && history && h(RunHistory, { key: latestRun, client, item, actions })))
+      scheduled && history && h(RunHistory, { key: latestRun, client, item, actions, onNavigate })))
 }
 
-export function AutomationSetupPage({ client, roster, actions, initial }) {
+export function AutomationSetupPage({ client, roster, actions, initial, conversation, panel, open, close }) {
   const [view, setView] = useState(null)
   const [filter, setFilter] = useState('all')
   const [targetFilter, setTargetFilter] = useState(initial?.scope ?? '')
@@ -130,10 +131,14 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
   const [ledger] = useState(() => {
     try { return pendingRequests(window.sessionStorage) } catch { return pendingRequests() }
   })
+  const conversationId = conversation?.id
+  const sessionId = conversation?.sessionId
   const reload = useCallback(async () => {
     const token = ++sequence.current
     try {
-      const next = await client.dispatch({ action: 'automation.setup.view' })
+      const next = await client.dispatch({
+        action: 'automation.setup.view', ...(conversationId ? { conversation: { id: conversationId, sessionId } } : {}),
+      })
       if (mounted.current && token === sequence.current) {
         setView(next)
         setLoadError('')
@@ -141,17 +146,18 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
     } catch (cause) {
       if (mounted.current && token === sequence.current) setLoadError(cause.message)
     }
-  }, [client])
+  }, [client, conversationId, sessionId])
+  const pollDelay = conversation && !panel ? 20000 : 7000
   useEffect(() => {
     mounted.current = true
     let stopped = false
     let timer
     async function poll() {
       if (!inFlight.current && !document.hidden) await reload()
-      if (!stopped) timer = setTimeout(poll, 7000)
+      if (!stopped) timer = setTimeout(poll, pollDelay)
     }
     void reload()
-    timer = setTimeout(poll, 7000)
+    timer = setTimeout(poll, pollDelay)
     const visible = () => { if (!inFlight.current && !document.hidden) void reload() }
     document.addEventListener('visibilitychange', visible)
     return () => {
@@ -161,15 +167,25 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [reload])
+  }, [reload, pollDelay])
+  useEffect(() => {
+    if (panel) {
+      setError('')
+      setNotice('')
+      setEditor(panel.create ? {} : null)
+    }
+  }, [panel])
 
-  const { bots, rooms, readOnly } = roster
+  const { bots, rooms } = roster
+  const readOnly = roster.readOnly || conversation?.readOnly
   const targets = [...bots, ...rooms]
   const labels = new Map(targets.map(target => [target.id, target.name]))
-  const rows = view?.items.filter(item => (filter === 'all' || filter === item.target.kind) && (!targetFilter || item.target.id === targetFilter))
+  const rows = view?.items.filter(item => conversationId
+    ? item.source === 'message' && item.target.id === conversationId && item.sessionId === sessionId
+    : (filter === 'all' || filter === item.target.kind) && (!targetFilter || item.target.id === targetFilter))
     .sort((a, b) => (a.nextAt == null ? Infinity : new Date(a.nextAt).getTime()) -
       (b.nextAt == null ? Infinity : new Date(b.nextAt).getTime()) || a.title.localeCompare(b.title))
-  const openPlugins = () => actions.openSettings('dsh', 'plugins')
+  const openPlugins = () => { close?.(); actions.openSettings('dsh', 'plugins') }
 
   async function mutate(operation, item, fields = {}) {
     if (inFlight.current || readOnly) return
@@ -179,7 +195,8 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
     setError('')
     setNotice('')
     try {
-      const request = operation === 'create' ? { action: 'automation.setup.create', ...fields }
+      const request = operation === 'create' ? { action: 'automation.setup.create', ...fields,
+        ...(conversationId ? { conversation: { id: conversationId, sessionId } } : {}) }
         : { action: 'automation.setup.change', operation, ...identity(item), ...fields }
       const ticket = await ledger.begin(request)
       const result = await client.dispatch({ ...request, requestId: ticket.id })
@@ -212,8 +229,15 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
     setEditor(value)
   }
 
-  return h('section', { className: 'gb-automation', 'aria-label': t('Automation') },
-    h('style', null, automationStyle),
+  const summary = rows?.find(item => item.status !== 'finished') ?? rows?.[0]
+  const chip = conversation ? h('button', {
+    type: 'button', className: 'gb-auto-chat-chip', 'aria-label': t('Open the scheduled tasks of this chat'),
+    'aria-haspopup': 'dialog', 'aria-expanded': Boolean(panel), title: summary?.title ?? t('Conversation schedules'),
+    onClick: open,
+  }, h(ClockIcon, { size: 14 }), h('span', null, summary?.title ?? t('Scheduled task')),
+  rows?.length > 1 ? h('small', null, '+' + (rows.length - 1)) : null) : null
+  if (conversation && !panel) return chip
+  const content = h('section', { className: 'gb-automation', 'aria-label': t('Automation') },
     loadError && h('div', { className: 'gb-auto-actions', role: 'alert' }, h('span', { className: 'gb-auto-error' }, loadError), action('Retry', reload)),
     error && h('p', { role: 'alert', className: 'gb-auto-error' }, error),
     notice && h('p', { role: 'status', className: 'bt-set-hint' }, notice),
@@ -225,15 +249,16 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
     !view ? (!loadError && h('p', { role: 'status' }, t('Loading…')))
       : editor && !readOnly ? h(AutomationEditor, { key: editor.item ? itemKey(editor.item) : 'new', item: editor.item,
         initial: { kind: initial?.kind ?? (filter === 'all' ? undefined : filter), id: initial?.id ?? targetFilter },
+        fixedTarget: conversation ? { kind: 'message', id: conversationId } : null,
         view, bots, rooms, busy, onSave: fields => mutate(editor.item ? 'update' : 'create', editor.item, fields), onCancel: () => showEditor(null),
         openPlugins, openWorkflows: () => actions.openSettings('tasks') })
       : h('div', { className: 'gb-auto-list-view' },
         h('div', { className: 'gb-auto-toolbar' },
-          h('div', { className: 'gb-auto-filters', role: 'group', 'aria-label': t('Filter automations') },
+          !conversation && h('div', { className: 'gb-auto-filters', role: 'group', 'aria-label': t('Filter automations') },
             Object.entries(filterLabels).map(([key, label]) => h('button', {
               key, type: 'button', 'aria-pressed': filter === key, onClick: () => setFilter(key),
             }, t(label)))),
-          !readOnly && h('button', { type: 'button', className: 'bt-send bt-soft-sm gb-auto-new', onClick: () => showEditor({}) },
+          !readOnly && (!conversation || view.available) && h('button', { type: 'button', className: 'bt-send bt-soft-sm gb-auto-new', onClick: () => showEditor({}) },
             h(PlusIcon), t('New automation'))),
         targetFilter && h('div', { className: 'gb-auto-actions' }, h('span', { className: 'bt-set-hint' }, labels.get(targetFilter) ?? targetFilter),
           action('Clear target filter', () => setTargetFilter(''))),
@@ -244,9 +269,15 @@ export function AutomationSetupPage({ client, roster, actions, initial }) {
           const target = item.target
           const name = target.kind === 'workflow' ? (target.name ?? view.workflows.find(flow => flow.id === target.id)?.name ?? target.id) + ' · v' + target.revision
             : labels.get(target.id) ?? target.id
-          return h(AutomationRow, { key, item, name, client, actions, busy, readOnly, expanded: expanded === key,
+          return h(AutomationRow, { key, item, name: conversation ? null : name, client, actions, busy, readOnly, expanded: expanded === key,
             latestRun: expanded === key ? runVersion : 0,
+            onNavigate: close,
             onToggle: () => setExpanded(expanded === key ? null : key), onEdit: () => showEditor({ item }),
             onChange: op => mutate(op, item) })
-        })) : h('div', { className: 'bt-set-card gb-auto-empty' }, h(ClockIcon), h('p', null, t(filter === 'all' && !targetFilter ? 'No automations yet.' : 'No matching automations.')))))
+        })) : h('div', { className: 'bt-set-card gb-auto-empty' }, h(ClockIcon), h('p', null,
+          t(conversation ? 'No scheduled tasks in this conversation.'
+            : filter === 'all' && !targetFilter ? 'No automations yet.' : 'No matching automations.')))))
+  return conversation ? h(Fragment, null, chip, createPortal(h(GodbotModal, {
+    title: t('Conversation schedules'), close, closeLabel: t('Close'),
+  }, content), document.body)) : content
 }

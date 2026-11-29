@@ -15263,6 +15263,10 @@ var ZH = {
   "Reference a chat": "引用对话",
   "Chat with {name}": "与 {name} 的对话",
   "Scheduled task": "定时任务",
+  "Conversation schedules": "会话定时任务",
+  "No scheduled tasks in this conversation.": "这个会话还没有定时任务。",
+  "Update Godbot on the computer to edit scheduled tasks.": "请更新电脑上的 Godbot，以编辑定时任务。",
+  "This conversation moved or closed. Reopen it and try again.": "这个会话已切换或关闭，请重新打开后再试。",
   "Open the scheduled tasks of this chat": "打开这个会话的定时任务",
   "Send to": "发给",
   "Scheduled task: {text}": "定时任务：{text}",
@@ -36816,8 +36820,8 @@ function TimingFields({ kind, original, message: message2 }) {
     )
   );
 }
-function AutomationEditor({ item, initial: initial2, view, bots, rooms, busy, onSave, onCancel, openPlugins, openWorkflows }) {
-  const [type, setType] = (0, import_react28.useState)(item?.target.kind ?? initial2?.kind ?? (view.available ? "message" : "task"));
+function AutomationEditor({ item, initial: initial2, view, bots, rooms, fixedTarget, busy, onSave, onCancel, openPlugins, openWorkflows }) {
+  const [type, setType] = (0, import_react28.useState)(item?.target.kind ?? fixedTarget?.kind ?? initial2?.kind ?? (view.available ? "message" : "task"));
   const [trigger, setTrigger] = (0, import_react28.useState)("schedule");
   const original = item?.trigger.when;
   const [kind, setKind] = (0, import_react28.useState)(original?.kind ?? "daily");
@@ -36826,7 +36830,7 @@ function AutomationEditor({ item, initial: initial2, view, bots, rooms, busy, on
   const [problem, setProblem] = (0, import_react28.useState)("");
   const options2 = type === "workflow" ? view.workflows : type === "task" ? bots : [...bots, ...rooms];
   const pinned = item?.target.kind === "workflow" && item.target.id === targetId ? item.target : null;
-  const target = options2.find((row2) => row2.id === targetId) ?? pinned;
+  const target = fixedTarget ?? options2.find((row2) => row2.id === targetId) ?? pinned;
   const versions = [...new Set([target?.revision, pinned?.revision].filter(Boolean))].sort((a3, b2) => b2 - a3);
   const instructions = type === "message" ? "Message or instructions" : "Instructions and acceptance criteria";
   const canCreateMessage = view.available || type !== "message";
@@ -36876,10 +36880,10 @@ function AutomationEditor({ item, initial: initial2, view, bots, rooms, busy, on
       { disabled: busy, className: "gb-auto-fields" },
       (0, import_react28.createElement)(
         "div",
-        { className: "gb-auto-grid" },
+        { className: fixedTarget ? void 0 : "gb-auto-grid" },
         field("Automation name", input("title", { autoFocus: true, maxLength: type === "message" ? 120 : 32e3, defaultValue: item?.title })),
-        select("Action", { value: type, onChange: (e) => changeType(e.target.value) }, typeOptions.map(([key, label2]) => option(key, t(label2)))),
-        select(
+        !fixedTarget && select("Action", { value: type, onChange: (e) => changeType(e.target.value) }, typeOptions.map(([key, label2]) => option(key, t(label2)))),
+        !fixedTarget && select(
           "Target",
           { value: target?.id ?? "", required: true, onChange: (e) => setTargetId(e.target.value) },
           [
@@ -36898,7 +36902,7 @@ function AutomationEditor({ item, initial: initial2, view, bots, rooms, busy, on
           ),
           !options2.length && !pinned && (0, import_react28.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: openWorkflows }, t("Open task board"))
         ),
-        !item && select("Trigger", { value: trigger, onChange: (e) => setTrigger(e.target.value) }, [
+        !item && !fixedTarget && select("Trigger", { value: trigger, onChange: (e) => setTrigger(e.target.value) }, [
           option("schedule", t("On a schedule")),
           ...type !== "message" ? [option("webhook", "Webhook"), option("github", t("GitHub public repository event"))] : []
         ])
@@ -52486,6 +52490,8 @@ function ComposerPlus({ sessionId, inputActions, useInput, useRoster, actions })
   (0, import_react68.useLayoutEffect)(() => actions.bindGodbotSlash?.(sessionId), [sessionId, actions]);
   const roster = useRoster((value) => value);
   const [open, setOpen] = (0, import_react68.useState)(null);
+  const [schedulePanel, setSchedulePanel] = (0, import_react68.useState)(null);
+  (0, import_react68.useEffect)(() => setSchedulePanel(null), [sessionId]);
   const [shown, leaving] = useLinger(open, 120);
   const button11 = (0, import_react68.useRef)(null);
   const menu = (0, import_react68.useRef)(null);
@@ -52529,13 +52535,13 @@ function ComposerPlus({ sessionId, inputActions, useInput, useRoster, actions })
     let steering = false;
     const onKey = (event) => {
       if (steering || event.defaultPrevented || open) return;
-      const target2 = event.target;
-      if (typeof target2?.closest !== "function") return;
+      const target = event.target;
+      if (typeof target?.closest !== "function") return;
       const card = button11.current?.closest("[data-composer-card]");
-      if (card === null || card === void 0 || target2.closest("[data-composer-card]") !== card) return;
-      if (target2.closest("[contenteditable=true]") === null) return;
-      if (target2.closest("[data-composer-composing]")) return;
-      if (target2.ownerDocument?.querySelector('[role="listbox"]')) return;
+      if (card === null || card === void 0 || target.closest("[data-composer-card]") !== card) return;
+      if (target.closest("[contenteditable=true]") === null) return;
+      if (target.closest("[data-composer-composing]")) return;
+      if (target.ownerDocument?.querySelector('[role="listbox"]')) return;
       if (!enterSteers(event, inputNow.current)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -52552,8 +52558,11 @@ function ComposerPlus({ sessionId, inputActions, useInput, useRoster, actions })
     const rect = button11.current.getBoundingClientRect();
     return { left: rect.left, bottom: viewBottom() - rect.top + 8 };
   }, [shown, open, tick]);
-  const target = roster.byId?.[sessionId]?.id ?? roster.roomsById?.[sessionId]?.id;
-  if (sessionId === void 0 || target === void 0) return null;
+  const room2 = roster.roomsById?.[sessionId];
+  const owner = room2 ?? roster.byId?.[sessionId];
+  if (sessionId === void 0 || owner === void 0) return null;
+  const liveChat = (owner.sessionId ?? owner.id) === sessionId || !room2 && owner.openParts?.some((part) => part.sessionId === sessionId);
+  const openSchedules = (create) => setSchedulePanel({ sessionId, create });
   const fileInput = () => button11.current?.closest("[data-composer-card]")?.querySelector("input[type=file]");
   const toggle = () => {
     if (open) {
@@ -52568,14 +52577,13 @@ function ComposerPlus({ sessionId, inputActions, useInput, useRoster, actions })
   };
   const schedule = () => {
     setOpen(null);
-    actions.openSettings("automation", { kind: "message", id: target, scope: target });
+    openSchedules(true);
   };
   const reference = () => {
     setOpen(null);
     actions.referenceChat(sessionId, inputActions?.captureInsertion?.());
   };
   const canReference = typeof inputActions?.captureInsertion === "function" && actions.canReferenceChat();
-  const room2 = roster.roomsById?.[sessionId];
   const goal = () => {
     setOpen(null);
     if (room2) actions.composeGoal(room2.id);
@@ -52596,6 +52604,15 @@ function ComposerPlus({ sessionId, inputActions, useInput, useRoster, actions })
       onMouseDown: keepComposerFocus2,
       onClick: toggle
     }, (0, import_react68.createElement)(PlusIcon)),
+    actions.godbot.conversationSchedules({
+      key: sessionId,
+      roster,
+      actions,
+      conversation: { id: owner.id, sessionId, readOnly: !liveChat },
+      panel: schedulePanel?.sessionId === sessionId ? schedulePanel : null,
+      open: () => openSchedules(false),
+      close: () => setSchedulePanel(null)
+    }),
     shown ? (0, import_react_dom12.createPortal)((0, import_react68.createElement)(
       "div",
       {
@@ -52609,7 +52626,12 @@ function ComposerPlus({ sessionId, inputActions, useInput, useRoster, actions })
       shown.files ? (0, import_react68.createElement)("button", { type: "button", role: "menuitem", onClick: attach }, (0, import_react68.createElement)(PaperclipIcon), (0, import_react68.createElement)("span", { className: "bt-menu-label" }, t("Add files"))) : null,
       canReference ? (0, import_react68.createElement)("button", { type: "button", role: "menuitem", onMouseDown: keepComposerFocus2, onClick: reference }, (0, import_react68.createElement)(ChatsIcon), (0, import_react68.createElement)("span", { className: "bt-menu-label" }, t("Reference a chat"))) : null,
       canGoal ? (0, import_react68.createElement)("button", { type: "button", role: "menuitem", onClick: goal }, (0, import_react68.createElement)(GoalIcon), (0, import_react68.createElement)("span", { className: "bt-menu-label" }, t("Set a goal"))) : null,
-      (0, import_react68.createElement)("button", { type: "button", role: "menuitem", onClick: schedule }, (0, import_react68.createElement)(ClockIcon), (0, import_react68.createElement)("span", { className: "bt-menu-label" }, t("Scheduled task")))
+      liveChat && !roster.readOnly ? (0, import_react68.createElement)(
+        "button",
+        { type: "button", role: "menuitem", onClick: schedule },
+        (0, import_react68.createElement)(ClockIcon),
+        (0, import_react68.createElement)("span", { className: "bt-menu-label" }, t("Scheduled task"))
+      ) : null
     ), document.body) : null
   );
 }
@@ -74935,11 +74957,7 @@ function bindTeamSlashSource(controller, source, sessionId) {
 
 // src/client/automation-setup.js
 var import_react130 = require("react");
-
-// src/client/automation.css
-var automation_default = ".gb-automation, .gb-auto-list-view, .gb-auto-editor, .gb-auto-fields, .gb-auto-detail, .gb-auto-history, .gb-auto-issued {\n  display: grid;\n  align-content: start;\n  gap: 14px;\n  min-width: 0;\n}\n.gb-automation { font-size: 13px; line-height: 1.45; }\n.gb-automation :is(h3, h4, p) { margin: 0; }\n.gb-automation :is(h3, h4, strong, code, .gb-auto-error) { overflow-wrap: anywhere; }\n.gb-auto-toolbar, .gb-auto-actions, .gb-auto-filters {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.gb-auto-toolbar { justify-content: space-between; }\n.gb-auto-filters { gap: 3px; }\n.gb-auto-filters button {\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  padding: 6px 9px;\n  font: inherit;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n}\n.gb-auto-filters button:hover { background: var(--bt-hover); }\n.gb-auto-filters button[aria-pressed=true] { background: var(--bt-active); color: var(--bt-ink); font-weight: 600; }\n.gb-auto-new { display: inline-flex; align-items: center; gap: 5px; }\n.gb-auto-new svg, .gb-auto-chevron svg { width: 14px; height: 14px; }\n.gb-auto-list { overflow: hidden; }\n.gb-auto-row {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr) auto auto auto;\n  gap: 11px;\n  align-items: center;\n  width: 100%;\n  border: 0;\n  background: transparent;\n  padding: 12px 14px;\n  font: inherit;\n  color: var(--bt-ink);\n  text-align: left;\n  cursor: pointer;\n}\n.gb-auto-row:hover, .gb-auto-row[aria-expanded=true] { background: var(--bt-hover); }\n.gb-auto-row:focus-visible { outline-offset: -3px; }\n.gb-auto-row-main { display: grid; gap: 3px; min-width: 0; }\n.gb-auto-row-main .bt-set-hint, .gb-auto-text { overflow-wrap: anywhere; white-space: pre-wrap; }\n.gb-auto-icon {\n  display: grid;\n  place-items: center;\n  width: 30px;\n  height: 30px;\n  border-radius: 8px;\n  background: var(--bt-hover);\n  color: var(--bt-ink-2);\n}\n.gb-auto-icon svg { width: 16px; height: 16px; }\n.gb-auto-state, .gb-auto-next { font-size: 12px; color: var(--bt-ink-2); }\n.gb-auto-state { white-space: nowrap; }\n.gb-auto-state[data-state=overdue], .gb-auto-error { color: var(--bt-danger); }\n.gb-auto-next { text-align: right; font-variant-numeric: tabular-nums; }\n.gb-auto-chevron { grid-column: -2; color: var(--bt-ink-3); line-height: 0; }\n.gb-auto-row[aria-expanded=true] .gb-auto-chevron { transform: rotate(90deg); }\n.gb-auto-detail { padding: 13px 14px 15px; border-top: 1px solid var(--bt-line); }\n.gb-auto-history { gap: 9px; border-top: 1px solid var(--bt-line); padding-top: 10px; }\n.gb-auto-history ol { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }\n.gb-auto-history li { display: grid; gap: 6px; min-width: 0; }\n.gb-auto-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; color: var(--bt-ink-2); text-align: center; }\n.gb-auto-empty svg { width: 22px; height: 22px; color: var(--bt-ink-3); }\n.gb-auto-editor, .gb-auto-issued { padding: 15px; }\n.gb-auto-editor > *, .gb-auto-issued > *, .gb-auto-empty > * { border-top: 0; }\n.gb-auto-editor h3 { font-size: 15px; }\n.gb-auto-fields, .gb-auto-days { border: 0; margin: 0; padding: 0; }\n.gb-auto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }\n.gb-auto-field { display: grid; gap: 5px; min-width: 0; }\n.gb-auto-field > span, .gb-auto-days legend { color: var(--bt-ink-2); }\n.gb-auto-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }\n.gb-auto-days { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px 12px; min-width: 0; }\n.gb-auto-days label, .gb-auto-check { display: inline-flex; align-items: center; gap: 5px; }\n.gb-auto-footer { justify-content: flex-end; }\n.gb-auto-issued button { justify-self: start; }\n@media (max-width: 680px) {\n  .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }\n  .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 5px 8px; }\n  .gb-auto-next { grid-row: 2; grid-column: 2 / 4; text-align: left; }\n  .gb-auto-chevron { grid-row: 1; }\n}\n";
-
-// src/client/automation-setup.js
+var import_react_dom15 = require("react-dom");
 var statuses2 = { scheduled: "Active", active: "Active", overdue: "Overdue", paused: "Paused", finished: "Finished" };
 var runStatuses = {
   delivered: "Delivered",
@@ -74969,7 +74987,7 @@ var action = (label2, onClick, props = {}) => (0, import_react130.createElement)
 var itemKey = (item) => item.source + "/" + item.id;
 var identity = ({ source, id, sessionId, updatedAt, revision }) => ({ source, id, sessionId, updatedAt, revision });
 var isScheduled = (item) => item.trigger.kind === "schedule";
-function RunHistory({ client, item, actions }) {
+function RunHistory({ client, item, actions, onNavigate }) {
   const [data, setData] = (0, import_react130.useState)(null);
   const [error, setError] = (0, import_react130.useState)("");
   const [loading, setLoading] = (0, import_react130.useState)(false);
@@ -75001,6 +75019,7 @@ function RunHistory({ client, item, actions }) {
   }, [read]);
   const showTask = (id) => actions.openWorkBoard({ taskId: id });
   const openChat = (id) => {
+    onNavigate?.();
     actions.closeSettings();
     actions.openSession(id);
   };
@@ -75041,7 +75060,7 @@ function RunHistory({ client, item, actions }) {
     data && !data.nextBefore && data.earlierRecordsUnavailable && (0, import_react130.createElement)("p", { className: "bt-set-hint" }, t(data.earlierRecordsPruned ? "Older runs expired." : "The host has no older delivery records."))
   );
 }
-function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun }) {
+function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate }) {
   const [history2, setHistory] = (0, import_react130.useState)(false);
   const [confirm2, setConfirm] = (0, import_react130.useState)(false);
   const paused = item.status === "paused";
@@ -75059,7 +75078,7 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         "span",
         { className: "gb-auto-row-main" },
         (0, import_react130.createElement)("strong", null, item.title),
-        (0, import_react130.createElement)("span", { className: "bt-set-hint" }, [t(targetLabels[item.target.kind]), name, trigger].filter(Boolean).join(" · "))
+        (0, import_react130.createElement)("span", { className: "bt-set-hint" }, (name ? [t(targetLabels[item.target.kind]), name, trigger] : [trigger]).filter(Boolean).join(" · "))
       ),
       (0, import_react130.createElement)("span", { className: "gb-auto-state", "data-state": item.status }, t(statuses2[item.status] ?? "Finished")),
       item.nextAt != null ? (0, import_react130.createElement)("time", { className: "gb-auto-next", title: t("Next run") }, t("Next: {time}", { time: formatDate(item.nextAt) })) : null,
@@ -75096,11 +75115,11 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         action("Cancel", () => setConfirm(false), { disabled: busy }),
         action("Confirm deletion", () => onChange("delete"), { disabled: busy, className: "bt-soft bt-soft-sm bt-danger" })
       ),
-      scheduled && history2 && (0, import_react130.createElement)(RunHistory, { key: latestRun, client, item, actions })
+      scheduled && history2 && (0, import_react130.createElement)(RunHistory, { key: latestRun, client, item, actions, onNavigate })
     )
   );
 }
-function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
+function AutomationSetupPage({ client, roster, actions, initial: initial2, conversation, panel, open, close }) {
   const [view, setView] = (0, import_react130.useState)(null);
   const [filter, setFilter] = (0, import_react130.useState)("all");
   const [targetFilter, setTargetFilter] = (0, import_react130.useState)(initial2?.scope ?? "");
@@ -75122,10 +75141,15 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
       return pendingRequests();
     }
   });
+  const conversationId = conversation?.id;
+  const sessionId = conversation?.sessionId;
   const reload = (0, import_react130.useCallback)(async () => {
     const token = ++sequence.current;
     try {
-      const next = await client.dispatch({ action: "automation.setup.view" });
+      const next = await client.dispatch({
+        action: "automation.setup.view",
+        ...conversationId ? { conversation: { id: conversationId, sessionId } } : {}
+      });
       if (mounted.current && token === sequence.current) {
         setView(next);
         setLoadError("");
@@ -75133,17 +75157,18 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
     } catch (cause) {
       if (mounted.current && token === sequence.current) setLoadError(cause.message);
     }
-  }, [client]);
+  }, [client, conversationId, sessionId]);
+  const pollDelay2 = conversation && !panel ? 2e4 : 7e3;
   (0, import_react130.useEffect)(() => {
     mounted.current = true;
     let stopped = false;
     let timer;
     async function poll() {
       if (!inFlight.current && !document.hidden) await reload();
-      if (!stopped) timer = setTimeout(poll, 7e3);
+      if (!stopped) timer = setTimeout(poll, pollDelay2);
     }
     void reload();
-    timer = setTimeout(poll, 7e3);
+    timer = setTimeout(poll, pollDelay2);
     const visible = () => {
       if (!inFlight.current && !document.hidden) void reload();
     };
@@ -75155,12 +75180,23 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [reload]);
-  const { bots, rooms, readOnly } = roster;
+  }, [reload, pollDelay2]);
+  (0, import_react130.useEffect)(() => {
+    if (panel) {
+      setError("");
+      setNotice("");
+      setEditor(panel.create ? {} : null);
+    }
+  }, [panel]);
+  const { bots, rooms } = roster;
+  const readOnly = roster.readOnly || conversation?.readOnly;
   const targets = [...bots, ...rooms];
   const labels5 = new Map(targets.map((target) => [target.id, target.name]));
-  const rows2 = view?.items.filter((item) => (filter === "all" || filter === item.target.kind) && (!targetFilter || item.target.id === targetFilter)).sort((a3, b2) => (a3.nextAt == null ? Infinity : new Date(a3.nextAt).getTime()) - (b2.nextAt == null ? Infinity : new Date(b2.nextAt).getTime()) || a3.title.localeCompare(b2.title));
-  const openPlugins = () => actions.openSettings("dsh", "plugins");
+  const rows2 = view?.items.filter((item) => conversationId ? item.source === "message" && item.target.id === conversationId && item.sessionId === sessionId : (filter === "all" || filter === item.target.kind) && (!targetFilter || item.target.id === targetFilter)).sort((a3, b2) => (a3.nextAt == null ? Infinity : new Date(a3.nextAt).getTime()) - (b2.nextAt == null ? Infinity : new Date(b2.nextAt).getTime()) || a3.title.localeCompare(b2.title));
+  const openPlugins = () => {
+    close?.();
+    actions.openSettings("dsh", "plugins");
+  };
   async function mutate(operation, item, fields = {}) {
     if (inFlight.current || readOnly) return;
     inFlight.current = true;
@@ -75169,7 +75205,11 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
     setError("");
     setNotice("");
     try {
-      const request = operation === "create" ? { action: "automation.setup.create", ...fields } : { action: "automation.setup.change", operation, ...identity(item), ...fields };
+      const request = operation === "create" ? {
+        action: "automation.setup.create",
+        ...fields,
+        ...conversationId ? { conversation: { id: conversationId, sessionId } } : {}
+      } : { action: "automation.setup.change", operation, ...identity(item), ...fields };
       const ticket = await ledger.begin(request);
       const result = await client.dispatch({ ...request, requestId: ticket.id });
       ledger.complete(ticket);
@@ -75199,10 +75239,26 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
     setNotice("");
     setEditor(value);
   }
-  return (0, import_react130.createElement)(
+  const summary = rows2?.find((item) => item.status !== "finished") ?? rows2?.[0];
+  const chip = conversation ? (0, import_react130.createElement)(
+    "button",
+    {
+      type: "button",
+      className: "gb-auto-chat-chip",
+      "aria-label": t("Open the scheduled tasks of this chat"),
+      "aria-haspopup": "dialog",
+      "aria-expanded": Boolean(panel),
+      title: summary?.title ?? t("Conversation schedules"),
+      onClick: open
+    },
+    (0, import_react130.createElement)(ClockIcon, { size: 14 }),
+    (0, import_react130.createElement)("span", null, summary?.title ?? t("Scheduled task")),
+    rows2?.length > 1 ? (0, import_react130.createElement)("small", null, "+" + (rows2.length - 1)) : null
+  ) : null;
+  if (conversation && !panel) return chip;
+  const content = (0, import_react130.createElement)(
     "section",
     { className: "gb-automation", "aria-label": t("Automation") },
-    (0, import_react130.createElement)("style", null, automation_default),
     loadError && (0, import_react130.createElement)("div", { className: "gb-auto-actions", role: "alert" }, (0, import_react130.createElement)("span", { className: "gb-auto-error" }, loadError), action("Retry", reload)),
     error && (0, import_react130.createElement)("p", { role: "alert", className: "gb-auto-error" }, error),
     notice && (0, import_react130.createElement)("p", { role: "status", className: "bt-set-hint" }, notice),
@@ -75218,6 +75274,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
       key: editor.item ? itemKey(editor.item) : "new",
       item: editor.item,
       initial: { kind: initial2?.kind ?? (filter === "all" ? void 0 : filter), id: initial2?.id ?? targetFilter },
+      fixedTarget: conversation ? { kind: "message", id: conversationId } : null,
       view,
       bots,
       rooms,
@@ -75232,7 +75289,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
       (0, import_react130.createElement)(
         "div",
         { className: "gb-auto-toolbar" },
-        (0, import_react130.createElement)(
+        !conversation && (0, import_react130.createElement)(
           "div",
           { className: "gb-auto-filters", role: "group", "aria-label": t("Filter automations") },
           Object.entries(filterLabels).map(([key, label2]) => (0, import_react130.createElement)("button", {
@@ -75242,7 +75299,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
             onClick: () => setFilter(key)
           }, t(label2)))
         ),
-        !readOnly && (0, import_react130.createElement)(
+        !readOnly && (!conversation || view.available) && (0, import_react130.createElement)(
           "button",
           { type: "button", className: "bt-send bt-soft-sm gb-auto-new", onClick: () => showEditor({}) },
           (0, import_react130.createElement)(PlusIcon),
@@ -75268,21 +75325,34 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2 }) {
         return (0, import_react130.createElement)(AutomationRow, {
           key,
           item,
-          name,
+          name: conversation ? null : name,
           client,
           actions,
           busy,
           readOnly,
           expanded: expanded === key,
           latestRun: expanded === key ? runVersion : 0,
+          onNavigate: close,
           onToggle: () => setExpanded(expanded === key ? null : key),
           onEdit: () => showEditor({ item }),
           onChange: (op) => mutate(op, item)
         });
-      })) : (0, import_react130.createElement)("div", { className: "bt-set-card gb-auto-empty" }, (0, import_react130.createElement)(ClockIcon), (0, import_react130.createElement)("p", null, t(filter === "all" && !targetFilter ? "No automations yet." : "No matching automations.")))
+      })) : (0, import_react130.createElement)("div", { className: "bt-set-card gb-auto-empty" }, (0, import_react130.createElement)(ClockIcon), (0, import_react130.createElement)(
+        "p",
+        null,
+        t(conversation ? "No scheduled tasks in this conversation." : filter === "all" && !targetFilter ? "No automations yet." : "No matching automations.")
+      ))
     )
   );
+  return conversation ? (0, import_react130.createElement)(import_react130.Fragment, null, chip, (0, import_react_dom15.createPortal)((0, import_react130.createElement)(GodbotModal, {
+    title: t("Conversation schedules"),
+    close,
+    closeLabel: t("Close")
+  }, content), document.body)) : content;
 }
+
+// src/client/automation.css
+var automation_default = ".gb-automation, .gb-auto-list-view, .gb-auto-editor, .gb-auto-fields, .gb-auto-detail, .gb-auto-history, .gb-auto-issued {\n  display: grid;\n  align-content: start;\n  gap: 14px;\n  min-width: 0;\n}\n.gb-automation { font-size: 13px; line-height: 1.45; }\n.gb-automation :is(h3, h4, p) { margin: 0; }\n.gb-automation :is(h3, h4, strong, code, .gb-auto-error) { overflow-wrap: anywhere; }\n.gb-auto-toolbar, .gb-auto-actions, .gb-auto-filters {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.gb-auto-toolbar { justify-content: space-between; }\n.gb-auto-filters { gap: 3px; }\n.gb-auto-filters button {\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  padding: 6px 9px;\n  font: inherit;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n}\n.gb-auto-filters button:hover { background: var(--bt-hover); }\n.gb-auto-filters button[aria-pressed=true] { background: var(--bt-active); color: var(--bt-ink); font-weight: 600; }\n.gb-auto-new { display: inline-flex; align-items: center; gap: 5px; }\n.gb-auto-new svg, .gb-auto-chevron svg { width: 14px; height: 14px; }\n.gb-auto-list { overflow: hidden; }\n.gb-auto-row {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr) auto auto auto;\n  gap: 11px;\n  align-items: center;\n  width: 100%;\n  border: 0;\n  background: transparent;\n  padding: 12px 14px;\n  font: inherit;\n  color: var(--bt-ink);\n  text-align: left;\n  cursor: pointer;\n}\n.gb-auto-row:hover, .gb-auto-row[aria-expanded=true] { background: var(--bt-hover); }\n.gb-auto-row:focus-visible { outline-offset: -3px; }\n.gb-auto-row-main { display: grid; gap: 3px; min-width: 0; }\n.gb-auto-row-main .bt-set-hint, .gb-auto-text { overflow-wrap: anywhere; white-space: pre-wrap; }\n.gb-auto-icon {\n  display: grid;\n  place-items: center;\n  width: 30px;\n  height: 30px;\n  border-radius: 8px;\n  background: var(--bt-hover);\n  color: var(--bt-ink-2);\n}\n.gb-auto-icon svg { width: 16px; height: 16px; }\n.gb-auto-state, .gb-auto-next { font-size: 12px; color: var(--bt-ink-2); }\n.gb-auto-state { white-space: nowrap; }\n.gb-auto-state[data-state=overdue], .gb-auto-error { color: var(--bt-danger); }\n.gb-auto-next { text-align: right; font-variant-numeric: tabular-nums; }\n.gb-auto-chevron { grid-column: -2; color: var(--bt-ink-3); line-height: 0; }\n.gb-auto-row[aria-expanded=true] .gb-auto-chevron { transform: rotate(90deg); }\n.gb-auto-detail { padding: 13px 14px 15px; border-top: 1px solid var(--bt-line); }\n.gb-auto-history { gap: 9px; border-top: 1px solid var(--bt-line); padding-top: 10px; }\n.gb-auto-history ol { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }\n.gb-auto-history li { display: grid; gap: 6px; min-width: 0; }\n.gb-auto-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; color: var(--bt-ink-2); text-align: center; }\n.gb-auto-empty svg { width: 22px; height: 22px; color: var(--bt-ink-3); }\n.gb-auto-editor, .gb-auto-issued { padding: 15px; }\n.gb-auto-editor > *, .gb-auto-issued > *, .gb-auto-empty > * { border-top: 0; }\n.gb-auto-editor h3 { font-size: 15px; }\n.gb-auto-fields, .gb-auto-days { border: 0; margin: 0; padding: 0; }\n.gb-auto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }\n.gb-auto-field { display: grid; gap: 5px; min-width: 0; }\n.gb-auto-field > span, .gb-auto-days legend { color: var(--bt-ink-2); }\n.gb-auto-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }\n.gb-auto-days { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px 12px; min-width: 0; }\n.gb-auto-days label, .gb-auto-check { display: inline-flex; align-items: center; gap: 5px; }\n.gb-auto-footer { justify-content: flex-end; }\n.gb-auto-issued button { justify-self: start; }\n.gb-auto-chat-chip {\n  display: inline-flex;\n  flex: 0 1 auto;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  max-width: min(240px, 28vw);\n  margin-inline: 6px 0;\n  padding: 0 9px;\n  border: 1px solid var(--bt-line);\n  border-radius: 14px;\n  background: var(--bt-hover);\n  color: var(--bt-ink-2);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n.gb-auto-chat-chip:hover, .gb-auto-chat-chip[aria-expanded=true] {\n  color: var(--bt-ink);\n  border-color: var(--bt-line-2);\n}\n.gb-auto-chat-chip > :is(svg, small) { flex: none; }\n.gb-auto-chat-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n@media (max-width: 680px) {\n  .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }\n  .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 5px 8px; }\n  .gb-auto-next { grid-row: 2; grid-column: 2 / 4; text-align: left; }\n  .gb-auto-chevron { grid-row: 1; }\n}\n";
 
 // src/client/platform-settings.js
 var import_react131 = require("react");
@@ -76296,6 +76366,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     sandboxSettings: (props) => (0, import_react132.createElement)(SandboxSetupPage, { client, builtins, ...props }),
     taskSettings: (page, focus, actions, readOnly) => (0, import_react132.createElement)(TaskSettings, { client, actions, page, focus, readOnly }),
     automations: () => client.dispatch({ action: "automation.setup.view" }),
+    conversationSchedules: (props) => (0, import_react132.createElement)(AutomationSetupPage, { client, ...props }),
     platformSettings(page, roster2, actions, initial2, ui3 = {}) {
       if (page === "automation") return (0, import_react132.createElement)(AutomationSetupPage, { key: JSON.stringify(initial2), client, roster: roster2, actions, initial: initial2 });
       const pages = { components: ComponentSettings, governance: GovernanceSettings, "remote-agents": RemoteAgentSettings };
@@ -76381,7 +76452,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       try {
         apply(child, teamControls);
         child.effect(() => {
-          const style = installStyles(controlsStyle + executionStyle + sandboxSettingsStyle, "team-controls");
+          const style = installStyles(controlsStyle + executionStyle + sandboxSettingsStyle + automation_default, "team-controls");
           return () => style.remove();
         }, "Godbot team styles");
         ready();
