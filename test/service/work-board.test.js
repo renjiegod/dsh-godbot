@@ -44,6 +44,102 @@ function setup(t) {
   return { dir, rt, board, database, botTasks }
 }
 
+test('a chat turn has work only after the Bot elects to open or link it', async (t) => {
+  const { board, rt } = setup(t)
+  const { lifecycle } = board
+  const sessionId = 'session-b'
+  rt.chatOwners = new Map([[sessionId, 'b'], ['session-c', 'c']])
+  const begin = (turn, text) => {
+    rt.live.set(sessionId, { turn })
+    const message = { id: 'msg-' + turn, source: { kind: 'user', rpcId: 'send-' + turn }, content: [{ type: 'text', text }] }
+    const decision = { messages: [message] }
+    assert.deepEqual(lifecycle.prepareStep({ agent: { id: sessionId }, turn, step: 1 }, decision), decision)
+    lifecycle.observe({ id: sessionId }, { type: 'user/message', seq: turn,
+      data: { id: 'context-' + turn, source: { kind: 'runtime-context' } } })
+    lifecycle.observe({ id: sessionId }, { type: 'user/message', seq: 100 + turn, data: message })
+    return message
+  }
+  const end = (turn, text) => {
+    lifecycle.observe({ id: sessionId }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+    lifecycle.observe({ id: sessionId }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+  }
+  const boardCards = async () => (await board.view({})).columns.flatMap(column => column.items)
+
+  begin(1, 'Draft a one-line update about the receipt.')
+  assert.deepEqual(await lifecycle.tool(sessionId, 'context', {}), { workItems: [] })
+  end(1, 'The receipt was matched to the sample.')
+  assert.equal((await boardCards()).length, 0)
+
+  const request = begin(2, 'Compare the two receipts and save the proof.')
+  const open = { title: 'Compare the two receipts', criteria: 'Verify each receipt against its sample.' }
+  assert.equal((await boardCards()).length, 0)
+  const opened = await lifecycle.tool(sessionId, 'open', open, 'open-receipts')
+  const id = opened.workItemId
+  assert.deepEqual(await lifecycle.tool(sessionId, 'open', open, 'open-receipts'), opened)
+  assert.equal((await boardCards()).length, 1)
+  assert.equal((await board.item({ id })).lifecycleState, 'running')
+  assert.equal(lifecycle.messageWorkId(sessionId, request), id)
+  assert.deepEqual(lifecycle.messageLinks(sessionId), { 102: id })
+  end(2, 'The first receipt matched.')
+  assert.equal((await board.item({ id })).lifecycleState, 'waiting')
+
+  const followup = begin(3, id + ': Is the second receipt ready?')
+  const previous = await lifecycle.tool(sessionId, 'context', { id })
+  assert.equal(previous.state, 'waiting')
+  assert.equal(lifecycle.messageWorkId(sessionId, followup), undefined)
+  await assert.rejects(lifecycle.tool('session-c', 'context', { id }), /current turn/)
+  assert.equal((await lifecycle.tool(sessionId, 'link', { id })).workAttempt, 1)
+  assert.equal((await boardCards()).length, 1)
+  assert.equal((await board.item({ id })).lifecycleState, 'running')
+  assert.equal(lifecycle.messageWorkId(sessionId, followup), id)
+  const verdict = 'The two receipts match their samples.'
+  await lifecycle.tool(sessionId, 'submit', { id, requirements_revision: 1, summary: verdict })
+  end(3, verdict)
+  const reviewed = await board.item({ id })
+  assert.equal(reviewed.lifecycleState, 'review')
+  assert.equal(reviewed.evidence, verdict)
+  assert.equal(reviewed.attempt, 1)
+
+  begin(4, 'Track the sample that still needs an input.')
+  const waiting = await lifecycle.tool(sessionId, 'open', { title: 'Find the last receipt', criteria: 'Match the last receipt.' }, 'open-last')
+  await lifecycle.tool(sessionId, 'progress', { text: 'Waiting for the receipt.', blocked: true, next_actor: 'user' }, 'record-blocker')
+  end(4, 'The receipt is still missing.')
+  begin(5, 'The receipt is ready now.')
+  await lifecycle.tool(sessionId, 'link', { id: waiting.workItemId })
+  assert.equal((await board.item({ id: waiting.workItemId })).lifecycleState, 'waiting')
+  await lifecycle.tool(sessionId, 'progress', { text: 'I received the receipt.' }, 'resolve-blocker')
+  assert.equal((await board.item({ id: waiting.workItemId })).lifecycleState, 'running')
+  end(5, 'The receipt is now available.')
+})
+
+test('an explicitly tracked request keeps its work item through failover', async (t) => {
+  const { board, rt } = setup(t)
+  const { lifecycle } = board
+  const primary = 'session-b', backup = 'session-c'
+  rt.chatOwners = new Map([[primary, 'b'], [backup, 'c']])
+  const send = (sessionId, exchangeId) => {
+    rt.live.set(sessionId, { turn: 1 })
+    const { messages: [message] } = lifecycle.prepareStep({ agent: { id: sessionId }, turn: 1, step: 1 }, {
+      messages: [{ id: exchangeId, source: { kind: 'bot', role: 'request', exchangeId },
+        content: [{ type: 'text', text: 'Check the sample receipt.' }] }],
+    })
+    lifecycle.observe({ id: sessionId }, { type: 'user/message', seq: 10, data: message })
+    return message.source
+  }
+  lifecycle.delegate({ exchangeId: 'assignment', fromId: 'c', toId: 'b', sessionId: primary,
+    title: 'Verify the receipt', text: 'Check the sample receipt.' }, undefined, 'delegate')
+  const source = send(primary, 'assignment')
+  lifecycle.observe({ id: primary }, { type: 'turn/end', data: { turn: 1,
+    reason: { kind: 'error', failure: { code: 'TRANSPORT', message: 'Fixture network error.' } } } })
+  assert.equal((await board.item({ id: source.workItemId })).lifecycleState, 'blocked')
+  assert.equal(lifecycle.transferForFailover(source, { sessionId: primary, botId: 'c', targetSessionId: backup, exchangeId: 'handoff' }), true)
+  const accepted = send(backup, 'handoff')
+  assert.equal(accepted.workItemId, source.workItemId)
+  assert.equal(accepted.workAttempt, 2)
+  assert.equal((await board.item({ id: source.workItemId })).owner, 'c')
+  assert.equal((await board.view({})).columns.flatMap(column => column.items).length, 1)
+})
+
 test('Bot progress appends durable, idempotent comments tied to the executing conversation', async (t) => {
   const { board, rt, dir } = setup(t)
   const { lifecycle } = board

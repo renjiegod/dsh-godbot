@@ -43,6 +43,12 @@ export default async function E2(context) {
     await host.bot('connector-set', { id: 'tickets', offFor: [], readOnly: true })
     await verifyMemberRead(host, bot, tickets, context.note)
 
+    const workTitle = 'Finish the native receipt review'
+    await host.bot('send', { sessionId: bot.id, text: 'GODBOT-BOARD-OPEN ' + workTitle, requestId: 'native-board-open' })
+    const { id: workItemId } = await until(async () => {
+      const board = await host.bot('board-view', { search: workTitle })
+      return board.columns.flatMap(column => column.items).find(item => item.title === workTitle && item.lifecycleState === 'waiting')
+    }, 'the Claude Code Bot explicitly opened a named work item')
     const target = { botId: bot.id, sessionId: bot.sessionId, agent: 'local-claude-code' }
     const { page } = host
     await page.locator('.bt-row-title').filter({ hasText: bot.name }).click()
@@ -74,9 +80,8 @@ export default async function E2(context) {
     await composer.fill('from-conversation')
     await composer.press('Enter')
     await nativeOutput.getByText('Fixture reply: from-conversation', { exact: false }).first().waitFor()
-    const workLink = panel.getByRole('button', { name: /^GB-[1-9]\d*$/ })
-    const workItemId = await workLink.textContent()
-    assert.equal((await host.bot('board-item', { id: workItemId })).lifecycleState, 'running')
+    assert.equal(await panel.getByRole('button', { name: /^GB-[1-9]\d*$/ }).count(), 0)
+    assert.equal((await host.bot('board-item', { id: workItemId })).lifecycleState, 'waiting')
     await panel.locator('.xterm').evaluate(node => { node.dataset.e2eContinuity = 'same-view' })
     await panel.getByRole('button', { name: '原生终端', exact: true }).click()
     const keyboard = panel.locator('.xterm-helper-textarea')

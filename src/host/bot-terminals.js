@@ -127,7 +127,7 @@ export class BotTerminals {
   async write(id, data) {
     const entry = [...this.byChat.values()].find(row => row.id === id)
     const running = entry && this.pty.info(id)
-    if (running && !running.exit && !entry.work && typeof data === 'string'
+    if (running && !running.exit && entry.requestedWorkItem && !entry.work && typeof data === 'string'
       && Buffer.byteLength(data) <= 256 * 1024 && /[^\x00-\x20]/u.test(data)
       && !/^(?:\x1b\[(?:[?>][\d;]*c|\??\d+;\d+R))+$/u.test(data)) {
       entry.work = this.service.board?.lifecycle.startTerminal({ terminalId: id, nativeId: entry.nativeId,

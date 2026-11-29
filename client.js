@@ -40953,7 +40953,8 @@ function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageIma
   const stamp5 = sentAt || via ? (0, import_react40.createElement)("div", { className: "bt-utime", title: clockLabel(data.time) }, via && (0, import_react40.createElement)(ViaTag, { via }), sentAt) : null;
   const room2 = roster.roomsById[sessionId], bot = roster.byId[sessionId];
   const messageId = data.seq ?? data.id ?? node.key ?? node.id;
-  const workItemId = data.source?.workItemId;
+  const links = roster.workMessageLinks;
+  const workItemId = data.source?.workItemId ?? (links?.sessionId === sessionId ? links.items[messageId] : void 0);
   const workLink = /^GB-[1-9]\d{0,14}$/.test(workItemId ?? "") ? (0, import_react40.createElement)("button", {
     type: "button",
     className: "bt-soft bt-uwork",
@@ -66182,6 +66183,7 @@ function apply(ctx, godbot) {
     if (value.sideChats !== void 0 && JSON.stringify(value.sideChats) !== JSON.stringify(current2.sideChats ?? {})) live2.sideChats = value.sideChats;
     if (value.imStatus !== void 0 && JSON.stringify(value.imStatus) !== JSON.stringify(current2.imStatus ?? {})) live2.imStatus = value.imStatus;
     if (value.imVia !== void 0 && JSON.stringify(value.imVia) !== JSON.stringify(current2.imVia ?? {})) live2.imVia = value.imVia;
+    if (value.workMessageLinks && JSON.stringify(value.workMessageLinks) !== JSON.stringify(current2.workMessageLinks)) live2.workMessageLinks = value.workMessageLinks;
     if (value.readOnly !== void 0 && (value.readOnly ?? null) !== (current2.readOnly ?? null)) live2.readOnly = value.readOnly;
     if (Object.keys(live2).length > 0 && current2.ready) roster.set({ ...current2, ...live2 });
     if (value.unchanged || value.revision === current2.revision && value.modelsKey === current2.modelsKey) {

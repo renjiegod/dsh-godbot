@@ -88,10 +88,13 @@ export function install(rt) {
   const id = { type: 'string', description: 'The work item ID. Omit it when this turn has one work item.' }
   const requiredText = description => ({ type: 'string', required: true, description })
   const tools = {
-    context: ['Read the current work item, its acceptance criteria, dependencies and next action.', { id }],
-    open: ['Record an independent deliverable within the current work. If a Bot will own it, delegate with message_bot.', {
+    context: ['Read the work item for this turn or a work item assigned to you in this chat’s scope. Returns its requirements and state without changing it.', { id }],
+    open: ['Create and start a work item when this request needs to be tracked. With an existing work item in this turn, open a planned child for that item.', {
       id, title: requiredText('Short deliverable title'), criteria: requiredText('How the result can be verified'),
       description: { type: 'string' }, required: { type: 'boolean', description: 'Whether this child blocks its parent' },
+    }],
+    link: ['Attach a planned work item or one awaiting your update to this turn. The item must belong to you in this chat scope.', {
+      id: requiredText('The existing work item ID'),
     }],
     progress: ['Append a comment to the work item during execution and update its progress. Use this for milestones, findings and blockers.', {
       id, text: requiredText('A useful update for the people following this work item. Markdown is supported.'), blocked: { type: 'boolean' },

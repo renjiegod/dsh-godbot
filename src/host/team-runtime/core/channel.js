@@ -383,12 +383,15 @@ export function install(rt) {
           await rt.loadSecrets()
           if (!browser && body.sessionOrder === true) await loadSessionActivity()
           const answer = liveAnswer()
+          const sessionId = body.chatSessionId
+          const workLinks = browser && typeof sessionId === 'string'
+            ? { workMessageLinks: { sessionId, items: rt.workTracking?.messageLinks(sessionId) ?? {} } } : {}
           if (body.since === state.revision && (body.models === undefined || body.models === modelsKey())) {
-            if (body.live === answer.key) return ok({ revision: state.revision, unchanged: true, liveKey: answer.key })
-            return ok({ revision: state.revision, unchanged: true, liveKey: answer.key, ...answer.value })
+            if (body.live === answer.key) return ok({ revision: state.revision, unchanged: true, liveKey: answer.key, ...workLinks })
+            return ok({ revision: state.revision, unchanged: true, liveKey: answer.key, ...answer.value, ...workLinks })
           }
           // A phone asks for photos by reference and fetches each once (`avatar`).
-          const out = { ...view(), liveKey: answer.key, ...answer.value }
+          const out = { ...view(), liveKey: answer.key, ...answer.value, ...workLinks }
           if (body.sessionOrder === true) {
             out.bots = await Promise.all(out.bots.map(async bot => ({ ...bot, partOrder: await partOrderOf(bot) })))
           }

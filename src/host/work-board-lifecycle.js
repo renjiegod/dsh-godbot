@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { accessOf, cardId } from './work-board-index.js'
 import { turnOutcome, restartInterrupted } from './team-runtime/shared/turn-outcome.js'
-import { SOURCE_KIND, REPLY_KIND, BACKGROUND_ROLE, BOT_GOAL_ROLE, HANDOFF_ACK } from './team-runtime/core/constants.js'
+import { SOURCE_KIND, REPLY_KIND, BACKGROUND_ROLE, HANDOFF_ACK } from './team-runtime/core/constants.js'
 import { headOf, textOf } from './team-runtime/core/text.js'
 import { reminderText } from './team-runtime/core/schedules.js'
 import { conversationHead } from './team-runtime/core/threads.js'
@@ -22,19 +22,20 @@ const phase = { planned: 'todo', queued: 'todo', running: 'doing', waiting: 'att
 const marks = { planned: 'draft', queued: 'queued', running: 'working', waiting: 'waiting',
   blocked: 'blocked', review: 'reported', done: 'accepted', cancelled: 'cancelled' }
 const finalStates = new Set(['done', 'cancelled'])
-const inputRole = new Set(['request', 'room', 'goal', BOT_GOAL_ROLE, 'continue', 'resume'])
 const settled = new Set(['review', 'done'])
 const noSession = 'No available conversation for this work item.'
 const uncertainFailover = 'Failover delivery needs checking before this work can be retried.'
+const inputSources = new Set(['user', 'schedule', REPLY_KIND, SOURCE_KIND])
 const stale = () => Object.assign(new Error('This work item or its evidence has changed. Refresh and try again.'), { code: 'bot/stale' })
 const denied = () => Object.assign(new Error('This work item is unavailable in this conversation.'), { code: 'bot/not-found' })
 const informative = /^(?:hi|hello|hey|good (?:morning|evening)|thanks(?: a lot)?|thank you|ok(?:ay)?|got it|understood|ack(?:nowledged)?|你好|您好|谢谢|感谢|好的?|收到|明白|知道了|辛苦了)[\s.!！。~～,，]*$/iu
-const followup = /^\s*(?:\[\[(GB-[1-9]\d{0,14})\]\]|(GB-[1-9]\d{0,14})[：:])(?:\s|$)/u
 const isEvidence = text => Boolean(text && text !== HANDOFF_ACK && !informative.test(text)
   && !/^(?:I(?:'ll| will) (?:do|check|look|start|take|work)|我(?:会|来|先)(?:处理|检查|查看|开始|跟进))[^\n。.!]*[。.!]?$/iu.test(text))
 const sourceKey = (kind, id) => typeof id === 'string' && id ? kind + ':' + id : null
 const goalTaskKey = (goal, task) => sourceKey('goal-task', goal.id + '/' + task.id)
 const messageKey = message => sourceKey('message', message?.id)
+const chatMessagePrefix = sessionId => sourceKey('chat-message', JSON.stringify([sessionId]).slice(0, -1) + ',')
+const chatMessageKey = (sessionId, seq) => chatMessagePrefix(sessionId) + JSON.stringify(String(seq)) + ']'
 const keyOf = (session, turn) => JSON.stringify([session, turn])
 const clean = (text, max) => typeof text === 'string' ? headOf(text.trim(), max) : ''
 const reference = row => row && { workItemId: cardId(row.number), workAttempt: row.attempt }
@@ -143,11 +144,12 @@ export class WorkBoardLifecycle {
     const db = this.db
     this.binding = db.prepare('SELECT number,attempt FROM board_work_bindings WHERE source=?')
     this.bind = db.prepare('INSERT OR IGNORE INTO board_work_bindings VALUES(?,?,?)')
+    this.chatLinks = db.prepare('SELECT source,number FROM board_work_bindings WHERE source>=? AND source<?')
+    this.setOrigin = db.prepare('UPDATE OR IGNORE board_cards SET origin_key=? WHERE number=?')
     this.claimInput = db.prepare('INSERT OR IGNORE INTO board_work_input_receipts VALUES(?,?,?,?,?)')
     this.inputReceipt = db.prepare('SELECT * FROM board_work_input_receipts WHERE source=?')
     this.log = db.prepare('INSERT INTO board_work_log(number,data) VALUES(?,?)')
     this.saveMeta = db.prepare('UPDATE board_cards SET meta=? WHERE number=?')
-    this.byOrigin = db.prepare('SELECT * FROM board_cards WHERE origin_key=?')
     this.children = db.prepare("SELECT * FROM board_cards WHERE kind='work' AND json_extract(meta,'$.work.parent')=?")
     this.byTurn = db.prepare('SELECT * FROM board_work_turns WHERE session_id=? AND turn_id=?')
     this.byCard = db.prepare('SELECT * FROM board_work_turns WHERE number=? ORDER BY at DESC,turn_id DESC LIMIT 100')
@@ -180,7 +182,7 @@ export class WorkBoardLifecycle {
     ]
     if (!this.store.get('boardWorkMigrations', 'inbox-v1')) {
       this.legacyInbox = Object.values(this.rt.state.botInbox ?? {})
-        .filter(record => record.args?.role === 'request' && record.args.workIntent !== 'information')
+        .filter(record => record.args?.role === 'request' && record.args.workIntent === 'delegate')
       this.board.schedule()
     }
     for (const goal of Object.values(this.rt.state.botGoals ?? {})) this.syncGoal(goal, { sessionId: goal.attempt?.sessionId ?? goal.anchor })
@@ -231,11 +233,11 @@ export class WorkBoardLifecycle {
 
   fromAlias(key) { return key ? this.binding.get(key) : undefined }
 
-  scoped(id, bot, room) {
+  scoped(id, bot, room, { includeClosed = false } = {}) {
     if (!validCard(id)) return undefined
     const row = this.row(Number(id.slice(3)))
     const meta = this.state(row)
-    if (!meta || (meta.room ?? null) !== (room ?? null) || bot && meta.owner !== bot || finalStates.has(meta.work.state))
+    if (!meta || (meta.room ?? null) !== (room ?? null) || bot && meta.owner !== bot || !includeClosed && finalStates.has(meta.work.state))
       return undefined
     return { number: row.number, attempt: meta.work.attempt }
   }
@@ -264,7 +266,7 @@ export class WorkBoardLifecycle {
     return true
   }
 
-  create(key, { title, criteria, description, origin, owner, requester, room, sessionId, parent, initiator, source, planned = false, root = false }) {
+  create(key, { title, criteria, description, origin, owner, requester, room, sessionId, parent, initiator, source, planned = false, root = false, agentManaged = false }) {
     const existing = this.fromAlias(key)
     if (existing) return existing
     const refs = new Set([room && 'room/' + room, owner && 'bot/' + owner, requester && requester !== 'user' && 'bot/' + requester,
@@ -278,6 +280,7 @@ export class WorkBoardLifecycle {
       description: this.safe(description, 8000), origin, owner, room, parent: parent && cardId(parent.number),
       work: { source, refs: [...refs], requester: requester ?? 'user', sessionId, initiator, state: 'planned', attempt: 1,
         revision: 0, requirements: 1, evidenceRevision: 0,
+        ...(agentManaged ? { agentManaged: true } : {}),
         waits: root ? { round: { type: 'dependency', reason: 'Waiting for the group round.', actor: 'bot' } } : {},
         ...(parent ? { parent: parent.number, parentAttempt: parent.attempt } : {}), ...(root ? { root: true } : {}) },
     }
@@ -303,6 +306,10 @@ export class WorkBoardLifecycle {
   }
 
   ownerOf(sessionId) { return this.rt.selfOf?.(sessionId) ?? this.rt.chatOwners?.get(sessionId) }
+
+  roomOf(sessionId) {
+    return this.rt.groupOwners?.get(sessionId)?.roomId ?? this.rt.roomOf?.(sessionId)?.id
+  }
 
   existingSource(source, bot, sessionId) {
     const rt = this.rt
@@ -353,11 +360,29 @@ export class WorkBoardLifecycle {
     return this.db.prepare("SELECT * FROM board_work_turns WHERE session_id=? AND status='background' ORDER BY turn_id DESC LIMIT 10").all(sessionId)
   }
 
+  inputAliases(sessionId, message) {
+    const source = message?.source ?? {}
+    return [messageKey(message), sourceKey('exchange', source.exchangeId),
+      sourceKey('request', source.kind === 'user' && source.rpcId && this.requestScope(sessionId) + '/' + source.rpcId)].filter(Boolean)
+  }
+
   forMessage(sessionId, message) {
-    const source = message.source ?? {}
-    return this.fromAlias(messageKey(message))
-      ?? this.fromAlias(sourceKey('exchange', source.exchangeId))
-      ?? this.fromAlias(sourceKey('request', source.rpcId && this.requestScope(sessionId) + '/' + source.rpcId))
+    for (const alias of this.inputAliases(sessionId, message)) {
+      const binding = this.fromAlias(alias)
+      if (binding) return binding
+    }
+  }
+
+  messageWorkId(sessionId, message) { return reference(this.forMessage(sessionId, message))?.workItemId }
+
+  chatMessageWorkId(sessionId, seq) { return reference(this.fromAlias(chatMessageKey(sessionId, seq)))?.workItemId }
+
+  messageLinks(sessionId) {
+    if (!this.rt.chatOwners?.has(sessionId) && !this.rt.roomOf?.(sessionId) &&
+      !this.rt.pastOwners?.has(sessionId)) return {}
+    const prefix = chatMessagePrefix(sessionId)
+    return Object.fromEntries(this.chatLinks.all(prefix, prefix + '~')
+      .map(({ source, number }) => [JSON.parse(source.slice('chat-message:'.length))[1], cardId(number)]))
   }
 
   aliasInput(original, copy) {
@@ -368,106 +393,50 @@ export class WorkBoardLifecycle {
   }
 
   requestScope(sessionId) {
-    return this.rt.groupOwners?.get(sessionId)?.roomId ?? this.rt.roomOf?.(sessionId)?.id ?? this.ownerOf(sessionId) ?? sessionId
+    return this.roomOf(sessionId) ?? this.ownerOf(sessionId) ?? sessionId
   }
 
   messageBinding(sessionId, message, { queued = false } = {}) {
-    const source = message.source ?? {}
     const bot = this.ownerOf(sessionId)
-    const room = this.rt.groupOwners?.get(sessionId)?.roomId ?? this.rt.roomOf?.(sessionId)?.id
+    const room = this.roomOf(sessionId)
     if (!bot && !room) return undefined
     const prior = this.forMessage(sessionId, message)
-    if (prior) return prior
-    const user = source.kind === 'user'
-    const schedule = source.kind === 'schedule'
-    const relay = source.kind === SOURCE_KIND
-    const question = source.kind === REPLY_KIND
-    if (!user && !schedule && !relay && !question) return undefined
-    if (relay && source.role === 'post') return undefined
-    if (queued && !user && !schedule) return undefined
-    const raw = textOf(message.content)
-    if (schedule && raw.startsWith('[SCHEDULE CHANGE]\n')) return undefined
-    const text = inputText(source, raw).trim()
-    const exchangeKey = sourceKey('exchange', source.exchangeId)
-    const rpcKey = sourceKey('request', user && source.rpcId && this.requestScope(sessionId) + '/' + source.rpcId)
-    const key = rpcKey ?? exchangeKey ?? messageKey(message)
-    if (!key) return undefined
-    let bound = relay ? this.existingSource(source, bot, sessionId) : undefined
-    if (!bound && user && source.rpcId && this.store.get('fullTeamWork', source.rpcId))
-      bound = this.existingSource({ exchangeId: source.rpcId }, bot, sessionId)
-    if (bound?.ambiguous) return undefined
-    if (!bound && relay && source.role === 'reply') {
-      const child = this.fromAlias(sourceKey('exchange', source.replyTo))
-      const meta = child && this.state(this.row(child.number))
-      if (!meta?.work.parent || meta.work.attempt !== child.attempt) return undefined
-      bound = this.scoped(cardId(meta.work.parent), bot, room)
-      if (bound?.attempt !== meta.work.parentAttempt) return undefined
-    }
-    if (!bound && question) {
-      const questionId = source.cardId ?? source.questionId
-      bound = this.fromAlias(sourceKey('question', questionId))
-      if (!bound) return undefined
-    }
-    if (!bound && user) {
-      const explicit = followup.exec(text)
-      if (explicit) {
-        bound = this.scoped(explicit[1] ?? explicit[2], bot, room)
-        if (!bound) throw denied()
-        const row = this.row(bound.number), meta = this.state(row)
-        if (meta.work.state === 'review') {
-          const reason = this.safe(text.slice(explicit[0].length), 8000)
-          if (!reason) throw stale()
-          this.resetAttempt(meta, reason)
-          this.move(row, meta, 'queue', { actor: 'user', text: reason })
-          bound.attempt = meta.work.attempt
-          this.refreshParent(meta)
-        } else if (meta.work.state === 'planned') this.move(row, meta, 'queue', { actor: 'user' })
+    if (prior || queued) return prior
+
+    const source = message.source ?? {}
+    let bound
+    if (source.kind === SOURCE_KIND && source.role !== 'post') {
+      bound = this.existingSource(source, bot, sessionId)
+      if (bound?.ambiguous) return undefined
+      if (!bound && source.role === 'reply') {
+        const child = this.fromAlias(sourceKey('exchange', source.replyTo))
+        const meta = child && this.state(this.row(child.number))
+        if (!meta?.work.parent || meta.work.attempt !== child.attempt) return undefined
+        bound = this.scoped(cardId(meta.work.parent), bot, room)
+        if (bound?.attempt !== meta.work.parentAttempt) return undefined
       }
-      const originMessage = String(message.id ?? source.rpcId ?? '')
-      const draft = originMessage && this.byOrigin.get(JSON.stringify([room ?? bot, sessionId, originMessage]))
-      if (!bound && draft?.kind === 'work') bound = { number: draft.number, attempt: this.state(draft).work.attempt }
+      if (!bound && source.goalId) bound = this.fromAlias(sourceKey('goal', source.goalId))
+    } else if (source.kind === REPLY_KIND) {
+      bound = this.fromAlias(sourceKey('question', source.cardId ?? source.questionId))
+    } else if (source.kind === 'user' && source.rpcId && this.store.get('fullTeamWork', source.rpcId)) {
+      bound = this.existingSource({ exchangeId: source.rpcId }, bot, sessionId)
     }
-    if (!bound && relay && source.goalId) bound = this.fromAlias(sourceKey('goal', source.goalId))
-    if (!bound && relay && (!inputRole.has(source.role) || source.handoff === true && source.resume !== true || source.workIntent === 'information')) return undefined
-    if (!bound && (!text || informative.test(text)) && !message.content?.some(part => ['image', 'file'].includes(part?.type))) return undefined
-    if (!bound) {
-      const root = Boolean(room && !bot)
-      const activeGoal = relay && [BOT_GOAL_ROLE, 'goal'].includes(source.role)
-      const goal = activeGoal && (root ? this.rt.state.rooms[room]?.goal : Object.values(this.rt.state.botGoals ?? {}).find(item => item.id === source.goalId))
-      const owner = bot ?? this.rt.state.rooms?.[room]?.admin ?? this.rt.state.rooms?.[room]?.members?.[0]
-      const goalKey = activeGoal && sourceKey('goal', source.goalId)
-      const origin = { sessionId, ...(room ? { roomId: room } : { botId: bot }), messageId: String(message.id) }
-      bound = this.create(goalKey || key, {
-        title: (goal?.title || goal?.objective || source.title || (relay && source.role === 'room' ? 'Group work · ' + text : text)) || 'Review attached material',
-        criteria: goal?.acceptance || goal?.objective || goal?.brief || text, description: text, origin, owner, room, sessionId,
-        source: activeGoal ? 'goal' : root || relay && source.role === 'room' ? 'group' : schedule ? 'schedule' : relay ? 'delegation' : 'chat',
-        initiator: this.rt.governance?.messageSource?.(sessionId, source, message.content),
-        requester: relay && source.senderSessionId && this.rt.botOf?.(source.senderSessionId) ? source.senderSessionId : 'user', root,
-      })
-    }
-    for (const alias of [key, exchangeKey, messageKey(message)].filter(Boolean)) this.bind.run(alias, bound.number, bound.attempt)
+
+    if (!bound) return undefined
+    for (const alias of this.inputAliases(sessionId, message)) this.bind.run(alias, bound.number, bound.attempt)
     return bound
   }
 
   prepareStep({ agent, turn, step }, decision) {
     const sessionId = agent.id
-    if (!this.writable() || !this.ownerOf(sessionId) && !this.rt.roomOf?.(sessionId)) return decision
+    const bot = this.ownerOf(sessionId)
+    if (!this.writable() || !bot && !this.roomOf(sessionId)) return decision
     if (!decision.messages.length) return decision
     const previous = this.active.get(sessionId)
     const resumed = this.byTurn.all(sessionId, turn)
     const active = previous?.turn === turn ? previous : { turn, bindings: new Map(resumed.map(row => [row.number, row])), text: '' }
     const claimed = new Set()
     const messages = this.store.transaction(() => decision.messages.map(message => {
-      const bound = this.messageBinding(sessionId, message)
-      if (!bound) return message
-      const row = this.row(bound.number)
-      const meta = this.state(row)
-      const auxiliary = bound.auxiliary || bound.attempt === 0
-      if (meta && !auxiliary) {
-        if (meta.work.attempt !== bound.attempt || finalStates.has(meta.work.state)
-          || (meta.work.state === 'planned' && !meta.work.root)) return null
-        if (meta.owner !== this.ownerOf(sessionId) && !meta.work.root) throw denied()
-      }
       const src = message.source
       if (src?.kind === 'user' && typeof src.rpcId === 'string') {
         const key = this.requestScope(sessionId) + '/' + src.rpcId
@@ -481,7 +450,17 @@ export class WorkBoardLifecycle {
           if (receipt.message_id !== message.id || receipt.session_id !== sessionId || receipt.turn_id !== turn) return null
         }
       }
-      if (this.ownerOf(sessionId)) {
+      const bound = this.messageBinding(sessionId, message)
+      if (!bound) return message
+      const row = this.row(bound.number)
+      const meta = this.state(row)
+      const auxiliary = bound.auxiliary || bound.attempt === 0
+      if (meta && !auxiliary) {
+        if (meta.work.attempt !== bound.attempt || finalStates.has(meta.work.state)
+          || (meta.work.state === 'planned' && !meta.work.root)) return null
+        if (meta.owner !== bot && !meta.work.root) throw denied()
+      }
+      if (bot) {
         const previousBinding = active.bindings.get(bound.number)
         const criteriaInInput = meta && (meta.criteria === this.safe(inputText(src ?? {}, textOf(message.content)), 8000)
           || (previousBinding?.requirements === meta.work.requirements && previousBinding.criteriaInInput))
@@ -491,7 +470,7 @@ export class WorkBoardLifecycle {
       }
       return { ...message, source: { ...message.source, ...reference(bound) } }
     }).filter(Boolean))
-    if (active.bindings.size) this.active.set(sessionId, active)
+    if (bot) this.active.set(sessionId, active)
     if (step === 1 && decision.messages.length && !messages.length) return { ...decision, messages: [] }
     return { ...decision, messages }
   }
@@ -730,7 +709,7 @@ export class WorkBoardLifecycle {
         const recovered = this.recentBackground(sessionId).filter(item => item.number === row.number && item.attempt === binding.attempt)
         for (const item of recovered) this.recordTurn(binding, sessionId, item.turn_id, execution.botId, 'completed')
       }
-      if (bindings.length === 1 && binding.requirements === work.requirements && work.source !== 'goal' && !work.root && !question && !background
+      if (bindings.length === 1 && binding.requirements === work.requirements && work.source !== 'goal' && !work.root && !work.agentManaged && !question && !background
         && !Object.keys(work.waits).some(id => work.waits[id].type === 'approval') && (!work.proof || work.proof.requirements !== work.requirements))
         this.stage(row, meta, this.safe(active.text, 8000), [], execution, execution.botId)
       if (this.report(row, meta)) continue
@@ -753,7 +732,18 @@ export class WorkBoardLifecycle {
       this.store.transaction(() => {
         for (const message of data.inserted) this.messageBinding(sessionId, message, { queued: true })
       })
-    } else if (event.type === 'user/message' && data?.source?.workItemId) {
+    } else if (event.type === 'user/message') {
+      const source = data?.source
+      // Context injected ahead of a group request belongs to the host, not to the request.
+      if (active && !active.input && inputSources.has(source?.kind) && event.seq != null && data?.id) {
+        const roomId = this.roomOf(sessionId)
+        const origin = roomId
+          ? this.rt.roomWaiters?.get(source.exchangeId)?.workOrigin
+          : { sessionId, botId: this.ownerOf(sessionId), messageId: String(event.seq), turnId: active.turn }
+        active.input = { aliases: this.inputAliases(sessionId, data), origin,
+          initiator: this.rt.governance?.messageSource?.(sessionId, source, data.content) }
+      }
+      if (!validCard(data?.source?.workItemId)) return
       const number = Number(data.source.workItemId.slice(3))
       const bound = active?.bindings.get(number) ?? this.forMessage(sessionId, data)
       if (bound?.number !== number) return
@@ -763,7 +753,7 @@ export class WorkBoardLifecycle {
           const messageId = String(event.seq)
           meta.origin = { ...meta.origin, messageId, ...(active ? { turnId: active.turn } : {}) }
           const key = JSON.stringify([meta.origin.roomId ?? meta.origin.botId, sessionId, messageId])
-          this.db.prepare('UPDATE OR IGNORE board_cards SET origin_key=? WHERE number=?').run(key, number)
+          this.setOrigin.run(key, number)
           this.write(row, meta)
         }
         if (active) this.start(bound, sessionId, active.turn)
@@ -804,13 +794,13 @@ export class WorkBoardLifecycle {
   }
 
   delegate(args, parent, intent) {
-    if (intent === 'information' || !this.writable()) return undefined
+    if (!['delegate', 'follow-up'].includes(intent) || !this.writable()) return undefined
     return this.store.transaction(() => {
       const key = sourceKey('exchange', args.exchangeId)
       const existing = this.fromAlias(key)
       if (existing) return existing
       let bound
-      if (intent === 'follow-up' && validCard(args.workItemId)) {
+      if (intent === 'follow-up') {
         const current = this.followup(args.workItemId, args.fromId, args.toId)
         const bot = this.rt.botOf(args.toId)
         if (!bot || conversationHead(bot, current.sessionId) !== args.sessionId) throw stale()
@@ -1051,15 +1041,12 @@ export class WorkBoardLifecycle {
 
   startTerminal({ terminalId, nativeId, sessionId, botId, workItemId }) {
     if (!this.writable() || this.ownerOf(sessionId) !== botId) throw denied()
+    if (!workItemId) return undefined
     return this.store.transaction(() => {
       const key = sourceKey('terminal', terminalId)
       const previous = this.fromAlias(key)
       if (previous) return reference(previous)
-      const title = (this.rt.botOf(botId)?.name || 'Bot') + ' native terminal work'
-      const bound = workItemId ? this.terminalWork(workItemId, botId, sessionId) : this.create(key, {
-        title, criteria: 'Carry out the requested work in the native terminal and submit the result.',
-        owner: botId, sessionId, source: 'terminal',
-      })
+      const bound = this.terminalWork(workItemId, botId, sessionId)
       const row = this.row(bound.number), meta = this.state(row), { work } = meta
       work.execution = { botId, sessionId }
       work.terminal = { id: terminalId, nativeId, openedAt: Date.now() }
@@ -1308,33 +1295,92 @@ export class WorkBoardLifecycle {
     })
   }
 
+  agentTurn(sessionId) {
+    const active = this.active.get(sessionId)
+    if (!active || this.rt.live?.get(sessionId)?.turn !== active.turn) throw stale()
+    return active
+  }
+
+  bindAgentInput(active, binding) {
+    for (const alias of active.input?.aliases ?? []) this.bind.run(alias, binding.number, binding.attempt)
+    const origin = active.input?.origin
+    if (origin) this.bind.run(chatMessageKey(origin.sessionId, origin.messageId), binding.number, binding.attempt)
+  }
+
+  openForAgent(sessionId, botId, parent, args, callId) {
+    const title = this.safe(args.title, 160), criteria = this.safe(args.criteria, 8000)
+    if (!title || !criteria || !callId) throw new Error('Provide a title and acceptance criteria.')
+    if (args.id && !parent) throw denied()
+    const active = this.agentTurn(sessionId)
+    const key = sourceKey('tool', JSON.stringify([sessionId, active.turn, callId]))
+    const previous = this.fromAlias(key)
+    if (previous) return { ...reference(previous), requirementsRevision: this.state(this.row(previous.number)).work.requirements }
+    const room = this.roomOf(sessionId)
+    const bound = this.store.transaction(() => {
+      const origin = parent ? this.state(this.row(parent.number))?.origin : active.input?.origin
+      const binding = this.create(key, {
+        title, criteria, description: args.description, owner: botId, sessionId, room, requester: botId,
+        origin, parent, planned: Boolean(parent), source: room ? 'group' : 'chat',
+        initiator: active.input?.initiator, agentManaged: true,
+      })
+      const row = this.row(binding.number), meta = this.state(row)
+      if (parent) {
+        if (args.required !== true) {
+          meta.work.required = false
+          this.write(row, meta)
+        }
+        this.refreshParent(meta)
+      } else {
+        if (origin) this.setOrigin.run(JSON.stringify([origin.roomId ?? origin.botId, origin.sessionId, origin.messageId]), binding.number)
+        this.start(binding, sessionId, active.turn)
+        this.bindAgentInput(active, binding)
+      }
+      return { ...binding, requirements: meta.work.requirements }
+    })
+    if (!parent) {
+      active.bindings.set(bound.number, bound)
+      this.rt.chatTimelineChanged?.(sessionId, active.turn)
+    }
+    return { ...reference(bound), requirementsRevision: bound.requirements }
+  }
+
+  linkForAgent(sessionId, botId, id) {
+    const active = this.agentTurn(sessionId)
+    const binding = this.scoped(id, botId, this.roomOf(sessionId))
+    if (!binding) throw denied()
+    const row = this.row(binding.number), meta = this.state(row), work = meta.work
+    const receipt = { ...reference(binding), requirementsRevision: work.requirements }
+    const current = active.bindings.get(binding.number)
+    if (current?.attempt === binding.attempt && !current.auxiliary) return receipt
+    const waits = Object.keys(work.waits)
+    const awaitingUpdate = work.state === 'waiting' && !work.terminal && waits.length > 0
+      && waits.every(key => key === 'report' || key === 'progress')
+    if (work.root || work.source === 'goal' || this.liveForCard.get(row.number) ||
+      (work.state !== 'planned' && !awaitingUpdate)) {
+      throw new Error('Only a planned work item or one awaiting your update can be picked up in this turn.')
+    }
+    if (this.board.planning.pending(row, meta).length) throw new Error('The work item is still waiting for prerequisites.')
+    this.store.transaction(() => {
+      work.agentManaged = true
+      if (work.state === 'planned') this.move(row, meta, 'queue', { actor: botId })
+      else this.write(row, meta)
+      this.start(binding, sessionId, active.turn)
+      this.bindAgentInput(active, binding)
+    })
+    active.bindings.set(binding.number, { ...binding, requirements: work.requirements })
+    this.rt.chatTimelineChanged?.(sessionId, active.turn)
+    return receipt
+  }
+
   async tool(sessionId, op, args, callId) {
     const botId = this.ownerOf(sessionId)
     if (!botId || !this.writable()) throw denied()
-    const item = this.current(sessionId, args.id)
+    const item = this.current(sessionId, args.id) ??
+      (op === 'context' ? this.scoped(args.id, botId, this.roomOf(sessionId), { includeClosed: true }) : undefined)
     if (op === 'context' && !args.id && !item)
       return { workItems: this.workOf(sessionId).map(binding => reference(binding)) }
-    if (op === 'open') {
-      const title = this.safe(args.title, 160), criteria = this.safe(args.criteria, 8000)
-      if (!title || !criteria || !callId) throw new Error('Provide a title and acceptance criteria.')
-      const row = item && this.row(item.number)
-      const meta = this.state(row)
-      if (args.id && !item) throw denied()
-      const room = this.rt.groupOwners?.get(sessionId)?.roomId
-      return this.store.transaction(() => {
-        const child = this.create(sourceKey('tool', sessionId + '/' + callId), {
-          title, criteria, description: args.description, owner: botId, sessionId, room, requester: botId,
-          origin: meta?.origin, parent: item, planned: true, source: room ? 'group' : 'chat',
-        })
-        const actual = this.row(child.number), childMeta = this.state(actual)
-        if (args.required !== true && childMeta.work.required !== false) {
-          childMeta.work.required = false
-          this.write(actual, childMeta)
-        }
-        this.refreshParent(childMeta)
-        return reference(child)
-      })
-    }
+    if (op === 'open') return this.openForAgent(sessionId, botId, item, args, callId)
+    if (op === 'link') return this.linkForAgent(sessionId, botId, args.id)
     if (!item) {
       if (op === 'progress') {
         const bindings = [...(this.active.get(sessionId)?.bindings.values() ?? [])]

@@ -201,6 +201,20 @@ process.stdin.on('data', (chunk) => {
       })
       continue
     }
+    const boardTitle = text.match(/GODBOT-BOARD-OPEN ([^\r\n]+)/)?.[1]
+    if (process.env.GODBOT_E2E_GATE_DIR && boardTitle) {
+      const bridge = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers.godbot
+      void import('../../e2e/fixtures/ticket-client.mjs').then(async ({ rpc }) => {
+        const result = await rpc(bridge, 'tools/call', { name: 'work_open',
+          arguments: { title: boardTitle, criteria: 'Complete the receipt review.' } })
+        if (result.isError) throw new Error(result.content[0].text)
+        return 'Opened ' + JSON.parse(result.content[0].text).workItemId
+      }).catch(err => 'FIXTURE_ERROR ' + err.message).then(reply => {
+        send({ type: 'assistant', message: { content: [{ type: 'text', text: reply }] } })
+        send({ type: 'result', subtype: 'success', session_id: sessionId, result: reply })
+      })
+      continue
+    }
     if (process.env.GODBOT_E2E_GATE_DIR && text.includes('GODBOT-TICKET ')) {
       const bridge = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers.godbot
       void import('../../e2e/fixtures/ticket-client.mjs').then(helper => helper.exerciseTicket(bridge, text))

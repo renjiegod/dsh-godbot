@@ -54,7 +54,7 @@ async function journey(host, tickets, note) {
     if (wrote && latest.includes(tickets.value)) return childResult
     if (has(title) && !called) {
       called = true
-      return [{ type: 'tool_use', name: 'message_bot', input: { to: 'Full Worker', message: child } }]
+      return [{ type: 'tool_use', name: 'message_bot', input: { to: 'Full Worker', message: child, work_intent: 'delegate' } }]
     }
     if (called) leadReturned = true
     return 'Lead report ' + (has(childResult) ? childResult : 'ready')
