@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { after, before, test } from 'node:test'
-import { DICTIONARY, hostText, installLocale } from '../../src/client/team-ui/i18n.js'
+import { DICTIONARY, hostPattern, hostText, installLocale } from '../../src/client/team-ui/i18n.js'
 
 // The work board host writes English for Bots and people alike; the interface translates
 // what people read with hostText(). These tests keep every such message translatable.
@@ -101,6 +101,9 @@ test('hostText translates host messages only, in the interface language', () => 
   // A Bot's own progress passes through untouched.
   assert.equal(hostText('Waiting for the successor turn. Then I ship it.'), 'Waiting for the successor turn. Then I ship it.')
   assert.equal(hostText('SOL 空单止损规则正常'), 'SOL 空单止损规则正常')
+  // The Android client translates numbers and names with the same patterns.
+  assert.equal(hostPattern('Deliveries waiting for review: 2', 'zh'), '2 项交付等待验收')
+  assert.equal(hostPattern('Waiting for the successor turn.', 'zh'), null)
   active = 'zh-TW'
   assert.equal(hostText('The goal is paused.'), '目標已暫停。')
   active = 'en'

@@ -16158,14 +16158,17 @@ function installLocale(locale) {
 function t(key, params) {
   return bound ? bound(key, params) : fill(key, params);
 }
+function hostPattern(message2, lang) {
+  for (const [pattern, template] of HOST_ERROR_TABLE[resolveLangKey(lang)] ?? []) {
+    if (pattern.test(message2)) return message2.replace(pattern, template);
+  }
+  return null;
+}
 function hostText(message2) {
   const lang = resolveLangKey(language());
   if (lang === "en") return message2;
   if (Object.hasOwn(ZH, message2)) return t(message2);
-  for (const [pattern, template] of HOST_ERROR_TABLE[lang] ?? []) {
-    if (pattern.test(message2)) return message2.replace(pattern, template);
-  }
-  return message2;
+  return hostPattern(message2, lang) ?? message2;
 }
 function language() {
   const active2 = service?.getLocale?.().active;

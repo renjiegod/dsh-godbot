@@ -2922,15 +2922,21 @@ export function t(key, params) {
   return bound ? bound(key, params) : fill(key, params)
 }
 
+// A host message that carries names or numbers, in `lang`, or null when no pattern fits.
+// The Android client shares it and keeps its own lookup for exact messages.
+export function hostPattern(message, lang) {
+  for (const [pattern, template] of HOST_ERROR_TABLE[resolveLangKey(lang)] ?? []) {
+    if (pattern.test(message)) return message.replace(pattern, template)
+  }
+  return null
+}
+
 // A message from the host, in the interface language.
 export function hostText(message) {
   const lang = resolveLangKey(language())
   if (lang === 'en') return message
   if (Object.hasOwn(ZH, message)) return t(message)
-  for (const [pattern, template] of HOST_ERROR_TABLE[lang] ?? []) {
-    if (pattern.test(message)) return message.replace(pattern, template)
-  }
-  return message
+  return hostPattern(message, lang) ?? message
 }
 
 // The active DSH language tag, for dates and times.
