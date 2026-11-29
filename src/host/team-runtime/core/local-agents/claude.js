@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanEnv, findEngineExecutable, launchOf, spawnAgent } from '../../../../drivers/external/discover.js'
 import { ClaudeTurns } from '../../../../drivers/external/claude-turns.js'
-import { tasksNeedingProcess } from '../../../../drivers/external/claude-tasks.js'
+import { ClaudeTaskBook } from '../../../../drivers/external/claude-tasks.js'
 import { claudeSchedulingDenial } from '../../../../drivers/external/native-schedulers.js'
 import { claudeResultFailed, claudeResultInterrupted, claudeTurnError } from '../../../../drivers/external/agent-errors.js'
 
@@ -96,6 +96,11 @@ export class ClaudeEngine {
     return session.dead ? [] : session.backgroundTasks
   }
 
+  // The same tasks as the chat lists them (claude-tasks.js ClaudeTaskBook.view).
+  backgroundTaskView(session) {
+    return session.dead ? [] : session.tasks.view()
+  }
+
   compact(session) {
     return session.compact()
   }
@@ -125,7 +130,11 @@ class ClaudeSession {
     this.dead = false
     this.idWaiters = []
     this.turns = new ClaudeTurns()
-    this.backgroundTasks = []
+    this.tasks = new ClaudeTaskBook()
+  }
+
+  get backgroundTasks() {
+    return this.tasks.live
   }
 
   // A prompt is still unanswered. A turn the CLI started by itself does not count.
@@ -267,11 +276,8 @@ class ClaudeSession {
           for (const resolve of this.idWaiters.splice(0)) resolve(this.cliSessionId)
         } else if (event.subtype === 'compact_boundary') this.emit({ type: 'compaction', status: 'completed' })
         else if (event.subtype === 'status' && event.status === 'compacting') this.emit({ type: 'compaction', status: 'started' })
-        else if (event.subtype === 'background_tasks_changed') {
-          this.backgroundTasks = tasksNeedingProcess(event.tasks)
-          // The change keeps the process in use and answers nothing.
-          this.emit({ type: 'background', of: 'tasks' })
-        }
+        // The change keeps the process in use and answers nothing.
+        else if (this.tasks.observe(event)) this.emit({ type: 'background', of: 'tasks' })
         break
       case 'assistant': {
         // Each response carries its usage, and what it read plus what it wrote is
@@ -290,7 +296,10 @@ class ClaudeSession {
         for (const block of event.message?.content ?? []) {
           if (block.type === 'text') this.emit({ type: 'text', text: block.text ?? '' })
           else if (block.type === 'thinking') this.emit({ type: 'thought', text: block.thinking ?? '' })
-          else if (block.type === 'tool_use') this.emit({ type: 'activity', text: `▸ ${block.name ?? 'tool'}` })
+          else if (block.type === 'tool_use') {
+            this.tasks.noteCall(block)
+            this.emit({ type: 'activity', text: `▸ ${block.name ?? 'tool'}` })
+          }
         }
         break
       }

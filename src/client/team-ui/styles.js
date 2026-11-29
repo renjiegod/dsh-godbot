@@ -1284,6 +1284,12 @@ body[data-bt-goal] [class*="_scroll"]:has(> [class*="_column"]){padding-top:calc
 .bt-typing-label{display:inline-flex;align-items:center;gap:6px;min-width:0;animation:bt-typing-label .22s ease-out backwards}
 .bt-typing-label>.bt-shimmer{font-size:14px;line-height:22px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-typing-time{flex-shrink:0;margin-left:6px;font-size:12px;line-height:22px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* The background work the row names, as a control that opens its list (background-tasks.js). */
+.bt-typing-tasks{display:inline-flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;max-width:60%;height:24px;margin-left:8px;padding:0 4px 0 8px;border:1px solid var(--bt-line);border-radius:999px;background:transparent;color:var(--bt-ink-2);font:inherit;font-size:12px;line-height:22px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out}
+.bt-typing-tasks>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-typing-tasks>svg{flex:none}
+.bt-typing-tasks:hover{background:var(--bt-hover);color:var(--bt-ink)}
+.bt-typing-tasks:focus-visible{outline:2px solid var(--bt-accent);outline-offset:1px}
 @keyframes bt-typing-in{from{opacity:0;transform:scale(.9)}}
 @keyframes bt-typing-out{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.92);filter:var(--bt-fx-blur-3,blur(3px))}}
 @keyframes bt-typing-label{from{opacity:0;filter:var(--bt-fx-blur-5,blur(5px));transform:translateY(3px)}}

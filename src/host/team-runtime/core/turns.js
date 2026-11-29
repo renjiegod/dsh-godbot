@@ -349,6 +349,31 @@ export function install(rt) {
   // works, though no turn runs: a reply is still to come.
   const backgroundWork = id => hasSubagents(id) || rt.localAgentBackground?.(id) === true
 
+  // What that work is, for the chat's list of a Session's background tasks: its local
+  // agent CLI's tasks (local-agents.js, with their commands) and the DSH subagents it
+  // spawned, oldest first. Each has an `id`, a `kind`, a `title` and when it began
+  // (`since`); a CLI task may have a `command`, and `output` and `stop` where the host
+  // reads its output and stops it (backgroundTaskOutput, stopBackgroundTask).
+  const backgroundTasksOf = (id) => {
+    let tasks = []
+    try { tasks = rt.localAgentBackgroundTasks?.(id) ?? [] } catch (error) { rt.warn?.('godbot: background tasks of %s: %s', id, error) }
+    const helpers = [...(subagentsByParent.get(id)?.values() ?? [])].map(entry => ({
+      id: entry.childId, kind: 'agent', title: typeof entry.label === 'string' ? entry.label.slice(0, 200) : '', since: entry.since,
+    }))
+    return helpers.length === 0 ? tasks : [...tasks, ...helpers].sort((a, b) => a.since - b.since)
+  }
+  // The end of one listed task's output: { output, totalBytes, truncated }, or undefined
+  // once the task is no longer listed.
+  const backgroundTaskOutput = async (id, taskId) => {
+    if (!backgroundTasksOf(id).some(task => task.id === taskId && task.output === true)) return undefined
+    return rt.localAgentTaskOutput?.(id, taskId)
+  }
+  // Stops one listed task; false once it is no longer listed.
+  const stopBackgroundTask = async (id, taskId) => {
+    if (!backgroundTasksOf(id).some(task => task.id === taskId && task.stop === true)) return false
+    return (await rt.localAgentStopTask?.(id, taskId)) === true
+  }
+
   const subagentDoingOf = (id) => {
     const active = [...(subagentsByParent.get(id)?.values() ?? [])].at(-1)
     if (active === undefined) return undefined
@@ -1668,5 +1693,5 @@ export function install(rt) {
     await rt.inboxReply(source.exchangeId, sessionId, source, said, long)
   }
 
-  Object.assign(rt, { live, liveOf, roomWaiters, roomProgress, roomInbox, activityView, workView, roomWorkView, turnsView, steeredView, callDetail, doingOf, noteNativeTool, turnWork, stopRoomTurn, stopChat, releaseBot, unblockBots, resumeBot, markSteerCut, restoreUserTurnVisibility, hasSubagents, backgroundWork, stopSubagents, adoptLiveWork })
+  Object.assign(rt, { live, liveOf, roomWaiters, roomProgress, roomInbox, activityView, workView, roomWorkView, turnsView, steeredView, callDetail, doingOf, noteNativeTool, turnWork, stopRoomTurn, stopChat, releaseBot, unblockBots, resumeBot, markSteerCut, restoreUserTurnVisibility, hasSubagents, backgroundWork, backgroundTasksOf, backgroundTaskOutput, stopBackgroundTask, stopSubagents, adoptLiveWork })
 }

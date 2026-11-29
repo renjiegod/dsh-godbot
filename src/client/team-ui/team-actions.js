@@ -62,6 +62,16 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     openExchange: (a, b) => { if (a && b) ui.set(state => ({ ...state, exchange: [a, b] })) },
     openDelegatedTools: ref => ui.set(state => ({ ...state, delegatedTools: ref })),
     closeDelegatedTools: () => ui.set(state => ({ ...state, delegatedTools: null })),
+    // The background work of one chat part, task by task (background-tasks.js).
+    openBackgroundTasks: ref => ui.set(state => ({ ...state, backgroundTasks: ref })),
+    closeBackgroundTasks: () => ui.set(state => ({ ...state, backgroundTasks: null })),
+    // One listed task's output and its stop. The team is read again after a stop, and
+    // after either finds the task already ended, so the list catches up at once
+    // instead of at the next poll.
+    backgroundOutput: (sessionId, taskId, signal) => call('background-output', { sessionId, taskId }, signal, { quiet: true })
+      .catch((error) => { if (error?.code === 'bot/stale') void after(Promise.resolve()); throw error }),
+    stopBackgroundTask: (sessionId, taskId) => after(call('background-stop', { sessionId, taskId }, undefined, { quiet: true })
+      .catch((error) => { if (error?.code === 'bot/stale') void after(Promise.resolve()); throw error })),
     openVoice: (id) => { if (id) ui.set(state => ({ ...state, voice: id, menu: null })) },
     closeVoice: () => { ui.set(state => (state.voice ? { ...state, voice: null } : state)) },
     toggleDetails: (id, force) => {

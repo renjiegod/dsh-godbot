@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { cleanEnv, findEngineExecutable, spawnAgent } from './discover.js'
 import { claudeToolResult } from './tool-results.js'
 import { ClaudeTurns } from './claude-turns.js'
-import { tasksNeedingProcess } from './claude-tasks.js'
+import { ClaudeTaskBook, readTaskOutput, stopBackgroundTask } from './claude-tasks.js'
 import { claudeSchedulingDenial } from './native-schedulers.js'
 import { claudeResultFailed, claudeResultInterrupted, claudeTurnError } from './agent-errors.js'
 
@@ -55,6 +55,22 @@ export class ClaudeEngine {
     return session.dead ? [] : session.backgroundTasks
   }
 
+  // The same tasks as the chat lists them (claude-tasks.js ClaudeTaskBook.view).
+  backgroundTaskView(session) {
+    return session.dead ? [] : session.tasks.view()
+  }
+
+  // The end of a background shell's or Monitor's output (at most its last 8 KiB),
+  // read through the CLI's own control request; no model turn.
+  taskOutput(session, taskId) {
+    return readTaskOutput(session, taskId)
+  }
+
+  // Stops one background task. The CLI tells the model it was stopped.
+  stopTask(session, taskId) {
+    return stopBackgroundTask(session, taskId)
+  }
+
   compact(session) {
     return session.compact()
   }
@@ -85,7 +101,11 @@ class ClaudeSession extends ClaudeControlSession {
     this.dead = false
     this.idWaiters = []
     this.turns = new ClaudeTurns()
-    this.backgroundTasks = []
+    this.tasks = new ClaudeTaskBook()
+  }
+
+  get backgroundTasks() {
+    return this.tasks.live
   }
 
   // A prompt is still unanswered. A turn the CLI started by itself does not count.
@@ -228,11 +248,8 @@ class ClaudeSession extends ClaudeControlSession {
           for (const resolve of this.idWaiters.splice(0)) resolve(this.cliSessionId)
         } else if (event.subtype === 'compact_boundary') this.emit({ type: 'compaction', status: 'completed' })
         else if (event.subtype === 'status' && event.status === 'compacting') this.emit({ type: 'compaction', status: 'started' })
-        else if (event.subtype === 'background_tasks_changed') {
-          this.backgroundTasks = tasksNeedingProcess(event.tasks)
-          // The change keeps the process in use and answers nothing.
-          this.emit({ type: 'background', of: 'tasks' })
-        }
+        // The change keeps the process in use and answers nothing.
+        else if (this.tasks.observe(event)) this.emit({ type: 'background', of: 'tasks' })
         break
       case 'stream_event': {
         const piece = event.event
@@ -277,7 +294,10 @@ class ClaudeSession extends ClaudeControlSession {
           if (block.type === 'text' && !partial) this.emit({ type: 'text', text: block.text ?? '',
             ...(report ? { sessionUsage: report.sessionUsage } : {}) })
           else if (block.type === 'thinking') this.emit({ type: 'thought', text: block.thinking ?? '' })
-          else if (block.type === 'tool_use') this.emit({ type: 'tool', name:block.name, toolCallId:block.id, status:'running', text:block.name, input:block.input })
+          else if (block.type === 'tool_use') {
+            this.tasks.noteCall(block)
+            this.emit({ type: 'tool', name:block.name, toolCallId:block.id, status:'running', text:block.name, input:block.input })
+          }
         }
         break
       }

@@ -8,13 +8,18 @@ import { reducedEffects, reducedMotion } from './motion.js'
 import { t } from './i18n.js'
 import { messageClock } from './text.js'
 import { delegatedProgressLabels } from '../../team/delegated-progress.js'
+import { backgroundSummary, backgroundTasks } from '../../team/background-tasks.js'
+import { ChevronRightIcon } from './icons.js'
 
 // -------------------------------------------------------------------------
 // The activity row: the Bot's mark and a shimmering phrase at the transcript
 // tail while it works. It lives in the shell's running status, steps aside while a
 // reply streams, and holds each phrase long enough to read. Once a turn has ended
 // while work it started goes on by itself (a CLI's background task, a DSH subagent),
-// the row stays and says so: the chat works, and a reply is still to come.
+// the row stays and says so: the chat works, and a reply is still to come. The host
+// lists that work task by task (`work.background`); the row names it and opens the
+// list, with each task's command and output (background-tasks.js), whether a turn
+// runs or not: a Monitor started three turns ago still runs while the Bot answers.
 
 const PHRASE_HOLD_MS = 800
 const drawPhrase = pool => t(pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))])
@@ -132,6 +137,8 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
   // sidebar say (bot-sessions.js). DSH's own status covers a running turn; this is what
   // only the host knows.
   const background = useWork?.(work => !running && worksInBackground(roster, work.turns, sessionId)) === true
+  const tasksKey = useWork?.(work => JSON.stringify(work.background?.[sessionId] ?? [])) ?? '[]'
+  const tasks = useMemo(() => backgroundTasks({ background: { [sessionId]: JSON.parse(tasksKey) } }, sessionId), [tasksKey, sessionId])
   // The one switch the row names: a working-folder move jumps the chat to a fresh
   // part while a turn is not running, so without it the conversation just empties.
   const moveAt = useWork?.((work) => {
@@ -214,11 +221,22 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
       !roster.readOnly && delegated.canInspect && h(DelegatedToolsButton, { actions, botId: bot?.id, sessionId, turn: delegated.turn })), host)
   }
   if (!host || phase === null || !shown) return null
-  return createPortal(h('div', { className: 'bt-typing', 'data-exiting': phase === 'out' ? '' : undefined, 'aria-hidden': true },
+  const inBackground = shown.key === 'background'
+  // With no turn running the row names the work; beside a turn it counts it.
+  const summary = inBackground ? backgroundSummary(tasks, t) : t('{count} background tasks', { count: tasks.length })
+  const listed = bot !== undefined && tasks.length > 0 && shown.key !== 'move'
+  // The row is decoration beside DSH's own running status, until it holds a control.
+  return createPortal(h('div', { className: 'bt-typing', 'data-exiting': phase === 'out' ? '' : undefined, 'aria-hidden': listed ? undefined : true },
     bot ? h(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : h(RoomAvatar, { room, roster, size: 28 }),
     h('span', { className: 'bt-typing-text' },
       h('span', { key: `${shown.key}:${shown.at}`, className: 'bt-typing-label' }, h(Shimmer, null, `${shown.text}…`)),
-      // Background work has no turn to time; the row says what comes of it instead.
-      shown.key === 'background' ? h('span', { className: 'bt-typing-time' }, t('Replies when done'))
-        : h(Elapsed, { at: moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt), className: 'bt-typing-time' }))), host)
+      // Background work has no turn to time; the row says what comes of it instead,
+      // or what the work is once the host lists it.
+      inBackground ? (listed ? null : h('span', { className: 'bt-typing-time' }, t('Replies when done')))
+        : h(Elapsed, { at: moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt), className: 'bt-typing-time' }),
+      listed && h('button', {
+        type: 'button', className: 'bt-typing-tasks', 'aria-haspopup': 'dialog', 'data-gb-background-open': sessionId,
+        title: t('View background tasks'), 'aria-label': `${t('View background tasks')}: ${summary}`,
+        onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id }),
+      }, h('span', null, summary), h(ChevronRightIcon)))), host)
 }

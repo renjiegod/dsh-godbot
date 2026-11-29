@@ -455,6 +455,12 @@ export class LocalAgentAdapter extends LlmAdapter {
       if (open !== undefined) this.endBackground(live, open, event.usage)
       return true
     }
+    // Its background tasks changed (one started, ended or was stopped): whatever lists
+    // them reads them again now rather than at its next poll.
+    if (event.of === 'tasks') {
+      this.deps.onBackgroundTasks?.(live.sessionId)
+      return true
+    }
     // Only what the CLI says in such a turn shows. Other notes (its background tasks
     // changed), or output no turn can show, only keep the process in use.
     if (event.event === undefined || this.deps.onBackground === undefined) return true
@@ -505,6 +511,34 @@ export class LocalAgentAdapter extends LlmAdapter {
     if (this.backgroundWaits(live)) return true
     const session = live.engineSession
     return session !== undefined && (live.engine.backgroundTasks?.(session)?.length ?? 0) > 0
+  }
+
+  // The background tasks a Session's CLI runs, as the chat lists them (claude-tasks.js
+  // ClaudeTaskBook.view): `output` where the engine reads a task's output, `stop` where
+  // it stops one.
+  backgroundTaskView(sessionId) {
+    const live = this.live.get(String(sessionId))
+    const session = live?.engineSession
+    if (live === undefined || live.dead || session === undefined) return []
+    const tasks = live.engine.backgroundTaskView?.(session) ?? []
+    const reads = typeof live.engine.taskOutput === 'function'
+    const stops = typeof live.engine.stopTask === 'function'
+    return tasks.map(({ output, ...task }) => ({ ...task, ...(output && reads ? { output: true } : {}), ...(stops ? { stop: true } : {}) }))
+  }
+
+  // The end of one listed task's output, or undefined once the task is gone.
+  async backgroundTaskOutput(sessionId, taskId) {
+    const live = this.live.get(String(sessionId))
+    if (!this.backgroundTaskView(sessionId).some(task => task.id === taskId && task.output)) return undefined
+    return live.engine.taskOutput(live.engineSession, taskId)
+  }
+
+  // Stops one listed task; false once it is gone.
+  async stopBackgroundTask(sessionId, taskId) {
+    const live = this.live.get(String(sessionId))
+    if (!this.backgroundTaskView(sessionId).some(task => task.id === taskId && task.stop)) return false
+    await live.engine.stopTask(live.engineSession, taskId)
+    return true
   }
 
   // A turn no Session turn will show.

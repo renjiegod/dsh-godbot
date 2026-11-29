@@ -208,9 +208,7 @@ export function install(rt) {
     // to come. `work.turns` in the same answer tells the two apart. Every Running mark
     // reads this — the session lists, the sidebar's count and the chat's own status
     // line — not a guess from the transcript.
-    partsRunning: Object.fromEntries(Object.values(state.bots)
-      .flatMap(bot => [rt.chatOf(bot.id), ...(bot.openParts ?? []).map(part => part.sessionId)])
-      .filter((sessionId, index, list) => sessionId !== undefined && list.indexOf(sessionId) === index)
+    partsRunning: Object.fromEntries(workingParts()
       .filter(sessionId => rt.live.get(sessionId)?.turn !== undefined || rt.backgroundWork?.(sessionId) === true)
       .map(sessionId => [sessionId, true])),
     // The chats a native terminal holds now; the chat header's native Agent mark reads it.
@@ -233,7 +231,10 @@ export function install(rt) {
     partTitles: Object.fromEntries(Object.values(state.bots).flatMap(bot => rt.chatPartTitles?.(bot) ?? [])),
     partActivity: Object.fromEntries(Object.values(state.bots).flatMap(bot => ownChatParts(bot)
       .filter(id => sessionActivity.has(id)).map(id => [id, sessionActivity.get(id)]))),
-    work: { bots: rt.workView(), rooms: rt.roomWorkView(), approvals: rt.approvalsView(), waiting: rt.waitingView?.() ?? {}, turns: rt.turnsView?.() ?? {}, steered: rt.steeredView?.() ?? {}, delegated: rt.delegatedWorkView() },
+    // `work.background`: per part, the background work it runs, task by task (turns.js
+    // backgroundTasksOf), whether a turn runs there or not. The chat's status line lists
+    // it, and `background-output` and `background-stop` act on one of its tasks.
+    work: { bots: rt.workView(), rooms: rt.roomWorkView(), approvals: rt.approvalsView(), waiting: rt.waitingView?.() ?? {}, turns: rt.turnsView?.() ?? {}, steered: rt.steeredView?.() ?? {}, delegated: rt.delegatedWorkView(), background: backgroundView() },
     memoryNews: rt.memoryNews(),
     memoryReviews: rt.memoryReviews(),
     learning: rt.learningView(),
@@ -257,6 +258,15 @@ export function install(rt) {
     // so they ride on live() to reconcile unchanged-revision polls.
     browserHolds: rt.browserChannel?.holdSnapshot?.() ?? {},
   })
+  // Each Bot's own chat parts that may be working: the current one and each one going on
+  // beside it.
+  const workingParts = () => Object.values(state.bots)
+    .flatMap(bot => [rt.chatOf(bot.id), ...(bot.openParts ?? []).map(part => part.sessionId)])
+    .filter((sessionId, index, list) => sessionId !== undefined && list.indexOf(sessionId) === index)
+  const backgroundView = () => Object.fromEntries(workingParts().flatMap((sessionId) => {
+    const tasks = rt.backgroundTasksOf?.(sessionId) ?? []
+    return tasks.length > 0 ? [[sessionId, tasks]] : []
+  }))
   // The live fields' sources are spread across the host with no single change
   // counter, so the serialized answer itself is the detector: a poll whose `live`
   // still names it gets only the key back, not the fields again. The key carries
@@ -273,7 +283,7 @@ export function install(rt) {
   }
   // What a host that only reads the team may still answer.
   // Updates change the dsh profile, not the team, so a reading host may run them too.
-  const READS = new Set(['secret-store', 'secret-unlock', 'state', 'models', 'efforts', 'providers', 'provider-models', 'earlier', 'chat', 'bot-goal-get', 'chat-tool', 'turn-process', 'turn-restart', 'run-stats', 'room-progress', 'group-rows', 'group-rows-many', 'exchange', 'exchange-text', 'bot-deliveries', 'file-text', 'usage', 'schedules', 'memory-view', 'browser-wait', 'browser-result', 'diagnostics', 'diagnostics-log', 'diagnostics-clear', 'update-check', 'update-install', 'update-settings', 'dsh-update-install', 'repo-stars', 'approval-answer', 'thinking', 'avatar-library', 'computer-system-status', 'computer-shot', 'local-agents', 'local-agent-models', 'browser-frame', 'hello', 'notices', 'avatar', 'room-chat', 'usage-summary', 'image', 'markdown-image', 'file-download', 'changes-check', 'changes-summary', 'changes-diff'])
+  const READS = new Set(['secret-store', 'secret-unlock', 'state', 'models', 'efforts', 'providers', 'provider-models', 'earlier', 'chat', 'bot-goal-get', 'chat-tool', 'background-output', 'turn-process', 'turn-restart', 'run-stats', 'room-progress', 'group-rows', 'group-rows-many', 'exchange', 'exchange-text', 'bot-deliveries', 'file-text', 'usage', 'schedules', 'memory-view', 'browser-wait', 'browser-result', 'diagnostics', 'diagnostics-log', 'diagnostics-clear', 'update-check', 'update-install', 'update-settings', 'dsh-update-install', 'repo-stars', 'approval-answer', 'thinking', 'avatar-library', 'computer-system-status', 'computer-shot', 'local-agents', 'local-agent-models', 'browser-frame', 'hello', 'notices', 'avatar', 'room-chat', 'usage-summary', 'image', 'markdown-image', 'file-download', 'changes-check', 'changes-summary', 'changes-diff'])
 
   // One group_relay call's rows in the group's book, from `from` up to `to` or the next anchor.
   function groupRowsOf(roomId, { from: start, to: end, anchor }) {
@@ -480,6 +490,19 @@ export function install(rt) {
           if (body.scope === 'delegated' && !profileOwner) return fail('Tool details require the profile owner.', 'bot/refused')
           await rt.load()
           return ok(await mobileTurnProcess(rt, body))
+        // The end of one background task's output (a shell's or a Monitor's), read again
+        // while its details are open; the task is one `work.background` lists.
+        case 'background-output': {
+          await rt.load()
+          const answer = await rt.backgroundTaskOutput?.(String(body.sessionId ?? ''), String(body.taskId ?? ''))
+          return answer === undefined ? fail('That background task has ended', 'bot/stale') : ok(answer)
+        }
+        // Stops one background task `work.background` lists. Its CLI tells the model.
+        case 'background-stop': {
+          await rt.load()
+          const stopped = await rt.stopBackgroundTask?.(String(body.sessionId ?? ''), String(body.taskId ?? ''))
+          return stopped === true ? ok(true) : fail('That background task has ended', 'bot/stale')
+        }
         case 'turn-restart':
           await rt.load()
           return ok(typeof body.botId === 'string' ? rt.executionHistory.restartStatus(body.sessionId, body.turn, body.botId) ?? null : null)
