@@ -155,6 +155,9 @@ else {
   assert.equal((await state()).sections.find(row => row.id === section.id).description, 'SECTION-MISSION-ONLY')
   assert.ok((await call('memory-view', { sectionId: section.id })).entries.some(entry => entry.text === 'DELIVERY-MEMORY-TWO'))
 
+  let recoveredSession, allowRecoveredWork, groupSubmitted = false
+  const recoveryGate = new Promise(resolve => { allowRecoveredWork = resolve })
+  const roomEvidence = 'Room task recovered.'
   host.model.reply = async (body, request) => {
     const source = request.sessionId === session(primary)
     if (source && latestTask(body, 'AUTH-FAILOVER') && body.model === 'deepseek-flash')
@@ -164,9 +167,18 @@ else {
       return 'Late primary must not replace the backup reply.'
     }
     if (source && latestTask(body, 'BOT-HANDOFF')) return { failure: { status: 503, message: 'service unavailable' } }
+    if (request.sessionId === recoveredSession && recoveredSession !== undefined && expected('ROOM-BACKUP')(body)) {
+      if (groupSubmitted) return roomEvidence
+      groupSubmitted = true
+      return [{ type: 'tool_use', name: 'work_submit', input: { summary: roomEvidence, requirements_revision: 1 } }]
+    }
     if (latestTask(body, 'ROOM-BACKUP')) {
       const identity = roomIdentity(body)
-      if (identity === 'Outsider') return 'Room task recovered.'
+      if (identity === 'Outsider') {
+        recoveredSession = request.sessionId
+        await recoveryGate
+        return [{ type: 'tool_use', name: 'work_open', input: { title: 'ROOM-BACKUP', criteria: 'Recover the sample group task.' } }]
+      }
       if (identity === 'Primary' || identity === 'Backup') return { failure: { status: 401, message: 'expired credentials' } }
     }
     if (latestTask(body, 'NATIVE-FAILOVER') && source && body.model === 'deepseek-flash')
@@ -205,6 +217,11 @@ else {
   const room = await call('create-room', { name: 'Delivery room', members: [primary.id, backup.id, outsider.id], admin: primary.id })
   await call('update-bot', { id: primary.id, failover: { ...policy, agents: [], bots: [backup.id, outsider.id], timeoutSeconds: 10 } })
   await call('send', { sessionId: room.id, text: '@Primary ROOM-BACKUP' })
+  try {
+    await until(() => recoveredSession, 'the second backup Bot took over before opening a work item')
+    const board = await call('board-view', { room: room.id, search: 'ROOM-BACKUP' })
+    assert.equal(board.columns.flatMap(column => column.items).length, 0, 'an untracked request stays untracked during failover')
+  } finally { allowRecoveredWork() }
   const roomHandoff = await until(async () => (await botView(primary)).failoverHistory?.find(row =>
     row.roomId === room.id && ['completed', 'failed', 'exhausted'].includes(row.status)), 'the backup Bots settle the task in the group chat', 45_000)
     .catch(async error => {
@@ -224,7 +241,7 @@ else {
   assert.ok(roomRequest)
   assert.equal(expected('Your own chat with the user so far')(roomRequest.body), false)
   await until(async () => (await call('room-chat', { roomId: room.id })).items.find(item =>
-    item.kind === 'bot' && item.botId === outsider.id && item.text === 'Room task recovered.'), 'the recovered reply is posted to the original group chat')
+    item.kind === 'bot' && item.botId === outsider.id && item.text === roomEvidence), 'the recovered reply is posted to the original group chat')
     .catch(async error => {
       note('room-reply-diagnostics', {
         handoff: roomHandoff,
@@ -238,15 +255,14 @@ else {
   const work = await until(async () => {
     const board = await call('board-view', { room: room.id, search: 'ROOM-BACKUP' })
     const items = board.columns.flatMap(column => column.items)
-    assert.ok(items.length <= 2, 'the failed deliveries share one child work item')
+    assert.ok(items.length <= 1, 'only the successful replacement opened a work item')
     const item = items.find(item => item.owner === outsider.id)
     if (!item || item.lifecycleState !== 'review') return undefined
     return call('board-item', { id: item.id })
-  }, 'the recovered attempt reports evidence to the original work item')
-  assert.equal(work.attempt, 3)
-  assert.deepEqual(work.events.filter(event => event.kind === 'failover').map(event => event.attempt), [2, 3])
-  assert.equal(work.evidence, 'Room task recovered.')
-  note('room-handoff', { triedConfiguredOrder: true, returnedToRoom: true, workItemId: work.id, attempt: work.attempt })
+  }, 'the replacement Bot reports evidence to the work item it opened')
+  assert.equal(work.attempt, 1)
+  assert.equal(work.evidence, roomEvidence)
+  note('room-handoff', { triedConfiguredOrder: true, returnedToRoom: true, untrackedUntilWorkOpen: true, workItemId: work.id, attempt: work.attempt })
 
   const claudeModel = (await state()).models.find(model => model.ref.startsWith('local-claude-code/'))
   assert.ok(claudeModel)

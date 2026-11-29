@@ -218,7 +218,8 @@ export function UserMessageCell({ node, sessionId, useRoster, actions, renderMes
   const stamp = (sentAt || via) ? h('div', { className: 'bt-utime', title: clockLabel(data.time) }, via && h(ViaTag, { via }), sentAt) : null
   const room = roster.roomsById[sessionId], bot = roster.byId[sessionId]
   const messageId = data.seq ?? data.id ?? node.key ?? node.id
-  const workItemId = data.source?.workItemId
+  const links = roster.workMessageLinks
+  const workItemId = data.source?.workItemId ?? (links?.sessionId === sessionId ? links.items[messageId] : undefined)
   const workLink = /^GB-[1-9]\d{0,14}$/.test(workItemId ?? '')
     ? h('button', { type: 'button', className: 'bt-soft bt-uwork', 'aria-label': t('Open work item {id}', { id: workItemId }),
       onClick: () => actions.openWorkBoard({ id: workItemId }) }, workItemId)

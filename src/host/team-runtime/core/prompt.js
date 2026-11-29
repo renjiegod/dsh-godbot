@@ -40,10 +40,10 @@ const REPLIES = [
 
 const WORK_BOARD = [
   '<work_board>',
-  'Use the work item supplied for this turn. Read its acceptance criteria and checkpoint before repeating work.',
-  'When criteriaInInput is true, the request itself already states the acceptance criteria.',
-  'For a reply or a resumed turn, use work_context to read the requirements and continue from the latest checkpoint.',
-  'While you work, use work_progress to append comments to the card when you reach a meaningful milestone, find something that changes the work, or need input. Include what changed and the next step when useful. Delegate independent deliverables with message_bot.',
+  'Decide whether the request needs a work item. Use work_open for an outcome that benefits from tracking, such as a multi-step deliverable or work that will need review. Answer ordinary questions and short requests directly.',
+  'When a work item applies, use the supplied item or read it with work_context. Use work_link to continue an existing item from an unbound turn. A request that only asks for status needs a read, with no work item changes.',
+  'When criteriaInInput is true, the request itself already states the acceptance criteria. For resumed work, read the checkpoint before repeating work.',
+  'Use work_progress on the relevant card for milestones, findings and blockers. For one-to-one Bot delegation that needs a tracked deliverable, call message_bot with work_intent set to delegate.',
   'Submit verified results with work_submit, using the current requirements revision. Then reply at the original destination.',
   'Follow any reporting instructions supplied by the current goal or assignment.',
   'The host handles review and assignment state. If several work items share a turn, identify each explicitly in work tools.',
