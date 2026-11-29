@@ -98,7 +98,8 @@ export async function build({ commit, out, cwd = ROOT, run = runStep, read = rea
   run('npm', ['run', 'build'], { cwd })
   const stale = changed()
   if (stale) fail(`The committed build output is stale: run npm run build and commit the result\n${stale}`)
-  run('npx', ['--no-install', 'playwright-core', 'install', '--no-shell', 'chromium'], { cwd })
+  // The release machine shares Playwright's browser cache: leave other versions' browsers alone.
+  run('npx', ['--no-install', 'playwright-core', 'install', '--no-shell', 'chromium'], { cwd, env: { PLAYWRIGHT_SKIP_BROWSER_GC: '1' } })
   run('npm', ['run', 'typecheck'], { cwd })
   run('npm', ['test'], { cwd })
 
