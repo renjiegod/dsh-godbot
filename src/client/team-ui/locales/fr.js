@@ -1061,6 +1061,8 @@ export const FR = {
   "Only {name}": "Seulement {name}",
   "Who may use it": "Qui peut l’utiliser",
   "Cancel the request": "Annuler la demande",
+  "Asked in “{conversation}”": "Demandé dans « {conversation} »",
+  "Asked in a closed conversation": "Demandé dans une conversation terminée",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "Cette page n’utilise pas HTTPS : la clé transite sur le réseau sans chiffrement.",
   "Let {bot} use {name}?": "Autoriser {bot} à utiliser {name} ?",
   "{name} needs a key": "{name} a besoin d’une clé",

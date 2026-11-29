@@ -1,14 +1,5 @@
 import { checkOnlyScheduleMarker } from './run-origin.js'
-import { conversationHead, threadOf } from './team-runtime/core/threads.js'
-
-// The part one of a Bot's conversations goes on in now, for any of its parts: the part
-// itself while it heads a live thread, or the fresh part a handoff moved that
-// conversation on to. None for a part of a closed conversation, or for a Session outside
-// the Bot's own chat (its group Sessions).
-function liveConversationHead(bot, sessionId) {
-  const head = conversationHead(bot, sessionId)
-  return head !== undefined && threadOf(bot, head) !== undefined ? head : undefined
-}
+import { liveConversationHead } from './team-runtime/core/threads.js'
 
 // Where a task delivers. A group chat's task goes to the group's own Session. A Bot's
 // goes to the conversation it belongs to (`sessionId`: the part its Bot made it from, or

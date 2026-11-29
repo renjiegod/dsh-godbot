@@ -12,6 +12,7 @@ import { cleanPassphrase, decryptSecrets, encryptSecrets, isEncryptedSecretsFile
 import { serviceOf } from './services.js'
 import { replaceFile } from './files.js'
 import { output } from './tools.js'
+import { conversationOf, liveConversationHead, replacesCard } from './threads.js'
 
 export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/
 export const ENV_PREFIX = 'DSH_SECRET_'
@@ -383,9 +384,15 @@ export function install(rt) {
   }
   const usage = name => `$${envName(name)} in bash, or $env:${envName(name)} in PowerShell`
 
-  async function tell(botId, text) {
-    if (rt.botOf(botId) === undefined) return
-    await rt.deliver({ toId: botId, role: 'secret', text })
+  // A card answers in the conversation that showed it (`askedIn`, the part that called
+  // request_secret), in whichever part that conversation goes on in now and whichever
+  // conversation is on screen. Only a card whose conversation was closed answers in the
+  // Bot's current one.
+  async function tell(botId, text, askedIn) {
+    const bot = rt.botOf(botId)
+    if (bot === undefined) return
+    const sessionId = liveConversationHead(bot, askedIn)
+    await rt.deliver({ toId: botId, role: 'secret', text, ...(sessionId !== undefined ? { sessionId } : {}) })
       .catch(error => rt.warn('godbot: secret note to %s failed: %s', botId, error))
   }
   const savedNote = (name, lead) => [
@@ -408,7 +415,7 @@ export function install(rt) {
         if (request.status !== 'pending' || request.name !== name || request === except) continue
         if (canUse(secret, botId)) {
           settle(botId, request, 'saved')
-          notes.push([botId, savedNote(name, `The user saved ${name}, and you may use it now.`)])
+          notes.push([botId, savedNote(name, `The user saved ${name}, and you may use it now.`), request.sessionId])
         } else {
           request.kind = secret ? 'allow' : 'fill'
         }
@@ -420,7 +427,7 @@ export function install(rt) {
     changed()
     await persist()
     await rt.save()
-    for (const [botId, text] of notes) await tell(botId, text)
+    for (const [botId, text, askedIn] of notes) await tell(botId, text, askedIn)
   }
 
   const cleanValue = (raw) => {
@@ -559,7 +566,7 @@ export function install(rt) {
           ...(existing?.lastUsedAt !== undefined ? { lastUsedAt: existing.lastUsedAt } : {}),
         })
         settle(botId, request, 'saved')
-        notes.push([botId, savedNote(request.name, `The user saved ${request.name} for ${scopeText(scope)}.`)])
+        notes.push([botId, savedNote(request.name, `The user saved ${request.name} for ${scopeText(scope)}.`), request.sessionId])
         reconcile(request.name, notes, request)
         await commit(notes)
         return secretView(secrets.get(request.name))
@@ -588,7 +595,7 @@ export function install(rt) {
       if (!canUse(secret, botId)) secret.scope = [...new Set([...secret.scope, botId])]
       secret.updatedAt = Date.now()
       settle(botId, request, 'allowed')
-      const notes = [[botId, savedNote(request.name, `The user let you use ${request.name}.`)]]
+      const notes = [[botId, savedNote(request.name, `The user let you use ${request.name}.`), request.sessionId]]
       reconcile(request.name, notes, request)
       await commit(notes)
       return secretView(secret)
@@ -597,7 +604,7 @@ export function install(rt) {
       const { botId, request } = pendingRequest(body.requestId)
       settle(botId, request, 'canceled')
       await rt.save()
-      await tell(botId, `The user canceled your request for ${request.name}. Do not ask for it again unless the user brings it up; carry on without it, or tell the user what you cannot do without it.`)
+      await tell(botId, `The user canceled your request for ${request.name}. Do not ask for it again unless the user brings it up; carry on without it, or tell the user what you cannot do without it.`, request.sessionId)
       return true
     },
     async 'secret-update'(body) {
@@ -686,8 +693,12 @@ export function install(rt) {
       if (readOnly !== undefined) return `No card can be shown now. ${readOnly}`
       const list = requestsOf(bot.id)
       const now = Date.now()
+      // A new card replaces this conversation's own earlier card for the key, and one
+      // left by a conversation that was closed. Another live conversation keeps its card:
+      // saving the key answers each of them in its own conversation.
+      const here = conversationOf(bot, id)?.id
       for (const request of list) {
-        if (request.status === 'pending' && request.name === name) {
+        if (request.status === 'pending' && request.name === name && replacesCard(bot, request.sessionId, here)) {
           request.status = 'canceled'
           request.settledAt = now
         }

@@ -2,7 +2,7 @@
 // an Add menu, and the mailbox. One row component draws the mark, name, status
 // and the expanding panels (browser sign-in, device code, key/token, client).
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { MaskedInput } from './secret-card.js'
+import { CardOrigin, MaskedInput } from './secret-card.js'
 import { Switch, SwitchRow } from './bot-settings.js'
 import { Segmented, useMorph } from './motion.js'
 import { openPage, reserveWindow } from './open-window.js'
@@ -491,7 +491,9 @@ export function ConnectorDock({ sessionId, useRoster, useCards, useHeldCards, ac
   const drawn = entry => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey('connector', entry.id)] > 0)
   const waiting = (roster.connectorRequests?.[bot.id] ?? []).filter(entry => entry.status === 'pending' && !drawn(entry))
   if (waiting.length === 0) return null
-  return h('div', { className: 'bt-q-dock bt-secret-dock' }, waiting.map(request => h(ConnectorCard, { key: request.id, sessionId, bot, request, actions })))
+  return h('div', { className: 'bt-q-dock bt-secret-dock' }, waiting.map(request => h('div', { key: request.id, className: 'bt-card-origin-wrap' },
+    h(CardOrigin, { bot, roster, request, sessionId, actions }),
+    h(ConnectorCard, { sessionId, bot, request, actions }))))
 }
 
 const RULE_LABELS = {

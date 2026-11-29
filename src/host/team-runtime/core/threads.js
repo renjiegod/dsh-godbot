@@ -60,6 +60,23 @@ export function conversationHead(bot, partId) {
     ?? (place.thread === 'current' ? currentSession(bot) : bot.openParts[place.index].sessionId)
 }
 
+// The part one of a Bot's conversations goes on in now, for any of its parts: the part
+// itself while it heads a live thread, or the fresh part a handoff moved that
+// conversation on to. None for a part of a closed conversation, or for a Session outside
+// the Bot's own chat (its group Sessions). Whatever a conversation started (a card, an
+// automation) answers there, whichever conversation is on screen.
+export function liveConversationHead(bot, partId) {
+  const head = conversationHead(bot, partId)
+  return head !== undefined && threadOf(bot, head) !== undefined ? head : undefined
+}
+
+// Whether a card a conversation asks for now (`here` is that conversation's id) replaces
+// an earlier one still waiting, asked in part `askedIn`: the same conversation's own, or
+// one whose conversation was closed and so has nowhere to answer. A card that another
+// live conversation waits on stays, so that conversation still hears how it ends.
+export const replacesCard = (bot, askedIn, here) =>
+  liveConversationHead(bot, askedIn) === undefined || conversationOf(bot, askedIn)?.id === here
+
 export function threadOf(bot, sessionId) {
   if (bot === undefined || sessionId === undefined) return undefined
   if (currentSession(bot) === sessionId) return { thread: 'current', segments: bot.segments ?? [] }

@@ -16,6 +16,7 @@ import { createGateway } from './gateway.js'
 import { install as installMail } from './mail/index.js'
 import { CONNECTOR_IDS } from '../capabilities.js'
 import { output } from '../tools.js'
+import { conversationOf, liveConversationHead, replacesCard } from '../threads.js'
 
 export const GITHUB = 'github'
 export const GITHUB_SECRET = 'GITHUB_TOKEN'
@@ -481,6 +482,17 @@ export function install(rt) {
     if (!Object.hasOwn(requests, botId) && rt.botOf(botId) === undefined) return []
     return (requests[botId] ??= [])
   }
+  // A card answers in the conversation that showed it (the part that called
+  // request_connector), in whichever part that conversation goes on in now and whichever
+  // conversation is on screen. Only a card whose conversation was closed answers in the
+  // Bot's current one.
+  const tell = async (botId, text, askedIn) => {
+    const bot = rt.botOf(botId)
+    if (bot === undefined) return
+    const sessionId = liveConversationHead(bot, askedIn)
+    await rt.deliver({ toId: botId, role: 'connector', text, ...(sessionId !== undefined ? { sessionId } : {}) })
+      .catch(error => rt.warn('godbot: connector note to %s failed: %s', botId, error))
+  }
   const settleRequests = async (id) => {
     const notes = []
     for (const [botId, list] of Object.entries(state.connectorRequests ?? {})) {
@@ -489,14 +501,12 @@ export function install(rt) {
         request.status = 'connected'
         request.settledAt = Date.now()
         const entry = entryFor(id)
-        notes.push([botId, `The user connected ${entry?.name ?? id}. Its tools are available as mcp__${id}__* now. Carry on with what you needed it for.`])
+        notes.push([botId, `The user connected ${entry?.name ?? id}. Its tools are available as mcp__${id}__* now. Carry on with what you needed it for.`, request.sessionId])
       }
     }
     if (notes.length === 0) return
     await rt.save()
-    for (const [botId, text] of notes) {
-      await rt.deliver({ toId: botId, role: 'connector', text }).catch(error => rt.warn('godbot: connector note to %s failed: %s', botId, error))
-    }
+    for (const [botId, text, askedIn] of notes) await tell(botId, text, askedIn)
   }
 
   rt.teamTools.push(defineTool({
@@ -546,7 +556,12 @@ export function install(rt) {
       if (readOnly !== undefined) return `No card can be shown now. ${readOnly}`
       const list = requestsOf(bot.id)
       const now = Date.now()
-      for (const request of list) if (request.status === 'pending' && request.connectorId === id) { request.status = 'canceled'; request.settledAt = now }
+      // A new card replaces this conversation's own earlier card for the connector, and one
+      // left by a conversation that was closed; another live conversation keeps its card.
+      const here = conversationOf(bot, agentId)?.id
+      for (const request of list) {
+        if (request.status === 'pending' && request.connectorId === id && replacesCard(bot, request.sessionId, here)) { request.status = 'canceled'; request.settledAt = now }
+      }
       list.push({
         id: randomUUID(),
         ...(exec.callId ? { callId: exec.callId } : {}),
@@ -819,7 +834,7 @@ export function install(rt) {
       found.request.status = 'canceled'
       found.request.settledAt = Date.now()
       await rt.save()
-      await rt.deliver({ toId: found.botId, role: 'connector', text: `The user dismissed your request to connect ${entryFor(found.request.connectorId)?.name ?? found.request.connectorId}. Carry on without it, or tell the user what you cannot do without it.` }).catch(() => {})
+      await tell(found.botId, `The user dismissed your request to connect ${entryFor(found.request.connectorId)?.name ?? found.request.connectorId}. Carry on without it, or tell the user what you cannot do without it.`, found.request.sessionId)
       return true
     },
   }

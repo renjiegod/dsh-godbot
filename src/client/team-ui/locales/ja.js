@@ -1061,6 +1061,8 @@ export const JA = {
   "Only {name}": "{name} のみ",
   "Who may use it": "使用を許可する Bot",
   "Cancel the request": "リクエストをキャンセル",
+  "Asked in “{conversation}”": "「{conversation}」からのリクエスト",
+  "Asked in a closed conversation": "終了した会話からのリクエスト",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "このページは HTTPS ではありません。シークレットは暗号化されずにネットワークを流れます。",
   "Let {bot} use {name}?": "{bot} に {name} の使用を許可しますか？",
   "{name} needs a key": "{name} にはシークレットが必要です",
