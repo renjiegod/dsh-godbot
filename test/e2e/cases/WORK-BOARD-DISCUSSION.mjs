@@ -65,7 +65,8 @@ export default async function check({ makeHost, candidate, reportDir, note }) {
   const root = await until(async () => (await read()).entries.find(item => item.runs[0]?.state === 'answered'), 'Bot answer in discussion', 45000)
   assert.equal(root.runs[0].sessionId, assigned.execution.sessionId)
   assert.ok(Number.isSafeInteger(root.runs[0].turnId))
-  const discussionStyle = await drawer.locator('.wb-thread').first().evaluate(node => {
+  const threadWithAttachment = drawer.locator('.wb-thread').filter({ has: page.locator('[data-board-comment="' + root.id + '"]') })
+  const discussionStyle = await threadWithAttachment.evaluate(node => {
     const { color, fontSize, lineHeight } = getComputedStyle(node.querySelector('.wb-comment-body p'))
     const { backgroundColor, borderRadius } = getComputedStyle(node)
     return { color, fontSize, lineHeight, backgroundColor, borderRadius }

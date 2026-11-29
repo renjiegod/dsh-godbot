@@ -30,16 +30,26 @@ export default async function check({ makeHost, candidate, note }) {
   const title = 'LIFECYCLE_REQUEST verify the sample calculation'
   const childTitle = 'LIFECYCLE_CHILD verify the second addition'
   const independentTitle = 'Record the two verification cases for reuse'
+  const firstMilestone = 'The first sample calculation is ready to check.'
+  const childMilestone = 'I traced the verification to the second equation.'
   const revisedEvidence = 'Revised evidence: 2 + 5 equals 7 and 3 + 4 equals 7.'
   let release
   const gate = new Promise(resolve => { release = resolve })
   let sawGate = false
   let delegated = false
   let ask = true
+  let postedFirst = false
+  let postedChild = false
   let correctionStep = 0
   host.model.reply = async (body, call) => {
     const input = JSON.stringify(body.messages)
-    if (input.includes('LIFECYCLE_DISCUSSION')) return 'The delegated verification checked a second equation.'
+    if (input.includes('LIFECYCLE_DISCUSSION')) {
+      if (!postedChild) {
+        postedChild = true
+        return submit('work_progress', { text: childMilestone })
+      }
+      return 'The delegated verification checked a second equation.'
+    }
     if (input.includes(childTitle) && call.sessionId !== lead.id) return 'Verification evidence: 3 + 4 equals 7.'
     if (input.includes('LIFECYCLE_CORRECTION')) {
       correctionStep++
@@ -55,6 +65,10 @@ export default async function check({ makeHost, candidate, note }) {
       return 'Both checks are recorded on the work item.'
     }
     if (input.includes(title) && ask) {
+      if (!postedFirst) {
+        postedFirst = true
+        return submit('work_progress', { text: firstMilestone })
+      }
       sawGate = true
       await gate
       ask = false
@@ -81,6 +95,14 @@ export default async function check({ makeHost, candidate, note }) {
     assert.ok(host.model.calls.some(call => JSON.stringify(call.body.messages).includes(first.id)), 'the Bot received the card context')
     const link = host.page.getByRole('button', { name: new RegExp(first.id) }).first()
     await link.waitFor()
+    await link.click()
+    const detail = host.page.locator('.wb-detail')
+    await detail.getByRole('button', { name: /^(Discussion|讨论)$/ }).click()
+    const liveComment = detail.locator('.wb-comment').filter({ hasText: firstMilestone })
+    await liveComment.getByRole('button', { name: /Open execution conversation|打开执行会话/ }).waitFor()
+    assert.ok((await channel(host, 'board-discussion', { id: first.id })).entries.some(entry => entry.body === firstMilestone
+      && entry.activity === 'progress' && entry.author === lead.name && entry.conversation.sessionId === first.execution.sessionId))
+    await host.capture('board-live-bot-milestone')
     release()
     const waiting = await cardIn(first.id, 'waiting')
     const question = waiting.pending.find(item => item.type === 'question')
@@ -95,11 +117,18 @@ export default async function check({ makeHost, candidate, note }) {
       id: child.id, op: 'post', body: 'LIFECYCLE_DISCUSSION What did the verification cover?',
       requestId: 'lifecycle-child-comment',
     })
-    const reply = await until(async () => {
+    const replies = await until(async () => {
       const thread = await channel(host, 'board-discussion', { id: child.id, thread: discussion.commentId })
-      return thread.entries.find(entry => entry.body === 'The delegated verification checked a second equation.')
+      return thread.entries.some(entry => entry.body === 'The delegated verification checked a second equation.') && thread.entries
     }, 'the Bot answers the triggering comment')
-    assert.equal(reply.parentId, discussion.commentId)
+    const progress = replies.find(entry => entry.body === childMilestone)
+    const reply = replies.find(entry => entry.body === 'The delegated verification checked a second equation.')
+    assert.equal(progress?.activity, 'progress')
+    for (const entry of [progress, reply]) {
+      assert.equal(entry.parentId, discussion.commentId)
+      assert.equal(entry.author, worker.name)
+      assert.equal(entry.conversation.sessionId, childReview.execution.sessionId)
+    }
     const discussionRuns = await channel(host, 'board-runs', { id: child.id })
     assert.equal(discussionRuns.runs.find(run => run.commentId === discussion.commentId).sessionId, childReview.execution.sessionId)
     assert.equal((await inspect(child.id)).evidenceRevision, childReview.evidenceRevision)
@@ -153,6 +182,10 @@ export default async function check({ makeHost, candidate, note }) {
     const after = await inspect(first.id)
     assert.equal(after.lifecycleState, 'done')
     assert.equal(after.evidenceRevision, 2)
+    const history = (await channel(host, 'board-discussion', { id: first.id })).entries
+    assert.deepEqual(history.filter(entry => entry.activity === 'progress').map(entry => entry.body),
+      [firstMilestone, 'Both example calculations were verified.'])
+    assert.equal(history.filter(entry => entry.activity === 'reported').length, 2)
 
     const routeRequest = 'LIFECYCLE_ROUTE_REQUEST delegate an independent measurement'
     const routeChild = 'LIFECYCLE_ROUTE_CHILD measure the final distance'

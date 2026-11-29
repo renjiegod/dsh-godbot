@@ -5,6 +5,9 @@ export const commentLength = 8000
 export const commentFileLimit = 2 * 1024 * 1024
 export const commentFileCount = 5
 export const commentReactions = ['👍', '❤️', '🎉', '👀', '✅', '🙏']
+export const commentActivityLabels = {
+  started: 'Started work', progress: 'Progress update', blocked: 'Blocker', reported: 'Submitted for review',
+}
 
 // Scan only visible Markdown text. Code, links, URL labels and images are inert.
 function visibleText(tokens, visit) {

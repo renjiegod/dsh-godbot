@@ -808,6 +808,11 @@ export function apply(ctx, godbot) {
     // before the navigation so the Bot skin never flashes.
     openWorkSession: (anchor) => {
       actions.closeWorkBoard()
+      if (anchor.roomId && anchor.botId && anchor.sessionId && Number.isSafeInteger(anchor.turnId)) {
+        actions.openSession(anchor.roomId)
+        actions.showMemberWork(anchor.roomId, anchor.botId, { sessionId: anchor.sessionId, turn: anchor.turnId })
+        return
+      }
       if (anchor.botId && anchor.sessionId) return actions.openPart(anchor.botId,anchor.sessionId)
       const sessionId = anchor.sessionId ?? partFor(anchor.roomId)
       setPlain(false)

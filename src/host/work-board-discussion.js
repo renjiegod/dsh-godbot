@@ -4,7 +4,7 @@ import { runOrigin } from './run-origin.js'
 import { commentBody, BoardCommentStore, absentComment, changedComment, installCommentStore } from './work-board-comment-store.js'
 import { conversationHead } from './team-runtime/core/threads.js'
 import { restartInterrupted } from './team-runtime/shared/turn-outcome.js'
-import { runningBoardWork } from './work-board-runs.js'
+import { boardConversation, runningBoardWork } from './work-board-runs.js'
 import { accessOf, cardId } from './work-board-index.js'
 
 const workPrefix = 'board-comment/'
@@ -50,6 +50,8 @@ export class WorkBoardDiscussion {
     this.fingerprint = fingerprint
     installCommentStore(this.db)
     this.store = new BoardCommentStore(this.db)
+    this.commentRequest = this.db.prepare('SELECT * FROM board_comment_requests WHERE id=?')
+    this.recordRequest = this.db.prepare('INSERT INTO board_comment_requests VALUES(?,?,?,?)')
     this.run = this.db.prepare('SELECT * FROM board_comment_runs WHERE id=?')
     this.pending = this.db.prepare("SELECT id,number,bot_id FROM board_comment_runs WHERE state='queued' ORDER BY created,rowid LIMIT 24")
     // A durable DSH inbox or resumed turn may still answer an interrupted send.
@@ -71,6 +73,33 @@ export class WorkBoardDiscussion {
     this.rt.publishFeed?.('work-board-discussion', { id: cardId(number) })
   }
 
+  // The caller uses the same transaction as the work event. Internal receipt
+  // keys cannot collide with the client request IDs accepted by action().
+  appendActivity(row, execution, activity, { body = '', key, parent } = {}) {
+    const conversation = boardConversation(this.rt, execution)
+    if (!row?.summary || !conversation || !this.allowed(row).has(conversation.botId)) return
+    const receipt = key && JSON.stringify(['activity', row.number, conversation.botId, ...key])
+    const prior = receipt && this.commentRequest.get(receipt)
+    if (prior) return { id: prior.comment_id, replayed: true }
+    const id = this.store.insert(row.number, parent, {
+      botId: conversation.botId, conversation, activity, body: commentBody(body), quiet: true,
+    })
+    if (receipt) this.recordRequest.run(receipt, row.number, id, 'activity')
+    this.changed(row.number)
+    return { id }
+  }
+
+  progressThread(row, execution, live) {
+    const inputs = [live?.info, ...(live?.joined ?? []).map(item => item.info)]
+    const ids = new Set(inputs.map(info => info && (this.rt.workOf?.(info) ?? info.exchangeId)).filter(matchingWork))
+    const candidates = [...ids].map(id => this.run.get(id)).filter(run =>
+      run?.number === row.number && run.bot_id === execution.botId && run.turn_id === execution.turnId
+      && runningStates.has(run.state) && this.validSession(run, execution.sessionId))
+    if (candidates.length !== 1) return null
+    const parent = this.store.get(row.number, candidates[0].comment_id)
+    return parent && !parent.deleted ? parent : null
+  }
+
   async read(endpoint, req) {
     await this.board.warm()
     const row = this.checked(req)
@@ -87,7 +116,7 @@ export class WorkBoardDiscussion {
       throw new Error('操作需要有效的请求编号。')
     const { requestId, op } = req
     const digest = this.fingerprint(req)
-    const prior = this.db.prepare('SELECT * FROM board_comment_requests WHERE id=?').get(requestId)
+    const prior = this.commentRequest.get(requestId)
     if (prior) {
       if (prior.number !== row.number || prior.fingerprint !== digest)
         throw new Error('请求编号已用于另一项操作。')
@@ -179,7 +208,7 @@ export class WorkBoardDiscussion {
           store.update(current, { resolvedAt: req.resolved ? Date.now() : null, conclusionId: conclusion?.id ?? null })
         } else throw new Error('未知的评论操作。')
       }
-      this.db.prepare('INSERT INTO board_comment_requests VALUES(?,?,?,?)').run(requestId, row.number, id, digest)
+      this.recordRequest.run(requestId, row.number, id, digest)
     })
     this.changed(row.number)
     if (['post', 'edit', 'delete'].includes(op)) this.board.changed()
@@ -402,7 +431,7 @@ export class WorkBoardDiscussion {
       detail.fields?.description ? 'Task description:\n' + detail.fields.description.slice(0, 4000) : '',
       detail.criteria ? 'Acceptance criteria:\n' + detail.criteria.slice(0, 4000) : '',
       context.length ? 'Earlier comments for context:\n' + context.join('\n\n') : '',
-      'The user posted the following comment on the work item. Answer it here. Your reply will appear under this comment on the work board.',
+      'The user posted the following comment on the work item. Answer it here. Use work_progress to add a milestone or blocker under the comment while you work. Your reply will appear under this comment on the work board.',
       entry.body,
       entry.annotations?.length ? 'Quoted text and review notes:\n' + JSON.stringify(entry.annotations.map(({ quote, note }) => ({ quote, note }))) : '',
       files.length || images.length ? 'The user attached: ' + this.store.links(entry).map(file => file.name).join(', ') : '',
@@ -493,7 +522,8 @@ export class WorkBoardDiscussion {
     if (!answer) return this.update(id, 'unknown')
     const body = answer.length > commentLength ? answer.slice(0, commentLength - 1) + '…' : answer
     const reply = this.board.store.transaction(() => {
-      const commentId = this.store.insert(run.number, parent, { body, botId: run.bot_id })
+      const conversation = boardConversation(this.rt, { botId: run.bot_id, sessionId: run.session_id, turnId: run.turn_id })
+      const commentId = this.store.insert(run.number, parent, { body, botId: run.bot_id, conversation })
       this.db.prepare("UPDATE board_comment_runs SET reply_id=?,state='answered' WHERE id=?").run(commentId, id)
       return commentId
     })
