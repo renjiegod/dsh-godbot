@@ -1,8 +1,9 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync, realpathSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
+import { homedir } from 'node:os'
 import { basename, delimiter, dirname, join, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -89,24 +90,41 @@ async function freePort() {
 
 export class EnvironmentError extends Error {}
 
-export async function dshForPreviousArchive(archive, scratch) {
+// npm never changes a published version, so each baseline DSH is installed once
+// per machine and later suites reuse it instead of reaching the registry again.
+export const baselineDshCache = () => process.env.GODBOT_E2E_DSH_CACHE || join(homedir(), '.cache', 'dsh-godbot', 'e2e')
+const dshIn = prefix => join(prefix, 'node_modules', '.bin', process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
+function runsAs(prefix, version) {
+  try { return execFileSync(dshIn(prefix), ['--version'], { encoding: 'utf8', timeout: 30_000 }).trim().split('\n')[0].trim() === version } catch { return false }
+}
+
+export async function dshForPreviousArchive(archive) {
   const current = execFileSync(dsh, ['--version'], { encoding: 'utf8' }).trim()
   if (satisfiesDshRange(current, archive.pkg.engines?.dsh)) return dsh
   if (process.env.GODBOT_E2E_PREVIOUS_DSH) return process.env.GODBOT_E2E_PREVIOUS_DSH
   const version = verifiedDshVersion(archive.pkg)
   if (!version) throw new EnvironmentError('The upgrade baseline must declare a verified DSH version')
+  const cache = baselineDshCache()
+  const kept = join(cache, 'dsh-' + version)
+  if (runsAs(kept, version)) return dshIn(kept)
   const npm = findExecutable('npm')
   if (!npm) throw new EnvironmentError('npm is needed to install DSH ' + version + ' for the upgrade baseline')
-  const prefix = join(scratch, 'previous-dsh')
+  await mkdir(cache, { recursive: true, mode: 0o700 })
+  const staging = await mkdtemp(join(cache, '.dsh-' + version + '-'))
   try {
-    await run(npm, ['install', '--prefix', prefix, '--no-audit', '--no-fund', '@deepseek-ai/dsh@' + version],
+    await run(npm, ['install', '--prefix', staging, '--no-audit', '--no-fund', '@deepseek-ai/dsh@' + version],
       { timeout: 180_000, env: { ...process.env, CI: '1' } })
+    if (!runsAs(staging, version)) throw new Error('the installed dsh does not report ' + version)
+    // A broken copy is replaced; a suite that kept the same version meanwhile wins.
+    if (existsSync(kept) && !runsAs(kept, version)) await rm(kept, { recursive: true, force: true })
+    await rename(staging, kept).catch(error => { if (!runsAs(kept, version)) throw error })
   } catch (error) {
     throw new EnvironmentError('Could not install baseline DSH ' + version + ': ' + redact(error.stderr || error.message))
+  } finally {
+    await rm(staging, { recursive: true, force: true })
   }
-  const executable = join(prefix, 'node_modules', '.bin', process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
-  if (!existsSync(executable)) throw new EnvironmentError('The baseline DSH installation has no executable')
-  return executable
+  if (!runsAs(kept, version)) throw new EnvironmentError('The kept baseline DSH ' + version + ' does not run')
+  return dshIn(kept)
 }
 
 export async function openBrowser() {
