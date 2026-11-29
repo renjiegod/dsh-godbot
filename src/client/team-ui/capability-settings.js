@@ -178,6 +178,7 @@ export function BotCapabilitiesCard({ bot, roster, actions, run, Card, SwitchRow
       label: item.name,
       hint: attached.has(item.name) ? statusText(statuses[item.name]) : undefined,
       on: attached.has(item.name),
+      disabled: roster.readOnly,
       onChange: enabled => void run(actions.setBotCapability(bot.id, item.name, enabled)),
     })))
 }

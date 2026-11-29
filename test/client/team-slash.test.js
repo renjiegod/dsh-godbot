@@ -10,18 +10,18 @@ function setup(load) {
     { name: 'model', description: 'Choose a model', kind: 'terminal' },
     { name: 'login', description: 'Sign in', kind: 'terminal' },
   ]
-  const submissions = [], settings = [], loads = []
+  const submissions = [], details = [], loads = []
   const source = teamSlashSource({ getSnapshot: () => snapshot }, {
-    openSettings: (...args) => settings.push(args),
+    openBotDetails: id => details.push(id),
   }, {
     slashCommands: async req => { loads.push(req); return load ? load() : commands },
     runSlash: async req => { submissions.push(req) },
   })
-  return { bot, commands, snapshot, source, submissions, settings, loads, session: { sessionId: bot.sessionId } }
+  return { bot, commands, snapshot, source, submissions, details, loads, session: { sessionId: bot.sessionId } }
 }
 
 test('the DSH slash source lists, filters, claims and submits only the selected native Bot', async () => {
-  const { bot, source, session, submissions, settings, loads } = setup()
+  const { bot, source, session, submissions, details, loads } = setup()
   const token = { query: 'ver', position: 'leading' }
   assert.deepEqual(await source.candidates({ sessionId: 'group' }, token), [])
   assert.deepEqual(await source.candidates({ sessionId: 'first' }, token), [])
@@ -37,7 +37,7 @@ test('the DSH slash source lists, filters, claims and submits only the selected 
   assert.ok(submissions[0].requestId)
   const model = source.matchSpace(session, '/model')
   await model.claim.submit('', null, [])
-  assert.deepEqual(settings, [['bots', bot.id]])
+  assert.deepEqual(details, [bot.id])
   const login = await source.matchEnter(session, '/login', undefined, { attachments: 0 })
   assert.equal((await login.claim.submit('', null, [])).kind, 'error')
   assert.equal(submissions.length, 1)
@@ -59,14 +59,14 @@ test('a late response never paints commands for a changed agent or project', asy
 })
 
 test('pasted lines and resumed chips resolve model for this Bot ahead of the DSH model command', async () => {
-  const { source, session, settings } = setup()
+  const { source, session, details } = setup()
   const dsh = { adjudicate: () => 'handled', resolveClaim: () => 'dsh' }
   const controller = { ...dsh }
   const close = bindTeamSlashSource(controller, source, session.sessionId)
   const closeMirror = bindTeamSlashSource(controller, source, session.sessionId)
   closeMirror()
   await (await controller.adjudicate('/model', undefined, {})).claim.submit('', null, [])
-  assert.deepEqual(settings, [['bots', 'first']])
+  assert.deepEqual(details, ['first'])
   assert.equal((await controller.resolveClaim('/model')).name, 'model')
   assert.equal(await controller.adjudicate('/scheduled-task'), 'handled')
   close()

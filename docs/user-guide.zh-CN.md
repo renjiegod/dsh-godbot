@@ -101,7 +101,7 @@
 
 ### 给 Bot 分配任务
 
-打开 **设置 → 任务板 → 分配任务**，选择当前 Bot 团队中的负责人，填写任务和验收条件。派工会送入该 Bot 的实际私聊。点击任务上的 Bot 名称可打开对应会话；Bot 回复后，在任务板查看证据、验收或退回。Bot 的名称、模型、账号和工作目录统一在 Bot 设置中维护。
+打开 **设置 → 任务板 → 分配任务**，选择当前 Bot 团队中的负责人，填写任务和验收条件。派工会送入该 Bot 的实际私聊。点击任务上的 Bot 名称可打开对应会话；Bot 回复后，在任务板查看证据、验收或退回。点击聊天顶部的 Bot 名称，打开详情并编辑名称、模型、账号或工作目录。
 
 ### 在工作看板跟进任务
 
@@ -332,7 +332,7 @@ slot-ssh a -- findmnt --mountpoint /mnt/godbot-shared/project-b -n -o TARGET,FST
 ```
 
 1. 在该账号的 `workspaces` 追加一项。宿主路径填写真实绝对路径；guest 路径、`filesystem` 和 `source` 填写 `findmnt` 在**精确挂载点**读回的值。只读项目在 Lima 设置 `writable: false`，确认 guest 显示 `ro` 后将清单设为 `readOnly: true`。
-2. 运行 `godbot sandbox list` 核对，然后在 Bot 设置中选择该目录。Host 每次启动都会核对 guest 机器身份、用户、挂载点、文件系统、来源和读写属性；路径未登记、挂载缺失或身份变化会在启动时报错。
+2. 运行 `godbot sandbox list` 核对，然后在 **Bot 详情 → 运行环境** 中选择该目录。Host 每次启动都会核对 guest 机器身份、用户、挂载点、文件系统、来源和读写属性；路径未登记、挂载缺失或身份变化会在启动时报错。
 3. 多个账号协作时，可以导出同一宿主项目供读取。并行修改代码时，为各账号分别导出独立 checkout。普通 Git linked worktree 的 `.git` 文件可能引用宿主的公共 Git 目录，guest 需要独立执行 Git 命令时请使用独立 clone。宿主项目之外的目录始终按单独授权处理。参考：[Lima 文件系统挂载](https://lima-vm.io/docs/config/mount/#virtiofs)
 
 设计与验收细节见 [MULTI_ACCOUNT_DESIGN.md](../MULTI_ACCOUNT_DESIGN.md) 和 [MULTI_ACCOUNT_ACCEPTANCE.md](../MULTI_ACCOUNT_ACCEPTANCE.md)。

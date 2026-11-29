@@ -7,7 +7,7 @@ import { botState, BotMark, BotAvatar } from './mark.js'
 import { GlobeIcon, Favicon, PanelMenu, menuItemFor } from './browser-pane.js'
 import { drawerMenuKeys } from './side-model.js'
 import { useEscape } from './overlay-hooks.js'
-import { BotSettingsForm, InlineText } from './bot-settings.js'
+import { BotAvatarControl, BotManagementSettings, BotRuntimeSettings, InlineText } from './bot-settings.js'
 import { GroupSettingsForm, GroupTodos, ROOM_MODES, roomSubtitle, shownMode } from './group-settings.js'
 import { ModelMenu, modelOf } from './model-menu.js'
 import { FolderMenu } from './folder-menu.js'
@@ -19,7 +19,7 @@ import { canSetGoal, goalView, hasGoalAdmin } from './goal.js'
 import { PermissionPicker, presetDanger, presetName } from './permission-picker.js'
 import { TaskBoard } from './task-board.js'
 import { BotConnectors } from './connectors.js'
-import { ComputerView, ComputerDrawerPane } from './computer.js'
+import { ComputerDrawerPane } from './computer.js'
 import { NewSessionButton } from './new-session.js'
 import { sessionLabel, sessionMeta, sessionTime, useBotSessionRows, worksInBackground } from './bot-sessions.js'
 import { CopyIdButton, SessionIdLine } from './copy-id.js'
@@ -50,10 +50,12 @@ const EMPTY_TABS = { ids: [], active: null }
 function PermissionRow({ bot, roster, actions, run }) {
   const catalog = roster.permissions
   if (!catalog?.options?.length) return null
+  const saved = bot.permission ?? catalog.defaultPreset
   return h('div', { className: 'bt-drawer-permission' },
     h('div', { className: 'bt-section-title' }, t('Permissions')),
     // A Bot without its own preset may run on another one set in DSH, so its first pick always applies.
-    h(PermissionPicker, { catalog, saved: bot.permission ?? catalog.defaultPreset, repick: bot.permission === undefined, onPick: permission => run(actions.updateBot(bot.id, { permission })) }))
+    roster.readOnly ? h('span', null, presetName(saved, catalog))
+      : h(PermissionPicker, { catalog, saved, repick: bot.permission === undefined, onPick: permission => run(actions.updateBot(bot.id, { permission })) }))
 }
 
 // The current part's turns, speed, cache hits and context. They settle when a turn of the
@@ -300,13 +302,11 @@ export function DetailsDrawer(props) {
 }
 
 function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, roster, actions, close, useSessions, useSessionStatus, useActivity, useWork, useBrowserTabs, useBrowserPages, useComputer }) {
-  const owner = roster.byId[sessionId]
-  const part = owner ? currentPart(owner) : sessionId
-  const isMainBot = isMainOf(roster, owner?.id)
-  const [tab, setTab] = useState('details')
+  const bot = roster.byId[sessionId]
+  const part = bot ? currentPart(bot) : sessionId
   const room = roster.roomsById[sessionId]
-  // The info pane swaps its overview for the Bot or group settings view in place.
-  const [view, setView] = useState(startTab === 'settings' && (owner || room) ? 'settings' : 'overview')
+  const tab = startTab === 'browser' || startTab === 'computer' ? startTab : 'details'
+  const [view, setView] = useState(startTab === 'settings' && room ? 'settings' : 'overview')
   const [editing, setEditing] = useState(Boolean(startRenaming && (roster.byId[sessionId] || roster.roomsById[sessionId])))
   const [draftName, setDraftName] = useState(roster.byId[sessionId]?.name ?? (roster.roomsById[sessionId]?.named ? roster.roomsById[sessionId].name : ''))
   const [copied, setCopied] = useState(false)
@@ -319,7 +319,6 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
   else if (last.current.tab !== tab) last.current = { view, tab, move: 'tab' }
   const move = last.current.move
   const side = move === 'tab' ? undefined : move
-  const bot = owner
   const running = useSessionStatus(map => map.get(part)?.running === true)
   // Its current part works while work it started goes on with no turn running.
   const background = useWork?.(work => worksInBackground(roster, work.turns, part)) === true
@@ -335,15 +334,15 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
       setTimeout(() => setCopied(false), 1600)
     })
   }
-  const errorLine = error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, error) : null
-  if ((bot || room) && view === 'settings') {
+  const errorLine = error ? h('div', { className: 'bt-error bt-drawer-error', role: 'alert' }, error) : null
+  if (room && view === 'settings') {
     return [
       h('div', { key: 'head', className: 'bt-subhead', 'data-move': move },
         h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': t('Back to details'), onClick: () => setView('overview') }, h(ChevronLeftIcon)),
-        h('span', { className: 'bt-subhead-title' }, bot ? t('Settings') : t('Group settings')),
+        h('span', { className: 'bt-subhead-title' }, t('Group settings')),
         hasStrip ? null : h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': t('Close details'), onClick: close }, h(CloseIcon))),
       h('div', { key: 'set-body', className: 'bt-drawer-body bt-set-body', 'data-move': move }, errorLine,
-        bot ? h(BotSettingsForm, { bot, roster, actions, run }) : h(GroupSettingsForm, { room, roster, actions, run, onDeleted: close })),
+        h(GroupSettingsForm, { room, roster, actions, run, onDeleted: close })),
     ]
   }
   // The `···` button holds Browser, a new side chat, and DSH's right-column
@@ -356,7 +355,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
     canFiles: actions.canOpenFiles?.() === true,
   }).map(key => menuItemFor(key, actions, sessionId))
   const top = h('div', { className: 'bt-drawer-top', 'data-move': side },
-    bot || room ? h('button', { type: 'button', className: 'bt-round', 'aria-label': bot ? t('Edit Bot') : t('Group settings'), title: bot ? t('Edit Bot') : t('Group settings'), 'data-info-row': 'settings', onClick: () => setView('settings') }, h(GearIcon)) : null,
+    room ? h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Group settings'), title: t('Group settings'), 'data-info-row': 'settings', onClick: () => setView('settings') }, h(GearIcon)) : null,
     more.length > 0 ? h('span', { 'data-info-row': 'more' }, h(PanelMenu, { items: more, className: 'bt-round', 'aria-label': t('More') })) : null,
     bot || room ? h('button', { type: 'button', className: 'bt-round', 'aria-label': copied ? t('Copied conversation') : t('Share conversation'), title: copied ? t('Copied') : t('Copy conversation as Markdown'), onClick: share }, copied ? h('span', { key: 'copied', className: 'bt-pop-in' }, '✓') : h(ShareIcon)) : null,
     hasStrip ? null : h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Close details'), onClick: close }, h(CloseIcon)))
@@ -374,13 +373,16 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
     if (room) await run(actions.updateRoom(room.id, { name: next }))
   }
   const subtitle = bot ? undefined : roomSubtitle(room, roster)
+  const mark = bot ? h(BotAvatar, { bot, size: 64, state: botState(running || background, doing, roster.questions?.[part] !== undefined),
+    main: isMainOf(roster, bot.id), badge: false, gaze: true, pokeable: true }) : null
+  const model = bot ? modelOf(bot, roster) : undefined
   // Tab sets: a 1:1 Bot has Details, Browser and Computer; a group has only Details.
   const tabs = bot ? ['details', 'browser', 'computer'] : ['details']
   return [h(Fragment, { key: 'top' }, top),
     h('div', { key: 'id', className: 'bt-drawer-id', 'data-move': side },
-      bot ? h(BotAvatar, { bot, size: 64, state: botState(running || background, doing, roster.questions?.[part] !== undefined), main: isMainBot, badge: false, gaze: true, pokeable: true })
+      bot ? (roster.readOnly ? mark : h(BotAvatarControl, { bot, actions, run }, mark))
         : h(MemberPile, { room, roster }),
-      editing
+      bot && roster.readOnly ? h('span', { className: 'bt-drawer-name' }, current) : editing
         ? h('input', {
             className: 'bt-drawer-name-input', autoFocus: true, value: draftName, 'aria-label': bot ? t('Bot name') : t('Group name'),
             placeholder: room ? t('Name after members') : undefined,
@@ -396,18 +398,19 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
       h(SessionIdLine, { id: part, className: 'bt-drawer-sid' })),
     tabs.length > 1 ? h('div', { key: 'tabs', ref: glide.box, className: 'bt-tabs', role: 'tablist', 'data-move': side },
       h('span', { ref: glide.thumb, className: 'bt-thumb', 'aria-hidden': true }),
-      tabs.map(key => h('button', { key, type: 'button', role: 'tab', className: 'bt-tab', 'aria-selected': tab === key, onClick: () => setTab(key) }, t(TAB_LABELS[key])))) : null,
+      tabs.map(key => h('button', { key, type: 'button', role: 'tab', className: 'bt-tab', 'aria-selected': tab === key, onClick: () => actions.showDetails(sessionId, key) }, t(TAB_LABELS[key])))) : null,
     h('div', { key: `body:${tab}`, className: 'bt-drawer-body', 'data-move': move },
       errorLine,
-      bot && tab === 'details' ? h('button',{type:'button',className:'bt-soft',onClick:()=>actions.openWorkBoard({filters:{owner:bot.id}})},t('View Bot work')) : null,
       room && tab === 'details' ? h(GroupOverview, { room, roster, actions, usage, useWork, openSettings: () => setView('settings') }) : null,
       bot && tab === 'computer' ? h(ComputerDrawerPane, { bot, sessionId, roster, actions, run, hooks: { useComputer } }) : null,
       bot && tab === 'details' ? [
+        h('button', { key: 'work', type: 'button', className: 'bt-soft', onClick: () => actions.openWorkBoard({ filters: { owner: bot.id } }) }, t('View Bot work')),
         h(RunStats, { key: 'stats', bot, part, actions }),
         h('div', { key: 'model', className: 'bt-drawer-model' },
           h('div', { className: 'bt-section-title' }, t('Model')),
-          h(ModelMenu, { bot, roster, actions, run, wide: true, inline: true }),
-          modelOf(bot, roster) ? null : h('div', { className: 'bt-note' }, t('Pick a model and {name} can start.', { name: bot.name })),
+          roster.readOnly ? h('span', null, model?.name ?? t('No model picked yet')) : h(ModelMenu, { bot, roster, actions, run, wide: true, inline: true }),
+          !roster.readOnly && !model ? h('div', { className: 'bt-note' }, t('Pick a model and {name} can start.', { name: bot.name })) : null,
+          model && !model.served && roster.models?.length > 0 ? h('div', { className: 'bt-note' }, t('This model is not available now. Pick another one.')) : null,
         ),
         h(BotSessions, { key: 'sessions', bot, part, run, useSessions, actions, roster }),
         h(PermissionRow, { key: 'permission', bot, roster, actions, run }),
@@ -415,7 +418,8 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
         actions.godbot.connectorTools(bot),
         h('div', { key: 'folder', className: 'bt-drawer-model' },
           h('div', { className: 'bt-section-title' }, t('Working folder')),
-          h(FolderMenu, { value: bot.workDir, actions, run, wide: true, onPick: workDir => run(actions.updateBot(bot.id, { workDir })) })),
+          h(FolderMenu, { value: bot.workDir, actions, run, wide: true, disabled: roster.readOnly, onPick: workDir => run(actions.updateBot(bot.id, { workDir })) })),
+        h(BotRuntimeSettings, { key: 'runtime', bot, roster, actions, run }),
         roster.readOnly
           ? (bot.instructions ? h(About, { key: `about:${bot.id}`, text: bot.instructions }) : null)
           : h(About, {
@@ -426,6 +430,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
         usage ? h('div', { key: 'usage' }, h('div', { className: 'bt-section-title' }, t('Usage')),
           h('div', { className: 'bt-kv' }, h('span', null, bot.name), h('span', null, usage))) : null,
         h(ScheduleSummary, { key: 'routines', bot, actions }),
+        h(BotManagementSettings, { key: 'manage', bot, roster, actions, run, onDeleted: () => actions.closePanel(bot.id) }),
       ] : null,
       bot && tab === 'browser' ? (actions.godbot?.browserDrawerPane
         ? actions.godbot.browserDrawerPane(bot, sessionId, roster, actions, { useBrowserTabs, useBrowserPages })

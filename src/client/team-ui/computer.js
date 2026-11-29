@@ -85,22 +85,8 @@ export function ComputerPage({ roster, actions, run, Section, Row, Switch }) {
   ]
 }
 
-// The Bot's own card in its settings: its level and the apps the user Always allows.
-export function BotComputerCard({ bot, roster, actions, run, Card, Row }) {
-  const computer = roster.computer ?? { enabled: false }
-  const apps = Object.entries(bot.computer?.apps ?? {})
-  return h(Card, { title: t('Control') },
-    !computer.enabled
-      ? h(Row, { label: t('Computer use') }, h('span', { className: 'bt-muted' }, t('Off in Settings → Computer use')))
-      : [
-          h(Row, { key: 'level', label: t('Computer use'), hint: providerWorks(computer.provider ?? { state: 'loading' }) ? undefined : t('Bots get no computer tools until the provider is ready.') }, h(LevelPicker, { bot, actions, run })),
-          apps.map(([key, app]) => h(Row, { key, label: app.name },
-            h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerRevokeApp(bot.id, key)) }, t('Revoke')))),
-        ])
-}
-
 // The drawer's Computer page: what the Bot does on the computer right now.
-export function ComputerView({ bot, actions, hooks }) {
+function ComputerView({ bot, actions, hooks }) {
   const live = hooks.useComputer?.(map => map) ?? {}
   const entry = live.bots?.[bot.id] ?? { state: 'idle', steps: [] }
   const [shot, setShot] = useState(null)
