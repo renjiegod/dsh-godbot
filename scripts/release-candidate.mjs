@@ -59,10 +59,13 @@ export function tagVersion(tag) {
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 
+// A release builds the same on any machine: in CI's locale and time zone, whatever the release machine's are.
+export const BUILD_ENV = { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8', TZ: 'UTC' }
+
 /** What a release command runs, its output shown as it comes; tests pass their own. */
 const runStep = (file, args, { cwd, env } = {}) => {
   console.error(`$ ${file} ${args.join(' ')}`)
-  execFileSync(file, args, { cwd, env: env ? { ...process.env, ...env } : process.env, stdio: ['ignore', 'inherit', 'inherit'] })
+  execFileSync(file, args, { cwd, env: { ...process.env, ...BUILD_ENV, ...env }, stdio: ['ignore', 'inherit', 'inherit'] })
 }
 const readCommand = (file, args, { cwd } = {}) => execFileSync(file, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
