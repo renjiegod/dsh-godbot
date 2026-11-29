@@ -91,7 +91,7 @@ function BotUsageButton({ bot, actions }) {
     h('button', {
       type: 'button', className: 'bt-icon-btn gb-usage-button', title: label,
       'aria-label': label, 'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => setOpen(true),
-    }, h(GaugeIcon), h('span', { className: 'gb-usage-label' }, t('Usage'))),
+    }, h(GaugeIcon)),
     open ? createPortal(h(GodbotModal, {
       title: label, close: () => setOpen(false), closeLabel: t('Close'), dismissOnBackdrop: true,
     }, actions.godbot.botAgentUsage({ botId: bot.id, openAll: () => {

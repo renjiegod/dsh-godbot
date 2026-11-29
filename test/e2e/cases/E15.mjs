@@ -183,7 +183,8 @@ else {
   const usageName = /^(Metered team Bot 的本地 Agent 用量|Metered team Bot.s local agent usage)$/u
   const usageButton = page.locator('.gb-chat-tools').getByRole('button',{name:usageName})
   const dialog = page.getByRole('dialog',{name:usageName})
-  await usageButton.locator('.gb-usage-label').waitFor()
+  await usageButton.waitFor()
+  assert.equal(await usageButton.locator('.gb-usage-label').count(),0)
   await host.capture('conversation-usage-button')
   await usageButton.click()
   assert.equal(page.url(),conversationUrl)
@@ -233,7 +234,6 @@ else {
 
   const desktop = page.viewportSize()
   await page.setViewportSize({width:390,height:844})
-  await usageButton.locator('.gb-usage-label').waitFor({state:'hidden'})
   await usageButton.click()
   await total.waitFor()
   assert.ok(await view.evaluate(node=>node.scrollWidth<=node.clientWidth),'the Bot usage view fits at phone width')
