@@ -21289,6 +21289,7 @@ var glyphs = {
     "M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"
   ],
   inbox: ["M4 13l3-8h10l3 8v6H4z", "M4 13h4l2 3h4l2-3h4"],
+  board: ["M4 5h16v14H4z", "M9.5 5v14", "M14.5 5v14"],
   task: ["M8 4h11v16H5V7", "m7 12 2 2 4-4"],
   clock: ["M12 7v5l3 2", "M21 12a9 9 0 11-18 0 9 9 0 0118 0Z"],
   sparkle: ["M10 4.5l1.7 4.3 4.3 1.7-4.3 1.7L10 16.5l-1.7-4.3L4 10.5l4.3-1.7Z", "M17.5 14v6M14.5 17h6"]
@@ -44312,13 +44313,6 @@ function TeamSidebar(props) {
     top,
     wideContent ? (0, import_react47.createElement)(UpdateNotice, { wide: true, useUpdate: props.useUpdate, actions, dismissedUpdate, dismissUpdate }) : null,
     actions.godbot.navigation(wideContent, roster, actions),
-    (0, import_react47.createElement)("button", {
-      type: "button",
-      className: wideContent ? "bt-set-row" : "bt-round",
-      title: t("Work board"),
-      "aria-label": t("Work board"),
-      onClick: () => actions.openWorkBoard()
-    }, (0, import_react47.createElement)("span", { "aria-hidden": true }, "▤"), wideContent ? t("Work board") : null),
     wideContent && roster.readOnly ? (0, import_react47.createElement)("div", { className: "bt-hint bt-read-only", role: "status" }, hostText(roster.readOnly)) : null,
     (0, import_react47.createElement)(
       "div",
@@ -51763,7 +51757,7 @@ function BotUsageButton({ bot, actions }) {
       "aria-haspopup": "dialog",
       "aria-expanded": open,
       onClick: () => setOpen(true)
-    }, (0, import_react66.createElement)(GaugeIcon), (0, import_react66.createElement)("span", { className: "gb-usage-label" }, t("Usage"))),
+    }, (0, import_react66.createElement)(GaugeIcon)),
     open ? (0, import_react_dom10.createPortal)((0, import_react66.createElement)(GodbotModal, {
       title: label2,
       close: () => setOpen(false),
@@ -74215,8 +74209,9 @@ function WorkspaceInbox({ client, onWork }) {
 var workspace_actions_default = ".gb-workspace-actions {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex: none;\n  padding-block: 4px 8px;\n  border-bottom: 1px solid var(--bt-line);\n}\n.gb-workspace-actions .gb-workspace-action {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: none;\n  width: 34px;\n  height: 34px;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n}\n.gb-workspace-actions .gb-workspace-action:hover { background: var(--bt-hover); color: var(--bt-ink); }\n.gb-workspace-action:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }\n.gb-workspace-actions .gb-automation-shortcut {\n  background: var(--bt-hover);\n  color: var(--bt-ink);\n}\n.gb-workspace-actions .gb-automation-shortcut:hover { background: var(--bt-active); }\n.gb-workspace-actions[data-rail] {\n  flex-direction: column;\n  padding-block: 0 4px;\n  border-bottom: 0;\n}\n";
 
 // src/client/workspace-actions.js
-function WorkspaceActions({ wide, client, onAutomation, onBack, onWork }) {
+function WorkspaceActions({ wide, client, onAutomation, onBack, onWorkBoard, onWork }) {
   const automation = t("Automation");
+  const workBoard = t("Work board");
   return (0, import_react124.createElement)(
     "nav",
     {
@@ -74235,6 +74230,13 @@ function WorkspaceActions({ wide, client, onAutomation, onBack, onWork }) {
     }, (0, import_react124.createElement)(Icon, { name: "clock", size: 17 })),
     (0, import_react124.createElement)(RemoteComputersButton, { client }),
     (0, import_react124.createElement)(WorkspaceInbox, { client, onWork }),
+    onWorkBoard ? (0, import_react124.createElement)("button", {
+      type: "button",
+      className: "gb-workspace-action",
+      title: workBoard,
+      "aria-label": workBoard,
+      onClick: onWorkBoard
+    }, (0, import_react124.createElement)(Icon, { name: "board", size: 17 })) : null,
     (0, import_react124.createElement)("button", {
       type: "button",
       className: "gb-workspace-action",
@@ -77635,18 +77637,6 @@ button.gb-bot-model:focus-visible,
   pointer-events: auto;
 }
 .gb-chat-tools > .bt-icon-btn svg, .gb-chat-tools .gb-native-button svg { width: 17px; height: 17px; }
-.gb-usage-label { display: none; }
-@container (width > 560px) {
-  .gb-chat-tools > .gb-usage-button {
-    display: inline-flex;
-    width: auto;
-    gap: 5px;
-    padding-inline: 8px;
-    font: 500 12px/16px var(--bt-font);
-    white-space: nowrap;
-  }
-  .gb-usage-label { display: inline; }
-}
 .gb-chat-tools .bt-pmenu-pop { pointer-events: auto; }
 .gb-chat-tools > .bt-icon-btn:hover, .gb-chat-tools .gb-native-button:hover,
 .gb-chat-tools .gb-native-button[aria-expanded=true] { background: var(--bt-hover); color: var(--bt-ink); }
@@ -77894,6 +77884,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
         wide,
         onAutomation: () => actions.openSettings("automation"),
         onBack: navigation.back,
+        onWorkBoard: () => actions.openWorkBoard(),
         onWork: () => actions.openWorkBoard({ filters: { tab: "mine" } })
       });
     }

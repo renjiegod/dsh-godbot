@@ -225,18 +225,6 @@ button.gb-bot-model:focus-visible,
   pointer-events: auto;
 }
 .gb-chat-tools > .bt-icon-btn svg, .gb-chat-tools .gb-native-button svg { width: 17px; height: 17px; }
-.gb-usage-label { display: none; }
-@container (width > 560px) {
-  .gb-chat-tools > .gb-usage-button {
-    display: inline-flex;
-    width: auto;
-    gap: 5px;
-    padding-inline: 8px;
-    font: 500 12px/16px var(--bt-font);
-    white-space: nowrap;
-  }
-  .gb-usage-label { display: inline; }
-}
 .gb-chat-tools .bt-pmenu-pop { pointer-events: auto; }
 .gb-chat-tools > .bt-icon-btn:hover, .gb-chat-tools .gb-native-button:hover,
 .gb-chat-tools .gb-native-button[aria-expanded=true] { background: var(--bt-hover); color: var(--bt-ink); }
@@ -447,8 +435,14 @@ function mountProduct(ctx, client, navigation, target, ready) {
     },
     navigation(wide, latest, actions) {
       roster = latest
-      return h(WorkspaceActions, { client, wide, onAutomation: () => actions.openSettings('automation'), onBack: navigation.back,
-        onWork:()=>actions.openWorkBoard({filters:{tab:'mine'}}) })
+      return h(WorkspaceActions, {
+        client,
+        wide,
+        onAutomation: () => actions.openSettings('automation'),
+        onBack: navigation.back,
+        onWorkBoard: () => actions.openWorkBoard(),
+        onWork: () => actions.openWorkBoard({ filters: { tab: 'mine' } }),
+      })
     },
   }
   const fiber = ctx.plugin({
