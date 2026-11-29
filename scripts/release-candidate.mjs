@@ -11,7 +11,11 @@
 //   node scripts/release-candidate.mjs describe <tgz> --commit <sha> [--run-url <url>]
 //   node scripts/release-candidate.mjs verification <report.json> --candidate <candidate.json> [--rerun <report.json> ...]
 //   node scripts/release-candidate.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag]
-//   node scripts/release-candidate.mjs readback --repo <owner/name> --tag <vX.Y.Z> [--candidate <candidate.json>]
+//   node scripts/release-candidate.mjs readback --repo <owner/name> --tag <vX.Y.Z> [--candidate <candidate.json>] [--no-download]
+//
+// A failed check exits 1. A command that could not finish for another reason,
+// such as GitHub not answering or a download cut short, exits 75 (EX_TEMPFAIL):
+// the release tool runs such a readback again.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -236,8 +240,12 @@ export function readbackNet({ token = null, fetch: fetchImpl = globalThis.fetch 
  * Read a published release back the way an installed Godbot finds and checks it
  * (update-release.js): the newest release must be `tag`, and its archive must
  * download with the candidate's SHA-256, version and Host build ID.
+ *
+ * With `download: false` the release is found the same way and its record must
+ * state the candidate's SHA-256 and size, but the archive is not downloaded: for
+ * a later check of a release whose archive was already read back in full.
  */
-export async function readback({ repo, tag, candidate = null, net = readbackNet({ token: process.env.GH_TOKEN || process.env.GITHUB_TOKEN || null }), log = message => console.error(message) }) {
+export async function readback({ repo, tag, candidate = null, download = true, net = readbackNet({ token: process.env.GH_TOKEN || process.env.GITHUB_TOKEN || null }), log = message => console.error(message) }) {
   const version = tagVersion(tag)
   const found = await newestRelease({ repo, name: NAME, prerelease: version.includes('-'), net })
   if (!found) fail(`No published ${NAME} release is visible to installed Godbots`)
@@ -249,14 +257,22 @@ export async function readback({ repo, tag, candidate = null, net = readbackNet(
     candidate = JSON.parse(await net.text(record.browser_download_url))
   }
   if (found.asset.sha256 !== candidate.archive?.sha256) fail(`${tag} offers the archive ${found.asset.sha256}, not the verified ${candidate.archive?.sha256}`)
+  const authenticated = () => net.state?.authenticated === true
+  const tokenNote = () => authenticated() ? ' (release list read with a token: anonymous API calls were rate-limited)' : ''
+  if (!download) {
+    if (found.asset.size !== candidate.archive.size) fail(`${tag} lists ${found.asset.name} at ${found.asset.size ?? 'no'} bytes, not the verified ${candidate.archive.size}`)
+    const result = { tag, version, sha256: found.asset.sha256, size: found.asset.size, buildId: candidate.buildId, url: found.asset.url, notesUrl: found.notesUrl, authenticated: authenticated(), downloaded: false }
+    log(`Checked ${tag} as installed Godbots find it: ${found.asset.name} is listed with ${found.asset.sha256} and ${found.asset.size} bytes; not downloaded${tokenNote()}`)
+    return result
+  }
   const dir = mkdtempSync(join(tmpdir(), 'godbot-readback-'))
   try {
     const path = await downloadArchive({ dir, name: NAME, version, asset: found.asset, net })
     const archive = await inspectArchive(path)
     if (archive.version !== version) fail(`The downloaded archive holds ${archive.version}, not ${version}`)
     if (archive.buildId !== candidate.buildId) fail(`The downloaded archive's Host build ID ${archive.buildId} is not the candidate's ${candidate.buildId}`)
-    const result = { tag, version, sha256: archive.sha256, size: found.asset.size, buildId: archive.buildId, url: found.asset.url, notesUrl: found.notesUrl, authenticated: net.state?.authenticated === true }
-    log(`Read back ${tag} as installed Godbots see it: ${found.asset.name} ${archive.sha256}, build ${archive.buildId}${result.authenticated ? ' (release list read with a token: anonymous API calls were rate-limited)' : ''}`)
+    const result = { tag, version, sha256: archive.sha256, size: found.asset.size, buildId: archive.buildId, url: found.asset.url, notesUrl: found.notesUrl, authenticated: authenticated(), downloaded: true }
+    log(`Read back ${tag} as installed Godbots see it: ${found.asset.name} ${archive.sha256}, build ${archive.buildId}${tokenNote()}`)
     return result
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -265,12 +281,27 @@ export async function readback({ repo, tag, candidate = null, net = readbackNet(
 
 const readJson = file => JSON.parse(readFileSync(resolve(file), 'utf8'))
 
+/**
+ * The exit status for an error: 1 when a check failed or the command was used
+ * wrongly, which another try will not change; 75 (EX_TEMPFAIL) for anything else,
+ * such as GitHub not answering or a download cut short, which may pass on another try.
+ */
+export const exitCode = error => error instanceof ReleaseError ? 1 : 75
+
+function options(rest) {
+  try {
+    return parseArgs({ args: rest, allowPositionals: true, options: {
+      commit: { type: 'string' }, 'run-url': { type: 'string' }, candidate: { type: 'string' }, rerun: { type: 'string', multiple: true },
+      repo: { type: 'string' }, tag: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'before-tag': { type: 'boolean' }, 'no-download': { type: 'boolean' },
+    } })
+  } catch (error) {
+    fail(error.message)
+  }
+}
+
 export async function main(argv) {
   const [command, ...rest] = argv
-  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
-    commit: { type: 'string' }, 'run-url': { type: 'string' }, candidate: { type: 'string' }, rerun: { type: 'string', multiple: true },
-    repo: { type: 'string' }, tag: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'before-tag': { type: 'boolean' },
-  } })
+  const { values, positionals } = options(rest)
   const print = value => process.stdout.write(JSON.stringify(value, null, 2) + '\n')
   const need = (value, flag) => value ?? fail(`${command} needs ${flag}`)
   switch (command) {
@@ -283,7 +314,7 @@ export async function main(argv) {
       return print({ ...result, sha256: candidate.archive.sha256, buildId: candidate.buildId, commit: candidate.commit })
     }
     case 'readback':
-      return print(await readback({ repo: need(values.repo, '--repo'), tag: need(values.tag, '--tag'), candidate: values.candidate ? readJson(values.candidate) : null }))
+      return print(await readback({ repo: need(values.repo, '--repo'), tag: need(values.tag, '--tag'), candidate: values.candidate ? readJson(values.candidate) : null, download: values['no-download'] !== true }))
     default:
       fail('Use: describe | verification | promote | readback (see the top of scripts/release-candidate.mjs)')
   }
@@ -292,6 +323,6 @@ export async function main(argv) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof ReleaseError ? error.message : error.stack ?? error)
-    process.exitCode = 1
+    process.exitCode = exitCode(error)
   })
 }
