@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
-import { t } from './team-ui/i18n.js'
+import { hostText, t } from './team-ui/i18n.js'
 import { ChevronDownIcon, GearIcon, SlidersIcon } from './team-ui/icons.js'
 import { writeClipboard } from './team-ui/dsh-primitives.js'
 import { useBoardLookup } from '../host/team-runtime/shared/work-board.js'
@@ -330,8 +330,8 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
         h('button', { type: 'submit', className: 'wb-primary', disabled: busy || readOnly }, t('Apply changes')))) : null,
     result ? h('div', { role: 'status', className: 'wb-bulk-result' },
       t('{count} work items updated', { count: result.applied.length }),
-      ...result.rejected.map(item => h('div', { key: item.id }, item.id + ' · ' + item.reason))) : null,
-    error ? h('p', { className: 'gb-alert', role: 'alert' }, error) : null,
+      ...result.rejected.map(item => h('div', { key: item.id }, item.id + ' · ' + hostText(item.reason)))) : null,
+    error ? h('p', { className: 'gb-alert', role: 'alert' }, hostText(error)) : null,
   )
 
   return { controls, popover, switcher }

@@ -15709,7 +15709,11 @@ var HOST_ERRORS = [
   [/^There is no entry (.+)\.$/, "没有第 $1 条"],
   [/^No entry in [\s\S]* matches "([\s\S]*)"\.[\s\S]*$/, "找不到「$1」这条记忆"],
   [/^"([\s\S]*)" matches (\d+) entries in [\s\S]*$/, "「$1」对应了 $2 条记忆，请说得更具体"],
-  [/^Memory cannot change now: [\s\S]*$/, "现在不能修改记忆：另一个 dsh 正在使用这个 Bot 团队"]
+  [/^Memory cannot change now: [\s\S]*$/, "现在不能修改记忆：另一个 dsh 正在使用这个 Bot 团队"],
+  [/^Automatic failover from (.+)\.$/, "已从 $1 自动切换。"],
+  [/^A comment can be at most (\d+) characters long\.$/, "评论最多 $1 个字符。"],
+  [/^A comment can have at most (\d+) attachments\.$/, "每条评论最多附加 $1 个文件。"],
+  [/^Deliveries waiting for review: (\d+)$/, "$1 项交付等待验收"]
 ];
 var HOST_ZH = {
   "A new session is starting; try again in a moment": "新会话正在打开，请稍后再试",
@@ -15885,7 +15889,138 @@ var HOST_ZH = {
   "Godbot is shutting down.": "Godbot 正在关闭。",
   "This sign-in has no terminal.": "这次登录没有终端。"
 };
-Object.assign(ZH, HOST_ZH);
+var WORK_BOARD_HOST_ZH = {
+  "No available conversation for this work item.": "这个工作项没有可用的会话。",
+  "Failover delivery needs checking before this work can be retried.": "切换引擎后的投递结果需要先核对，才能重试这项工作。",
+  "This work item or its evidence has changed. Refresh and try again.": "工作项或它的证据已经变了，请刷新后重试。",
+  "This work item is unavailable in this conversation.": "这个工作项在当前会话中不可用。",
+  "The earlier delivery was stopped.": "之前的投递已停止。",
+  "Earlier delivery recorded. Its evidence has not been attributed to this card.": "已记录之前的投递，但它的证据还没有归到这张卡片。",
+  "Deliver the requested outcome.": "交付所要求的结果。",
+  "Waiting for the group round.": "等待本轮群聊结束。",
+  "The queued input was withdrawn.": "排队中的消息已撤回。",
+  "Waiting for a user answer.": "等待用户回答。",
+  "Waiting for approval.": "等待审批。",
+  "Verified against the goal completion policy.": "已按目标的完成规则核验。",
+  "Waiting for required child work.": "等待必需的子任务完成。",
+  "Required group work has been submitted for review.": "群组的必需工作已提交验收。",
+  "Waiting for the budget to become available.": "等待预算可用。",
+  "The engine could not accept the delivery.": "引擎无法接收这次投递。",
+  "The request was stopped before delivery.": "请求在投递前已停止。",
+  "The engine did not start this request.": "引擎没有开始处理这个请求。",
+  "The host interrupted this attempt. Waiting for its continuation.": "宿主中断了这次执行，正在等待续跑。",
+  "Waiting for the successor turn.": "等待接续的回合。",
+  "The turn ended before a result was confirmed.": "回合在确认结果前就结束了。",
+  "A background job is still running.": "还有后台任务在运行。",
+  "Several requests shared a turn. Submit evidence for this work item.": "多个请求共用了一个回合，请为这个工作项单独提交证据。",
+  "Waiting for the Bot’s evidence.": "等待 Bot 提交证据。",
+  "The request could not be recorded for delivery.": "无法记录这个请求的投递。",
+  "The group round was stopped.": "本轮群聊已停止。",
+  "Waiting for an attributable result from the group.": "等待群聊给出能归到这项工作的结果。",
+  "The goal is paused.": "目标已暂停。",
+  "The goal needs attention.": "目标需要处理。",
+  "Waiting for goal execution to stop.": "等待目标停止执行。",
+  "Waiting for required goal stages.": "等待目标的必需阶段完成。",
+  "The native terminal returned control. Submit work evidence in the original Bot conversation.": "原生终端已交回控制，请在原来的 Bot 会话里提交工作证据。",
+  "The host restarted. Waiting for an attributable continuation or delivery receipt.": "宿主已重启，正在等待能归到这项工作的续跑或投递回执。",
+  "The native terminal closed before a result was recorded.": "原生终端在记录结果前就关闭了。",
+  "Delivery needs checking before this work can be retried.": "投递结果需要先核对，才能重试这项工作。",
+  "Choose an owner and acceptance criteria before dispatch.": "指派前请先选负责人并填写验收条件。",
+  "Waiting for prerequisites.": "等待前置任务完成。",
+  "Describe what the Bot should revise.": "请说明 Bot 需要修改什么。",
+  "Transferred by the workspace owner.": "由工作区所有者转交。",
+  "A work item needs acceptance criteria.": "工作项需要验收条件。",
+  "Waiting for evidence against the updated requirements.": "等待按更新后的需求提交证据。",
+  "Record a milestone or a blocker.": "请记录一个里程碑或阻塞。",
+  "Provide a title and acceptance criteria.": "请填写标题和验收条件。",
+  "Only a planned work item or one awaiting your update can be picked up in this turn.": "这一轮只能接手已计划或在等你更新的工作项。",
+  "The work item is still waiting for prerequisites.": "工作项还在等待前置任务完成。",
+  "Choose a work item from the current turn with work_context.": "请用 work_context 选择当前回合的工作项。",
+  "Summarize the verified result.": "请概括已验证的结果。",
+  "Invalid board cursor": "看板翻页位置已失效，请刷新。",
+  "Automatic failover from the previous Bot.": "已从上一个 Bot 自动切换。",
+  "This action needs a valid request ID.": "操作需要有效的请求编号。",
+  "This workspace is read-only.": "当前工作区为只读。",
+  "This host is read-only.": "当前宿主为只读。",
+  "Waiting for the host that owns this workspace to set up the work board.": "等待拥有此工作区的宿主初始化看板。",
+  "The workspace is closed.": "工作区已关闭。",
+  "The work item does not exist or is not accessible.": "工作项不存在或无法访问。",
+  "The work item or its evidence was updated. Refresh and confirm again.": "工作项或交付证据已更新，请刷新后重新确认。",
+  "Add acceptance criteria before assigning the work.": "派工前请填写验收条件。",
+  "Assigned work needs acceptance criteria.": "派工需要验收条件。",
+  "This request ID was already used for another action.": "请求编号已用于另一项操作。",
+  "Enter a title for the work item.": "请填写工作项标题。",
+  "Write a note.": "请填写留言。",
+  "Set up work item discussions on the host that owns the workspace first.": "请先在拥有工作区的宿主初始化任务讨论。",
+  "Open the new work board on the host that owns the workspace first.": "请先在拥有工作区的宿主打开新版工作看板。",
+  "Select 1–100 work items.": "请选择 1–100 张工作卡片。",
+  "Choose a Bot, or a group that has an owner Bot.": "请选择 Bot 或有负责人 Bot 的群组。",
+  "Choose the parent work item that holds the comment.": "请选择评论所在的父任务。",
+  "The original message location is missing.": "缺少原消息定位。",
+  "Some prerequisites are still open.": "仍有未结束的前置任务。",
+  "The last action was received, but its delivery still needs checking. See the original record.": "上次操作已接收，送达结果待核对。请查看原记录。",
+  "Parent and child work items cannot form a loop.": "父子任务不能形成循环。",
+  "This custom property was deleted or archived.": "该自定义属性已删除或归档。",
+  "A work item cannot link to itself.": "工作项不能关联自身。",
+  "The start date cannot be after the due date.": "开始日期不能晚于截止日期。",
+  "The board settings were updated. Open them again.": "看板设置已更新，请重新打开。",
+  "Links must use HTTP or HTTPS.": "链接需要使用 HTTP 或 HTTPS。",
+  "The status of assigned work follows its current run and review.": "派工的状态由当前运行和验收结果决定。",
+  "Enter a valid link.": "请输入有效链接。",
+  "Enter a valid date (YYYY-MM-DD).": "请输入有效日期（YYYY-MM-DD）。",
+  "Enter a valid number.": "请输入有效数字。",
+  "Enter a name that is not in use.": "请填写未使用的名称。",
+  "Use Transfer to change the owner of assigned work.": "请通过转交操作修改执行负责人。",
+  "End the current assignment before marking this as a duplicate.": "请先结束现有派工，再标记为重复。",
+  "Choose an owner you can access.": "请选择可访问的负责人。",
+  "Choose yes or no.": "请选择是或否。",
+  "Choose a property type.": "请选择属性类型。",
+  "Choose one of the options of this property.": "请选择属性中的选项。",
+  "Choose a valid member.": "请选择有效的成员。",
+  "Choose a valid work item.": "请选择有效的工作项。",
+  "Choose a valid task status.": "请选择有效的任务状态。",
+  "Choose a valid priority.": "请选择有效的优先级。",
+  "Choose a status category.": "请选择状态分类。",
+  "Prerequisites cannot form a loop.": "任务依赖不能形成循环。",
+  "Choose a parent work item before setting a stage.": "为子任务设置阶段前，请先选择父任务。",
+  "Unknown board setting.": "未知的看板设置。",
+  "Invalid custom property.": "无效的自定义属性。",
+  "The type of an existing property cannot change.": "已创建属性的类型不能修改。",
+  "The category of an existing status cannot change.": "已创建状态的分类不能修改。",
+  "That setting was not found.": "找不到该设置。",
+  "Add at least one option.": "至少填写一个选项。",
+  "A duplicate can point to only one original work item.": "重复项只能指向一张原始工作项。",
+  "A field has too many entries or is too long.": "字段的项目数量或长度超出限制。",
+  "A subtask stage must be 0–99.": "子任务阶段必须为 0–99。",
+  "Stopped from the work board.": "从工作看板停止。",
+  "This turn also carries other requests. Check it in the conversation before stopping it.": "该回合同时包含其他请求，请在会话中检查后停止。",
+  "This run was not found or has changed.": "找不到这次运行，或该运行已变化。",
+  "The Bot attachment service is unavailable.": "Bot 附件服务不可用。",
+  "The Bot turn failed.": "Bot 回合失败",
+  "The Bot turn was stopped.": "Bot 回合已停止",
+  "The source discussion is too large to copy. Split a smaller range.": "来源讨论超过快照容量，请缩小拆分范围。",
+  "The annotations are too long. Shorten them and send again.": "批注太长，请精简后发送。",
+  "Write an annotation of 1–2000 characters.": "请填写 1–2000 字的批注。",
+  "Write a comment or attach a file.": "请填写评论或附加文件。",
+  "The selected run has ended or was replaced.": "所选运行已结束或已更换。",
+  "The discussion has more than 256 comments. Split from an earlier comment.": "讨论超过 256 条评论，请从更早的评论拆分。",
+  "Unknown comment action.": "未知的评论操作。",
+  "A comment can wake at most 8 Bots.": "一条评论最多可唤醒 8 个 Bot。",
+  "Only plain text can be sent into a run that accepts interjections.": "只可将纯文字插入支持插话的运行。",
+  "The attachments on one comment cannot exceed 2 MB in total.": "单条评论的附件总大小不能超过 2 MB。",
+  "The comment does not exist or is not accessible.": "评论不存在或无法访问。",
+  "A comment attachment is invalid or too large.": "评论附件无效或超过大小限制。",
+  "The comment was updated. Refresh before editing it.": "评论已更新，请刷新后再编辑。",
+  "updated the subtask status": "更新了子任务状态",
+  "updated the requirements": "更新了需求",
+  "updated the work": "更新了工作项",
+  "Bot chat": "Bot 私聊",
+  "Bot delegation": "Bot 委派",
+  "Group work": "群组工作",
+  "Scheduled work": "定时任务",
+  "Native terminal": "原生终端"
+};
+Object.assign(ZH, HOST_ZH, WORK_BOARD_HOST_ZH);
 var ZH_TW = convertDict(ZH);
 var HOST_ERRORS_ZH_TW = convertHostErrors(HOST_ERRORS);
 var LANGUAGES = [
@@ -20321,7 +20456,7 @@ function GoalPanel({ goal, view, room: room2, roster, actions, working }) {
           null,
           goal.summary ? (0, import_react8.createElement)("div", { className: "bt-goal-btext" }, goal.summary) : null,
           goal.evidence ? (0, import_react8.createElement)("div", { className: "bt-goal-evi" }, goal.evidence) : null,
-          view.status === "stopped" && goal.reason ? (0, import_react8.createElement)("div", { className: "bt-goal-evi" }, goal.reason) : null
+          view.status === "stopped" && goal.reason ? (0, import_react8.createElement)("div", { className: "bt-goal-evi" }, hostText(goal.reason)) : null
         ) : (0, import_react8.createElement)(
           import_react8.Fragment,
           null,
@@ -55844,7 +55979,7 @@ function TaskRow2({ task, bot, room: room2, actions }) {
     (0, import_react80.createElement)("div", { className: "bt-task-goal" }, task.goal),
     open && task.progress ? (0, import_react80.createElement)("div", { className: "bt-task-progress" }, task.progress) : null,
     !open && task.result ? (0, import_react80.createElement)("div", { className: "bt-task-result" }, task.result) : null,
-    !open && task.reason ? (0, import_react80.createElement)("div", { className: "bt-task-reason" }, task.reason) : null,
+    !open && task.reason ? (0, import_react80.createElement)("div", { className: "bt-task-reason" }, hostText(task.reason)) : null,
     lastNote ? (0, import_react80.createElement)("div", { className: "bt-task-note" }, t("Note: {text}", { text: lastNote.text })) : null,
     open ? (0, import_react80.createElement)(
       "div",
@@ -57931,6 +58066,88 @@ var actionNames = {
   note: "Send note and mention owner",
   cancel: "Cancel group task"
 };
+var lifecycleNames = {
+  planned: "Planned",
+  queued: "Queued",
+  running: "Running",
+  waiting: "Waiting",
+  blocked: "Blocked",
+  review: "In review",
+  done: "Done",
+  cancelled: "Cancelled"
+};
+var eventPhrases = {
+  created: "created this work item",
+  "goal-revised": "revised the goal",
+  interaction: "is waiting for an answer or approval",
+  progress: "reported progress",
+  submitted: "submitted evidence",
+  budget: "is waiting for budget",
+  "budget-released": "released the budget hold",
+  failover: "moved the work to another engine",
+  "goal-rework": "requested goal rework",
+  "prerequisites-resolved": "cleared the prerequisites",
+  terminal: "continued in the native terminal",
+  "goal-settled": "settled the goal",
+  interrupted: "was interrupted",
+  paused: "paused the work",
+  "terminal-closed": "closed the native terminal",
+  dependency: "updated the subtask status",
+  requirements: "updated the requirements",
+  approve: "accepted the evidence",
+  block: "marked the work blocked",
+  cancel: "cancelled the work",
+  queue: "queued the work",
+  report: "reported a result",
+  start: "started the work",
+  wait: "is waiting",
+  reject: "requested changes",
+  reopen: "reopened the work",
+  retry: "retried the work",
+  transfer: "transferred the work",
+  dispatch: "assigned the work",
+  assignment: "assigned the work",
+  ack: "acknowledged the assignment",
+  failure: "reported a failure",
+  review: "reviewed the evidence",
+  rework: "requested changes",
+  note: "left a note",
+  "note-delivery-unconfirmed": "left a note that still needs a delivery check"
+};
+var movePhrases = {
+  planned: "reopened the work",
+  queued: "queued the work",
+  running: "started the work",
+  waiting: "is waiting",
+  blocked: "marked the work blocked",
+  review: "reported a result",
+  done: "accepted the evidence",
+  cancelled: "cancelled the work"
+};
+var otherEventPhrase = "updated the work";
+function eventPhrase(event) {
+  if (Object.hasOwn(eventPhrases, event?.kind)) return eventPhrases[event.kind];
+  if (event?.from && event.from !== event.state && Object.hasOwn(movePhrases, event.state)) return movePhrases[event.state];
+  return otherEventPhrase;
+}
+var auditFields = {
+  description: "Task description",
+  title: "Title",
+  criteria: "Acceptance criteria",
+  priority: "Priority",
+  labels: "Labels",
+  startDate: "Start date",
+  dueDate: "Due date",
+  statusId: "Task status",
+  assignee: "Owner",
+  parent: "Parent work item",
+  stage: "Stage",
+  blockedBy: "Waits for",
+  duplicateOf: "Duplicate of",
+  customValues: "Custom property",
+  archived: "Archived",
+  pendingDispatch: "Queued"
+};
 var phaseIcons = { todo: "○", doing: "◐", attention: "!", review: "◇", done: "✓", history: "◷" };
 var defaultFilters = { tab: "all", search: "", owner: "", room: "", source: "", section: "" };
 function boardInput(form) {
@@ -58246,7 +58463,7 @@ function BoardAnchor({ anchor, actions, back: back2 }) {
     null,
     (0, import_react87.createElement)("h2", null, t("Source record")),
     (0, import_react87.createElement)("p", null, anchor.sessionId || anchor.roomId),
-    error ? (0, import_react87.createElement)("p", { className: "gb-alert", role: "alert" }, error) : !value ? (0, import_react87.createElement)("p", null, t("Loading…")) : null,
+    error ? (0, import_react87.createElement)("p", { className: "gb-alert", role: "alert" }, hostText(error)) : !value ? (0, import_react87.createElement)("p", null, t("Loading…")) : null,
     value && !pertinent.length ? (0, import_react87.createElement)(
       "p",
       { role: "status" },
@@ -59045,9 +59262,9 @@ function useBoardControls({
       "div",
       { role: "status", className: "wb-bulk-result" },
       t("{count} work items updated", { count: result.applied.length }),
-      ...result.rejected.map((item) => (0, import_react89.createElement)("div", { key: item.id }, item.id + " · " + item.reason))
+      ...result.rejected.map((item) => (0, import_react89.createElement)("div", { key: item.id }, item.id + " · " + hostText(item.reason)))
     ) : null,
-    error ? (0, import_react89.createElement)("p", { className: "gb-alert", role: "alert" }, error) : null
+    error ? (0, import_react89.createElement)("p", { className: "gb-alert", role: "alert" }, hostText(error)) : null
   );
   return { controls, popover, switcher };
 }
@@ -59495,7 +59712,7 @@ function WorkCard({
         ...labels5.slice(0, 6).map((label2) => (0, import_react91.createElement)(LabelPill, { key: label2, label: label2 })),
         labels5.length > 6 ? (0, import_react91.createElement)("span", { className: "wb-chip" }, "+" + (labels5.length - 6)) : null
       ),
-      showHint && c.hint ? (0, import_react91.createElement)("span", { className: "wb-hint" }, c.hint) : null,
+      showHint && c.hint ? (0, import_react91.createElement)("span", { className: "wb-hint" }, hostText(c.hint)) : null,
       (0, import_react91.createElement)(
         "span",
         { className: "wb-card-foot" },
@@ -61478,7 +61695,7 @@ function WorkBoardDiscussionPanel({
           "div",
           { className: "wb-comment-run", key: run2.id },
           (0, import_react93.createElement)("span", null, (run2.name ?? t("Bot")) + " · " + t(commentRunLabels[run2.state] ?? "Unknown")),
-          run2.reason ? (0, import_react93.createElement)("small", null, run2.reason) : null,
+          run2.reason ? (0, import_react93.createElement)("small", null, hostText(run2.reason)) : null,
           openRun ? button2(t("View run"), () => openRun(run2.id)) : run2.sessionId ? button2(t("Open execution conversation"), () => openExecution(run2)) : null
         )),
         entry.unmatched ? (0, import_react93.createElement)("small", null, t("An @mention did not match an available Bot.")) : null
@@ -61573,7 +61790,7 @@ function WorkBoardDiscussionPanel({
     state.readError || state.writeError || error ? (0, import_react93.createElement)(
       "p",
       { className: "wb-discussion-error", role: "alert" },
-      error || state.writeError || state.readError,
+      hostText(error || state.writeError || state.readError),
       " ",
       button2(t("Refresh"), state.load)
     ) : null,
@@ -61823,7 +62040,7 @@ function BoardRunsPanel({ id, initialRun, subscribe: subscribe2, modify, readOnl
   return (0, import_react94.createElement)(
     "section",
     { className: "wb-run-panel" },
-    error ? (0, import_react94.createElement)("p", { className: "gb-alert", role: "alert" }, error) : null,
+    error ? (0, import_react94.createElement)("p", { className: "gb-alert", role: "alert" }, hostText(error)) : null,
     runId ? (0, import_react94.createElement)(
       "div",
       { className: "wb-run-panel" },
@@ -61838,7 +62055,7 @@ function BoardRunsPanel({ id, initialRun, subscribe: subscribe2, modify, readOnl
         "div",
         { className: "wb-section-card" },
         (0, import_react94.createElement)("strong", null, run2.name, " · ", runStatus(run2)),
-        run2.reason ? (0, import_react94.createElement)("span", { className: "wb-subtext" }, run2.reason) : null,
+        run2.reason ? (0, import_react94.createElement)("span", { className: "wb-subtext" }, hostText(run2.reason)) : null,
         actions
       ) : null,
       log.data?.unavailable ? (0, import_react94.createElement)("p", { className: "wb-subtext" }, t("Execution log becomes available when the engine reads this run.")) : null,
@@ -61875,7 +62092,7 @@ function BoardRunsPanel({ id, initialRun, subscribe: subscribe2, modify, readOnl
           ),
           (0, import_react94.createElement)("small", { className: "wb-subtext" }, stamp2(run3.createdAt))
         ),
-        run3.reason ? (0, import_react94.createElement)("p", { className: "wb-subtext", style: { margin: "6px 0 0" } }, run3.reason) : null
+        run3.reason ? (0, import_react94.createElement)("p", { className: "wb-subtext", style: { margin: "6px 0 0" } }, hostText(run3.reason)) : null
       )),
       after ? button3(t("Latest runs"), () => setAfter(null), { className: "wb-btn" }) : null,
       page.data?.next ? button3(t("Earlier runs"), () => setAfter(page.data.next), { className: "wb-btn" }) : null
@@ -61910,7 +62127,7 @@ function BoardArtifactsPanel({ id, subscribe: subscribe2, openComment }) {
       }, "aria-label": t("Artifact type") },
       ...[["", "All files"], ["image", "Images"], ["video", "Video"], ["text", "Text"], ["other", "Other"]].map(([id2, name]) => (0, import_react94.createElement)("option", { value: id2, key: id2 }, t(name)))
     ),
-    page.error || error ? (0, import_react94.createElement)("p", { className: "gb-alert", role: "alert" }, page.error || error) : null,
+    page.error || error ? (0, import_react94.createElement)("p", { className: "gb-alert", role: "alert" }, hostText(page.error || error)) : null,
     page.data && !items.length ? (0, import_react94.createElement)("p", { className: "wb-subtext" }, t("No matching artifacts.")) : null,
     preview ? (0, import_react94.createElement)("div", { className: "wb-section-card" }, button3(t("Close preview"), () => setPreview(null), { className: "wb-btn" }), (0, import_react94.createElement)("img", { src: preview.src, alt: preview.name })) : null,
     ...items.map((item) => (0, import_react94.createElement)(
@@ -61938,70 +62155,6 @@ var stamp3 = (value) => value ? new Date(millis(value)).toLocaleString(dateLocal
 var MENU_OPS = /* @__PURE__ */ new Set(["edit", "edit-fields", "archive", "transfer", "cancel"]);
 var DANGER_OPS = /* @__PURE__ */ new Set(["reject", "cancel", "archive"]);
 var opClass = (op) => ["approve", "dispatch", "complete"].includes(op) ? "wb-primary" : DANGER_OPS.has(op) ? "wb-btn wb-btn-danger" : "wb-btn wb-btn-soft";
-var lifecycleNames = {
-  planned: "Planned",
-  queued: "Queued",
-  running: "Running",
-  waiting: "Waiting",
-  blocked: "Blocked",
-  review: "In review",
-  done: "Done",
-  cancelled: "Cancelled"
-};
-var eventPhrases = {
-  created: "created this work item",
-  "goal-revised": "revised the goal",
-  interaction: "is waiting for an answer or approval",
-  progress: "reported progress",
-  submitted: "submitted evidence",
-  budget: "is waiting for budget",
-  "budget-released": "released the budget hold",
-  failover: "moved the work to another engine",
-  "goal-rework": "requested goal rework",
-  "prerequisites-resolved": "cleared the prerequisites",
-  terminal: "continued in the native terminal",
-  "goal-settled": "settled the goal",
-  interrupted: "was interrupted",
-  paused: "paused the work",
-  "terminal-closed": "closed the native terminal",
-  approve: "accepted the evidence",
-  block: "marked the work blocked",
-  cancel: "cancelled the work",
-  queue: "queued the work",
-  report: "reported a result",
-  start: "started the work",
-  wait: "is waiting",
-  reject: "requested changes",
-  reopen: "reopened the work",
-  retry: "retried the work",
-  transfer: "transferred the work",
-  dispatch: "assigned the work",
-  assignment: "assigned the work",
-  ack: "acknowledged the assignment",
-  failure: "reported a failure",
-  review: "reviewed the evidence",
-  rework: "requested changes",
-  note: "left a note",
-  "note-delivery-unconfirmed": "left a note that still needs a delivery check"
-};
-var auditFields = {
-  description: "Task description",
-  title: "Title",
-  criteria: "Acceptance criteria",
-  priority: "Priority",
-  labels: "Labels",
-  startDate: "Start date",
-  dueDate: "Due date",
-  statusId: "Task status",
-  assignee: "Owner",
-  parent: "Parent work item",
-  stage: "Stage",
-  blockedBy: "Waits for",
-  duplicateOf: "Duplicate of",
-  customValues: "Custom property",
-  archived: "Archived",
-  pendingDispatch: "Queued"
-};
 function actorName(actor, roster) {
   if (!actor || actor === "host") return "Godbot";
   if (actor === "user") return t("You");
@@ -62084,7 +62237,6 @@ function HistoryNote({ entry, roster, catalog, openExecution }) {
       )
     );
   }
-  const phrase = eventPhrases[event.kind];
   const moved = event.from && event.state && event.from !== event.state;
   return (0, import_react95.createElement)(
     "div",
@@ -62098,7 +62250,7 @@ function HistoryNote({ entry, roster, catalog, openExecution }) {
         { className: "wb-note-line" },
         (0, import_react95.createElement)("strong", null, actorName(event.actor, roster)),
         " ",
-        (0, import_react95.createElement)("span", null, phrase ? t(phrase) : String(event.kind ?? "").replaceAll("-", " ")),
+        (0, import_react95.createElement)("span", null, t(eventPhrase(event))),
         moved ? (0, import_react95.createElement)(
           "span",
           { className: "wb-note-move" },
@@ -62110,7 +62262,7 @@ function HistoryNote({ entry, roster, catalog, openExecution }) {
         event.version ? (0, import_react95.createElement)("span", { className: "wb-chip" }, "v" + event.version) : null,
         (0, import_react95.createElement)("time", { dateTime: new Date(entry.at || Date.now()).toISOString() }, stamp3(entry.at))
       ),
-      event.text ? (0, import_react95.createElement)(ExpandableText, { text: String(event.text) }) : null,
+      event.text ? (0, import_react95.createElement)(ExpandableText, { text: hostText(String(event.text)) }) : null,
       event.execution ? button4(t("Open execution conversation"), () => openExecution(event.execution), { className: "wb-link-btn" }) : null
     )
   );
@@ -62464,7 +62616,7 @@ function WorkItemDetail({
     try {
       await downloadBoardFile(item.id, file.id, void 0, true);
     } catch (cause) {
-      setSnapshotError(cause.message);
+      setSnapshotError(hostText(cause.message));
     }
   }
   const owner = (0, import_react95.createElement)(Attribute, {
@@ -62648,7 +62800,7 @@ function WorkItemDetail({
         t("Evidence must match the current requirements and prerequisites. Request changes before accepting.")
       ) : null,
       item.lifecycleState && item.nextActor && !["done", "cancelled"].includes(item.lifecycleState) ? (0, import_react95.createElement)("p", { className: "wb-subtext" }, t("Next action by {name}", { name: item.nextActor === "user" ? t("You") : actorName(item.nextActor, roster) })) : null,
-      item.hint && ![item.criteria, item.evidence, fields.description].some((v3) => v3?.replace(/\s+/g, " ").startsWith(item.hint)) ? (0, import_react95.createElement)("div", { className: "wb-callout", "data-tone": "info" }, item.hint) : null
+      item.hint && ![item.criteria, item.evidence, fields.description].some((v3) => v3?.replace(/\s+/g, " ").startsWith(item.hint)) ? (0, import_react95.createElement)("div", { className: "wb-callout", "data-tone": "info" }, hostText(item.hint)) : null
     ),
     (0, import_react95.createElement)(
       "div",
@@ -63527,7 +63679,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
     error ? (0, import_react96.createElement)(
       "div",
       { className: "wb-error", role: "alert" },
-      (0, import_react96.createElement)("span", null, error, refreshAt ? " · " + when2(refreshAt) : ""),
+      (0, import_react96.createElement)("span", null, hostText(error), refreshAt ? " · " + when2(refreshAt) : ""),
       button5(t("Refresh"), refresh, { className: "wb-btn" })
     ) : null
   );
@@ -73977,7 +74129,7 @@ function TaskBoard2({ workspace, bots, tasks, run: run2, pending, readOnly, focu
         task.failure && (0, import_react121.createElement)(
           "p",
           { className: "gb-text" },
-          `失败 · ${[task.failure.kind, task.failure.reason].filter(Boolean).join(" · ") || textOf(task.failure)}`
+          `失败 · ${[task.failure.kind, task.failure.reason && hostText(task.failure.reason)].filter(Boolean).join(" · ") || textOf(task.failure)}`
         ),
         task.blockedBy?.length > 0 && (0, import_react121.createElement)(
           "p",

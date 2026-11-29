@@ -1,8 +1,8 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
-import { dateLocale, mdLabels, t } from './team-ui/i18n.js'
+import { dateLocale, hostText, mdLabels, t } from './team-ui/i18n.js'
 import { MarkdownText } from './team-ui/dsh-primitives.js'
-import { actionNames, phaseIcons, sourceNames, useBoardLookup } from '../host/team-runtime/shared/work-board.js'
+import { actionNames, auditFields, eventPhrase, lifecycleNames, phaseIcons, sourceNames, useBoardLookup } from '../host/team-runtime/shared/work-board.js'
 import { historyEntries, manualStatuses, priorities } from '../team/work-board-planning.js'
 import { quoteRanges } from '../team/work-board-discussion-format.js'
 import { WorkBoardDiscussionPanel } from './work-board-discussion.js'
@@ -19,30 +19,6 @@ export const MENU_OPS = new Set(['edit', 'edit-fields', 'archive', 'transfer', '
 const DANGER_OPS = new Set(['reject', 'cancel', 'archive'])
 const opClass = op => ['approve', 'dispatch', 'complete'].includes(op) ? 'wb-primary'
   : DANGER_OPS.has(op) ? 'wb-btn wb-btn-danger' : 'wb-btn wb-btn-soft'
-
-const lifecycleNames = {
-  planned: 'Planned', queued: 'Queued', running: 'Running', waiting: 'Waiting', blocked: 'Blocked',
-  review: 'In review', done: 'Done', cancelled: 'Cancelled',
-}
-// The verb that follows the actor in a history note ("Codex reported progress").
-const eventPhrases = {
-  created: 'created this work item', 'goal-revised': 'revised the goal', interaction: 'is waiting for an answer or approval',
-  progress: 'reported progress', submitted: 'submitted evidence', budget: 'is waiting for budget',
-  'budget-released': 'released the budget hold', failover: 'moved the work to another engine', 'goal-rework': 'requested goal rework',
-  'prerequisites-resolved': 'cleared the prerequisites', terminal: 'continued in the native terminal', 'goal-settled': 'settled the goal',
-  interrupted: 'was interrupted', paused: 'paused the work', 'terminal-closed': 'closed the native terminal',
-  approve: 'accepted the evidence', block: 'marked the work blocked', cancel: 'cancelled the work', queue: 'queued the work',
-  report: 'reported a result', start: 'started the work', wait: 'is waiting', reject: 'requested changes', reopen: 'reopened the work',
-  retry: 'retried the work', transfer: 'transferred the work', dispatch: 'assigned the work', assignment: 'assigned the work',
-  ack: 'acknowledged the assignment', failure: 'reported a failure', review: 'reviewed the evidence', rework: 'requested changes',
-  note: 'left a note', 'note-delivery-unconfirmed': 'left a note that still needs a delivery check',
-}
-const auditFields = {
-  description: 'Task description', title: 'Title', criteria: 'Acceptance criteria', priority: 'Priority',
-  labels: 'Labels', startDate: 'Start date', dueDate: 'Due date', statusId: 'Task status',
-  assignee: 'Owner', parent: 'Parent work item', stage: 'Stage', blockedBy: 'Waits for',
-  duplicateOf: 'Duplicate of', customValues: 'Custom property', archived: 'Archived', pendingDispatch: 'Queued',
-}
 
 function actorName(actor, roster) {
   if (!actor || actor === 'host') return 'Godbot'
@@ -105,20 +81,19 @@ export function HistoryNote({ entry, roster, catalog, openExecution }) {
             h('span', null, '→ ' + auditValue(change.after, change.field, catalog)))
         }))))
   }
-  const phrase = eventPhrases[event.kind]
   const moved = event.from && event.state && event.from !== event.state
   return h('div', { className: 'wb-note', 'data-kind': event.kind },
     h('span', { className: 'wb-note-dot', 'aria-hidden': true }),
     h('div', { className: 'wb-note-body' },
       h('div', { className: 'wb-note-line' },
         h('strong', null, actorName(event.actor, roster)), ' ',
-        h('span', null, phrase ? t(phrase) : String(event.kind ?? '').replaceAll('-', ' ')),
+        h('span', null, t(eventPhrase(event))),
         moved ? h('span', { className: 'wb-note-move' },
           t(lifecycleNames[event.from] ?? event.from), ' → ', t(lifecycleNames[event.state] ?? event.state)) : null,
         event.attempt ? h('span', { className: 'wb-chip' }, t('Attempt {number}', { number: event.attempt })) : null,
         event.version ? h('span', { className: 'wb-chip' }, 'v' + event.version) : null,
         h('time', { dateTime: new Date(entry.at || Date.now()).toISOString() }, stamp(entry.at))),
-      event.text ? h(ExpandableText, { text: String(event.text) }) : null,
+      event.text ? h(ExpandableText, { text: hostText(String(event.text)) }) : null,
       event.execution ? button(t('Open execution conversation'), () => openExecution(event.execution), { className: 'wb-link-btn' }) : null))
 }
 
@@ -335,7 +310,7 @@ export function WorkItemDetail({
     if (range) annotate({ start: range.start, end: range.end, quote: fields.description.slice(range.start, range.end) })
   }
   async function snapshotFile(file) {
-    try { await downloadBoardFile(item.id, file.id, undefined, true) } catch (cause) { setSnapshotError(cause.message) }
+    try { await downloadBoardFile(item.id, file.id, undefined, true) } catch (cause) { setSnapshotError(hostText(cause.message)) }
   }
   const owner = h(Attribute, {
     label: t('Owner'), canEdit: canEdit && (draft || item.actions.includes('transfer')),
@@ -444,7 +419,7 @@ export function WorkItemDetail({
         ? h('p', { className: 'wb-subtext' }, t('Next action by {name}', { name: item.nextActor === 'user' ? t('You') : actorName(item.nextActor, roster) }))
         : null,
       item.hint && ![item.criteria, item.evidence, fields.description].some(v => v?.replace(/\s+/g, ' ').startsWith(item.hint))
-        ? h('div', { className: 'wb-callout', 'data-tone': 'info' }, item.hint) : null),
+        ? h('div', { className: 'wb-callout', 'data-tone': 'info' }, hostText(item.hint)) : null),
     h('div', { className: 'wb-detail-layout', 'data-wide': wide || undefined },
       h('div', { className: 'wb-detail-main' },
         h(EditableSection, {

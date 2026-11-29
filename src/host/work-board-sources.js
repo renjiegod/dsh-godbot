@@ -106,7 +106,7 @@ function summarizeSource(service, row, meta) {
         ...current.map((t) => [t.id, t.status, t.evidenceRevision].join('/')),
         String(pending),
       ].join(':'),
-      hint: clip(failed?.detail || (reports.length && reports.length + ' 项交付等待验收') || run.criteria),
+      hint: clip(failed?.detail || (reports.length && 'Deliveries waiting for review: ' + reports.length) || run.criteria),
       updated: Math.max(millis(run.createdAt), millis(service.boardRunTime?.get(run.id)?.at)),
     }
   }

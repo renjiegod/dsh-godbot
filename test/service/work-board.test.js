@@ -209,7 +209,7 @@ test('a message creates one stable draft, a dispatch is atomic, and only new evi
   const both = await Promise.all([board.action(dispatch), board.action(dispatch)])
   assert.equal(both[0].id, both[1].id)
   assert.equal(database.all('tasks').length, 1)
-  await assert.rejects(board.action({ ...dispatch, requestId: 'double' }), /更新/)
+  await assert.rejects(board.action({ ...dispatch, requestId: 'double' }), /evidence was updated/)
   await tick()
   const native = database.all('tasks')[0]
   assert.equal(database.get('botTaskDeliveries', native.assignmentId).sessionId, 'dedicated-b')
@@ -236,14 +236,14 @@ test('a message creates one stable draft, a dispatch is atomic, and only new evi
   assert.equal(next.execution.sessionId, 'dedicated-b')
   await assert.rejects(
     board.action({ op: 'approve', id: draft.id, version: prev.version, evidenceRevision: 1, requestId: 'stale' }),
-    /更新/,
+    /evidence was updated/,
   )
   await board.action({ op: 'approve', id: draft.id, version: next.version, evidenceRevision: 2, requestId: 'ok' })
   assert.equal((await board.item({ id: draft.id })).mark, 'accepted')
   assert.equal(readBoardOnly(dir, rt, 'board-item', { id: draft.id }).actions.length, 0)
   rt.state.bots.b.private = true
   assert.equal((await board.view({})).counts.all, 0)
-  await assert.rejects(async () => board.item({ id: draft.id }), /无法访问/)
+  await assert.rejects(async () => board.item({ id: draft.id }), /not accessible/)
 })
 test('historical sources keep independent IDs, closure semantics, run descendants and filtered cursors', async (t) => {
   const { board, rt, database } = setup(t)
@@ -339,11 +339,11 @@ test('group note retries never notify twice and a partial delivery is visible fo
   }
   const unknown = { ...input, requestId: 'note-two', version: receipt.version, text: 'Second update' }
   await assert.rejects(board.action(unknown), /connection/)
-  await assert.rejects(board.action(unknown), /待核对/)
+  await assert.rejects(board.action(unknown), /still needs checking/)
   assert.equal(sends, 2)
   assert.equal((await board.item({ id: card.id })).events.at(-1).kind, 'note-delivery-unconfirmed')
   rt.readOnly = () => true
-  await assert.rejects(board.action({ ...unknown, requestId: 'read-only' }), /只读/)
+  await assert.rejects(board.action({ ...unknown, requestId: 'read-only' }), /read-only/)
 })
 
 test('one full-team root needs every current child accepted and denied targets disappear from counts', async (t) => {
@@ -395,7 +395,7 @@ test('one full-team root needs every current child accepted and denied targets d
   }
   rt.state.bots.b.private = true
   assert.equal((await board.view({ search: 'receipts' })).counts.all, 0)
-  await assert.rejects(board.item({ id: card.id }), /无法访问/)
+  await assert.rejects(board.item({ id: card.id }), /not accessible/)
 })
 
 test('discussion stores replies, reactions, attachments and wake receipts by card and parent', async (t) => {
@@ -430,10 +430,10 @@ test('discussion stores replies, reactions, attachments and wake receipts by car
   })).bytes, input.files[0].data)
   await assert.rejects(board.discussion.read('board-comment-file', {
     id: duplicateCard.id, commentId: entry.id, fileId: attachment.id,
-  }), /无法访问/)
+  }), /not accessible/)
   await assert.rejects(board.discussion.action({
     id: duplicateCard.id, op: 'post', parentId: entry.id, body: 'Cross-card reply', requestId: 'cross',
-  }), /无法访问/)
+  }), /not accessible/)
   await comment({ op: 'resolve', commentId: entry.id, resolved: true, requestId: 'resolve' })
   board.discussion.recordTurn(out.exchangeId, 'unrelated-session', 41, 'running')
   assert.equal((await read()).entries[0].runs[0].turnId, null)
@@ -460,7 +460,7 @@ test('discussion stores replies, reactions, attachments and wake receipts by car
   await tick()
   assert.equal(received.length, 3)
   assert.equal(received[2].toId, 'c')
-  await assert.rejects(comment({ op: 'delete', commentId: entry.id, expectedRevision: 1, requestId: 'old' }), /已更新/)
+  await assert.rejects(comment({ op: 'delete', commentId: entry.id, expectedRevision: 1, requestId: 'old' }), /comment was updated/)
   await comment({ op: 'delete', commentId: entry.id, expectedRevision: 2, requestId: 'delete' })
   entry = (await read()).entries[0]
   assert.equal(entry.deleted, true)
@@ -472,7 +472,7 @@ test('discussion stores replies, reactions, attachments and wake receipts by car
   assert.deepEqual(saved.entries[0].reactions, ['👍'])
   rt.state.bots.b.private = true
   assert.equal((await read({ thread: entry.id })).entries[0].body, '')
-  await assert.rejects(comment({ op: 'post', body: 'unsafe', targets: ['b'], requestId: 'stale-plan' }), /已更新/)
+  await assert.rejects(comment({ op: 'post', body: 'unsafe', targets: ['b'], requestId: 'stale-plan' }), /was updated/)
 })
 
 test('discussion never invokes outside the source group and separates notes from dispatch', async (t) => {
@@ -524,7 +524,7 @@ test('manual tasks accept catalog fields, preserve edits, reopen and support sco
   assert.equal(current.planning.audit.length, 2)
   await assert.rejects(command('edit-fields', {
     id: task.id, version: current.version, dueDate: '2026-02-30',
-  }, 'bad-date'), /有效日期/)
+  }, 'bad-date'), /valid date/)
   const saved = await command('configure', { entry: {
     kind: 'view', name: 'Releases', visibility: 'shared',
     filters: { label: 'Release', sort: 'dueDate', injected: true }, display: { layout: 'gantt', groupBy: 'assignee' },
@@ -601,8 +601,8 @@ test('parent and dependency edits reject cycles and dispatch a later stage once 
   const parent = await act('create', { title: 'Ship' })
   const first = await act('create', { title: 'Build', parent: parent.id, stage: 1 })
   const second = await act('create', { title: 'Verify', parent: parent.id, stage: 2 })
-  await assert.rejects(act('edit-fields', { blockedBy: [second.id] }, first), /循环/)
-  await assert.rejects(act('edit-fields', { parent: second.id }, parent), /循环/)
+  await assert.rejects(act('edit-fields', { blockedBy: [second.id] }, first), /cannot form a loop/)
+  await assert.rejects(act('edit-fields', { parent: second.id }, parent), /cannot form a loop/)
   const waiting = await act('dispatch', { owner: 'b', criteria: 'Read the build report' }, second)
   assert.equal(waiting.planning.pendingDispatch, true)
   assert.deepEqual(waiting.planning.prerequisites.map(row => row.id), [first.id])
@@ -611,7 +611,7 @@ test('parent and dependency edits reject cycles and dispatch a later stage once 
   assert.equal((await board.item({ id: second.id })).planning.pendingDispatch, true)
   assert.equal((await board.item({ id: parent.id })).planning.progress.completed, 0)
   assert.equal(database.all('tasks').length, 0)
-  await assert.rejects(act('edit-fields', { duplicateOf: second.id }, archived), /循环/)
+  await assert.rejects(act('edit-fields', { duplicateOf: second.id }, archived), /cannot form a loop/)
   const restored = await act('reopen', {}, archived)
   await act('complete', {}, restored)
   const assigned = await board.item({ id: second.id })

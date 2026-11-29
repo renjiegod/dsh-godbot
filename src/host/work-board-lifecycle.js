@@ -839,7 +839,8 @@ export class WorkBoardLifecycle {
       const { work } = meta
       if (work.state !== 'blocked' || work.attempt !== source.workAttempt || work.execution?.sessionId !== sessionId
         || meta.owner !== this.ownerOf(sessionId) || this.liveForCard.get(row.number)) throw stale()
-      const reason = 'Automatic failover from ' + (this.rt.botOf(meta.owner)?.name ?? 'the previous Bot') + '.'
+      const previous = this.rt.botOf(meta.owner)?.name ?? 'the previous Bot'
+      const reason = 'Automatic failover from ' + previous + '.'
       this.resetAttempt(meta, reason)
       meta.owner = botId
       meta.assignee = 'bot/' + botId

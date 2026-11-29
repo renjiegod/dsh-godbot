@@ -6,7 +6,7 @@
 import { createElement as h, useEffect, useState } from 'react'
 import { BotMark } from './mark.js'
 import { clockLabel } from './text.js'
-import { t } from './i18n.js'
+import { hostText, t } from './i18n.js'
 
 const OPEN = ['active', 'review', 'blocked']
 const STATUS_KEY = { active: 'In progress', review: 'Awaiting review', blocked: 'Blocked', done: 'Done', cancelled: 'Cancelled' }
@@ -49,7 +49,7 @@ function TaskRow({ task, bot, room, actions }) {
     h('div', { className: 'bt-task-goal' }, task.goal),
     open && task.progress ? h('div', { className: 'bt-task-progress' }, task.progress) : null,
     !open && task.result ? h('div', { className: 'bt-task-result' }, task.result) : null,
-    !open && task.reason ? h('div', { className: 'bt-task-reason' }, task.reason) : null,
+    !open && task.reason ? h('div', { className: 'bt-task-reason' }, hostText(task.reason)) : null,
     lastNote ? h('div', { className: 'bt-task-note' }, t('Note: {text}', { text: lastNote.text })) : null,
     open ? h('div', { className: 'bt-task-actions' },
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: busy, 'aria-expanded': writing, onClick: () => setWriting(value => !value) }, t('Add a note')),

@@ -66,7 +66,7 @@ export class WorkBoardDiscussion {
   }
 
   writable() {
-    if (this.board.closed || this.rt.readOnly()) throw new Error('当前工作区为只读。')
+    if (this.board.closed || this.rt.readOnly()) throw new Error('This workspace is read-only.')
   }
 
   changed(number) {
@@ -113,13 +113,13 @@ export class WorkBoardDiscussion {
     this.writable()
     const row = this.checked({ id: req.id })
     if (typeof req.requestId !== 'string' || !/^[\w-]{1,180}$/.test(req.requestId))
-      throw new Error('操作需要有效的请求编号。')
+      throw new Error('This action needs a valid request ID.')
     const { requestId, op } = req
     const digest = this.fingerprint(req)
     const prior = this.commentRequest.get(requestId)
     if (prior) {
       if (prior.number !== row.number || prior.fingerprint !== digest)
-        throw new Error('请求编号已用于另一项操作。')
+        throw new Error('This request ID was already used for another action.')
       return { commentId: prior.comment_id }
     }
     const card = JSON.parse(row.summary)
@@ -144,7 +144,7 @@ export class WorkBoardDiscussion {
         // already asked by this comment.
         const runs = current ? store.runs.all(id) : []
         const send = plan.ids.filter(botId => !runs.some(run => run.bot_id === botId))
-        if (send.length > 8) throw new Error('一条评论最多可唤醒 8 个 Bot。')
+        if (send.length > 8) throw new Error('A comment can wake at most 8 Bots.')
         if (req.targets != null && (!Array.isArray(req.targets) ||
           JSON.stringify([...req.targets].sort()) !== JSON.stringify([...send].sort()))) throw changedComment()
         const data = {
@@ -166,7 +166,7 @@ export class WorkBoardDiscussion {
           id = store.insert(row.number, original, data)
         }
         store.attach(id, req.files, req.keepFiles)
-        if (!body && !store.files.get(id) && !data.annotations?.length) throw new Error('请填写评论或附加文件。')
+        if (!body && !store.files.get(id) && !data.annotations?.length) throw new Error('Write a comment or attach a file.')
         const active = req.modes ? this.board.runs.active(row) : {}
         for (const botId of send) {
           const mode = req.modes?.[botId]
@@ -176,7 +176,7 @@ export class WorkBoardDiscussion {
             const binding = active[botId]
             if (!binding || binding.runId !== mode.runId || binding.turnId !== mode.turnId) throw changedComment()
             if (mode.mode === 'steer' && (!binding.steer || store.files.get(id))) {
-              throw new Error('只可将纯文字插入支持插话的运行。')
+              throw new Error('Only plain text can be sent into a run that accepts interjections.')
             }
           }
           this.enqueue.run(workPrefix + randomUUID(), row.number, id, botId, Date.now(),
@@ -206,7 +206,7 @@ export class WorkBoardDiscussion {
               || conclusion.botId && !allowed.has(conclusion.botId)) throw absentComment()
           }
           store.update(current, { resolvedAt: req.resolved ? Date.now() : null, conclusionId: conclusion?.id ?? null })
-        } else throw new Error('未知的评论操作。')
+        } else throw new Error('Unknown comment action.')
       }
       this.recordRequest.run(requestId, row.number, id, digest)
     })
@@ -230,10 +230,10 @@ export class WorkBoardDiscussion {
       if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
         end > body.length || end - start > 4000 || body.slice(start, end) !== quote) throw changedComment()
       const text = commentBody(note)
-      if (!text || text.length > 2000) throw new Error('请填写 1–2000 字的批注。')
+      if (!text || text.length > 2000) throw new Error('Write an annotation of 1–2000 characters.')
       return { commentId: source?.id ?? null, botId: source?.botId ?? null, quote, note: text }
     })
-    if (JSON.stringify(annotations).length > 24_000) throw new Error('批注太长，请精简后发送。')
+    if (JSON.stringify(annotations).length > 24_000) throw new Error('The annotations are too long. Shorten them and send again.')
     return annotations
   }
 
@@ -246,7 +246,7 @@ export class WorkBoardDiscussion {
     if (comment.deleted || comment.botId && !allowed.has(comment.botId)) throw absentComment()
     const source = this.db.prepare(`SELECT id FROM board_comments WHERE number=? AND root_id=? AND seq<=?
       ORDER BY seq LIMIT 257`).all(row.number, comment.rootId, comment.seq)
-    if (source.length > 256) throw new Error('讨论超过 256 条评论，请从更早的评论拆分。')
+    if (source.length > 256) throw new Error('The discussion has more than 256 comments. Split from an earlier comment.')
     const refs = new Set(card.refs)
     const attachments = []
     const comments = source.flatMap(item => {
@@ -260,13 +260,13 @@ export class WorkBoardDiscussion {
     const context = { title: card.title, description: meta.description ?? '', comments }
     if (Buffer.byteLength(JSON.stringify(context)) > 120_000 || attachments.length > 100 ||
       attachments.reduce((sum, file) => sum + file.size, 0) > 8 * 1024 * 1024)
-      throw new Error('来源讨论超过快照容量，请缩小拆分范围。')
+      throw new Error('The source discussion is too large to copy. Split a smaller range.')
     return { id, commentId, refs: [...refs], at: Date.now(), context, attachments, sourceRevision: card.version }
   }
 
   stopRun(id) {
     this.db.prepare(`UPDATE board_comment_runs SET state='stopped',reason=? WHERE id=?
-      AND state IN ('queued','sending','sent','running','waiting')`).run('从工作看板停止。', id)
+      AND state IN ('queued','sending','sent','running','waiting')`).run('Stopped from the work board.', id)
     const run = this.run.get(id)
     if (run) this.changed(run.number)
   }
@@ -388,7 +388,7 @@ export class WorkBoardDiscussion {
     if (run.mode === 'steer' && run.state === 'sending') {
       const live = runningBoardWork(this.rt, args.sessionId, run.bound_id)
       if (!live || live.turn !== run.bound_turn || this.rt.nativeTerminals?.()[args.sessionId]) {
-        this.update(run.id, 'failed', '所选运行已结束或已更换。')
+        this.update(run.id, 'failed', 'The selected run has ended or was replaced.')
         throw changedComment()
       }
     }
@@ -414,7 +414,7 @@ export class WorkBoardDiscussion {
       const prior = this.board.runs.get(row, run.bound_id)
       if (prior.sessionId !== sessionId || prior.botId !== bot.id ||
         prior.turnId !== run.bound_turn || !runningBoardWork(this.rt, sessionId, prior.id)) {
-        return this.update(run.id, 'failed', '所选运行已结束或已更换。')
+        return this.update(run.id, 'failed', 'The selected run has ended or was replaced.')
       }
       if (run.mode === 'restart') await this.board.runs.stop(row, { runId: prior.id, turnId: prior.turnId }, prior)
     }
@@ -450,7 +450,7 @@ export class WorkBoardDiscussion {
     const files = [], images = []
     if (!rows.length) return { files, images }
     const attachments = this.rt.ctx?.get?.('attachments')
-    if (!attachments) throw new Error('Bot 附件服务不可用。')
+    if (!attachments) throw new Error('The Bot attachment service is unavailable.')
     for (const file of rows) {
       const data = Buffer.from(file.bytes)
       const image = file.mime === 'image/png' && data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
@@ -480,8 +480,8 @@ export class WorkBoardDiscussion {
       if (restartInterrupted(reason)) return
       if (live.cut && reason?.kind === 'aborted' && ['godbot/steer','ds-bot/steer'].includes(reason.reason?.reason)) return
       const state = reason?.kind === 'error' ? 'failed' : reason?.kind === 'aborted' ? 'stopped' : 'running'
-      const error = reason?.kind === 'error' ? reason.error?.message ?? reason.error?.code ?? 'Bot 回合失败'
-        : reason?.kind === 'aborted' ? 'Bot 回合已停止' : null
+      const error = reason?.kind === 'error' ? reason.error?.message ?? reason.error?.code ?? 'The Bot turn failed.'
+        : reason?.kind === 'aborted' ? 'The Bot turn was stopped.' : null
       const detail = error && (this.rt.redactSecrets?.(String(error)) ?? String(error)).slice(0, 500)
       this.recordTurn(idOf(live.info), session.id, live.turn ?? event.data?.turn, state, detail)
       for (const joined of live.joined ?? []) {

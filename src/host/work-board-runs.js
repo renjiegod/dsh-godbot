@@ -3,7 +3,7 @@ import { cardId } from './work-board-index.js'
 
 const failure = new Set(['failed', 'stopped', 'unknown', 'interrupted', 'terminal', 'unavailable', 'cancelled'])
 const unsettled = new Set(['queued', 'sending', 'sent', 'running', 'waiting'])
-const denied = () => Object.assign(new Error('找不到这次运行，或该运行已变化。'), { code: 'bot/stale' })
+const denied = () => Object.assign(new Error('This run was not found or has changed.'), { code: 'bot/stale' })
 
 const workOf = (rt, source) => source && (rt.workOf?.(source) ?? source.exchangeId)
 
@@ -31,7 +31,7 @@ export async function stopBoardWork(rt, sessionId, workId, expectedTurn, authori
   if (entry) {
     if (expectedTurn != null && expectedTurn !== entry.turn) throw denied()
     if (entry.joined?.some(item => item.info?.boardInline !== true)) {
-      throw new Error('该回合同时包含其他请求，请在会话中检查后停止。')
+      throw new Error('This turn also carries other requests. Check it in the conversation before stopping it.')
     }
     if (typeof agent.cancel !== 'function') throw denied()
     agent.cancel({ kind: 'user' }, { keepInbox: true })
@@ -211,9 +211,9 @@ export class WorkBoardRuns {
     if (run.kind === 'work') await this.board.lifecycle.stopRun(run, assertCurrent)
     else if (run.sessionId) await stopBoardWork(this.rt, run.sessionId, run.workId ?? run.id, run.turnId, assertCurrent)
     else assertCurrent()
-    if (run.kind === 'assignment') this.board.service.botTasks.botFailed(run.id, 'stopped', '从工作看板停止。')
+    if (run.kind === 'assignment') this.board.service.botTasks.botFailed(run.id, 'stopped', 'Stopped from the work board.')
     if (run.kind === 'comment') this.board.discussion.stopRun(run.id)
-    if (run.kind === 'team') this.board.service.automation.full.end(run.id, 'stopped', '从工作看板停止。', { sessionId: run.sessionId, turnId: run.turnId, botId: run.botId })
+    if (run.kind === 'team') this.board.service.automation.full.end(run.id, 'stopped', 'Stopped from the work board.', { sessionId: run.sessionId, turnId: run.turnId, botId: run.botId })
     this.board.changed()
   }
 

@@ -2,13 +2,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { commentFileCount, commentFileLimit, commentLength } from '../team/work-board-discussion-format.js'
 
 export const absentComment = () =>
-  Object.assign(new Error('评论不存在或无法访问。'), { code: 'bot/not-found' })
+  Object.assign(new Error('The comment does not exist or is not accessible.'), { code: 'bot/not-found' })
 export const changedComment = () =>
-  Object.assign(new Error('评论已更新，请刷新后再编辑。'), { code: 'bot/stale' })
+  Object.assign(new Error('The comment was updated. Refresh before editing it.'), { code: 'bot/stale' })
 
 export function commentBody(body) {
   const value = typeof body === 'string' ? body.replaceAll('\0', '').trim() : ''
-  if (value.length > commentLength) throw new Error('评论最多 ' + commentLength + ' 个字符。')
+  if (value.length > commentLength) throw new Error('A comment can be at most ' + commentLength + ' characters long.')
   return value
 }
 
@@ -143,7 +143,7 @@ export class BoardCommentStore {
 
   attach(id, files = [], retain = []) {
     if (!Array.isArray(files) || !Array.isArray(retain) || files.length + retain.length > commentFileCount)
-      throw new Error('每条评论最多附加 ' + commentFileCount + ' 个文件。')
+      throw new Error('A comment can have at most ' + commentFileCount + ' attachments.')
     const kept = new Set(retain)
     const saved = this.files.all(id)
     const available = new Set(saved.map(file => file.id))
@@ -165,10 +165,10 @@ export class BoardCommentStore {
       const safeName = attachmentName(name)
       if (!safeName || safeName === '.' || safeName === '..' ||
           typeof data !== 'string' || data.length > Math.ceil(commentFileLimit / 3) * 4 ||
-          data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error('评论附件无效或超过大小限制。')
+          data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error('A comment attachment is invalid or too large.')
       const bytes = Buffer.from(data, 'base64')
       total += bytes.length
-      if (total > commentFileLimit) throw new Error('单条评论的附件总大小不能超过 2 MB。')
+      if (total > commentFileLimit) throw new Error('The attachments on one comment cannot exceed 2 MB in total.')
       const safeMime = attachmentMime(mime)
       const fileId = randomUUID()
       insert.run(fileId, id, safeName, safeMime, bytes)
