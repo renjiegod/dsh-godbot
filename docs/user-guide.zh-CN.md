@@ -4,7 +4,7 @@
 
 ## 安装
 
-按[快速开始](../README.md#快速开始)在 DSH Web 的 `web` profile 安装 Godbot。
+在 DSH Web 的 `web` profile 安装正式包，请按[快速开始](../README.md#快速开始)操作。要运行开发副本，请按[从源码安装](../README.md#从源码安装)执行安装脚本。
 
 安装脚本会：
 
@@ -34,7 +34,7 @@
 
 支持就地重载的 DSH Web 优先通过独立的 `dsh plugin --profile <名称> add` 安装，以便当前宿主在 pnpm 调整依赖时继续工作。自动安装由持有团队写锁的宿主负责。
 
-- 自动更新只针对 `.tgz` 安装包（`scripts/install-local.mjs` 的安装结果，以及之后的每次更新）。以 `link:` 或文件夹方式安装的开发副本，请在源码目录中更新。
+- 自动更新适用于通过发布包或源码安装脚本安装的 `.tgz` 版本。以 `link:` 或文件夹方式安装的开发副本，请在源码目录中更新。
 - 预发布版（版本号带 `-`）跟随更新的预发布版，正式版只跟随正式版。
 - 管理员可以在该 profile 的 `cordis.patch.yml` 中调整（`updateMode` 只决定尚未选择过模式的 profile）：
 
