@@ -7,6 +7,14 @@ const denied = () => Object.assign(new Error('找不到这次运行，或该运�
 
 const workOf = (rt, source) => source && (rt.workOf?.(source) ?? source.exchangeId)
 
+export function boardConversation(rt, execution) {
+  if (!execution?.botId || !execution.sessionId) return null
+  const { botId, sessionId, turnId } = execution
+  const group = rt.groupOwners?.get(sessionId)
+  const roomId = group?.botId === botId ? group.roomId : execution.memberRoomId
+  return { botId, sessionId, turnId, ...(roomId ? { roomId } : {}) }
+}
+
 export function runningBoardWork(rt, sessionId, workId) {
   const entry = rt.live?.get(sessionId)
   return entry?.turn !== undefined && workOf(rt, entry.info) === workId ? entry : undefined

@@ -13462,6 +13462,11 @@ var ZH = {
   "Unassigned": "未指派",
   "Open source conversation": "打开发起会话",
   "Open execution conversation": "打开执行会话",
+  "Open {name} conversation": "打开 {name} 的执行会话",
+  "Started work": "开始执行",
+  "Progress update": "进展更新",
+  "Blocker": "遇到阻塞",
+  "Submitted for review": "已提交验收",
   "Continue in native terminal": "在原生终端继续",
   "Dispatch to the source conversation": "任务将派到发起此工作的会话。",
   "Dispatch to a dedicated task conversation": "任务将派到负责 Bot 的专用任务会话。",
@@ -59543,6 +59548,12 @@ var commentLength = 8e3;
 var commentFileLimit = 2 * 1024 * 1024;
 var commentFileCount = 5;
 var commentReactions = ["👍", "❤️", "🎉", "👀", "✅", "🙏"];
+var commentActivityLabels = {
+  started: "Started work",
+  progress: "Progress update",
+  blocked: "Blocker",
+  reported: "Submitted for review"
+};
 function visibleText(tokens2, visit) {
   for (const token of tokens2) {
     switch (token.type) {
@@ -59823,6 +59834,7 @@ function WorkBoardDiscussionPanel({ id, active: active2, offline, focus, subscri
           entry.deleted ? "–" : Array.from(author(entry))[0]
         ),
         (0, import_react89.createElement)("strong", null, entry.deleted ? t("Deleted comment") : author(entry)),
+        entry.activity ? (0, import_react89.createElement)("small", null, t(commentActivityLabels[entry.activity])) : null,
         (0, import_react89.createElement)("time", { dateTime: new Date(entry.createdAt).toISOString() }, stamp(entry.createdAt)),
         entry.editedAt ? (0, import_react89.createElement)("small", null, t("Edited")) : null,
         entry.resolvedAt ? (0, import_react89.createElement)("small", { className: "wb-comment-resolved" }, t("Resolved")) : null
@@ -59861,6 +59873,7 @@ function WorkBoardDiscussionPanel({ id, active: active2, offline, focus, subscri
       (0, import_react89.createElement)(
         "div",
         { className: "wb-comment-tools" },
+        entry.conversation ? button(t("Open execution conversation"), () => openExecution(entry.conversation)) : null,
         ...entry.reactions.map((emoji) => button(
           emoji + " 1",
           () => state.write({ op: "react", commentId: entry.id, emoji, active: false }),
@@ -61898,6 +61911,15 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
                 (0, import_react93.createElement)("span", { className: "wb-chip" }, (0, import_react93.createElement)(ClockIcon), (0, import_react93.createElement)("span", null, when2(item.updated)))
               ),
               (0, import_react93.createElement)("h2", null, item.title),
+              item.conversations?.length ? (0, import_react93.createElement)(
+                "div",
+                { className: "wb-detail-badges" },
+                ...item.conversations.map((conversation) => button4(
+                  t("Open {name} conversation", { name: conversation.name }),
+                  () => actions.openWorkSession(conversation),
+                  { key: conversation.botId, className: "wb-btn wb-btn-soft" }
+                ))
+              ) : null,
               (0, import_react93.createElement)(
                 "div",
                 { className: "wb-detail-tabs", "aria-label": t("Work item") },
@@ -61925,7 +61947,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
               offline: readOnly,
               focus: commentFocus,
               subscribe,
-              openExecution: original,
+              openExecution: actions.openWorkSession,
               openRun: runPanel,
               quote,
               roster,
@@ -65295,6 +65317,11 @@ function apply(ctx, godbot) {
     // before the navigation so the Bot skin never flashes.
     openWorkSession: (anchor) => {
       actions.closeWorkBoard();
+      if (anchor.roomId && anchor.botId && anchor.sessionId && Number.isSafeInteger(anchor.turnId)) {
+        actions.openSession(anchor.roomId);
+        actions.showMemberWork(anchor.roomId, anchor.botId, { sessionId: anchor.sessionId, turn: anchor.turnId });
+        return;
+      }
       if (anchor.botId && anchor.sessionId) return actions.openPart(anchor.botId, anchor.sessionId);
       const sessionId = anchor.sessionId ?? partFor(anchor.roomId);
       setPlain(false);

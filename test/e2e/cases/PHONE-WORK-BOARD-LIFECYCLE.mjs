@@ -17,9 +17,23 @@ export default async function check(context) {
   await until(async () => (await host.bot('chat', { botId: bot.id })).items.some(item => item.kind === 'bot'), 'Bot is ready')
   await openBotChat(host, bot)
   const prompt = 'Compare the two sample receipts'
-  host.model.reply = body => JSON.stringify(body.messages).includes('Verify the second sample')
-    ? 'Revised result: both sample receipts match.'
-    : 'First result: the first sample receipt matches.'
+  const milestone = 'I matched the first sample receipt and am checking the second.'
+  const beforeMilestone = Promise.withResolvers()
+  const beforeEvidence = Promise.withResolvers()
+  let reported = false
+  host.model.reply = async body => {
+    const input = JSON.stringify(body.messages)
+    if (input.includes('Verify the second sample')) return 'Revised result: both sample receipts match.'
+    if (input.includes(prompt)) {
+      if (!reported) {
+        reported = true
+        await beforeMilestone.promise
+        return [{ type: 'tool_use', name: 'work_progress', input: { text: milestone } }]
+      }
+      await beforeEvidence.promise
+    }
+    return 'First result: the first sample receipt matches.'
+  }
   const read = id => channel(host, 'board-item', { id })
   await withAndroidBotChat(context, host, bot, async ui => {
     const tap = async (reason, ...labels) => ui.tap(await ui.waitFor(nodes => ui.find(nodes, ...labels), reason))
@@ -27,17 +41,44 @@ export default async function check(context) {
     ui.tap(composer)
     ui.typeText(prompt)
     await tap('send the work from Android', 'Send', '发送')
-    const first = await until(async () => {
+    const running = await until(async () => {
       const { items } = await host.bot('chat', { botId: bot.id })
       const user = items.find(item => item.kind === 'user' && item.text === prompt)
       if (!user?.workItemId) return undefined
       const card = await read(user.workItemId)
+      return card.lifecycleState === 'running' && card
+    }, 'the phone request has an executing work item')
+    const { id } = running
+    const linkedCard = host.page.locator('.bt-umsg').filter({ hasText: prompt }).getByRole('button', { name: new RegExp(id) })
+    await linkedCard.click()
+    await tap('open the linked card from Android chat', new RegExp('Open work item ' + id + '|打开工作项 ' + id + '|^' + id + '$'))
+    const detail = host.page.locator('.wb-detail')
+    const discussionLabel = /^(Discussion|讨论)$/
+    await detail.getByRole('button', { name: discussionLabel }).click()
+    await tap('open Android discussion during execution', discussionLabel)
+    const startLabel = /^(Started work|开始执行)$/
+    await detail.locator('.wb-comment').getByText(startLabel).waitFor()
+    await ui.waitFor(nodes => ui.find(nodes, startLabel), 'both discussions are open before the new milestone')
+    beforeMilestone.resolve()
+    await detail.locator('.wb-comment').filter({ hasText: milestone }).getByRole(
+      'button', { name: /^(Open execution conversation|打开执行会话)$/ },
+    ).waitFor()
+    await ui.waitFor(nodes => ui.find(nodes, milestone), 'live milestone appears in Android discussion')
+    assert.equal((await read(id)).lifecycleState, 'running')
+    const { entries } = await channel(host, 'board-discussion', { id })
+    const comment = entries.find(entry => entry.body === milestone)
+    assert.equal(comment?.author, bot.name)
+    assert.deepEqual(comment.conversation, { botId: bot.id, sessionId: running.execution.sessionId, turnId: running.execution.turnId })
+    await host.capture('web-board-live-milestone')
+    await writeFile(join(context.reportDir, 'android-board-live-milestone.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+    await detail.getByRole('button', { name: /^(Details|详情)$/ }).click()
+    await tap('return to Android card details', /^(Details|详情)$/)
+    beforeEvidence.resolve()
+    const first = await until(async () => {
+      const card = await read(id)
       return card.lifecycleState === 'review' && card
     }, 'the phone request produced review evidence')
-    await host.page.locator('.bt-umsg').filter({ hasText: prompt }).getByRole('button', { name: new RegExp(first.id) }).click()
-    await tap('open the linked card from Android chat', new RegExp('Open work item ' + first.id + '|打开工作项 ' + first.id + '|^' + first.id + '$'))
     await ui.waitFor(nodes => ui.find(nodes, /First result: the first sample receipt matches/), 'first Android evidence')
-    const detail = host.page.locator('.wb-detail')
     await detail.getByRole('button', { name: /Request changes|退回修改/ }).click()
     await host.page.locator('.wb-editor textarea').fill('Verify the second sample')
     await host.page.locator('.wb-editor button[type=submit]').click()
@@ -52,6 +93,32 @@ export default async function check(context) {
     await until(async () => (await read(first.id)).lifecycleState === 'done', 'Android acceptance is visible to Web')
     await detail.getByText(/Accepted|已验收/).first().waitFor()
     await writeFile(join(context.reportDir, 'android-lifecycle-accepted.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
-    context.note('android-work-lifecycle', { id: first.id, attempt: updated.attempt, evidenceRevision: 2 })
+    const originalSession = first.execution.sessionId
+    assert.equal(await host.bot('bot-new-part', { botId: bot.id }), true)
+    const currentSession = value => value.sessionId ?? value.id
+    const newSession = await until(async () => {
+      const active = (await host.bot('state')).bots.find(entry => entry.id === bot.id)
+      return active && currentSession(active) !== originalSession && currentSession(active)
+    }, 'the Bot has a new current conversation')
+    const newerChat = await host.bot('chat', { botId: bot.id })
+    assert.equal(newerChat.sessionId, newSession)
+    assert.ok(newerChat.items.every(item => item.kind !== 'user' || item.text !== prompt))
+    await tap('open the historical Android discussion', discussionLabel)
+    await ui.waitFor(nodes => ui.find(nodes, milestone), 'the original milestone is still in the discussion')
+    const openExecution = /^(Open execution conversation|打开执行会话)$/
+    await tap('open the original Bot conversation from a milestone', openExecution)
+    await ui.waitFor(nodes => ui.find(nodes, prompt), 'the Android link opens the executing conversation')
+    assert.equal((await host.bot('chat', { botId: bot.id })).sessionId, newSession)
+    await writeFile(join(context.reportDir, 'android-board-original-conversation.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+    const openBot = /^(Open Lifecycle Mobile conversation|打开 Lifecycle Mobile 的执行会话)$/
+    await detail.getByRole('button', { name: openBot }).click()
+    await detail.waitFor({ state: 'hidden' })
+    await until(async () => (await host.bot('chat', { botId: bot.id })).sessionId === originalSession, 'Web reopened the exact session')
+    await host.page.locator('.bt-umsg').filter({ hasText: prompt }).waitFor()
+    context.note('android-work-lifecycle', { id, attempt: updated.attempt, evidenceRevision: 2,
+      milestoneComment: comment.id, originalSession, newSession })
+  }).finally(() => {
+    beforeMilestone.resolve()
+    beforeEvidence.resolve()
   })
 }

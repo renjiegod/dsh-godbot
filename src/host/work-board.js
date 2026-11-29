@@ -8,7 +8,7 @@ import { accessOf, cardId, installBoardIndex, publicCard, queryBoard } from './w
 import { sourceSummary, sourceDetail } from './work-board-sources.js'
 import { ownConversations } from './team-runtime/core/threads.js'
 import { boardCommentTargets, readDiscussion, WorkBoardDiscussion } from './work-board-discussion.js'
-import { WorkBoardRuns } from './work-board-runs.js'
+import { boardConversation, WorkBoardRuns } from './work-board-runs.js'
 import { lifecycleEvents, WorkBoardLifecycle } from './work-board-lifecycle.js'
 import { boardCatalog, BoardRelations, editPlanning, mutateBoardCatalog, planningFields } from './work-board-planning.js'
 
@@ -58,11 +58,49 @@ function checkedRow(db, rt, req) {
   if (JSON.parse(row.summary).refs.some((ref) => !allowed.has(ref))) throw denied()
   return row
 }
+
+function conversationQuery(db) {
+  return db.prepare(`WITH runs AS (
+    SELECT bot_id, session_id, turn_id, at, 0 AS source
+    FROM board_work_turns WHERE number=? AND bot_id IS NOT NULL
+    UNION ALL
+    SELECT r.bot_id, r.session_id, r.turn_id, r.created, 1
+    FROM board_comment_runs r JOIN board_comments c ON c.id=r.comment_id
+    WHERE r.number=? AND r.session_id IS NOT NULL AND r.turn_id IS NOT NULL
+      AND COALESCE(json_extract(c.data,'$.deleted'),0)=0
+  ), latest AS (
+    SELECT *, ROW_NUMBER() OVER(PARTITION BY bot_id ORDER BY at DESC, source, turn_id DESC) AS position FROM runs
+  )
+  SELECT bot_id AS botId, session_id AS sessionId, turn_id AS turnId
+  FROM latest WHERE position=1 ORDER BY at DESC, bot_id`)
+}
+
+function executionConversations(service, row, item) {
+  const rt = service.runtime
+  const allowed = boardCommentTargets(rt, item)
+  const refs = service.boardConversationRuns?.all(row.number, row.number) ?? []
+  if (row.kind === 'room') {
+    const task = rt.state.rooms?.[row.scope]?.tasks?.[row.source_id]
+    const run = task?.boardRuns?.at(-1)
+    if (run) refs.unshift({ ...run, botId: task.botId, memberRoomId: row.scope })
+  }
+  if (item.execution) refs.unshift(item.execution)
+  const byBot = new Map()
+  for (const ref of refs) {
+    if (byBot.has(ref.botId)) continue
+    const bot = allowed.get(ref.botId)
+    const target = bot && boardConversation(rt, ref)
+    if (target) byBot.set(bot.id, { ...target, name: bot.name })
+  }
+  return [...byBot.values()]
+}
+
 function detailFor(service, db, req, readOnly, planning) {
   const row = checkedRow(db, service.runtime, req)
   const before = Number.isSafeInteger(req.before) && req.before > 0 ? req.before : Number.MAX_SAFE_INTEGER
   const meta = JSON.parse(row.meta)
   const item = sourceDetail(service, row, meta, publicCard(row), before)
+  item.conversations = executionConversations(service, row, item)
   item.dependencies = item.dependencies.flatMap((taskId) => {
     try {
       const dependency = checkedRow(db, service.runtime, { taskId })
@@ -148,7 +186,9 @@ export function readBoardOnly(dir, rt, endpoint, req = {}) {
     }, input => checkedRow(db, rt, input), true)
     const row = checkedRow(db, rt, req)
     const boardWorkEvents = row.kind === 'work' ? lifecycleEvents(db) : undefined
-    return detailFor({ store, runtime: rt, boardWorkEvents, ...queryStatements(db) }, db, req, true, planning)
+    const activityTables = db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name IN ('board_work_turns','board_comment_runs','board_comments')").get()
+    const boardConversationRuns = activityTables.n === 3 ? conversationQuery(db) : undefined
+    return detailFor({ store, runtime: rt, boardWorkEvents, boardConversationRuns, ...queryStatements(db) }, db, req, true, planning)
   } finally {
     if (!readingRuns) db.close()
   }
@@ -171,6 +211,7 @@ export class WorkBoard {
     this.planning = new BoardRelations(this, input => checkedRow(this.db, this.rt, input))
     this.discussion = new WorkBoardDiscussion(this, checkedRow, fingerprint)
     this.lifecycle = new WorkBoardLifecycle(this)
+    service.boardConversationRuns = conversationQuery(this.db)
     this.rt.workTracking = this.lifecycle
     this.runs = new WorkBoardRuns(this, input => checkedRow(this.db, this.rt, input))
     this.rt.openWorkBoardConversation = (...args) => this.discussion.openConversation(...args)

@@ -25,7 +25,14 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await until(async () => (await host.bot('chat', { botId: worker.id })).items.some(item => item.kind === 'bot'), 'worker kickoff')
     const room = await host.bot('create-room', { name: 'Mobile mention check', members: [main, worker.id], admin: main })
     const roomReply = 'The selected group Bot received the mention.'
-    host.model.reply = body => JSON.stringify(body.messages).includes('ANDROID_MENTION_PROBE') ? roomReply : 'I have read the phone comment.'
+    const roomMilestone = 'I found the paired group request.'
+    let postedMilestone = false
+    host.model.reply = body => {
+      if (!JSON.stringify(body.messages).includes('ANDROID_MENTION_PROBE')) return 'I have read the phone comment.'
+      if (postedMilestone) return roomReply
+      postedMilestone = true
+      return [{ type: 'tool_use', name: 'work_progress', input: { text: roomMilestone } }]
+    }
     const draft = await channel(host, 'board-action', { op: 'create', title: 'Shared discussion fixture', requestId: 'draft' })
     await host.page.goto(host.url + '/#/godbot/work/' + draft.id)
     await host.page.getByRole('button', { name: /^(讨论|Discussion)$/ }).click()
@@ -63,7 +70,8 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
       return !view.running && view.items.some(row => row.text === roomReply) && view
     }, 'Android chat mention reached the Bot')
     assert.deepEqual(chat.items.filter(row => row.text === roomReply).map(row => row.botId), [worker.id])
-    assert.ok(chat.items.some(row => row.kind === 'user' && row.text === '@Mobile Reviewer ANDROID_MENTION_PROBE'))
+    const groupMessage = chat.items.find(row => row.kind === 'user' && row.text === '@Mobile Reviewer ANDROID_MENTION_PROBE')
+    assert.ok(groupMessage?.workItemId)
 
     const hostId = new URL(pairing.uri).searchParams.get('host')
     assert.ok(hostId)
@@ -71,11 +79,12 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await ui.waitFor(nodes => ui.find(nodes, 'Question from the Web client'), 'Web comment opened from its Android link')
 
     await tap('reply to Web comment', 'Reply', '回复')
+    await ui.waitFor(nodes => ui.find(nodes, /Reply to You|回复 你/), 'the reply composer is open')
     await ui.hideKeyboard()
     ui.tap(await scroll('@ Bot', 'Mention a Bot'))
-    await ui.waitFor(nodes => ui.find(nodes, '@Mobile Reviewer'), 'the Android comment dropdown opened')
+    const option = await scroll('@Mobile Reviewer')
     await writeFile(join(reportDir, 'discussion-mention-android.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
-    ui.tap(await scroll('@Mobile Reviewer'))
+    ui.tap(option)
     await ui.waitFor(nodes => nodes.some(node => node.cls.endsWith('EditText') && node.text.trim() === '@Mobile Reviewer'),
       'selection inserted the full Bot name')
     ui.typeText('From Android')
@@ -121,9 +130,32 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await botNode.getByRole('button', { name: '👍', exact: true }).click()
     await ui.scrollTo(nodes => ui.find(nodes, /^(?:👍|&#128077;) 1$/), 'Web reaction appeared on Android')
     await writeFile(join(reportDir, 'discussion-android.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+
+    const groupCard = await channel(host, 'board-item', { id: groupMessage.workItemId })
+    const memberCard = groupCard.planning.children.find(child => child.title === groupCard.title + ' · ' + worker.name)
+    assert.ok(memberCard)
+    const { entries: activity } = await channel(host, 'board-discussion', { id: memberCard.id })
+    const progress = activity.find(comment => comment.body === roomMilestone)
+    assert.equal(progress?.author, worker.name)
+    const { conversations } = await channel(host, 'board-item', { id: memberCard.id })
+    const member = conversations.find(ref => ref.botId === worker.id)
+    assert.ok(Number.isSafeInteger(member?.turnId))
+    assert.deepEqual(progress.conversation, { botId: worker.id, sessionId: member.sessionId, turnId: member.turnId, roomId: room.id })
+    const openMember = /^(Open Mobile Reviewer conversation|打开 Mobile Reviewer 的执行会话)$/
+    await host.page.goto(host.url + '/#/godbot/work/' + memberCard.id)
+    await host.page.getByRole('button', { name: openMember }).click()
+    await host.page.locator('.bt-work-who').getByText(worker.name, { exact: false }).waitFor()
+    ui.openUrl('godbot://work/' + memberCard.id + '/comment/' + progress.id + '?host=' + encodeURIComponent(hostId))
+    await ui.waitFor(nodes => ui.find(nodes, roomMilestone), 'group milestone shows on Android')
+    ui.tap(await scroll(/^(Open execution conversation|打开执行会话)$/))
+    await ui.waitFor(nodes => ui.find(nodes, 'Work process', '工作过程'), 'the group card opens the member work process on Android')
+    await ui.waitFor(nodes => ui.find(nodes, /This turn has ended|这一轮已结束/), 'the group member link opens the saved execution turn')
+    await writeFile(join(reportDir, 'board-group-member-android.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+
     note('paired-board-discussion', {
       id: draft.id, webToAndroid: true, androidToWeb: true, executionReceipt: posted.runs[0].state,
       attachmentBytesMatch: true, targetBot: worker.id, directCommentLink: true, groupMention: true, commentDropdown: true,
+      groupWorkItem: memberCard.id, groupTurn: member.turnId, groupConversation: member.sessionId,
     })
   } finally {
     try { ui.adb(['reverse', '--remove', 'tcp:' + port]) } catch {}

@@ -93,8 +93,8 @@ export function install(rt) {
       id, title: requiredText('Short deliverable title'), criteria: requiredText('How the result can be verified'),
       description: { type: 'string' }, required: { type: 'boolean', description: 'Whether this child blocks its parent' },
     }],
-    progress: ['Record a milestone or blocker on the work item and its delivery.', {
-      id, text: requiredText('Milestone or blocker'), blocked: { type: 'boolean' },
+    progress: ['Append a comment to the work item during execution and update its progress. Use this for milestones, findings and blockers.', {
+      id, text: requiredText('A useful update for the people following this work item. Markdown is supported.'), blocked: { type: 'boolean' },
       next_actor: { type: 'string', enum: ['bot', 'user'] },
     }],
     submit: ['Submit the verified result for review. Continue the conversation with your normal reply.', {

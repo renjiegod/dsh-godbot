@@ -674,6 +674,9 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
                             h(PriorityBadge, { priority: item.priority, showNormal: true }),
                             h('span', { className: 'wb-chip' }, h(ClockIcon), h('span', null, when(item.updated)))),
                           h('h2', null, item.title),
+                          item.conversations?.length ? h('div', { className: 'wb-detail-badges' },
+                            ...item.conversations.map(conversation => button(t('Open {name} conversation', { name: conversation.name }),
+                              () => actions.openWorkSession(conversation), { key: conversation.botId, className: 'wb-btn wb-btn-soft' }))) : null,
                           h('div', { className: 'wb-detail-tabs', 'aria-label': t('Work item') },
                             button(t('Details'), () => {
                               setDiscussion(false)
@@ -686,7 +689,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
                             button(t('Artifacts'), () => { setDiscussion(false); setExtra('artifacts') }, { 'aria-pressed': extra === 'artifacts' }))),
                         h(WorkBoardDiscussionPanel, {
                           key: item.id, id: item.id, active: discussion, offline: readOnly, focus: commentFocus,
-                          subscribe, openExecution: original, openRun: runPanel, quote, roster,
+                          subscribe, openExecution: actions.openWorkSession, openRun: runPanel, quote, roster,
                           openComment: id => openComment(item.id, id),
                           createSubtask: entry => seed({ parent: item.id, commentId: entry.id, title: entry.body.split('\n')[0].slice(0, 110) }),
                         }),

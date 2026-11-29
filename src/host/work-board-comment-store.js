@@ -256,6 +256,8 @@ export class BoardCommentStore {
       authorType: byBot ? 'bot' : 'person',
       botId: deleted ? null : entry.botId ?? null,
       author: deleted ? null : named(entry) ?? null,
+      ...(deleted || !entry.activity ? {} : { activity: entry.activity }),
+      ...(deleted || !entry.conversation ? {} : { conversation: entry.conversation }),
       body: deleted ? '' : entry.body,
       revision: entry.revision,
       createdAt: entry.createdAt,

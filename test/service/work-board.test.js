@@ -43,6 +43,51 @@ function setup(t) {
   })
   return { dir, rt, board, database, botTasks }
 }
+
+test('Bot progress appends durable, idempotent comments tied to the executing conversation', async (t) => {
+  const { board, rt, dir } = setup(t)
+  const { lifecycle } = board
+  const sessionId = 'first-worker-session'
+  const turn = 2
+  rt.chatOwners = new Map([[sessionId, 'b']])
+  rt.live.set(sessionId, { turn })
+  const binding = board.store.transaction(() => {
+    const binding = lifecycle.create('fixture:work-progress', { title: 'Check both sample receipts', owner: 'b' })
+    lifecycle.start(binding, sessionId, turn)
+    return binding
+  })
+  lifecycle.active.set(sessionId, { turn, bindings: new Map([[binding.number, binding]]) })
+  const id = 'GB-' + binding.number
+  const progress = (args, callId) => lifecycle.tool(sessionId, 'progress', { id, ...args }, callId)
+  const waiting = { text: 'Waiting for the **second receipt**.', blocked: true, next_actor: 'user' }
+  const blocker = await progress(waiting, 'blocker-call')
+  assert.equal((await board.item({ id })).lifecycleState, 'waiting')
+  const milestone = await progress({ text: 'Both receipts are now available.' }, 'milestone-call')
+  assert.equal((await board.item({ id })).lifecycleState, 'running')
+  assert.equal((await progress(waiting, 'blocker-call')).commentId, blocker.commentId)
+  assert.equal((await board.item({ id })).lifecycleState, 'running', 'a replay cannot restore an outdated blocker')
+
+  board.store.transaction(() => {
+    const row = lifecycle.row(binding.number)
+    const meta = lifecycle.state(row)
+    assert.equal(lifecycle.stage(row, meta, 'Both receipts match.', [], { attempt: 1 }, 'b'), true)
+    lifecycle.recordTurn(binding, sessionId, turn, 'b', 'completed')
+    assert.equal(lifecycle.report(row, meta), true)
+  })
+  rt.chatOf = () => 'new-worker-session'
+  const entries = readBoardOnly(dir, rt, 'board-discussion', { id }).entries
+  assert.deepEqual(entries.map(entry => entry.activity), ['started', 'blocked', 'progress', 'reported'])
+  assert.deepEqual(entries.map(entry => entry.body), ['', waiting.text, 'Both receipts are now available.', 'Both receipts match.'])
+  assert.equal(entries[2].id, milestone.commentId)
+  for (const entry of entries) {
+    assert.equal(entry.author, 'Worker')
+    assert.equal(entry.authorType, 'bot')
+    assert.deepEqual(entry.conversation, { botId: 'b', sessionId, turnId: turn })
+    assert.deepEqual(entry.runs, [], 'progress comments never wake a Bot')
+  }
+  assert.deepEqual(readBoardOnly(dir, rt, 'board-item', { id }).conversations, [{ botId: 'b', sessionId, turnId: turn, name: 'Worker' }])
+})
+
 test('a message creates one stable draft, a dispatch is atomic, and only new evidence can be accepted', async (t) => {
   const { board, rt, botTasks, database, dir } = setup(t)
   const origin = { roomId: 'r', sessionId: 'r', messageId: '21' }

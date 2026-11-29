@@ -6,7 +6,7 @@ import { BotMark } from './team-ui/mark.js'
 import { MarkdownText, writeClipboard } from './team-ui/dsh-primitives.js'
 import { useWorkBoardDiscussion } from '../host/team-runtime/shared/work-board-discussion.js'
 import {
-  chooseCommentAddress, commentAddress, commentFileCount, commentFileLimit, commentLength,
+  chooseCommentAddress, commentActivityLabels, commentAddress, commentFileCount, commentFileLimit, commentLength,
   commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, quoteRanges,
 } from '../team/work-board-discussion-format.js'
 
@@ -199,6 +199,7 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
         : h('span', { className: 'wb-comment-avatar', 'aria-hidden': true, 'data-bot': entry.authorType === 'bot' },
             entry.deleted ? '–' : Array.from(author(entry))[0]),
       h('strong', null, entry.deleted ? t('Deleted comment') : author(entry)),
+      entry.activity ? h('small', null, t(commentActivityLabels[entry.activity])) : null,
       h('time', { dateTime: new Date(entry.createdAt).toISOString() }, stamp(entry.createdAt)),
       entry.editedAt ? h('small', null, t('Edited')) : null,
       entry.resolvedAt ? h('small', { className: 'wb-comment-resolved' }, t('Resolved')) : null,
@@ -226,6 +227,7 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
         openRun ? button(t('View run'), () => openRun(run.id)) : (run.sessionId ? button(t('Open execution conversation'), () => openExecution(run)) : null))),
       entry.unmatched ? h('small', null, t('An @mention did not match an available Bot.')) : null) : null,
     h('div', { className: 'wb-comment-tools' },
+      entry.conversation ? button(t('Open execution conversation'), () => openExecution(entry.conversation)) : null,
       ...entry.reactions.map(emoji => button(emoji + ' 1', () => state.write({ op: 'react', commentId: entry.id, emoji, active: false }),
         { key: emoji, 'aria-pressed': true, disabled, title: t('Remove reaction') })),
       !entry.deleted && button(t('Reply'), () => reply(entry), { disabled }),

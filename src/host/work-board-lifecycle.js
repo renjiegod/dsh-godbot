@@ -5,6 +5,7 @@ import { SOURCE_KIND, REPLY_KIND, BACKGROUND_ROLE, BOT_GOAL_ROLE, HANDOFF_ACK } 
 import { headOf, textOf } from './team-runtime/core/text.js'
 import { reminderText } from './team-runtime/core/schedules.js'
 import { conversationHead } from './team-runtime/core/threads.js'
+import { commentLength } from '../team/work-board-discussion-format.js'
 
 const edges = {
   planned: { queue: 'queued', wait: 'waiting', cancel: 'cancelled' },
@@ -507,9 +508,11 @@ export class WorkBoardLifecycle {
     if (!botId || meta && (meta.work.attempt !== binding.attempt || meta.owner !== botId)) return
     if (meta && (finalStates.has(meta.work.state) || meta.work.state === 'review')) return
     this.recordTurn(binding, sessionId, turn, botId, 'running')
+    const execution = { botId, sessionId, turnId: turn }
+    this.board.discussion.appendActivity(row, execution, 'started', { key: ['started', binding.attempt, sessionId] })
     if (!meta) return
     const { work } = meta
-    work.execution = { botId, sessionId, turnId: turn, ...(meta.room ? { roomId: meta.room } : {}) }
+    work.execution = { ...execution, ...(meta.room ? { roomId: meta.room } : {}) }
     work.sessionId = sessionId
     delete work.pendingFailover
     delete work.waits.report
@@ -532,9 +535,14 @@ export class WorkBoardLifecycle {
   }
 
   block(row, meta, code, reason) {
-    meta.work.blockerCode = code
-    meta.work.blocker = reason
-    this.move(row, meta, 'block', { kind: code, text: reason, execution: meta.work.execution })
+    const { work } = meta
+    work.blockerCode = code
+    work.blocker = reason
+    if (this.move(row, meta, 'block', { kind: code, text: reason, execution: work.execution })) {
+      this.board.discussion.appendActivity(row, work.execution, 'blocked', {
+        body: this.safe(reason, commentLength), key: ['blocked', work.attempt, work.execution?.sessionId, work.execution?.turnId, code, reason],
+      })
+    }
     this.refreshParent(meta)
   }
 
@@ -573,6 +581,9 @@ export class WorkBoardLifecycle {
     work.evidenceRefs = work.proof.refs
     work.evidenceRevision++
     this.move(row, meta, 'report', { text: work.evidence, actor: meta.owner ?? 'host', execution: work.execution })
+    this.board.discussion.appendActivity(row, work.execution, 'reported', {
+      body: work.evidence, key: ['reported', work.evidenceRevision],
+    })
     if (work.acceptancePolicy === 'goal')
       this.move(row, meta, 'approve', { actor: 'goal', text: 'Verified against the goal completion policy.' })
     this.refreshParent(meta)
@@ -1269,6 +1280,34 @@ export class WorkBoardLifecycle {
     this.refreshParent(next)
   }
 
+  progressComment(row, execution, args, callId, parent) {
+    const body = this.safe(args.text, commentLength)
+    if (!body) throw new Error('Record a milestone or a blocker.')
+    return this.board.discussion.appendActivity(row, execution, args.blocked === true ? 'blocked' : 'progress', {
+      body, parent, key: callId ? ['progress', execution.sessionId, execution.turnId, callId] : undefined,
+    })
+  }
+
+  progressOnRun(sessionId, botId, item, args, callId) {
+    if (!item) return
+    const row = this.row(item.number)
+    const active = this.active.get(sessionId)
+    const live = this.rt.live?.get(sessionId)
+    if (!row || !Number.isSafeInteger(active?.turn) || active.turn !== live?.turn) return
+    const execution = { botId, sessionId, turnId: active.turn }
+    const parent = this.board.discussion.progressThread(row, execution, live)
+    const roomId = this.rt.groupOwners?.get(sessionId)?.roomId
+    const roomWork = roomId && (row.kind === 'room' ? row.scope === roomId : this.state(row)?.room === roomId)
+    if (item.auxiliary && !parent && !roomWork) return
+    return this.store.transaction(() => {
+      const comment = this.progressComment(row, execution, args, callId, parent)
+      if (!comment) return
+      if (!comment.replayed && !parent && row.kind === 'task' && !item.auxiliary)
+        this.board.service.botTasks.progress({ sessionId, botId, text: this.safe(args.text, 500), blocked: args.blocked })
+      return { ...reference(item), commentId: comment.id, recorded: true }
+    })
+  }
+
   async tool(sessionId, op, args, callId) {
     const botId = this.ownerOf(sessionId)
     if (!botId || !this.writable()) throw denied()
@@ -1297,13 +1336,19 @@ export class WorkBoardLifecycle {
       })
     }
     if (!item) {
-      if (op === 'progress' && !args.id) return undefined
+      if (op === 'progress') {
+        const bindings = [...(this.active.get(sessionId)?.bindings.values() ?? [])]
+        const auxiliary = args.id ? bindings.find(binding => binding.auxiliary && cardId(binding.number) === args.id)
+          : bindings.length === 1 && bindings[0].auxiliary ? bindings[0] : undefined
+        const comment = this.progressOnRun(sessionId, botId, auxiliary, args, callId)
+        if (comment || !args.id) return comment
+      }
       throw new Error('Choose a work item from the current turn with work_context.')
     }
     const row = this.row(item.number), meta = this.state(row)
+    if (op === 'progress' && (!meta || item.auxiliary)) return this.progressOnRun(sessionId, botId, item, args, callId)
     if (!meta) {
       if (op === 'context') return { ...reference(item), ...JSON.parse(row.summary ?? '{}'), refs: undefined }
-      if (op === 'progress') return undefined
       if (row.kind !== 'task') throw denied()
       const task = this.store.get('tasks', row.source_id)
       const delivery = this.store.get('botTaskDeliveries', task?.assignmentId)
@@ -1336,8 +1381,13 @@ export class WorkBoardLifecycle {
         this.write(row, meta)
         return { ...reference(item), evidenceRevision: work.evidenceRevision, submitted: true }
       }
+      const execution = work.execution
+      if (execution?.sessionId !== sessionId || execution.turnId !== this.active.get(sessionId)?.turn) throw stale()
+      const comment = this.progressComment(row, execution, args, callId)
+      if (!comment) throw denied()
+      const result = { ...reference(item), commentId: comment.id, recorded: true }
+      if (comment.replayed) return result
       const progress = this.safe(args.text, 500)
-      if (!progress) throw new Error('Record a milestone or a blocker.')
       work.progress = progress
       if (args.blocked === true) {
         work.waits.progress = { type: 'blocker', reason: progress, actor: args.next_actor === 'user' ? 'user' : botId }
@@ -1347,7 +1397,7 @@ export class WorkBoardLifecycle {
         if (work.state === 'waiting' && !Object.keys(work.waits).length) this.move(row, meta, 'start', { kind: 'progress', actor: botId, text: progress })
         else this.write(row, meta, 'progress', { actor: botId, text: progress })
       }
-      return { ...reference(item), recorded: true }
+      return result
     })
   }
 }
