@@ -2892,3 +2892,14 @@ body[data-ds-dark-theme] .wb-label {
     max-width: 150px;
   }
 }
+
+.wb-note-versions {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.wb-note-versions .wb-note-before {
+  text-decoration: line-through;
+  opacity: 0.75;
+}

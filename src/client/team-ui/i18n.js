@@ -2282,6 +2282,8 @@ const ZH = {
   "Working in the background": "后台任务运行中",
   "Replies when done": "完成后会接着回复",
   // Work board: issue-board layout
+  "Show changes": "查看改动",
+  "Hide changes": "收起改动",
   "Create the first work item": "创建第一个工作项",
   "Added labels": "添加了标签",
   "Removed labels": "移除了标签",
