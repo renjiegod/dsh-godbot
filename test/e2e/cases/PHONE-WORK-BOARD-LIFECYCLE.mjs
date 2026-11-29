@@ -54,7 +54,6 @@ export default async function check(context) {
     await tap('open the linked card from Android chat', new RegExp('Open work item ' + id + '|打开工作项 ' + id + '|^' + id + '$'))
     const detail = host.page.locator('.wb-detail')
     const discussionLabel = /^(Discussion|讨论)$/
-    await detail.getByRole('button', { name: discussionLabel }).click()
     await tap('open Android discussion during execution', discussionLabel)
     const startLabel = /^(Started work|开始执行)$/
     await detail.locator('.wb-comment').getByText(startLabel).waitFor()
@@ -71,7 +70,6 @@ export default async function check(context) {
     assert.deepEqual(comment.conversation, { botId: bot.id, sessionId: running.execution.sessionId, turnId: running.execution.turnId })
     await host.capture('web-board-live-milestone')
     await writeFile(join(context.reportDir, 'android-board-live-milestone.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
-    await detail.getByRole('button', { name: /^(Details|详情)$/ }).click()
     await tap('return to Android card details', /^(Details|详情)$/)
     beforeEvidence.resolve()
     const first = await until(async () => {

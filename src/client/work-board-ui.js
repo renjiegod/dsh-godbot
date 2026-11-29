@@ -3,7 +3,45 @@ import { t } from './team-ui/i18n.js'
 import { BotMark, RoomAvatar } from './team-ui/mark.js'
 import { CalendarIcon, PeopleIcon } from './team-ui/icons.js'
 import { markNames, phaseNames } from '../host/team-runtime/shared/work-board.js'
-import { priorities } from '../team/work-board-planning.js'
+import { labelHue, labelParts, priorities } from '../team/work-board-planning.js'
+
+/**
+ * Issue-board style label. "scope::value" renders as a two-part pill. Inside a card the
+ * pill is plain text (the card itself is the button); `data-label` lets the card route a
+ * click on the pill to a label filter.
+ */
+export function LabelPill({ label, onRemove, onPick, removeLabel }) {
+  const { scope, value } = labelParts(label)
+  const body = scope
+    ? [h('span', { key: 's', className: 'wb-label-scope' }, scope), h('span', { key: 'v', className: 'wb-label-value' }, value)]
+    : [h('span', { key: 'v', className: 'wb-label-value' }, value)]
+  const style = { '--wb-label-h': labelHue(label) }
+  if (onPick) {
+    return h('span', { className: 'wb-label', 'data-scoped': scope ? true : undefined, style },
+      h('button', { type: 'button', className: 'wb-label-pick', title: t('Filter by label {label}', { label }), onClick: () => onPick(label) }, ...body),
+      onRemove ? h('button', { type: 'button', className: 'wb-label-remove', 'aria-label': removeLabel ?? t('Remove label {label}', { label }), onClick: () => onRemove(label) }, '×') : null)
+  }
+  return h('span', { className: 'wb-label', 'data-label': label, 'data-scoped': scope ? true : undefined, style },
+    ...body,
+    onRemove ? h('button', { type: 'button', className: 'wb-label-remove', 'aria-label': removeLabel ?? t('Remove label {label}', { label }), onClick: () => onRemove(label) }, '×') : null)
+}
+
+/** Small inline glyphs used on card faces; text stays the accessible content. */
+export function MiniIcon({ kind }) {
+  const props = { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
+  if (kind === 'subtasks') return h('svg', props, h('rect', { x: 2.5, y: 2.5, width: 11, height: 11, rx: 2.5 }), h('path', { d: 'm5.4 8.2 1.8 1.8 3.4-3.6' }))
+  if (kind === 'comments') return h('svg', props, h('path', { d: 'M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z' }))
+  if (kind === 'link') return h('svg', props, h('path', { d: 'M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7l-.9.9' }), h('path', { d: 'M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9' }))
+  if (kind === 'expand') return h('svg', props, h('path', { d: 'M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9' }))
+  if (kind === 'collapse') return h('svg', props, h('path', { d: 'M13 7H9V3M9 7l4.5-4.5M3 9h4v4M7 9l-4.5 4.5' }))
+  if (kind === 'focus') return h('svg', props, h('path', { d: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10' }))
+  if (kind === 'dots') return h('svg', props, h('circle', { cx: 3.5, cy: 8, r: 0.9, fill: 'currentColor', stroke: 'none' }), h('circle', { cx: 8, cy: 8, r: 0.9, fill: 'currentColor', stroke: 'none' }), h('circle', { cx: 12.5, cy: 8, r: 0.9, fill: 'currentColor', stroke: 'none' }))
+  if (kind === 'chevron') return h('svg', props, h('path', { d: 'm6 4 4 4-4 4' }))
+  if (kind === 'filter') return h('svg', props, h('path', { d: 'M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z' }))
+  if (kind === 'blocked') return h('svg', props, h('circle', { cx: 8, cy: 8, r: 5.5 }), h('path', { d: 'm4.2 11.8 7.6-7.6' }))
+  if (kind === 'board') return h('svg', props, h('rect', { x: 2, y: 2.5, width: 3.2, height: 11, rx: 0.8 }), h('rect', { x: 6.4, y: 2.5, width: 3.2, height: 8, rx: 0.8 }), h('rect', { x: 10.8, y: 2.5, width: 3.2, height: 9.5, rx: 0.8 }))
+  return h('svg', props, h('circle', { cx: 8, cy: 8, r: 5.5 }))
+}
 
 /** Resolve assignee id/label and render matching BotMark / RoomAvatar / user badge. */
 export function resolveAssignee(target, view, roster) {

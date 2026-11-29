@@ -9,6 +9,7 @@ import {
   chooseCommentAddress, commentActivityLabels, commentAddress, commentFileCount, commentFileLimit, commentLength,
   commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, quoteRanges,
 } from '../team/work-board-discussion-format.js'
+import { mirroredHistory } from '../team/work-board-planning.js'
 
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
 const stamp = (at) => new Date(at).toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' })
@@ -26,7 +27,16 @@ async function encodeFile(file) {
   return { name: file.name, mime: file.type, size: file.size, data }
 }
 
-export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe, openExecution, openRun, openComment, createSubtask, quote, roster }) {
+const at = value => typeof value === 'number' ? value : Date.parse(value) || 0
+const noHistory = []
+
+/**
+ * Comments on a work item. With `history` the panel is the item's activity stream, like an
+ * issue: system notes (state changes, reports, edits) appear between the comments of the
+ * loaded page, and `filter`/`order` choose what shows and which end comes first.
+ */
+export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe, openExecution, openRun, openComment, createSubtask, quote, roster,
+  history = noHistory, filter = 'comments', order = 'asc', renderNote }) {
   const state = useWorkBoardDiscussion({ call, subscribe, id, active, online: true, focus, requestId: uuid })
   const [draft, setDraft] = useState(blank)
   const [annotations, setAnnotations] = useState([])
@@ -277,25 +287,41 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
     )
   }
 
-  return h('section', { className: 'wb-discussion', ref: section, hidden: !active, 'aria-label': t('Discussion') },
+  // History notes show within the time span of the loaded comment page, so the stream stays
+  // in order while older comments are paged in.
+  const page = state.roots?.entries ?? []
+  const times = page.map(entry => at(entry.createdAt))
+  const lower = state.roots?.next && times.length ? Math.min(...times) : -Infinity
+  const upper = state.rootBefore && times.length ? Math.max(...times) : Infinity
+  const mirrored = mirroredHistory(page)
+  const notes = filter === 'comments' || !renderNote ? []
+    : history.filter(note => filter === 'history' ? true : note.at >= lower && note.at <= upper && !mirrored(note))
+  const timeline = [
+    ...(filter === 'history' ? [] : page.map((entry, index) => ({ at: at(entry.createdAt), index, entry }))),
+    ...notes.map((note, index) => ({ at: note.at, index: index - 1e6, note })),
+  ].sort((a, b) => a.at - b.at || a.index - b.index)
+  if (order === 'desc') timeline.reverse()
+
+  return h('section', { className: 'wb-discussion', ref: section, hidden: !active, 'aria-label': t('Discussion'), 'data-order': order },
     state.readError || state.writeError || error
       ? h('p', { className: 'wb-discussion-error', role: 'alert' }, error || state.writeError || state.readError,
           ' ', button(t('Refresh'), state.load)) : null,
     focus && state.roots && !state.roots.focusFound ? h('p', null, t('The linked comment is unavailable.')) : null,
     !state.roots ? h('p', null, t('Loading…')) : null,
-    state.roots && !state.roots.entries.length ? h('p', { className: 'wb-discussion-empty' }, t('No comments yet.')) : null,
-    h('div', { className: 'wb-comment-tools' },
+    state.roots && !timeline.length ? h('p', { className: 'wb-discussion-empty' },
+      t(history === noHistory || filter === 'comments' ? 'No comments yet.' : 'No activity yet.')) : null,
+    filter !== 'history' ? h('div', { className: 'wb-comment-tools' },
       state.rootBefore && button(t('Latest comments'), () => state.setRootBefore(null)),
-      state.roots?.next && button(t('Earlier comments'), () => state.setRootBefore(state.roots.next))),
-    ...((state.roots?.entries ?? []).map(entry => h('div', { className: 'wb-thread', key: entry.id },
-      comment(entry),
-      state.threadId === entry.id ? h('div', { className: 'wb-replies' },
+      state.roots?.next && button(t('Earlier comments'), () => state.setRootBefore(state.roots.next))) : null,
+    ...timeline.map(row => row.note ? renderNote(row.note) : h('div', { className: 'wb-thread', key: row.entry.id },
+      comment(row.entry),
+      state.threadId === row.entry.id ? h('div', { className: 'wb-replies' },
         h('div', { className: 'wb-comment-tools' },
           state.replyBefore && button(t('Latest replies'), () => state.setReplyBefore(null)),
           state.replies?.next && button(t('Earlier replies'), () => state.setReplyBefore(state.replies.next))),
         ...(state.replies?.entries ?? []).map(comment),
       ) : null,
-    ))),
+    )),
     h('form', { className: 'wb-comment-composer', onSubmit: submit },
       annotation ? h('section', { className: 'wb-annotation' },
         annotation.source ? h('details', null, h('summary', null, t('Source text')), h('pre', null, annotation.source)) : null,

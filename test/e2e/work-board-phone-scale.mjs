@@ -78,7 +78,7 @@ export async function phoneScale({ ui, host, tap, note }) {
     .getByRole('button', { name: /^(Work board|工作看板)$/ })
     .first()
     .click()
-  const webCard = host.page.locator('[data-work-id="' + item.id + '"] strong')
+  const webCard = host.page.locator('[data-work-id="' + item.id + '"] .wb-card-title')
   await webCard.waitFor()
   ui.tap(await find(second))
   const reverse = []

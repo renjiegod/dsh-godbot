@@ -233,6 +233,7 @@ export function sourceDetail(service, row, meta, card, before = Number.MAX_SAFE_
         .map((n) => ({
           text: n.text,
           at: n.at,
+          actor: 'user',
           kind: n.requestId && !n.delivered ? 'note-delivery-unconfirmed' : 'note',
         })),
       actions: ['active', 'review', 'blocked'].includes(t.status) ? ['note', 'cancel'] : [],
@@ -311,6 +312,7 @@ export function sourceDetail(service, row, meta, card, before = Number.MAX_SAFE_
         text: e.text,
         attempt: e.attempt,
         version: e.evidenceRevision,
+        ...(typeof e.from === 'string' && e.from ? { actor: e.from } : {}),
         ...(delivery?.sessionId
           ? { execution: { botId: delivery.botId, sessionId: delivery.sessionId, turnId: delivery.turnId } }
           : {}),

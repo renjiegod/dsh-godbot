@@ -97,7 +97,7 @@ export default async function check({ makeHost, candidate, note }) {
     await link.waitFor()
     await link.click()
     const detail = host.page.locator('.wb-detail')
-    await detail.getByRole('button', { name: /^(Discussion|讨论)$/ }).click()
+    // Comments and Bot progress share the drawer's activity stream; no tab switch is needed.
     const liveComment = detail.locator('.wb-comment').filter({ hasText: firstMilestone })
     await liveComment.getByRole('button', { name: /Open execution conversation|打开执行会话/ }).waitFor()
     assert.ok((await channel(host, 'board-discussion', { id: first.id })).entries.some(entry => entry.body === firstMilestone
