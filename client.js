@@ -15782,6 +15782,8 @@ var ZH = {
   "was interrupted": "被中断",
   "paused the work": "暂停了工作",
   "closed the native terminal": "关闭了原生终端",
+  "saw the background work end": "确认后台工作已结束",
+  "found nothing to resume after the restart": "确认重启后没有可续跑的轮次",
   "accepted the evidence": "验收通过",
   "marked the work blocked": "标记为阻塞",
   "cancelled the work": "取消了工作",
@@ -42151,7 +42153,7 @@ function showsDshRow(dsh, app) {
 }
 
 // package.json
-var version = "0.2.59";
+var version = "0.2.60";
 
 // src/client/team-ui/about.js
 var import_react41 = require("react");
@@ -58270,6 +58272,8 @@ var eventPhrases = {
   interrupted: "was interrupted",
   paused: "paused the work",
   "terminal-closed": "closed the native terminal",
+  "background-ended": "saw the background work end",
+  "restart-settled": "found nothing to resume after the restart",
   dependency: "updated the subtask status",
   requirements: "updated the requirements",
   approve: "accepted the evidence",

@@ -10,12 +10,19 @@
 //
 //   node scripts/release-candidate.mjs describe <tgz> --commit <sha> [--run-url <url>]
 //   node scripts/release-candidate.mjs verification <report.json> --candidate <candidate.json> [--rerun <report.json> ...]
-//   node scripts/release-candidate.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag]
+//   node scripts/release-candidate.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
 //   node scripts/release-candidate.mjs readback --repo <owner/name> --tag <vX.Y.Z> [--candidate <candidate.json>] [--no-download]
+//
+// promote --no-download checks the archive by the SHA-256 GitHub records for the
+// stored asset instead of downloading it: for the release tool's check before it
+// pushes the tag, after it downloaded and tested exactly those bytes. release.yml
+// runs promote with the download, and the readback after publishing reads the
+// archive in full. (The release tool looks for "[--before-tag] [--no-download]"
+// in the usage line above to know a commit's promote takes the flag.)
 //
 // A failed check exits 1. A command that could not finish for another reason,
 // such as GitHub not answering or a download cut short, exits 75 (EX_TEMPFAIL):
-// the release tool runs such a readback again.
+// the release tool runs such a check or readback again.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -130,21 +137,37 @@ export function verification(report, candidate, reruns = []) {
   return record
 }
 
-/** Problems with a release's records and archive for publishing `tag`; empty when they agree. */
-export function candidateProblems({ tag, version, release, candidate, verified, archiveAsset, archiveBytes, sidecar, archive }) {
+/** The SHA-256 GitHub records for a release asset, or null when it records none. */
+export const recordedDigest = asset => /^sha256:([0-9a-f]{64})$/.exec(String(asset?.digest ?? ''))?.[1] ?? null
+
+/**
+ * Problems with a release's records and archive for publishing `tag`; empty when
+ * they agree. Without `archiveBytes` (and the inspected `archive`), the archive is
+ * judged by the SHA-256 GitHub records for the stored asset, which must then be
+ * the candidate's: candidate.json was made from those bytes when they were built.
+ */
+export function candidateProblems({ tag, version, release, candidate, verified, archiveAsset, archiveBytes = null, sidecar, archive = null }) {
   const problems = []
   const expect = (ok, message) => { if (!ok) problems.push(message) }
   expect(candidate?.schema === CANDIDATE_SCHEMA, `candidate.json is not a ${CANDIDATE_SCHEMA} record`)
   expect(candidate?.tag === tag && candidate?.version === version, `candidate.json describes ${candidate?.tag}, not ${tag}`)
   expect(COMMIT.test(String(candidate?.commit ?? '')), 'candidate.json names no commit')
   if (release.draft) expect(release.target_commitish === candidate?.commit, `The draft targets ${release.target_commitish}, not the candidate's commit ${candidate?.commit}`)
-  const actual = sha256(archiveBytes)
-  expect(actual === candidate?.archive?.sha256, `The release archive's SHA-256 is ${actual}, not the candidate's ${candidate?.archive?.sha256}`)
-  expect(archiveAsset.digest === 'sha256:' + actual, `GitHub records ${archiveAsset.digest ?? 'no digest'} for ${archiveAsset.name}, not sha256:${actual}`)
+  const recorded = recordedDigest(archiveAsset)
+  if (archiveBytes) {
+    const actual = sha256(archiveBytes)
+    expect(actual === candidate?.archive?.sha256, `The release archive's SHA-256 is ${actual}, not the candidate's ${candidate?.archive?.sha256}`)
+    expect(recorded === actual, `GitHub records ${archiveAsset.digest ?? 'no digest'} for ${archiveAsset.name}, not sha256:${actual}`)
+    expect(sidecarDigest(sidecar) === actual, `${archiveAsset.name}.sha256 does not state the archive's SHA-256`)
+  } else {
+    expect(recorded === candidate?.archive?.sha256, `GitHub records ${archiveAsset.digest ?? 'no digest'} for ${archiveAsset.name}, not the candidate's sha256:${candidate?.archive?.sha256}`)
+    expect(sidecarDigest(sidecar) === candidate?.archive?.sha256, `${archiveAsset.name}.sha256 does not state the candidate's SHA-256`)
+  }
   expect(archiveAsset.size === candidate?.archive?.size, `${archiveAsset.name} has ${archiveAsset.size} bytes, not the candidate's ${candidate?.archive?.size}`)
-  expect(sidecarDigest(sidecar) === actual, `${archiveAsset.name}.sha256 does not state the archive's SHA-256`)
-  expect(archive.version === version, `The archive holds version ${archive.version}, not ${version}`)
-  expect(archive.buildId === candidate?.buildId, `The archive's Host build ID ${archive.buildId} is not the candidate's ${candidate?.buildId}`)
+  if (archive) {
+    expect(archive.version === version, `The archive holds version ${archive.version}, not ${version}`)
+    expect(archive.buildId === candidate?.buildId, `The archive's Host build ID ${archive.buildId} is not the candidate's ${candidate?.buildId}`)
+  }
   problems.push(...verificationProblems(verified, candidate))
   return problems
 }
@@ -158,8 +181,12 @@ const runGit = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8',
  * re-check a release that is already published. With `beforeTag` the tag does
  * not have to exist yet (the release tool checks before pushing it); otherwise
  * it must point at the candidate's commit. Nothing is uploaded here.
+ *
+ * With `download: false` the archive is not downloaded: GitHub's recorded SHA-256
+ * for it must be the candidate's (see candidateProblems). The records and the
+ * sidecar are small and always read.
  */
-export async function promote({ repo, tag, dryRun = false, beforeTag = false, cwd = process.cwd(), gh = runGh, git = runGit, log = message => console.error(message) }) {
+export async function promote({ repo, tag, dryRun = false, beforeTag = false, download = true, cwd = process.cwd(), gh = runGh, git = runGit, log = message => console.error(message) }) {
   const version = tagVersion(tag)
   const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
   if (pkg.version !== version) fail(`${tag} does not match package.json version ${pkg.version}`)
@@ -170,20 +197,27 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, cw
   if (matching.length > 1) fail(`${matching.length} releases name ${tag}; delete the stale drafts first`)
   const [release] = matching
   const assetOf = name => (release.assets ?? []).find(item => item?.name === name) ?? fail(`The ${tag} release has no ${name}`)
-  const download = asset => gh(['api', '-H', 'Accept: application/octet-stream', `repos/${repo}/releases/assets/${asset.id}`], { binary: true })
+  const fetchAsset = asset => gh(['api', '-H', 'Accept: application/octet-stream', `repos/${repo}/releases/assets/${asset.id}`], { binary: true })
   const dir = mkdtempSync(join(tmpdir(), 'godbot-promote-'))
   try {
     const parse = (asset) => {
-      try { return JSON.parse(Buffer.from(download(asset)).toString('utf8')) } catch (error) { return fail(`${asset.name} is not readable JSON: ${error.message}`) }
+      const bytes = fetchAsset(asset)
+      try { return JSON.parse(Buffer.from(bytes).toString('utf8')) } catch (error) { return fail(`${asset.name} is not readable JSON: ${error.message}`) }
     }
     const candidate = parse(assetOf('candidate.json'))
     const verified = parse(assetOf('verification.json'))
     const archiveAsset = assetOf(assetName(NAME, version))
-    const archiveBytes = Buffer.from(download(archiveAsset))
-    const sidecar = Buffer.from(download(assetOf(archiveAsset.name + '.sha256'))).toString('utf8')
-    const archivePath = join(dir, archiveAsset.name)
-    writeFileSync(archivePath, archiveBytes)
-    const problems = candidateProblems({ tag, version, release, candidate, verified, archiveAsset, archiveBytes, sidecar, archive: await inspectArchive(archivePath) })
+    const sidecar = Buffer.from(fetchAsset(assetOf(archiveAsset.name + '.sha256'))).toString('utf8')
+    let archiveBytes = null
+    let archive = null
+    if (download) {
+      archiveBytes = Buffer.from(fetchAsset(archiveAsset))
+      const archivePath = join(dir, archiveAsset.name)
+      writeFileSync(archivePath, archiveBytes)
+      archive = await inspectArchive(archivePath)
+    }
+    const downloaded = archiveBytes !== null
+    const problems = candidateProblems({ tag, version, release, candidate, verified, archiveAsset, archiveBytes, sidecar, archive })
     let tagged = ''
     try { tagged = git(['rev-parse', '--verify', '--quiet', 'refs/tags/' + tag + '^{commit}'], cwd) } catch { /* no such tag */ }
     if (tagged ? tagged !== candidate.commit : !beforeTag) problems.push(`${tag} points at ${tagged || 'nothing'}, not the candidate's commit ${candidate.commit}`)
@@ -195,17 +229,18 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, cw
       if (otherVersion && newer(otherVersion, version)) problems.push(`${other.tag_name} is already published; ${tag} would come out after a newer release`)
     }
     if (problems.length) fail(`${tag} cannot be published:\n- ${problems.join('\n- ')}`)
+    const how = downloaded ? '' : ' (checked by the SHA-256 GitHub records; not downloaded)'
     if (!release.draft) {
-      log(`${tag} is already published with the verified archive ${candidate.archive.sha256}`)
-      return { tag, published: true, changed: false, candidate }
+      log(`${tag} is already published with the verified archive ${candidate.archive.sha256}${how}`)
+      return { tag, published: true, changed: false, downloaded, candidate }
     }
     if (dryRun) {
-      log(`${tag} is ready to publish (dry run): ${candidate.archive.name} ${candidate.archive.sha256}`)
-      return { tag, published: false, changed: false, candidate }
+      log(`${tag} is ready to publish (dry run): ${candidate.archive.name} ${candidate.archive.sha256}${how}`)
+      return { tag, published: false, changed: false, downloaded, candidate }
     }
     gh(['api', '-X', 'PATCH', `repos/${repo}/releases/${release.id}`, '-F', 'draft=false', '-f', `make_latest=${version.includes('-') ? 'false' : 'true'}`])
-    log(`Published ${tag}: ${candidate.archive.name} ${candidate.archive.sha256}`)
-    return { tag, published: true, changed: true, candidate }
+    log(`Published ${tag}: ${candidate.archive.name} ${candidate.archive.sha256}${how}`)
+    return { tag, published: true, changed: true, downloaded, candidate }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -310,7 +345,7 @@ export async function main(argv) {
     case 'verification':
       return print(verification(readJson(need(positionals[0], '<report.json>')), readJson(need(values.candidate, '--candidate')), (values.rerun ?? []).map(readJson)))
     case 'promote': {
-      const { candidate, ...result } = await promote({ repo: need(values.repo, '--repo'), tag: need(values.tag, '--tag'), dryRun: values['dry-run'] === true, beforeTag: values['before-tag'] === true })
+      const { candidate, ...result } = await promote({ repo: need(values.repo, '--repo'), tag: need(values.tag, '--tag'), dryRun: values['dry-run'] === true, beforeTag: values['before-tag'] === true, download: values['no-download'] !== true })
       return print({ ...result, sha256: candidate.archive.sha256, buildId: candidate.buildId, commit: candidate.commit })
     }
     case 'readback':

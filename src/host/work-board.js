@@ -291,6 +291,7 @@ export class WorkBoard {
   sync() {
     if (this.closed || this.rt.readOnly()) return
     this.lifecycle.syncInteractions()
+    this.lifecycle.sweep()
     const moreLegacyWork = this.lifecycle.backfillPage()
     let changed = false
     const queue = this.db.prepare('SELECT kind,source_id FROM board_dirty LIMIT 250')

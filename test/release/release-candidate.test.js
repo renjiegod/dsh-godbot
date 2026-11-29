@@ -193,6 +193,60 @@ test('promote refuses a wrong tag, an unverified archive, a commit off main and 
   await assert.rejects(promote({ repo: 'r/r', tag: 'v0.9.1', cwd: packageDir('0.9.0'), gh: fakeGh([release], files).gh, git: fakeGit(), log: () => {} }), /does not match package.json/)
 })
 
+test('promote without the download checks the archive by the SHA-256 GitHub records', async () => {
+  const made = await fixture()
+  const { release, files } = releaseFor(made)
+  const archiveId = String(release.assets.find(entry => entry.name === made.candidate.archive.name).id)
+  const archiveFetches = calls => calls.filter(args => args.at(-1).endsWith('/releases/assets/' + archiveId))
+  const check = ({ releases = [release], files: served = files, git = { tagged: '' }, dryRun = true } = {}) => {
+    const fake = fakeGh(releases, served)
+    const done = promote({ repo: 'r/r', tag: 'v0.9.1', cwd: packageDir('0.9.1'), gh: fake.gh, git: fakeGit(git), dryRun, beforeTag: true, download: false, log: () => {} })
+    return { done, calls: fake.calls }
+  }
+
+  const before = check()
+  const result = await before.done
+  assert.equal(result.changed, false)
+  assert.equal(result.downloaded, false)
+  assert.deepEqual(archiveFetches(before.calls), [])
+  // candidate.json, verification.json and the sidecar are small and still read.
+  assert.equal(before.calls.filter(args => args[1] === '-H').length, 3)
+
+  // The same check publishes the draft when it is not a dry run.
+  const publish = check({ git: {}, dryRun: false })
+  assert.equal((await publish.done).changed, true)
+  assert.deepEqual(archiveFetches(publish.calls), [])
+  // A published release is re-checked the same way.
+  const published = releaseFor(made, { draft: false })
+  assert.equal((await check({ releases: [published.release], files: published.files, git: {} }).done).published, true)
+
+  const withArchive = change => [{ ...release, assets: release.assets.map(entry => entry.name === made.candidate.archive.name ? change(entry) : entry) }]
+  // GitHub's record has to state the candidate's SHA-256 and size,
+  await assert.rejects(check({ releases: withArchive(entry => ({ ...entry, digest: 'sha256:' + 'f'.repeat(64) })) }).done, /GitHub records sha256:f{64} for dsh-godbot-0\.9\.1\.tgz, not the candidate's sha256:/)
+  await assert.rejects(check({ releases: withArchive(({ digest, ...entry }) => entry) }).done, /GitHub records no digest for dsh-godbot-0\.9\.1\.tgz/)
+  await assert.rejects(check({ releases: withArchive(entry => ({ ...entry, size: entry.size + 1 })) }).done, /has \d+ bytes, not the candidate's \d+/)
+  // the sidecar has to state it, and verification.json has to vouch for it.
+  await assert.rejects(check({ files: { ...files, [made.candidate.archive.name + '.sha256']: Buffer.from('f'.repeat(64)) } }).done, /\.sha256 does not state the candidate's SHA-256/)
+  await assert.rejects(check({ files: { ...files, 'verification.json': Buffer.from(JSON.stringify({ ...made.verified, strict: false })) } }).done, /not a passed strict run/)
+})
+
+test('a record that cannot be read is a temporary failure, not a failed check', async () => {
+  const made = await fixture()
+  const { release, files } = releaseFor(made)
+  const { gh } = fakeGh([release], files)
+  const cut = (args, options) => { if (args.at(-1).endsWith('/releases/assets/100')) throw new Error('gh: unexpected EOF'); return gh(args, options) }
+  const error = await promote({ repo: 'r/r', tag: 'v0.9.1', cwd: packageDir('0.9.1'), gh: cut, git: fakeGit({ tagged: '' }), dryRun: true, beforeTag: true, download: false, log: () => {} }).catch(caught => caught)
+  assert.equal(exitCode(error), 75)
+  const garbled = await promote({ repo: 'r/r', tag: 'v0.9.1', cwd: packageDir('0.9.1'), gh: fakeGh([release], { ...files, 'candidate.json': Buffer.from('{') }).gh, git: fakeGit({ tagged: '' }), dryRun: true, beforeTag: true, download: false, log: () => {} }).catch(caught => caught)
+  assert.equal(exitCode(garbled), 1)
+  assert.match(garbled.message, /candidate\.json is not readable JSON/)
+})
+
+test('the usage line shows that promote takes --no-download: the release tool reads it there', () => {
+  const script = readFileSync(new URL('../../scripts/release-candidate.mjs', import.meta.url), 'utf8')
+  assert.ok(script.includes('[--before-tag] [--no-download]'))
+})
+
 function fakeNet(releases, files, { status = null } = {}) {
   return {
     async json(url) {

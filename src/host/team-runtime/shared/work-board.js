@@ -81,6 +81,7 @@ export const eventPhrases = {
   'budget-released': 'released the budget hold', failover: 'moved the work to another engine', 'goal-rework': 'requested goal rework',
   'prerequisites-resolved': 'cleared the prerequisites', terminal: 'continued in the native terminal', 'goal-settled': 'settled the goal',
   interrupted: 'was interrupted', paused: 'paused the work', 'terminal-closed': 'closed the native terminal',
+  'background-ended': 'saw the background work end', 'restart-settled': 'found nothing to resume after the restart',
   dependency: 'updated the subtask status', requirements: 'updated the requirements',
   approve: 'accepted the evidence', block: 'marked the work blocked', cancel: 'cancelled the work', queue: 'queued the work',
   report: 'reported a result', start: 'started the work', wait: 'is waiting', reject: 'requested changes', reopen: 'reopened the work',
