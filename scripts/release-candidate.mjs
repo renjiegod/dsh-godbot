@@ -16,10 +16,11 @@
 //   node scripts/release-candidate.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
 //   node scripts/release-candidate.mjs readback --repo <owner/name> --tag <vX.Y.Z> [--candidate <candidate.json>] [--no-download]
 //
-// build runs in a checkout at <sha> with nothing changed, and writes into <dir>
-// everything the draft release carries plus release.json, which names them and
-// the draft's title and notes. It needs the dsh named by package.json's
-// godbot.verifiedDsh and pnpm on PATH, as the tests do.
+// build runs in a checkout at <sha> with nothing changed and its dependencies
+// installed (npm ci: this script imports them), and writes into <dir> everything
+// the draft release carries plus release.json, which names them and the draft's
+// title and notes. It needs the dsh named by package.json's godbot.verifiedDsh
+// and pnpm on PATH, as the tests do.
 //
 // promote --no-download checks the archive by the SHA-256 GitHub records for the
 // stored asset instead of downloading it: verify downloaded and tested exactly
