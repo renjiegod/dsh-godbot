@@ -280,3 +280,17 @@ body[data-gb-conversation] [data-conversation-scroll] .gb-execution-tool[data-st
   overflow-wrap: anywhere;
 }
 .bt-delegated-progress small { color: var(--bt-ink-3); }
+.bt-delegated-progress > [role="status"] { display: grid; gap: 3px; }
+.bt-delegated-tools {
+  justify-self: start;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bt-accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bt-delegated-tools:hover { background: var(--bt-hover); }
+.bt-delegated-tools:focus-visible { outline: 2px solid var(--bt-accent); }

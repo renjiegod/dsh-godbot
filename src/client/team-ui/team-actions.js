@@ -57,6 +57,8 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     openGroupSearch: (roomId) => { if (roomId) ui.set(state => ({ ...state, groupSearch: { roomId, token: Date.now() }, palette: null, newChat: null, menu: null })) },
     closeGroupSearch: (token) => { ui.set(state => (state.groupSearch && (token === undefined || state.groupSearch.token === token) ? { ...state, groupSearch: null } : state)) },
     openExchange: (a, b) => { if (a && b) ui.set(state => ({ ...state, exchange: [a, b] })) },
+    openDelegatedTools: ref => ui.set(state => ({ ...state, delegatedTools: ref })),
+    closeDelegatedTools: () => ui.set(state => ({ ...state, delegatedTools: null })),
     openVoice: (id) => { if (id) ui.set(state => ({ ...state, voice: id, menu: null })) },
     closeVoice: () => { ui.set(state => (state.voice ? { ...state, voice: null } : state)) },
     toggleDetails: (id, force) => {

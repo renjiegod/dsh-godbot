@@ -170,6 +170,8 @@ function runTurn(thread, turnId, text, effort, images = []) {
     emit('item/started', { item: { ...item, status: 'inProgress' } })
     textItem('trace-during', 'Codex fixture progress while the command runs.')
     void (async () => {
+      if (text.includes('GODBOT-DELEGATED-TOOL-DETAILS'))
+        emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'Live fixture output\n' })
       if (text.includes('GODBOT-DELIVERY-MILESTONE')) {
         const { rpc } = await import('../../e2e/fixtures/ticket-client.mjs')
         const result = await rpc(thread.params.config.mcp_servers.godbot, 'tools/call', {

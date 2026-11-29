@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BotMark, RoomAvatar } from './mark.js'
-import { Elapsed, Shimmer, PHRASES } from './cells.js'
+import { DelegatedToolsButton, Elapsed, Shimmer, PHRASES } from './cells.js'
 import { noteClientError } from './diagnostics.js'
 import { worksInBackground } from './bot-sessions.js'
 import { reducedEffects, reducedMotion } from './motion.js'
@@ -208,9 +208,10 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
     h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: openTerminal }, '打开终端并交还')), host)
   if (host && delegated) {
     const { activity, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock)
-    return createPortal(h('div', { className: 'bt-delegated-progress', role: 'status' },
-      h('strong', null, activity), milestone ? h('span', null, milestone) : null,
-      h('small', null, detail)), host)
+    return createPortal(h('div', { className: 'bt-delegated-progress' },
+      h('div', { role: 'status' }, h('strong', null, activity), milestone ? h('span', null, milestone) : null,
+        h('small', null, detail)),
+      !roster.readOnly && delegated.canInspect && h(DelegatedToolsButton, { actions, botId: bot?.id, sessionId, turn: delegated.turn })), host)
   }
   if (!host || phase === null || !shown) return null
   return createPortal(h('div', { className: 'bt-typing', 'data-exiting': phase === 'out' ? '' : undefined, 'aria-hidden': true },

@@ -6,7 +6,8 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { ExecutionHistory } from '../../src/host/team-runtime/execution-history.js'
 import { toolReference } from '../../src/host/team-runtime/shared/tool-timeline.js'
-import { mobileToolDetail, mobileToolRows, withLiveAttempt } from '../../src/host/team-runtime/mobile-tool-timeline.js'
+import { mobileToolDetail, mobileToolRows, mobileTurnProcess, withLiveAttempt } from '../../src/host/team-runtime/mobile-tool-timeline.js'
+import { delegatedOpenings, readDelegatedTools } from '../../src/host/team-runtime/delegated-tools.js'
 import { readAntigravityToolResult } from '../../src/host/team-runtime/antigravity-tool-result.js'
 
 async function fixture(t) {
@@ -47,6 +48,56 @@ test('phone cards recover legacy start positions and fetch only their own visibl
   await assert.rejects(mobileToolDetail(rt, { ...args, botId: 'other' }))
   await assert.rejects(mobileToolDetail(rt, { ...args, turn: 3 }))
   assert.equal(mobileToolRows(rt, 'part', [{ ...event, data: { ...event.data, turn: 3 } }]).size, 0)
+})
+
+test('direct delegation grants a tool receipt only in its receiving private chat and turn', async t => {
+  const rt = await fixture(t)
+  const history = rt.executionHistory = new ExecutionHistory(rt)
+  t.after(() => history.close())
+  const source = { kind: 'bot', role: 'request', senderSessionId: 'other-part' }
+  rt.state.exchangeTurns = { part: [2, 3], 'room-part': [2] }
+  const opening = { type: 'user/message', data: { source, content: [{ type: 'text', text: 'The private request' }] } }
+  const later = { type: 'user/message', data: { source: { ...source, senderSessionId: 'third-part' } } }
+  const log = [{ type: 'turn/start', data: { turn: 2 } },
+    opening, later,
+    { type: 'turn/end', data: { turn: 2 } },
+    { type: 'turn/start', data: { turn: 3 } },
+    { type: 'user/message', data: { source: { ...source, senderRoomId: 'room' } } }]
+  assert.deepEqual([...delegatedOpenings(log)], [[opening, 2]])
+  assert.deepEqual([...delegatedOpenings([opening, log[0], later])], [[opening, 2]])
+  let observations = 0
+  rt.ctx = { get: () => ({ observeSession: async id => {
+    assert.equal(id, 'part')
+    observations += 1
+    return { events: log, [Symbol.dispose]() {} }
+  } }) }
+  rt.live = new Map([['part', { turn: 2, info: source }]])
+  history.observe('part', { type: 'turn/start', data: { turn: 2 } })
+  history.observe('part', { type: 'user/message', seq: 1, data: { source, content: [{ type: 'text', text: 'Private request' }] } })
+  history.record('part', { type: 'tool', id: 'shell', name: 'Shell', status: 'running', input: 'printf example', output: 'fixture-secret' })
+  history.record('part', { type: 'tool', id: 'secret', name: 'mcp__godbot__request_secret', status: 'completed', input: 'Store key' })
+  const target = { botId: 'worker', sessionId: 'part', turn: 2 }
+  const live = await readDelegatedTools(rt, target)
+  assert.equal(live.running, true)
+  assert.deepEqual(live.events.map(row => row.id), ['shell'])
+  assert.equal(observations, 0)
+  await assert.rejects(mobileToolDetail(rt, { ...target, toolId: 'shell' }))
+  await assert.rejects(mobileTurnProcess(rt, target))
+  assert.deepEqual(await mobileToolDetail(rt, { ...target, scope: 'delegated', toolId: 'shell' }),
+    { input: 'printf example', output: '[redacted]' })
+  await assert.rejects(mobileToolDetail(rt, { ...target, scope: 'delegated', toolId: 'secret' }))
+
+  history.record('part', { type: 'tool', id: 'shell', name: 'Shell', status: 'completed', exitCode: 0 })
+  history.observe('part', { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  rt.live.delete('part')
+  const saved = await mobileTurnProcess(rt, { ...target, scope: 'delegated' })
+  assert.equal(saved.running, false)
+  assert.deepEqual(saved.events.map(row => [row.type, row.toolId, row.exitCode]), [['tool', 'shell', 0]])
+  assert.equal((await readDelegatedTools(rt, { ...target, toolId: 'shell' })).events[0].output, '[redacted]')
+  assert.equal(observations, 1)
+  await assert.rejects(readDelegatedTools(rt, { ...target, turn: 3 }), /unavailable/)
+  await assert.rejects(readDelegatedTools(rt, { ...target, botId: 'other' }), /unavailable/)
+  await assert.rejects(readDelegatedTools(rt, { ...target, sessionId: 'room-part', botId: 'other' }), /unavailable/)
 })
 
 test('a phone reopening mid-attempt gets the visible blocks at the stream cut, then exactly one saved message', () => {

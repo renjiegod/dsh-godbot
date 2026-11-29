@@ -55,6 +55,7 @@ export const CAPABILITIES = [
   'row-meta',
   'chat-steps',
   'chat-inline-tools',
+  'delegated-tool-details',
   'link-feed',
   'images',
   'image-preview',

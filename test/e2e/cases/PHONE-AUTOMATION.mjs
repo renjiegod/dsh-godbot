@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { EnvironmentError, until } from '../host.mjs'
-import { openFullTeam, openSettingsPage } from '../native-ui.mjs'
+import { openBotChat, openFullTeam, openSettingsPage } from '../native-ui.mjs'
 import { startRelay } from '../phone-relay.mjs'
 
 export default async function check({ makeHost, candidate, reportDir, scratch, note }) {
@@ -19,6 +19,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
   async function fill(text, ...names) {
     ui.tap(await ui.scrollTo(nodes => ui.field(nodes, ...names), names[0]))
     await ui.sleep(350)
+    ui.clearFocused()
     ui.typeText(text)
     await ui.hideKeyboard()
   }
@@ -54,9 +55,44 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     ui.openUrl(pairing.uri)
     await tap('pair test computer', 'Pair', '配对')
     await ui.waitFor(nodes => nodes.some(n => n.cls.endsWith('EditText')), 'the first chat', { timeout: 60_000 })
+    const openPhoneSchedules = () => tap('scheduled tasks in the current Android conversation',
+      'Open the scheduled tasks of this chat', '打开这个会话的定时任务')
+    await openPhoneSchedules()
+    await tap('existing schedule in the Android conversation', messageTitle)
+    await tap('edit the schedule on Android', 'Edit', '编辑')
+    const phoneTitle = 'Reminder edited on Android'
+    await fill(phoneTitle, 'Automation name', '自动化名称')
+    await tap('save the Android schedule edit', 'Save changes', '保存更改')
+    const readReminder = async () => (await call('view')).items.find(item => item.id === reminder.id)
+    const fromPhone = await until(async () => {
+      const item = await readReminder()
+      return item?.title === phoneTitle && item
+    }, 'Android edit persisted to the original schedule')
+    assert.equal(fromPhone.sessionId, reminder.sessionId)
+
+    await openBotChat(host, main)
+    const webChip = host.page.locator('[data-composer-card] .gb-auto-chat-chip')
+    await webChip.getByText(phoneTitle, { exact: true }).waitFor()
+    await webChip.click()
+    const webPanel = host.page.getByRole('dialog', { name: /^(会话定时任务|Conversation schedules)$/u })
+    const webRow = webPanel.getByRole('article', { name: phoneTitle })
+    await webRow.locator('.gb-auto-row').click()
+    await webRow.getByRole('button', { name: /^(编辑|Edit)$/u, exact: true }).click()
+    const webTitle = 'Reminder edited on Web'
+    await webPanel.getByLabel(/^(自动化名称|Automation name)$/u).fill(webTitle)
+    await webPanel.getByRole('button', { name: /^(保存更改|Save changes)$/u }).click()
+    await webPanel.getByRole('article', { name: webTitle }).waitFor()
+    await ui.waitFor(nodes => ui.find(nodes, webTitle), 'Web edit reflected in the open Android conversation panel')
+    await writeFile(join(reportDir, 'android-conversation-schedules.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+    await host.capture('web-conversation-schedules')
+    await webPanel.getByRole('button', { name: /^(关闭|Close)$/u }).click()
+    await tap('return to the Android conversation', 'Back', '返回')
+    assert.equal((await readReminder()).sessionId, reminder.sessionId)
+    note('conversation-schedule-edits', { reminderId: reminder.id, sessionId: reminder.sessionId, androidToWeb: true, webToAndroid: true })
+
     await tap('open team list', 'Open team list', '打开团队列表')
     await tap('Automation entry', 'Automation', '自动化')
-    await ui.waitFor(nodes => ui.find(nodes, messageTitle), 'existing Web schedule on the phone')
+    await ui.waitFor(nodes => ui.find(nodes, webTitle), 'edited conversation schedule in the all-automation list')
 
     await tap('start creating an automation', 'New automation', '新建自动化')
     await tap('choose Bot assignment', 'Bot assignment', 'Bot 派工')
@@ -76,7 +112,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await openSettingsPage(host, /^(自动化|Automation)$/u)
     const page = host.page.getByRole('region', { name: /^(自动化|Automation)$/u })
     const row = page.getByRole('article', { name: title })
-    await page.getByRole('article', { name: messageTitle }).waitFor()
+    await page.getByRole('article', { name: webTitle }).waitFor()
     await row.locator('.gb-auto-row').click()
     await row.getByRole('button', { name: /^(暂停|Pause)$/u }).click()
     await row.getByText(/^(已暂停|Paused)$/u).waitFor()

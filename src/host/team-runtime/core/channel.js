@@ -468,11 +468,13 @@ export function install(rt) {
             body.inlineTools === true ? 'inline' : body.steps === true, body.turnStatuses === true,
             typeof body.partId === 'string' ? body.partId : undefined, body.anchorSeq))
         case 'chat-tool':
+          if (body.scope === 'delegated' && !profileOwner) return fail('Tool details require the profile owner.', 'bot/refused')
           await rt.load()
           return ok(await mobileToolDetail(rt, body))
         // One turn's whole process, for the phone's group member work panel; `chat-tool`
         // opens each of its calls.
         case 'turn-process':
+          if (body.scope === 'delegated' && !profileOwner) return fail('Tool details require the profile owner.', 'bot/refused')
           await rt.load()
           return ok(await mobileTurnProcess(rt, body))
         case 'turn-restart':

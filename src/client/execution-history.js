@@ -1,6 +1,7 @@
 import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from './chat-ui.js'
+import { GodbotModal } from './modal.js'
 import { ChevronDownIcon, ChevronRightIcon } from './team-ui/icons.js'
 import { t } from './team-ui/i18n.js'
 import { observeToolGroups } from './tool-call-groups.js'
@@ -56,7 +57,7 @@ export const executionStyle = `
 .gb-execution-process .gb-execution-tool > summary > .gb-execution-target { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 `
 
-function useExecution(client, botId, sessionId, { turn, toolId, expanded = true, running = false, live = false } = {}) {
+function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded = true, running = false, live = false } = {}) {
   const [snapshot, setSnapshot] = useState({})
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -71,7 +72,7 @@ function useExecution(client, botId, sessionId, { turn, toolId, expanded = true,
     let disposed = false, timer, seen, quiet = 0
     setLoading(true)
     const request = { action: 'execution.history', botId, sessionId,
-      ...(turn != null ? { turn } : {}), ...(toolId != null ? { toolId } : {}) }
+      ...(turn != null ? { turn } : {}), ...(toolId != null ? { toolId } : {}), ...(scope ? { scope } : {}) }
     const load = async () => {
       try {
         const data = await client.dispatch(request)
@@ -98,7 +99,7 @@ function useExecution(client, botId, sessionId, { turn, toolId, expanded = true,
     }
     void load()
     return () => { disposed = true; clearTimeout(timer) }
-  }, [client, botId, sessionId, turn, toolId, expanded, running, live, refresh])
+  }, [client, botId, sessionId, turn, toolId, scope, expanded, running, live, refresh])
   return { ...snapshot, loading, reload: () => setRefresh(count => count + 1) }
 }
 
@@ -189,13 +190,13 @@ function ToolOutput({ value, truncated }) {
     Object.keys(rest).length > 0 && h(Code, { value: rest })))
 }
 
-function ToolRow({ event, target, running, visible }) {
-  const [expanded, setExpanded] = useState(false)
-  const { client, botId, sessionId, turn } = target
+function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
+  const [expanded, setExpanded] = useState(initiallyOpen)
+  const { client, botId, sessionId, turn, scope } = target
   const live = running && (event.status === 'running' || event.status === 'pending')
   const fetchable = typeof event.id === 'string' && event.id !== ''
   const readDetail = visible && fetchable && expanded
-  const info = useExecution(client, botId, sessionId, { turn, toolId: event.id, expanded: readDetail,
+  const info = useExecution(client, botId, sessionId, { turn, toolId: event.id, scope, expanded: readDetail,
     running: readDetail && live })
   const detail = { ...event, ...info.data?.events?.[0] }
   const status = event.status ?? detail.status
@@ -244,10 +245,11 @@ function ToolRow({ event, target, running, visible }) {
       : h(FileChanges, { changes: detail.changes }))))
 }
 
-function Rows({ events, target, running, transcript = false, visible = true }) {
+function Rows({ events, target, running, transcript = false, visible = true, initialToolId }) {
   return h('div', { className: 'gb-execution-list', hidden: !visible }, events.map((event, index) => {
     const key = event.type + ':' + (event.id ?? event.seq ?? index)
-    if (event.type === 'tool') return h(ToolRow, { key, event, target, running, visible })
+    if (event.type === 'tool') return h(ToolRow, { key, event, target, running, visible,
+      initiallyOpen: initialToolId !== undefined && event.id === initialToolId })
     if (!transcript || !event.text) return null
     if (event.type === 'text') return h('div', { key, className: 'gb-execution-text' },
       h(MarkdownText, { text: event.text, labels: markdownLabels, variant: 'compact' }),
@@ -318,4 +320,27 @@ export function ExecutionProcess({ client, botId, sessionId, turn, running }) {
     segments.map((segment, index) => segment.type === 'tools'
       ? h(ToolRun, { key: segment.key, events: segment.events, target, running: live, newest: index === newest })
       : h(Rows, { key: segment.key, events: [segment.event], target, running: live, transcript: true })))
+}
+
+export function DelegatedToolsDialog({ client, botId, sessionId, turn, useWork, close }) {
+  const running = useWork(work => work.delegated?.[sessionId]?.turn === turn)
+  const scope = 'delegated'
+  const info = useExecution(client, botId, sessionId, { turn, scope, running, live: true })
+  const { data } = info
+  const events = data?.events ?? []
+  const active = data?.running ?? running
+  const newest = (active ? events.findLast(item => item.id && ['pending', 'running'].includes(item.status)) : undefined)
+    ?? events.findLast(item => item.id && toolKind(item.name, item.target, item.activityKind) === 'command')
+    ?? events.findLast(item => item.id)
+  const [initialToolId, setInitialToolId] = useState()
+  useEffect(() => {
+    if (newest?.id) setInitialToolId(previous => previous ?? newest.id)
+  }, [newest?.id])
+  return h(GodbotModal, { title: t('Tool details'), close, closeLabel: t('Close'), wide: true },
+    h('div', { className: 'gb-execution-process', 'data-gb-delegated-details': '', 'data-running': active || undefined },
+      h('p', { className: 'gb-execution-note', role: 'status' }, active ? t('Running') : data ? t('This turn has ended') : t('Loading…')),
+      info.error ? h('p', { role: 'alert', className: 'gb-execution-error' }, t('Could not load tool details'), press(t('Retry'), info.reload))
+        : data && events.length === 0 ? h('p', { className: 'gb-execution-note' }, t('No tool calls recorded')) : null,
+      h(Rows, { events: events.toReversed(), target: { client, botId, sessionId, turn, scope }, running: active,
+        initialToolId: initialToolId ?? newest?.id })))
 }

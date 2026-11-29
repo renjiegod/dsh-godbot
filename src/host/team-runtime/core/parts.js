@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { openTurnAt } from './btw.js'
 import { BACKGROUND_ROLE, BOT_GOAL_ROLE, HANDOFF_ACK, HISTORY_TIMEOUT_MS, REPLY_KIND, SOURCE_KIND } from './constants.js'
+import { delegatedOpenings, privateChatOwner } from '../delegated-tools.js'
 import { assembleLlmStream } from './models.js'
 import { parseReplies, relayRange, stackReplies } from '../shared/group-replies.js'
 import { CHECKPOINT_PROMPT, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, linesFor, readDecision, stewardRequest } from './steward.js'
@@ -1824,6 +1825,8 @@ export function install(rt) {
   const EARLIER_PAGE = 60
   function displayItems(partId, events, session, seedTurn, { inlineTools, turnStatuses, recovered } = {}) {
     const hidden = new Set(state.exchangeTurns[partId] ?? [])
+    const privateOwner = hidden.size > 0 ? privateChatOwner(rt, partId) : undefined
+    const delegateTurns = privateOwner === undefined ? undefined : new Map(delegatedOpenings(events))
     // Files a turn presented, attached to its closing Bot row so the phone can save
     // them: the card shows name and type, the save action names seq and index.
     const presented = []
@@ -1978,7 +1981,11 @@ export function install(rt) {
           time: event.time,
         })
       } else if (source?.kind === SOURCE_KIND && source.handoff !== true && source.deferred !== true && ['request', 'reply', 'report', 'stopped'].includes(source.role)) {
-        stamp(event, { kind: 'event', role: source.role, botId: source.senderSessionId ?? null, name: source.senderName ?? null, roomId: source.roomId ?? null, ...workLink, time: event.time })
+        const ownerTurn = delegateTurns?.get(event)
+        const delegatedTools = ownerTurn !== undefined && hidden.has(ownerTurn)
+          ? { botId: privateOwner, sessionId: partId, turn: ownerTurn } : undefined
+        stamp(event, { kind: 'event', role: source.role, botId: source.senderSessionId ?? null, name: source.senderName ?? null, roomId: source.roomId ?? null,
+          ...(delegatedTools ? { delegatedTools } : {}), ...workLink, time: event.time })
       } else if (source?.kind === 'schedule') {
         const prompts = reminderPrompts(textOf(event.data.content))
         stamp(event, { kind: 'event', role: 'schedule', text: prompts.join(' · ').slice(0, 120), ...workLink, time: event.time })

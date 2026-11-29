@@ -124,6 +124,8 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
   useLayoutEffect(() => actions.bindGodbotSlash?.(sessionId), [sessionId, actions])
   const roster = useRoster(value => value)
   const [open, setOpen] = useState(null)
+  const [schedulePanel, setSchedulePanel] = useState(null)
+  useEffect(() => setSchedulePanel(null), [sessionId])
   const [shown, leaving] = useLinger(open, 120)
   const button = useRef(null)
   const menu = useRef(null)
@@ -186,8 +188,12 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
     const rect = button.current.getBoundingClientRect()
     return { left: rect.left, bottom: viewBottom() - rect.top + 8 }
   }, [shown, open, tick])
-  const target = roster.byId?.[sessionId]?.id ?? roster.roomsById?.[sessionId]?.id
-  if (sessionId === undefined || target === undefined) return null
+  const room = roster.roomsById?.[sessionId]
+  const owner = room ?? roster.byId?.[sessionId]
+  if (sessionId === undefined || owner === undefined) return null
+  const liveChat = (owner.sessionId ?? owner.id) === sessionId ||
+    (!room && owner.openParts?.some(part => part.sessionId === sessionId))
+  const openSchedules = create => setSchedulePanel({ sessionId, create })
   const fileInput = () => button.current?.closest('[data-composer-card]')?.querySelector('input[type=file]')
   const toggle = () => {
     if (open) { setOpen(null); return }
@@ -200,7 +206,7 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
   }
   const schedule = () => {
     setOpen(null)
-    actions.openSettings('automation', { kind: 'message', id: target, scope: target })
+    openSchedules(true)
   }
   // The chats open in the shell's "@" menu at the caret, so the pick lands where the
   // user was typing.
@@ -209,7 +215,6 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
     actions.referenceChat(sessionId, inputActions?.captureInsertion?.())
   }
   const canReference = typeof inputActions?.captureInsertion === 'function' && actions.canReferenceChat()
-  const room = roster.roomsById?.[sessionId]
   // A group's goal opens in its header; a Bot conversation's goal beside this "+".
   const goal = () => {
     setOpen(null)
@@ -222,6 +227,11 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
       ref: button, type: 'button', className: 'bt-plus', 'aria-label': t('Add'), title: t('Add'),
       'aria-haspopup': 'menu', 'aria-expanded': Boolean(open), onMouseDown: keepComposerFocus, onClick: toggle,
     }, h(PlusIcon)),
+    actions.godbot.conversationSchedules({
+      key: sessionId, roster, actions, conversation: { id: owner.id, sessionId, readOnly: !liveChat },
+      panel: schedulePanel?.sessionId === sessionId ? schedulePanel : null,
+      open: () => openSchedules(false), close: () => setSchedulePanel(null),
+    }),
     shown ? createPortal(h('div', {
       ref: menu, className: 'bt-menu bt-menu-up bt-plus-menu', role: 'menu', 'aria-label': t('Add'),
       style: place ?? {}, 'data-leaving': leaving || undefined,
@@ -229,5 +239,6 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
     shown.files ? h('button', { type: 'button', role: 'menuitem', onClick: attach }, h(PaperclipIcon), h('span', { className: 'bt-menu-label' }, t('Add files'))) : null,
     canReference ? h('button', { type: 'button', role: 'menuitem', onMouseDown: keepComposerFocus, onClick: reference }, h(ChatsIcon), h('span', { className: 'bt-menu-label' }, t('Reference a chat'))) : null,
     canGoal ? h('button', { type: 'button', role: 'menuitem', onClick: goal }, h(GoalIcon), h('span', { className: 'bt-menu-label' }, t('Set a goal'))) : null,
-    h('button', { type: 'button', role: 'menuitem', onClick: schedule }, h(ClockIcon), h('span', { className: 'bt-menu-label' }, t('Scheduled task')))), document.body) : null)
+    liveChat && !roster.readOnly ? h('button', { type: 'button', role: 'menuitem', onClick: schedule },
+      h(ClockIcon), h('span', { className: 'bt-menu-label' }, t('Scheduled task'))) : null), document.body) : null)
 }

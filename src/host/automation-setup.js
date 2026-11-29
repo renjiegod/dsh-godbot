@@ -7,6 +7,10 @@ import { required } from './team.js'
 const collection = 'automationSetupRequests'
 const reportPrompt = 'Check and report what you find. Leave external systems and files unchanged.'
 
+function conversationScope(conversation) {
+  return { id: required(conversation?.id, '会话对象'), sessionId: required(conversation?.sessionId, '会话 ID') }
+}
+
 function scheduleOf(input, message) {
   if (message) {
     const when = input?.kind === 'once' ? { kind: 'at', at: input.at }
@@ -78,6 +82,10 @@ export function planAutomation(req) {
   const title = required(req.title, '任务名称')
   if (message && title.length > 120) throw new Error('任务名称最多 120 字')
   const targetId = required(target.id, workflow ? '工作流' : message ? '会话' : 'Bot')
+  const conversation = req.conversation === undefined ? undefined : conversationScope(req.conversation)
+  if (conversation && (!message || trigger.kind !== 'schedule' || conversation.id !== targetId)) {
+    throw new Error('请选择当前会话。')
+  }
   const description = workflow ? '' : required(req.instructions, message ? '指令' : '验收条件')
   const instructions = checkOnly ? [reportPrompt, description].filter(Boolean).join('\n\n') : description
   if (workflow && (!Number.isInteger(target.revision) || target.revision < 1)) throw new Error('请选择工作流版本')
@@ -88,7 +96,8 @@ export function planAutomation(req) {
     if (message) {
       // `target.sessionId`: the part of the Bot's own chat a Bot's automation tool ran in,
       // so the task delivers to that conversation (team-schedules.js targetSession).
-      const from = typeof target.sessionId === 'string' && target.sessionId !== '' ? { sessionId: target.sessionId } : {}
+      const from = conversation ? { sessionId: conversation.sessionId, exactSession: true }
+        : typeof target.sessionId === 'string' && target.sessionId !== '' ? { sessionId: target.sessionId } : {}
       return { action: 'team-workspace.scheduleCreate', title, prompt: instructions, target: targetId, ...from, when, checkOnly }
     }
     return { action: 'automation.routine.create', title, schedule: when, target: workflow ? 'workflow' : 'member', checkOnly, ...fields }
@@ -107,7 +116,7 @@ export class AutomationSetup {
 
   async handle(req) {
     switch (req.action) {
-      case 'automation.setup.view': return this.view(req.teamId)
+      case 'automation.setup.view': return this.view(req.teamId, req.conversation)
       case 'automation.setup.history': return this.history(req)
       case 'automation.setup.change': return this.change(req)
       case 'automation.setup.create': return this.createOnce(req)
@@ -115,10 +124,18 @@ export class AutomationSetup {
     }
   }
 
-  async view(teamId) {
+  async view(teamId, conversation) {
     const { service } = this
     const runtime = service.runtime
     await runtime.load()
+    if (conversation !== undefined) {
+      const { id, sessionId } = conversationScope(conversation)
+      const schedules = await runtime.scheduleEndpoint('schedules', {})
+      const items = schedules.tasks
+        .filter(task => (task.roomId ?? task.botId) === id && task.sessionId === sessionId)
+        .map(task => messageItem(task, runtime))
+      return { version: 1, available: schedules.available, workflows: [], items }
+    }
     const [schedules, { hooks, sources, url }] = await Promise.all([
       runtime.scheduleEndpoint('schedules', {}),
       service.automation.owner({ action: 'automation.list', teamId }),

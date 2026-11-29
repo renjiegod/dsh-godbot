@@ -81,6 +81,29 @@
 .gb-auto-days label, .gb-auto-check { display: inline-flex; align-items: center; gap: 5px; }
 .gb-auto-footer { justify-content: flex-end; }
 .gb-auto-issued button { justify-self: start; }
+.gb-auto-chat-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: min(240px, 28vw);
+  margin-inline: 6px 0;
+  padding: 0 9px;
+  border: 1px solid var(--bt-line);
+  border-radius: 14px;
+  background: var(--bt-hover);
+  color: var(--bt-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.gb-auto-chat-chip:hover, .gb-auto-chat-chip[aria-expanded=true] {
+  color: var(--bt-ink);
+  border-color: var(--bt-line-2);
+}
+.gb-auto-chat-chip > :is(svg, small) { flex: none; }
+.gb-auto-chat-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 680px) {
   .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }
   .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 5px 8px; }

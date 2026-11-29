@@ -21,7 +21,7 @@ import { useProviderChoices } from './provider-agents-hook.js'
 import { sandboxSettingsStyle } from './bot-settings-style.js'
 import { AgentSetup } from './agent-setup.js'
 import { ConnectorToolsPanel } from './connector-tools.js'
-import { executionStyle, ExecutionProcess, InlineExecution, useExecutionTools } from './execution-history.js'
+import { DelegatedToolsDialog, executionStyle, ExecutionProcess, InlineExecution, useExecutionTools } from './execution-history.js'
 import { openWorkspace } from './workspace-entry.js'
 import { botHome } from './session-links.js'
 import { Icon } from './chat-ui.js'
@@ -32,6 +32,7 @@ import { ComputerHeaderButton } from './team-ui/computer.js'
 import { mainSession, sessionSelection } from './navigation.js'
 import { bindTeamSlashSource, teamSlashSource } from './team-slash.js'
 import { AutomationSetupPage } from './automation-setup.js'
+import automationStyle from './automation.css'
 import { ComponentSettings, GovernanceSettings, RemoteAgentSettings } from './platform-settings.js'
 
 const lastSessionKey = 'dsh.godbot.bot-session.v1'
@@ -375,6 +376,9 @@ function mountProduct(ctx, client, navigation, target, ready) {
     memberProcess: ({ key, botId, sessionId, turn, running }) => h(ExecutionProcess, {
       key, client, botId, sessionId, turn, running,
     }),
+    delegatedTools: (ref, useWork, close) => h(DelegatedToolsDialog, {
+      key: JSON.stringify([ref.sessionId, ref.turn]), client, ...ref, useWork, close,
+    }),
     providerAgents: ({ readOnly, ...props }) => h(ProviderAgentsPage, {
       client, call, builtins, AgentLogo, AgentForm, readOnly,
       SignIn: readOnly ? undefined : LocalSignInPanel, ...props,
@@ -384,6 +388,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     sandboxSettings: props => h(SandboxSetupPage, { client, builtins, ...props }),
     taskSettings: (page, focus, actions, readOnly) => h(TaskSettings, { client, actions, page, focus, readOnly }),
     automations: () => client.dispatch({ action: 'automation.setup.view' }),
+    conversationSchedules: props => h(AutomationSetupPage, { client, ...props }),
     platformSettings(page, roster, actions, initial, ui = {}) {
       if (page === 'automation') return h(AutomationSetupPage, { key: JSON.stringify(initial), client, roster, actions, initial })
       const pages = { components: ComponentSettings, governance: GovernanceSettings, 'remote-agents': RemoteAgentSettings }
@@ -453,7 +458,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       try {
         applyBot(child, teamControls)
         child.effect(() => {
-          const style = installStyles(controlsStyle + executionStyle + sandboxSettingsStyle, 'team-controls')
+          const style = installStyles(controlsStyle + executionStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
           return () => style.remove()
         }, 'Godbot team styles')
         ready()

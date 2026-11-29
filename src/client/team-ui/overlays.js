@@ -35,6 +35,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     if (previous.current === current) return
     previous.current = current
     if (current) actions.followPanel?.(current)
+    if (ui.delegatedTools) actions.closeDelegatedTools()
   }, [current])
   const open = ui.details ? { id: ui.details, view: ui.view ?? 'details', renaming: ui.renaming, tab: ui.tab, side: ui.side, work: ui.work, terminalWorkItem: ui.terminalWorkItem } : null
   // A panel that no longer fits folds away: its state stays open, it just is not
@@ -81,6 +82,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
       ? createPortal(h(GroupSearch, { key: ui.groupSearch.token, room: roster.roomsById[ui.groupSearch.roomId], roster, token: ui.groupSearch.token, actions }), document.body)
       : null,
     ui.exchange ? createPortal(h(ExchangeDialog, { pair: ui.exchange, paneLeft: layout.column, roster, actions }), document.body) : null,
+    ui.delegatedTools ? createPortal(actions.godbot.delegatedTools?.(ui.delegatedTools, useWork, actions.closeDelegatedTools), document.body) : null,
     ui.voice ? createPortal(h(VoiceMode, { key: ui.voice, sessionId: ui.voice, paneLeft: layout.column, roster, actions, useSessions, useSessionStatus }), document.body) : null,
     menu ? createPortal(h(ContextMenu, { key: `${menu.kind ?? ''}:${menu.id}:${menu.x}:${menu.y}`, menu, roster, actions, useWork, leaving: menuLeaving }), document.body) : null,
     settings ? createPortal(h(SettingsDialog, { page: settings.page, id: settings.id, roster, actions, useUpdate, leaving: settingsLeaving }), document.body) : null,
