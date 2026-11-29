@@ -1724,6 +1724,8 @@ var JA = {
   "Only {name}": "{name} のみ",
   "Who may use it": "使用を許可する Bot",
   "Cancel the request": "リクエストをキャンセル",
+  "Asked in “{conversation}”": "「{conversation}」からのリクエスト",
+  "Asked in a closed conversation": "終了した会話からのリクエスト",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "このページは HTTPS ではありません。シークレットは暗号化されずにネットワークを流れます。",
   "Let {bot} use {name}?": "{bot} に {name} の使用を許可しますか？",
   "{name} needs a key": "{name} にはシークレットが必要です",
@@ -4270,6 +4272,8 @@ var KO = {
   "Only {name}": "{name}만",
   "Who may use it": "사용 권한",
   "Cancel the request": "요청 취소",
+  "Asked in “{conversation}”": "'{conversation}' 대화에서 요청함",
+  "Asked in a closed conversation": "종료된 대화에서 요청함",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "이 페이지는 HTTPS가 아니므로 시크릿이 암호화되지 않은 채 네트워크로 전송됩니다.",
   "Let {bot} use {name}?": "{bot}이(가) {name}을(를) 사용하도록 허용하시겠습니까?",
   "{name} needs a key": "{name}에 시크릿이 필요합니다",
@@ -6828,6 +6832,8 @@ var ES = {
   "Only {name}": "Solo {name}",
   "Who may use it": "Quién puede usarla",
   "Cancel the request": "Cancelar la solicitud",
+  "Asked in “{conversation}”": "Pedido en «{conversation}»",
+  "Asked in a closed conversation": "Pedido en una conversación cerrada",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "Esta página no usa HTTPS: la clave viaja por la red sin cifrar.",
   "Let {bot} use {name}?": "¿Permitir que {bot} use {name}?",
   "{name} needs a key": "{name} necesita una clave",
@@ -9353,6 +9359,8 @@ var FR = {
   "Only {name}": "Seulement {name}",
   "Who may use it": "Qui peut l’utiliser",
   "Cancel the request": "Annuler la demande",
+  "Asked in “{conversation}”": "Demandé dans « {conversation} »",
+  "Asked in a closed conversation": "Demandé dans une conversation terminée",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "Cette page n’utilise pas HTTPS : la clé transite sur le réseau sans chiffrement.",
   "Let {bot} use {name}?": "Autoriser {bot} à utiliser {name} ?",
   "{name} needs a key": "{name} a besoin d’une clé",
@@ -11899,6 +11907,8 @@ var DE = {
   "Only {name}": "Nur {name}",
   "Who may use it": "Wer ihn nutzen darf",
   "Cancel the request": "Anfrage abbrechen",
+  "Asked in “{conversation}”": "Angefragt in „{conversation}“",
+  "Asked in a closed conversation": "Angefragt in einer beendeten Unterhaltung",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "Diese Seite nutzt kein HTTPS: Der Schlüssel wird unverschlüsselt über das Netzwerk übertragen.",
   "Let {bot} use {name}?": "{bot} erlauben, {name} zu nutzen?",
   "{name} needs a key": "{name} benötigt einen Schlüssel",
@@ -14989,6 +14999,8 @@ var ZH = {
   "Only {name}": "只给 {name}",
   "Who may use it": "谁可以用",
   "Cancel the request": "取消请求",
+  "Asked in “{conversation}”": "来自会话「{conversation}」",
+  "Asked in a closed conversation": "来自已结束的会话",
   "This page is not on HTTPS: the key crosses the network unencrypted.": "这个页面不是 HTTPS：密钥会以明文经过网络。",
   "Let {bot} use {name}?": "允许 {bot} 使用 {name}？",
   "{name} needs a key": "{name} 需要一个密钥",
@@ -19888,6 +19900,13 @@ function botConversations(bot) {
   return ownPartIds(bot).map((id) => ({ id, head: id, parts: [id] }));
 }
 var conversationOfPart = (bot, sessionId) => bot === void 0 || sessionId === void 0 ? void 0 : botConversations(bot).find((conversation) => conversation.parts.includes(sessionId));
+function cardOrigin(bot, roster, askedIn, sessionId) {
+  if (!Array.isArray(bot?.conversations) || typeof askedIn !== "string" || askedIn === "") return void 0;
+  const asked = conversationOfPart(bot, askedIn);
+  if (asked !== void 0 && asked.id === conversationOfPart(bot, sessionId)?.id) return void 0;
+  if (asked === void 0 || !(asked.current || asked.background)) return { closed: true };
+  return { head: asked.head, title: conversationTitle(asked.head, { bot, roster }) };
+}
 function botSessions(bot, roster) {
   const current2 = currentPart(bot);
   const empty2 = new Set(roster.emptyParts?.[bot.id] ?? []);
@@ -24872,6 +24891,17 @@ function SecretToolCell({ sessionId, callId, name, done, content, roster, action
   }
   return (0, import_react21.createElement)(CellEmpty);
 }
+function CardOrigin({ bot, roster, request, sessionId, actions }) {
+  const origin = cardOrigin(bot, roster, request.sessionId, sessionId);
+  if (origin === void 0) return null;
+  if (origin.closed) return (0, import_react21.createElement)("div", { className: "bt-card-origin" }, t("Asked in a closed conversation"));
+  return (0, import_react21.createElement)(
+    "div",
+    { className: "bt-card-origin" },
+    (0, import_react21.createElement)("span", { className: "bt-card-origin-text" }, t("Asked in “{conversation}”", { conversation: origin.title })),
+    typeof actions?.openPart === "function" ? (0, import_react21.createElement)("button", { type: "button", className: "bt-card-origin-open", onClick: () => void Promise.resolve(actions.openPart(bot.id, origin.head)).catch((error) => actions.reportError?.(error, "open-session")) }, t("Open")) : null
+  );
+}
 function SecretDock({ sessionId, useRoster, useCards, useHeldCards, actions }) {
   const roster = useRoster((value) => value);
   const shown = useCards?.((state) => state[sessionId]) ?? NONE;
@@ -24881,7 +24911,12 @@ function SecretDock({ sessionId, useRoster, useCards, useHeldCards, actions }) {
   const drawn = (entry) => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey("secret", entry.id)] > 0);
   const waiting2 = (roster.secretRequests?.[bot.id] ?? []).filter((entry) => entry.status === "pending" && !drawn(entry));
   if (waiting2.length === 0) return null;
-  return (0, import_react21.createElement)("div", { className: "bt-q-dock bt-secret-dock" }, waiting2.map((request) => (0, import_react21.createElement)(SecretCard, { key: JSON.stringify([sessionId, request.id, request.kind]), sessionId, bot, request, roster, actions })));
+  return (0, import_react21.createElement)("div", { className: "bt-q-dock bt-secret-dock" }, waiting2.map((request) => (0, import_react21.createElement)(
+    "div",
+    { key: JSON.stringify([sessionId, request.id, request.kind]), className: "bt-card-origin-wrap" },
+    (0, import_react21.createElement)(CardOrigin, { bot, roster, request, sessionId, actions }),
+    (0, import_react21.createElement)(SecretCard, { sessionId, bot, request, roster, actions })
+  )));
 }
 function ScopeEditor({ secret, roster, onSave }) {
   const [mode, setMode] = (0, import_react21.useState)(secret.scope === "all" ? "all" : "some");
@@ -25189,6 +25224,11 @@ var SECRET_CSS = `
 .bt-secret-event{display:inline-flex;align-items:center;gap:5px}
 .bt-secret-dock{flex-direction:column;align-items:center}
 .bt-secret-dock .bt-q{max-width:min(550px,calc(100% - 32px))}
+.bt-card-origin-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.bt-card-origin{display:flex;align-items:center;gap:6px;width:min(550px,calc(100% - 32px));padding:0 4px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-card-origin-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bt-card-origin-open{flex:none;padding:0;border:0;background:none;font:inherit;font-weight:600;color:var(--bt-accent,var(--bt-ink));cursor:pointer}
+.bt-card-origin-open:hover{text-decoration:underline}
 .bt-secret-about{margin:0 0 -4px;padding:0 4px;font-size:12px;line-height:18px;color:var(--bt-ink-2)}
 .bt-secret-title{display:flex;align-items:center;gap:6px;min-width:0;color:var(--bt-ink)}
 .bt-secret-title svg{flex:none;color:var(--bt-ink-2)}
@@ -38796,7 +38836,12 @@ function ConnectorDock({ sessionId, useRoster, useCards, useHeldCards, actions }
   const drawn = (entry) => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey("connector", entry.id)] > 0);
   const waiting2 = (roster.connectorRequests?.[bot.id] ?? []).filter((entry) => entry.status === "pending" && !drawn(entry));
   if (waiting2.length === 0) return null;
-  return (0, import_react32.createElement)("div", { className: "bt-q-dock bt-secret-dock" }, waiting2.map((request) => (0, import_react32.createElement)(ConnectorCard, { key: request.id, sessionId, bot, request, actions })));
+  return (0, import_react32.createElement)("div", { className: "bt-q-dock bt-secret-dock" }, waiting2.map((request) => (0, import_react32.createElement)(
+    "div",
+    { key: request.id, className: "bt-card-origin-wrap" },
+    (0, import_react32.createElement)(CardOrigin, { bot, roster, request, sessionId, actions }),
+    (0, import_react32.createElement)(ConnectorCard, { sessionId, bot, request, actions })
+  )));
 }
 var RULE_LABELS = {
   "allow-recipient": "Allow recipient",

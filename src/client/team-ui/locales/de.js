@@ -1080,6 +1080,8 @@ export const DE = {
   'Only {name}': 'Nur {name}',
   'Who may use it': 'Wer ihn nutzen darf',
   'Cancel the request': 'Anfrage abbrechen',
+  'Asked in “{conversation}”': 'Angefragt in „{conversation}“',
+  'Asked in a closed conversation': 'Angefragt in einer beendeten Unterhaltung',
   'This page is not on HTTPS: the key crosses the network unencrypted.': 'Diese Seite nutzt kein HTTPS: Der Schlüssel wird unverschlüsselt über das Netzwerk übertragen.',
   'Let {bot} use {name}?': '{bot} erlauben, {name} zu nutzen?',
   '{name} needs a key': '{name} benötigt einen Schlüssel',

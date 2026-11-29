@@ -1623,6 +1623,8 @@ const ZH = {
   'Only {name}': '只给 {name}',
   'Who may use it': '谁可以用',
   'Cancel the request': '取消请求',
+  'Asked in “{conversation}”': '来自会话「{conversation}」',
+  'Asked in a closed conversation': '来自已结束的会话',
   'This page is not on HTTPS: the key crosses the network unencrypted.': '这个页面不是 HTTPS：密钥会以明文经过网络。',
   'Let {bot} use {name}?': '允许 {bot} 使用 {name}？',
   '{name} needs a key': '{name} 需要一个密钥',

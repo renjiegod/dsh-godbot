@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { backgroundRunning, botSessions, conversationOfPart, conversationTitle, documentTitle, lastActivity, ownPartIds, sessionLabel, sessionMeta, shortList, useBotSessionRows, worksInBackground } from '../../src/client/team-ui/bot-sessions.js'
+import { backgroundRunning, botSessions, cardOrigin, conversationOfPart, conversationTitle, documentTitle, lastActivity, ownPartIds, sessionLabel, sessionMeta, shortList, useBotSessionRows, worksInBackground } from '../../src/client/team-ui/bot-sessions.js'
 
 // The Codex Bot from the report as the host lists it: p4 current and running, p5 a
 // busy-time part nobody talked in, p6 another one still running in the background with
@@ -165,4 +165,28 @@ test('documentTitle formats browser titles for goals, bots, rooms, and standalon
   assert.equal(documentTitle({ ready: true, conversationTitle: '', name: 'Design', title: 'Design' }), 'Design')
   assert.equal(documentTitle({ ready: true, conversationTitle: '', name: '', title: 'Bug Investigation' }), 'Bug Investigation')
   assert.equal(documentTitle({ ready: true, conversationTitle: '', name: '', title: '' }), 'New chat')
+})
+
+// The report: a background conversation (bg1, moved on to bg2) asked for a key while the
+// user read another one (cur). The card waits in whichever conversation is on screen, so
+// it says which one asked and opens it there; the asking one shows it with no word.
+test('a docked card names the conversation that asked for it, unless that one is on screen', () => {
+  const asking = {
+    id: 'bot', name: 'Claude', sessionId: 'cur', parts: ['old'], partOrder: ['old', 'cur', 'bg1', 'bg2'],
+    openParts: [{ sessionId: 'bg2', parts: ['bg1'] }],
+    conversations: [
+      { id: 'cur', head: 'cur', parts: ['cur'], current: true },
+      { id: 'bg1', head: 'bg2', parts: ['bg1', 'bg2'], background: true },
+      { id: 'old', head: 'old', parts: ['old'] },
+    ],
+  }
+  const titles = { newSessions: {}, partTitles: { bg1: 'GB-95 local release' } }
+  assert.deepEqual(cardOrigin(asking, titles, 'bg1', 'cur'), { head: 'bg2', title: 'GB-95 local release' }, 'an earlier part names its conversation, opened at its head')
+  assert.deepEqual(cardOrigin(asking, titles, 'bg2', 'cur'), { head: 'bg2', title: 'GB-95 local release' })
+  assert.equal(cardOrigin(asking, titles, 'bg1', 'bg2'), undefined, 'on screen in the conversation that asked')
+  assert.equal(cardOrigin(asking, titles, 'cur', 'cur'), undefined)
+  assert.deepEqual(cardOrigin(asking, titles, 'old', 'cur'), { closed: true }, 'a closed conversation cannot be opened from the card')
+  assert.deepEqual(cardOrigin(asking, titles, 'gone', 'cur'), { closed: true })
+  assert.equal(cardOrigin(asking, titles, undefined, 'cur'), undefined, 'a card kept before cards named their part')
+  assert.equal(cardOrigin({ ...asking, conversations: undefined }, titles, 'bg1', 'cur'), undefined, 'a host that groups no conversations')
 })

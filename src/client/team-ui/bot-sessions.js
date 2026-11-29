@@ -44,6 +44,19 @@ export function botConversations(bot) {
 export const conversationOfPart = (bot, sessionId) => (bot === undefined || sessionId === undefined ? undefined
   : botConversations(bot).find(conversation => conversation.parts.includes(sessionId)))
 
+// Where a card a Bot raised (a key or a connector it asked for) was asked, seen from the
+// conversation on screen (`sessionId`). Such a card waits in whichever conversation of the
+// Bot is open, but its answer goes back to the one that asked (`askedIn`, the part that
+// asked). None when that is the one on screen, or for a card kept before cards named
+// their part; else the asking conversation's `head` to open and `title`, or `closed`.
+export function cardOrigin(bot, roster, askedIn, sessionId) {
+  if (!Array.isArray(bot?.conversations) || typeof askedIn !== 'string' || askedIn === '') return undefined
+  const asked = conversationOfPart(bot, askedIn)
+  if (asked !== undefined && asked.id === conversationOfPart(bot, sessionId)?.id) return undefined
+  if (asked === undefined || !(asked.current || asked.background)) return { closed: true }
+  return { head: asked.head, title: conversationTitle(asked.head, { bot, roster }) }
+}
+
 // Every session of a Bot's own chat, one per conversation: the current one, each one
 // going on in the background, and the earlier ones of every chain, in reverse creation
 // order. A conversation Godbot moved on to a fresh part is one session. One nobody

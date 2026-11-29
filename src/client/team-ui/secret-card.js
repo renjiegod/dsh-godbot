@@ -12,6 +12,7 @@ import { SPRING_POP, SPRING_SHAPE, spring } from './motion.js'
 import { useDockHold } from './card-hold.js'
 import { heldCardKey } from './sources.js'
 import { CellEmpty } from './cell-empty.js'
+import { cardOrigin } from './bot-sessions.js'
 
 const MIN_VALUE = 4
 const NONE = {}
@@ -172,8 +173,22 @@ export function SecretToolCell({ sessionId, callId, name, done, content, roster,
   return h(CellEmpty)
 }
 
+// Above a docked card another conversation of the Bot asked for: which one, with a way
+// there. The answer goes back to that conversation whichever one shows the card.
+export function CardOrigin({ bot, roster, request, sessionId, actions }) {
+  const origin = cardOrigin(bot, roster, request.sessionId, sessionId)
+  if (origin === undefined) return null
+  if (origin.closed) return h('div', { className: 'bt-card-origin' }, t('Asked in a closed conversation'))
+  return h('div', { className: 'bt-card-origin' },
+    h('span', { className: 'bt-card-origin-text' }, t('Asked in “{conversation}”', { conversation: origin.title })),
+    typeof actions?.openPart === 'function'
+      ? h('button', { type: 'button', className: 'bt-card-origin-open', onClick: () => void Promise.resolve(actions.openPart(bot.id, origin.head)).catch(error => actions.reportError?.(error, 'open-session')) }, t('Open'))
+      : null)
+}
+
 // A card whose call the transcript does not draw (an earlier part of the chat, a
-// hidden turn, a call outside the loaded history) waits above the composer instead.
+// hidden turn, a call outside the loaded history, another conversation of the Bot) waits
+// above the composer instead, saying which conversation asked when it is another one.
 // Once editing starts it keeps that component until completion or cancellation.
 export function SecretDock({ sessionId, useRoster, useCards, useHeldCards, actions }) {
   const roster = useRoster(value => value)
@@ -184,7 +199,9 @@ export function SecretDock({ sessionId, useRoster, useCards, useHeldCards, actio
   const drawn = entry => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey('secret', entry.id)] > 0)
   const waiting = (roster.secretRequests?.[bot.id] ?? []).filter(entry => entry.status === 'pending' && !drawn(entry))
   if (waiting.length === 0) return null
-  return h('div', { className: 'bt-q-dock bt-secret-dock' }, waiting.map(request => h(SecretCard, { key: JSON.stringify([sessionId, request.id, request.kind]), sessionId, bot, request, roster, actions })))
+  return h('div', { className: 'bt-q-dock bt-secret-dock' }, waiting.map(request => h('div', { key: JSON.stringify([sessionId, request.id, request.kind]), className: 'bt-card-origin-wrap' },
+    h(CardOrigin, { bot, roster, request, sessionId, actions }),
+    h(SecretCard, { sessionId, bot, request, roster, actions }))))
 }
 
 // -------------------------------------------------------------------------
@@ -404,6 +421,11 @@ export const SECRET_CSS = `
 .bt-secret-event{display:inline-flex;align-items:center;gap:5px}
 .bt-secret-dock{flex-direction:column;align-items:center}
 .bt-secret-dock .bt-q{max-width:min(550px,calc(100% - 32px))}
+.bt-card-origin-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.bt-card-origin{display:flex;align-items:center;gap:6px;width:min(550px,calc(100% - 32px));padding:0 4px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-card-origin-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bt-card-origin-open{flex:none;padding:0;border:0;background:none;font:inherit;font-weight:600;color:var(--bt-accent,var(--bt-ink));cursor:pointer}
+.bt-card-origin-open:hover{text-decoration:underline}
 .bt-secret-about{margin:0 0 -4px;padding:0 4px;font-size:12px;line-height:18px;color:var(--bt-ink-2)}
 .bt-secret-title{display:flex;align-items:center;gap:6px;min-width:0;color:var(--bt-ink)}
 .bt-secret-title svg{flex:none;color:var(--bt-ink-2)}

@@ -1080,6 +1080,8 @@ export const KO = {
   'Only {name}': '{name}만',
   'Who may use it': '사용 권한',
   'Cancel the request': '요청 취소',
+  'Asked in “{conversation}”': "'{conversation}' 대화에서 요청함",
+  'Asked in a closed conversation': '종료된 대화에서 요청함',
   'This page is not on HTTPS: the key crosses the network unencrypted.': '이 페이지는 HTTPS가 아니므로 시크릿이 암호화되지 않은 채 네트워크로 전송됩니다.',
   'Let {bot} use {name}?': '{bot}이(가) {name}을(를) 사용하도록 허용하시겠습니까?',
   '{name} needs a key': '{name}에 시크릿이 필요합니다',
