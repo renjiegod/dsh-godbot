@@ -10,9 +10,9 @@ import { channel } from './WORK-BOARD.mjs'
 // the old release must all be there afterwards: the Bot with its conversation and
 // a finished board task. The updated Host then takes new work and keeps
 // everything across a restart.
-export default async function UPGRADE_PREVIOUS({ makeHost, previous, candidate, scratch, note }) {
+export default async function UPGRADE_PREVIOUS({ makeHost, previous, candidate, note }) {
   const host = await makeHost()
-  await host.install(previous, await dshForPreviousArchive(previous, scratch))
+  await host.install(previous, await dshForPreviousArchive(previous))
   await host.start()
   const req = (action, fields = {}) => host.rpc('godbot/dispatch', { request: { action, requestId: randomUUID(), ...fields } })
   const reported = id => until(async () => (await host.snapshot()).tasks.find(row => row.id === id)?.status === 'reported', 'task ' + id + ' reported', 60_000)

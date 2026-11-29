@@ -1,9 +1,10 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
+import { constants, existsSync, realpathSync } from 'node:fs'
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
-import { delimiter, join } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, delimiter, dirname, join, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
@@ -16,6 +17,53 @@ import { clientRegistrations } from './artifacts.mjs'
 const run = promisify(execFile)
 const dsh = findExecutable('dsh')
 const peerCache = new Map()
+const dshVersions = new Map()
+
+// DSH's plugin manager (pnpm) takes 10-25 s per install, mostly resolving the
+// dependencies against the registry, and a release suite installs more than
+// 50 times. So it runs for real once per suite for each distinct install: the
+// same DSH executable, archive and host-peer links into an empty DSH home. That
+// home is kept as the plugin manager left it, and a later empty home gets a
+// copy-on-write clone. Every Host is a sibling directory of the suite scratch
+// and every profile names the archive by one suite-wide path, so the clone's
+// relative links and lockfiles match what the plugin manager would write there.
+// Installing over an existing profile, such as an upgrade, always runs it.
+const installs = new Map()
+const clone = { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true, errorOnExist: true, force: false }
+
+async function copyInto(from, to) {
+  for (const entry of await readdir(from)) await cp(join(from, entry), join(to, entry), clone)
+}
+
+// pnpm records each project by its real path. That key is the only difference
+// between installs into two empty homes.
+async function relocate(home, old) {
+  const now = realpathSync(home)
+  const profiles = join(home, 'profiles')
+  for (const profile of existsSync(profiles) ? await readdir(profiles) : []) {
+    const file = join(profiles, profile, 'node_modules', '.pnpm-workspace-state-v1.json')
+    if (!existsSync(file)) continue
+    const text = await readFile(file, 'utf8')
+    const state = JSON.parse(text)
+    state.projects = Object.fromEntries(Object.entries(state.projects ?? {})
+      .map(([dir, value]) => [dir === old || dir.startsWith(old + sep) ? now + dir.slice(old.length) : dir, value]))
+    await writeFile(file, JSON.stringify(state, null, 2) + (text.endsWith('\n') ? '\n' : ''))
+  }
+}
+
+async function suiteArchive(scratch, artifact) {
+  const dir = join(scratch, 'archives')
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const link = join(dir, 'godbot-' + artifact.sha256 + '.tgz')
+  try { await symlink(artifact.path, link) } catch (error) { if (error.code !== 'EEXIST') throw error }
+  return link
+}
+
+function dshVersion(executable) {
+  if (!dshVersions.has(executable)) dshVersions.set(executable, execFileSync(executable, ['--version'], { encoding: 'utf8' }).trim())
+  return dshVersions.get(executable)
+}
+
 export const redact = value => String(value).replace(/([?&]token=)[^\s&#]+/giu, '$1[redacted]')
   .replace(/(Bearer\s+)[A-Za-z0-9+/=_-]+/giu, '$1[redacted]')
   .replace(/(\b(?:set-cookie|cookie):\s*)[^\r\n]+/giu, '$1[redacted]')
@@ -42,24 +90,41 @@ async function freePort() {
 
 export class EnvironmentError extends Error {}
 
-export async function dshForPreviousArchive(archive, scratch) {
+// npm never changes a published version, so each baseline DSH is installed once
+// per machine and later suites reuse it instead of reaching the registry again.
+export const baselineDshCache = () => process.env.GODBOT_E2E_DSH_CACHE || join(homedir(), '.cache', 'dsh-godbot', 'e2e')
+const dshIn = prefix => join(prefix, 'node_modules', '.bin', process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
+function runsAs(prefix, version) {
+  try { return execFileSync(dshIn(prefix), ['--version'], { encoding: 'utf8', timeout: 30_000 }).trim().split('\n')[0].trim() === version } catch { return false }
+}
+
+export async function dshForPreviousArchive(archive) {
   const current = execFileSync(dsh, ['--version'], { encoding: 'utf8' }).trim()
   if (satisfiesDshRange(current, archive.pkg.engines?.dsh)) return dsh
   if (process.env.GODBOT_E2E_PREVIOUS_DSH) return process.env.GODBOT_E2E_PREVIOUS_DSH
   const version = verifiedDshVersion(archive.pkg)
   if (!version) throw new EnvironmentError('The upgrade baseline must declare a verified DSH version')
+  const cache = baselineDshCache()
+  const kept = join(cache, 'dsh-' + version)
+  if (runsAs(kept, version)) return dshIn(kept)
   const npm = findExecutable('npm')
   if (!npm) throw new EnvironmentError('npm is needed to install DSH ' + version + ' for the upgrade baseline')
-  const prefix = join(scratch, 'previous-dsh')
+  await mkdir(cache, { recursive: true, mode: 0o700 })
+  const staging = await mkdtemp(join(cache, '.dsh-' + version + '-'))
   try {
-    await run(npm, ['install', '--prefix', prefix, '--no-audit', '--no-fund', '@deepseek-ai/dsh@' + version],
+    await run(npm, ['install', '--prefix', staging, '--no-audit', '--no-fund', '@deepseek-ai/dsh@' + version],
       { timeout: 180_000, env: { ...process.env, CI: '1' } })
+    if (!runsAs(staging, version)) throw new Error('the installed dsh does not report ' + version)
+    // A broken copy is replaced; a suite that kept the same version meanwhile wins.
+    if (existsSync(kept) && !runsAs(kept, version)) await rm(kept, { recursive: true, force: true })
+    await rename(staging, kept).catch(error => { if (!runsAs(kept, version)) throw error })
   } catch (error) {
     throw new EnvironmentError('Could not install baseline DSH ' + version + ': ' + redact(error.stderr || error.message))
+  } finally {
+    await rm(staging, { recursive: true, force: true })
   }
-  const executable = join(prefix, 'node_modules', '.bin', process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
-  if (!existsSync(executable)) throw new EnvironmentError('The baseline DSH installation has no executable')
-  return executable
+  if (!runsAs(kept, version)) throw new EnvironmentError('The kept baseline DSH ' + version + ' does not run')
+  return dshIn(kept)
 }
 
 export async function openBrowser() {
@@ -148,17 +213,48 @@ export async function createHost({ scratch, browser, reportDir, note }, options 
         if (!peerCache.has(key)) peerCache.set(key, hostPeerSpecs(artifact.pkg, executable))
         peers = peerCache.get(key)
       }
-      const packaged = join(root, 'godbot-' + artifact.sha256 + '.tgz')
-      if (!existsSync(packaged)) await symlink(artifact.path, packaged)
-      try {
-        await run(executable, ['plugin', '--profile', 'web', 'add', '--save-exact', packaged, ...peers], {
-          cwd: root, env: { ...process.env, DSH_HOME: home, CI: '1' }, timeout: 180_000, maxBuffer: 8_000_000,
-        })
-      } catch (error) { throw new EnvironmentError('Installing the test artifact failed: ' + redact(error.stderr || error.message)) }
+      const packaged = await suiteArchive(scratch, artifact)
+      const started = performance.now()
+      const key = JSON.stringify([scratch, executable, artifact.sha256, peers])
+      const empty = (await readdir(home)).length === 0
+      const kept = empty ? await installs.get(key)?.catch(() => undefined) : undefined
+      let via
+      if (kept && dirname(kept.root) === dirname(root)) {
+        try {
+          await copyInto(kept.home, home)
+          await relocate(home, kept.real)
+        } catch (error) { throw new EnvironmentError('Cloning the installed test artifact failed: ' + error.message) }
+        via = { via: 'clone', cloneOf: basename(kept.root) }
+      } else {
+        let keep
+        if (empty && !installs.has(key)) {
+          const pending = new Promise((resolve, reject) => { keep = { resolve, reject } })
+          pending.catch(() => {})
+          installs.set(key, pending)
+        }
+        try {
+          await run(executable, ['plugin', '--profile', 'web', 'add', '--save-exact', packaged, ...peers], {
+            cwd: root, env: { ...process.env, DSH_HOME: home, CI: '1' }, timeout: 180_000, maxBuffer: 8_000_000,
+          })
+        } catch (error) {
+          if (keep) { installs.delete(key); keep.reject(error) }
+          throw new EnvironmentError('Installing the test artifact failed: ' + redact(error.stderr || error.message))
+        }
+        if (keep) {
+          // Kept before this Host first starts: nothing but the plugin manager wrote here.
+          try {
+            const copy = join(await mkdtemp(join(scratch, 'install-')), 'dsh')
+            await mkdir(copy, { mode: 0o700 })
+            await copyInto(home, copy)
+            keep.resolve({ root, home: copy, real: realpathSync(home) })
+          } catch (error) { installs.delete(key); keep.reject(error) }
+        }
+        via = { via: 'plugin-manager' }
+      }
       host.artifact = artifact
       host.executable = executable
       note('installed', { archive: artifact.sha256, expectedBuild: artifact.buildId, profile: 'web',
-        dshVersion: execFileSync(executable, ['--version'], { encoding: 'utf8' }).trim() })
+        dshVersion: dshVersion(executable), ...via, ms: Math.round(performance.now() - started) })
     },
     async start({ expectedPluginFailure } = {}) {
       if (child || !host.artifact) throw new Error('Install an artifact into a stopped Host first')
