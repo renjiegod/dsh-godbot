@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { after, before, test } from 'node:test'
 import { DICTIONARY, hostPattern, hostText, installLocale } from '../../src/client/team-ui/i18n.js'
+import { commentText } from '../../src/team/work-board-discussion-format.js'
 
 // The work board host writes English for Bots and people alike; the interface translates
 // what people read with hostText(). These tests keep every such message translatable.
@@ -39,6 +40,26 @@ function literals(source) {
 // some lowercase, and is not SQL, a log format or a Bot prompt.
 const prose = text => /^[A-Z0-9]\S*\s+\S+\s+\S+/.test(text) && /[a-z]/.test(text)
   && !sql.test(text) && !text.includes('%s') && !botOnly.some(pattern => pattern.test(text))
+
+// The reasons the lifecycle blocks work with. block() also files each one as the Bot's
+// blocker comment, which people read in the activity stream.
+function blockReasons(source) {
+  const named = Object.fromEntries([...source.matchAll(/^const (\w+) = '([^'\n]+)'$/gm)].map(match => [match[1], match[2]]))
+  const reasons = []
+  for (const call of source.matchAll(/this\.block\(/g)) {
+    let depth = 1
+    let end = call.index + call[0].length
+    for (; end < source.length && depth; end++) {
+      if (source[end] === '(') depth++
+      else if (source[end] === ')') depth--
+    }
+    const args = source.slice(call.index + call[0].length, end - 1)
+    for (const text of literals(args)) if (prose(text)) reasons.push(text)
+    const last = args.split(',').at(-1).trim()
+    if (Object.hasOwn(named, last)) reasons.push(named[last])
+  }
+  return reasons
+}
 
 let active = 'zh'
 let vocabulary
@@ -109,6 +130,29 @@ test('hostText translates host messages only, in the interface language', () => 
   active = 'en'
   assert.equal(hostText('Waiting for the successor turn.'), 'Waiting for the successor turn.')
   active = 'zh'
+})
+
+test('activity comments the host files show its words in the interface language', () => {
+  const reasons = blockReasons(lifecycleSource)
+  assert.ok(reasons.includes('The host restarted. Waiting for an attributable continuation or delivery receipt.'), reasons.join('\n'))
+  assert.ok(reasons.includes('Failover delivery needs checking before this work can be retried.'), reasons.join('\n'))
+  assert.ok(reasons.length >= 15, reasons.join('\n'))
+  active = 'zh'
+  const english = reasons.filter(body => !cjk.test(commentText({ activity: 'blocked', body }, hostText)))
+  assert.deepEqual(english, [], 'Blocker comments the host files read in English')
+  assert.equal(commentText({ activity: 'blocked', body: 'The queued input was withdrawn.' }, hostText), '排队中的消息已撤回。')
+  // A Bot's own words, and every comment a person or Bot posts, read as written.
+  assert.equal(commentText({ activity: 'progress', body: 'Waiting for the successor turn. Then I ship it.' }, hostText),
+    'Waiting for the successor turn. Then I ship it.')
+  assert.equal(commentText({ body: 'Waiting for the successor turn.' }, hostText), 'Waiting for the successor turn.')
+  assert.equal(commentText({ activity: 'started', body: '' }, hostText), '')
+  active = 'en'
+  assert.equal(commentText({ activity: 'blocked', body: 'The queued input was withdrawn.' }, hostText), 'The queued input was withdrawn.')
+  active = 'zh'
+  // The activity stream shows each comment through commentText(), never the raw body.
+  const discussion = readFileSync(new URL('../../src/client/work-board-discussion.js', import.meta.url), 'utf8')
+  assert.match(discussion, /MarkdownText, \{ text: commentText\(entry, hostText\)/)
+  assert.doesNotMatch(discussion, /MarkdownText, \{ text: entry\.body\b/)
 })
 
 test('board names and history phrases have Chinese in both clients', () => {

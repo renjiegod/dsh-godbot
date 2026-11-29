@@ -61376,6 +61376,7 @@ var commentActivityLabels = {
   blocked: "Blocker",
   reported: "Submitted for review"
 };
+var commentText = (entry, hostText2) => entry.activity && entry.body ? hostText2(entry.body) : entry.body;
 function visibleText(tokens2, visit) {
   for (const token of tokens2) {
     switch (token.type) {
@@ -61811,7 +61812,7 @@ function WorkBoardDiscussionPanel({
           const text2 = selected.toString().trim();
           if (text2 && quoteRanges(entry.body, text2).length) startAnnotation(entry, text2);
         } },
-        (0, import_react93.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: entry.body, labels: mdLabels(), variant: "compact" })
+        (0, import_react93.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: commentText(entry, hostText), labels: mdLabels(), variant: "compact" })
       ) : null,
       ...(entry.annotations ?? []).map((note, i) => (0, import_react93.createElement)(
         "blockquote",
@@ -63171,7 +63172,7 @@ function WorkItemDetail({
             quote,
             roster,
             openComment: (id) => openComment(item.id, id),
-            createSubtask: (entry) => seed({ parent: item.id, commentId: entry.id, title: entry.body.split("\n")[0].slice(0, 110) }),
+            createSubtask: (entry) => seed({ parent: item.id, commentId: entry.id, title: commentText(entry, hostText).split("\n")[0].slice(0, 110) }),
             history: history2,
             filter: activity2.filter,
             order: activity2.order,

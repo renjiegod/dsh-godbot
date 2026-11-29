@@ -7,7 +7,7 @@ import { MarkdownText, writeClipboard } from './team-ui/dsh-primitives.js'
 import { useWorkBoardDiscussion } from '../host/team-runtime/shared/work-board-discussion.js'
 import {
   chooseCommentAddress, commentActivityLabels, commentAddress, commentFileCount, commentFileLimit, commentLength,
-  commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, quoteRanges,
+  commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, commentText, quoteRanges,
 } from '../team/work-board-discussion-format.js'
 import { mirroredHistory } from '../team/work-board-planning.js'
 
@@ -224,7 +224,7 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
       const text = selected.toString().trim()
       if (text && quoteRanges(entry.body, text).length) startAnnotation(entry, text)
     } },
-      h(MarkdownText, { text: entry.body, labels: mdLabels(), variant: 'compact' })) : null,
+      h(MarkdownText, { text: commentText(entry, hostText), labels: mdLabels(), variant: 'compact' })) : null,
     ...(entry.annotations ?? []).map((note, i) => h('blockquote', { key: i, className: 'wb-annotation' },
       h('pre', null, note.quote), h('p', null, note.note))),
     entry.conclusion && button(t('Conclusion') + ' · ' + entry.conclusion.excerpt, () => openComment(entry.conclusion.id)),

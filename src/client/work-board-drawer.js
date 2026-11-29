@@ -4,7 +4,7 @@ import { dateLocale, hostText, mdLabels, t } from './team-ui/i18n.js'
 import { MarkdownText } from './team-ui/dsh-primitives.js'
 import { actionNames, auditFields, eventPhrase, lifecycleNames, phaseIcons, sourceNames, useBoardLookup } from '../host/team-runtime/shared/work-board.js'
 import { historyEntries, manualStatuses, priorities } from '../team/work-board-planning.js'
-import { quoteRanges } from '../team/work-board-discussion-format.js'
+import { commentText, quoteRanges } from '../team/work-board-discussion-format.js'
 import { WorkBoardDiscussionPanel } from './work-board-discussion.js'
 import { assigneeChoices, boardGroupName, PropertyInput } from './work-board-management.js'
 import { BoardArtifactsPanel, BoardRunsPanel, downloadBoardFile } from './work-board-detail.js'
@@ -515,7 +515,7 @@ export function WorkItemDetail({
             key: item.id, id: item.id, active: true, offline: readOnly, focus: commentFocus,
             subscribe, openExecution: actions.openWorkSession, openRun, quote, roster,
             openComment: id => openComment(item.id, id),
-            createSubtask: entry => seed({ parent: item.id, commentId: entry.id, title: entry.body.split('\n')[0].slice(0, 110) }),
+            createSubtask: entry => seed({ parent: item.id, commentId: entry.id, title: commentText(entry, hostText).split('\n')[0].slice(0, 110) }),
             history, filter: activity.filter, order: activity.order,
             renderNote: entry => h(HistoryNote, { key: entry.id, entry, roster, catalog, openExecution: original }),
           }))),
