@@ -25,6 +25,13 @@ const finalStates = new Set(['done', 'cancelled'])
 const settled = new Set(['review', 'done'])
 const noSession = 'No available conversation for this work item.'
 const uncertainFailover = 'Failover delivery needs checking before this work can be retried.'
+const reportWait = meta => ({ type: 'report', reason: 'Waiting for the Bot’s evidence.', actor: meta.owner })
+// How long a part with a claim on background work runs neither that work nor a turn before the
+// claim ends (sweepClaims): room for the reply a CLI gives by itself once its task ends.
+const CLAIM_GRACE_MS = 60_000
+// A blocked item whose delivery receipt or continuation may still arrive stays where it is:
+// retrying or moving it could run the same work twice.
+const settling = work => work.state === 'blocked' && (work.blockerCode === 'unknown' || work.blockerCode === 'restart')
 const inputSources = new Set(['user', 'schedule', REPLY_KIND, SOURCE_KIND])
 const stale = () => Object.assign(new Error('This work item or its evidence has changed. Refresh and try again.'), { code: 'bot/stale' })
 const denied = () => Object.assign(new Error('This work item is unavailable in this conversation.'), { code: 'bot/not-found' })
@@ -111,12 +118,12 @@ export function lifecycleDetail(service, row, meta, detail, before) {
   const actions = []
   if (work.state === 'planned') actions.push('dispatch')
   if (work.state === 'review') actions.push('approve', 'reject')
-  if (work.state === 'blocked' && work.blockerCode !== 'unknown' && work.blockerCode !== 'restart') actions.push('retry')
+  if (work.state === 'blocked' && !settling(work)) actions.push('retry')
   if (work.state === 'waiting' && !pending.length && meta.owner && work.source !== 'goal' && work.source !== 'group')
     actions.push('retry')
   if (finalStates.has(work.state)) actions.push('reopen')
   else if (!work.root && work.source !== 'goal' && work.state !== 'running') actions.push('cancel')
-  if (['planned', 'waiting', 'blocked', 'review'].includes(work.state) && !pending.length && work.source !== 'group')
+  if (['planned', 'waiting', 'blocked', 'review'].includes(work.state) && !settling(work) && !pending.length && work.source !== 'group')
     actions.push('transfer')
   return {
     ...detail, actions, pending, execution, criteria: meta.criteria,
@@ -159,7 +166,19 @@ export class WorkBoardLifecycle {
     this.updateOutbox = db.prepare('UPDATE board_work_outbox SET state=? WHERE id=?')
     this.readOutbox = db.prepare('SELECT * FROM board_work_outbox WHERE id=?')
     this.pendingOutbox = db.prepare("SELECT * FROM board_work_outbox WHERE state='queued' ORDER BY rowid LIMIT 32")
-    this.liveForCard = db.prepare("SELECT * FROM board_work_turns WHERE number=? AND status IN ('running','background') LIMIT 1")
+    this.openTurns = db.prepare("SELECT * FROM board_work_turns WHERE number=? AND status IN ('running','background')")
+    this.claimsOf = db.prepare("SELECT * FROM board_work_turns WHERE number=? AND status='background'")
+    this.allClaims = db.prepare("SELECT * FROM board_work_turns WHERE status='background' ORDER BY updated LIMIT 500")
+    this.endClaim = db.prepare(`UPDATE board_work_turns SET status=?,updated=?
+      WHERE session_id=? AND turn_id=? AND number=? AND status='background'`)
+    this.restartBlocked = db.prepare(`SELECT * FROM board_cards WHERE kind='work'
+      AND json_extract(meta,'$.work.state')='blocked' AND json_extract(meta,'$.work.blockerCode')='restart'`)
+    // Since when a part with a claim on background work, or a restart-blocked item, was first
+    // seen with nothing running for it (sweep). Restart blocks, this host's or an earlier
+    // host's, are watched until none is left.
+    this.quietSince = new Map()
+    this.claimGraceMs = CLAIM_GRACE_MS
+    this.watchRestarts = true
     this.recover()
   }
 
@@ -220,6 +239,7 @@ export class WorkBoardLifecycle {
   close() {
     this.closed = true
     clearTimeout(this.timer)
+    clearTimeout(this.sweepTimer)
     for (const dispose of this.disposers ?? []) dispose?.()
   }
 
@@ -358,6 +378,154 @@ export class WorkBoardLifecycle {
 
   recentBackground(sessionId) {
     return this.db.prepare("SELECT * FROM board_work_turns WHERE session_id=? AND status='background' ORDER BY turn_id DESC LIMIT 10").all(sessionId)
+  }
+
+  // The turn of a work item that still runs: one in progress, or one whose part still runs the
+  // background work the turn left (a CLI's task or the reply it gives by itself to one, a DSH
+  // subagent: rt.backgroundWork). A row that says background while its part runs none is a claim
+  // that outlived its work (settleClaims): nothing runs for it.
+  liveExecution(number) {
+    return this.openTurns.all(number).find(turn => turn.status === 'running' || this.runsInBackground(turn.session_id))
+  }
+
+  runsInBackground(sessionId) { return this.rt.backgroundWork?.(sessionId) === true }
+
+  // A turn that ends while its part still works in the background claims the reply that work
+  // owes (status 'background': the reply's turn binds to it, recentBackground). Once the part
+  // runs no background work, the work is over: its reply came, or never will because the part
+  // moved on to a new segment or its process closed. The claim is history then, whichever part
+  // the item went on in. `ripe` narrows which quiet claims end. True while a claim holds.
+  settleClaims(number, ripe = () => true) {
+    let holds = false
+    for (const claim of this.claimsOf.all(number)) {
+      if (this.runsInBackground(claim.session_id) || !ripe(claim)) holds = true
+      else this.endClaim.run('completed', Date.now(), claim.session_id, claim.turn_id, claim.number)
+    }
+    return holds
+  }
+
+  // An item that waited for background work and has no claim left waits for its Bot's update
+  // instead: the reply it waited for will not come to it. A turn bound to the item settles its
+  // waits itself when it ends (complete).
+  settleBackground(row, meta, ripe) {
+    if (this.settleClaims(row.number, ripe) || !meta || this.bound(row.number)) return false
+    return this.endBackgroundWait(row, meta)
+  }
+
+  endBackgroundWait(row, meta) {
+    const { work } = meta
+    if (!work.waits.background) return false
+    delete work.waits.background
+    if (!['running', 'waiting'].includes(work.state)) {
+      this.write(row, meta)
+      return true
+    }
+    if (!Object.keys(work.waits).length) work.waits.report = reportWait(meta)
+    this.move(row, meta, 'wait', { kind: 'background-ended', text: Object.values(work.waits)[0].reason })
+    this.refreshParent(meta)
+    return true
+  }
+
+  bound(number) { return [...this.active.values()].some(run => run.bindings.has(number)) }
+
+  // What the board still says runs, settled a while after it stopped running (claimGraceMs):
+  // claims on background work that ended with no reply to bind them (the part moved on, a task
+  // stopped without one), and restart blocks whose parts recovered without a continuation for
+  // them. No turn of such an item ends to settle it. The wait leaves room for the reply a CLI
+  // gives by itself once its task ends (it counts as background work from its first word),
+  // and for the continuation a recovered part has queued to start.
+  sweep(now = Date.now()) {
+    if (!this.writable()) return
+    try { this.sweepAt(now) }
+    catch (error) { this.rt.warn?.('godbot work board sweep: %s', error.code ?? error.name) }
+  }
+
+  sweepAt(now) {
+    const seen = new Set()
+    let next = Infinity
+    const ripe = (key, quiet) => {
+      seen.add(key)
+      if (!quiet) {
+        this.quietSince.delete(key)
+        return false
+      }
+      const since = this.quietSince.get(key) ?? now
+      this.quietSince.set(key, since)
+      if (now - since >= this.claimGraceMs) return true
+      next = Math.min(next, since + this.claimGraceMs - now)
+      return false
+    }
+    const parts = new Map()
+    for (const claim of this.allClaims.all()) parts.set(claim.session_id, [...parts.get(claim.session_id) ?? [], claim.number])
+    const quietParts = new Set([...parts.keys()].filter(sessionId =>
+      ripe('part:' + sessionId, !this.runsInBackground(sessionId) && !this.turnRuns(sessionId))))
+    const blocked = this.watchRestarts ? this.restartBlocked.all() : []
+    if (!blocked.length) this.watchRestarts = false
+    const cut = blocked.filter(row => {
+      const { attempt } = this.state(row).work
+      const quiet = !this.resumes(row.number, attempt) && !this.liveExecution(row.number)
+        && !this.byCard.all(row.number).some(turn => turn.attempt === attempt && this.turnRuns(turn.session_id))
+      // Parts that still recover settle later: look again then.
+      if (!quiet) next = Math.min(next, this.claimGraceMs)
+      return ripe('card:' + row.number, quiet)
+    })
+    for (const key of this.quietSince.keys()) if (!seen.has(key)) this.quietSince.delete(key)
+    if (quietParts.size || cut.length) {
+      this.store.transaction(() => {
+        for (const number of new Set([...quietParts].flatMap(sessionId => parts.get(sessionId)))) {
+          const row = this.row(number)
+          if (row) this.settleBackground(row, this.state(row), claim => quietParts.has(claim.session_id))
+        }
+        for (const { number } of cut) this.settleRestart(this.row(number))
+      })
+      for (const sessionId of quietParts) this.quietSince.delete('part:' + sessionId)
+      for (const { number } of cut) this.quietSince.delete('card:' + number)
+    }
+    if (next !== Infinity && !this.sweepTimer) {
+      this.sweepTimer = setTimeout(() => {
+        this.sweepTimer = undefined
+        this.board.schedule()
+      }, next + 50)
+      this.sweepTimer.unref?.()
+    }
+  }
+
+  turnRuns(sessionId) { return this.rt.live?.get(sessionId)?.turn !== undefined }
+
+  // A restart block waits for the continuation of the turn the restart cut, which the host
+  // resumes once it starts (resume.js). One with nothing left to resume (its part recovered
+  // without a continuation for it, or no turn of it ran when the host stopped: hosts before
+  // this one blocked work for background work too) waits for its Bot's update instead.
+  settleRestart(row) {
+    const meta = this.state(row)
+    const work = meta?.work
+    if (work?.state !== 'blocked' || work.blockerCode !== 'restart' || this.resumes(row.number, work.attempt)) return false
+    delete work.blocker
+    delete work.blockerCode
+    delete work.waits.background
+    if (!Object.keys(work.waits).length) work.waits.report = reportWait(meta)
+    this.move(row, meta, 'wait', { kind: 'restart-settled', text: Object.values(work.waits)[0].reason })
+    this.refreshParent(meta)
+    return true
+  }
+
+  // Whether a part the item ran in still recovers what the last host left there, so the
+  // continuation of a cut turn may come yet.
+  resumes(number, attempt) {
+    const recovering = this.rt.recoveringSession
+    if (typeof recovering !== 'function') return true
+    return this.byCard.all(number).some(turn => turn.attempt === attempt && recovering(turn.session_id))
+  }
+
+  // Brings an item up to what its execution does now, when its Bot takes it up: background
+  // work that no part runs and a restart block with nothing to resume no longer hold it.
+  reconcile(number) {
+    if (!this.writable()) return
+    this.store.transaction(() => {
+      const row = this.row(number)
+      if (row) this.settleBackground(row, this.state(row))
+      if (row) this.settleRestart(this.row(number))
+    })
   }
 
   inputAliases(sessionId, message) {
@@ -517,6 +685,7 @@ export class WorkBoardLifecycle {
     const { work } = meta
     work.blockerCode = code
     work.blocker = reason
+    if (code === 'restart') this.watchRestarts = true
     if (this.move(row, meta, 'block', { kind: code, text: reason, execution: work.execution })) {
       this.board.discussion.appendActivity(row, work.execution, 'blocked', {
         body: this.safe(reason, commentLength), key: ['blocked', work.attempt, work.execution?.sessionId, work.execution?.turnId, code, reason],
@@ -555,7 +724,7 @@ export class WorkBoardLifecycle {
     if (!work.proof || work.proof.requirements !== work.requirements || !workTransition(work.state, 'report')) return false
     const children = this.children.all(row.number).filter(child => this.state(child).work.required !== false)
     if (children.some(child => !settled.has(this.state(child).work.state))
-      || Object.keys(work.waits).length || this.liveForCard.get(row.number)) return false
+      || Object.keys(work.waits).length || this.liveExecution(row.number)) return false
     work.evidence = work.proof.text
     work.evidenceRefs = work.proof.refs
     work.evidenceRevision++
@@ -611,7 +780,7 @@ export class WorkBoardLifecycle {
         if (question) this.bind.run(sourceKey('question', question.id), row.number, binding.attempt)
         const pending = Object.values(work.waits)
         if (pending.length && work.state === 'running') this.move(row, meta, 'wait', { text: pending[0].reason })
-        else if (!pending.length && work.state === 'waiting' && this.liveForCard.get(row.number)) this.move(row, meta, 'start')
+        else if (!pending.length && work.state === 'waiting' && this.liveExecution(row.number)) this.move(row, meta, 'start')
         else this.write(row, meta, 'interaction')
       }
     })
@@ -704,18 +873,18 @@ export class WorkBoardLifecycle {
       const question = this.captureWaits(meta, sessionId)
       if (question) this.bind.run(sourceKey('question', question.id), row.number, binding.attempt)
       if (background) work.waits.background = { type: 'background', reason: 'A background job is still running.', actor: meta.owner }
-      else {
-        delete work.waits.background
-        const recovered = this.recentBackground(sessionId).filter(item => item.number === row.number && item.attempt === binding.attempt)
-        for (const item of recovered) this.recordTurn(binding, sessionId, item.turn_id, execution.botId, 'completed')
-      }
+      else delete work.waits.background
+      // This turn supersedes what earlier turns left running in the background once no part
+      // runs it: in this part, and in one the conversation has since left.
+      this.settleClaims(row.number)
       if (bindings.length === 1 && binding.requirements === work.requirements && work.source !== 'goal' && !work.root && !work.agentManaged && !question && !background
         && !Object.keys(work.waits).some(id => work.waits[id].type === 'approval') && (!work.proof || work.proof.requirements !== work.requirements))
         this.stage(row, meta, this.safe(active.text, 8000), [], execution, execution.botId)
       if (this.report(row, meta)) continue
       if (!Object.keys(work.waits).length) {
-        work.waits.report = { type: 'report', reason: bindings.length > 1
-          ? 'Several requests shared a turn. Submit evidence for this work item.' : 'Waiting for the Bot’s evidence.', actor: meta.owner }
+        work.waits.report = bindings.length > 1
+          ? { type: 'report', reason: 'Several requests shared a turn. Submit evidence for this work item.', actor: meta.owner }
+          : reportWait(meta)
       }
       if (!this.move(row, meta, 'wait', { text: Object.values(work.waits)[0].reason, execution })) this.write(row, meta)
       this.refreshParent(meta)
@@ -838,7 +1007,7 @@ export class WorkBoardLifecycle {
       if (!meta) return false
       const { work } = meta
       if (work.state !== 'blocked' || work.attempt !== source.workAttempt || work.execution?.sessionId !== sessionId
-        || meta.owner !== this.ownerOf(sessionId) || this.liveForCard.get(row.number)) throw stale()
+        || meta.owner !== this.ownerOf(sessionId) || this.liveExecution(row.number)) throw stale()
       const previous = this.rt.botOf(meta.owner)?.name ?? 'the previous Bot'
       const reason = 'Automatic failover from ' + previous + '.'
       this.resetAttempt(meta, reason)
@@ -880,7 +1049,7 @@ export class WorkBoardLifecycle {
       if (!meta?.work.root || finalStates.has(meta.work.state)) return
       delete meta.work.waits.round
       const children = this.children.all(row.number)
-      if (stopped && !children.some(child => this.liveForCard.get(child.number))) {
+      if (stopped && !children.some(child => this.liveExecution(child.number))) {
         this.block(row, meta, 'stopped', 'The group round was stopped.')
         return
       }
@@ -965,7 +1134,7 @@ export class WorkBoardLifecycle {
       } else if (goal.status === 'blocked') {
         this.block(row, meta, 'blocked', this.safe(goal.reason, 500) || 'The goal needs attention.')
       } else if (goal.status === 'stopped') {
-        if (this.liveForCard.get(row.number)) {
+        if (this.liveExecution(row.number)) {
           work.waits.stopping = { type: 'stop', reason: 'Waiting for goal execution to stop.', actor: 'bot' }
           this.write(row, meta)
         } else this.move(row, meta, 'cancel', { actor: 'user', text: this.safe(goal.reason, 500) })
@@ -1021,7 +1190,7 @@ export class WorkBoardLifecycle {
       const meta = this.state(row)
       if (meta.work.required === false) continue
       meta.work.required = false
-      if (!this.liveForCard.get(row.number) && ['planned', 'queued'].includes(meta.work.state)) this.move(row, meta, 'cancel', { actor: 'goal' })
+      if (!this.liveExecution(row.number) && ['planned', 'queued'].includes(meta.work.state)) this.move(row, meta, 'cancel', { actor: 'goal' })
       else this.write(row, meta, 'goal-revised')
     }
     const waiting = this.children.all(parent.number).some(row => {
@@ -1036,7 +1205,7 @@ export class WorkBoardLifecycle {
     const bound = this.scoped(workItemId, botId)
     const meta = bound && this.state(this.row(bound.number))
     if (!meta || (meta.work.sessionId ?? meta.work.execution?.sessionId) !== sessionId
-      || !canContinueInTerminal(meta.work) || this.liveForCard.get(bound.number)) throw stale()
+      || !canContinueInTerminal(meta.work) || this.liveExecution(bound.number)) throw stale()
     return bound
   }
 
@@ -1086,9 +1255,15 @@ export class WorkBoardLifecycle {
 
   recover() {
     this.store.transaction(() => {
+      // A turn that ran when the host stopped may be resumed, and a delivery in flight may
+      // have landed: the item waits for that.
       const open = this.db.prepare(`SELECT DISTINCT w.number,w.attempt FROM board_work_turns w
-        JOIN board_cards b ON b.number=w.number AND b.kind='work' WHERE w.status IN ('running','background')
+        JOIN board_cards b ON b.number=w.number AND b.kind='work' WHERE w.status='running'
         UNION SELECT number,attempt FROM board_work_outbox WHERE state='sending'`).all()
+      // Background work ends with the process that ran it: the reply an item waited for from it
+      // will not come, so the item waits for its Bot's update rather than for a continuation.
+      const claimed = this.db.prepare(`SELECT DISTINCT w.number,w.attempt FROM board_work_turns w
+        JOIN board_cards b ON b.number=w.number AND b.kind='work' WHERE w.status='background'`).all()
       this.db.exec("UPDATE board_work_turns SET status='interrupted' WHERE status IN ('running','background'); UPDATE board_work_outbox SET state='unknown' WHERE state='sending'")
       const unconfirmed = this.db.prepare(`SELECT * FROM board_cards WHERE kind='work'
         AND json_extract(meta,'$.work.state')='queued' AND json_extract(meta,'$.work.pendingFailover') IS NOT NULL`)
@@ -1097,6 +1272,10 @@ export class WorkBoardLifecycle {
         const row = this.row(number), meta = this.state(row)
         if (!meta || meta.work.attempt !== attempt || !['running', 'waiting', 'queued'].includes(meta.work.state)) continue
         this.block(row, meta, 'restart', 'The host restarted. Waiting for an attributable continuation or delivery receipt.')
+      }
+      for (const { number, attempt } of claimed) {
+        const row = this.row(number), meta = this.state(row)
+        if (meta?.work.attempt === attempt) this.endBackgroundWait(row, meta)
       }
       for (const row of this.db.prepare("SELECT * FROM board_cards WHERE kind='work' AND json_extract(meta,'$.work.terminal.id') IS NOT NULL").all()) {
         const meta = this.state(row)
@@ -1204,7 +1383,7 @@ export class WorkBoardLifecycle {
     const op = req.op
     const reason = this.safe(req.text, 8000)
     const { work } = meta
-    const active = this.liveForCard.get(row.number)
+    const active = this.liveExecution(row.number)
     const current = lifecycleDetail(this.board.service, row, meta, {}, Number.MAX_SAFE_INTEGER)
     if (!current.actions.includes(op) || active || [...this.active.values()].some(run => run.bindings.has(row.number))) throw stale()
     if (op === 'approve' || op === 'reject') {
@@ -1227,7 +1406,7 @@ export class WorkBoardLifecycle {
       const owner = (req.assignee?.startsWith('bot/') && req.assignee.slice(4)) || req.owner
       this.board.checkOwner(owner, accessOf(this.rt))
       if (!owner || owner === meta.owner || meta.room && !this.rt.state.rooms?.[meta.room]?.members.includes(owner)) throw denied()
-      if (work.blockerCode === 'unknown' || work.blockerCode === 'restart') throw stale()
+      if (settling(work)) throw stale()
       meta.owner = owner
       meta.assignee = 'bot/' + owner
       if (!work.refs.includes(meta.assignee)) work.refs.push(meta.assignee)
@@ -1349,14 +1528,15 @@ export class WorkBoardLifecycle {
     const active = this.agentTurn(sessionId)
     const binding = this.scoped(id, botId, this.roomOf(sessionId))
     if (!binding) throw denied()
+    const current = active.bindings.get(binding.number)
+    if (current?.attempt !== binding.attempt || current.auxiliary) this.reconcile(binding.number)
     const row = this.row(binding.number), meta = this.state(row), work = meta.work
     const receipt = { ...reference(binding), requirementsRevision: work.requirements }
-    const current = active.bindings.get(binding.number)
     if (current?.attempt === binding.attempt && !current.auxiliary) return receipt
     const waits = Object.keys(work.waits)
     const awaitingUpdate = work.state === 'waiting' && !work.terminal && waits.length > 0
       && waits.every(key => key === 'report' || key === 'progress')
-    if (work.root || work.source === 'goal' || this.liveForCard.get(row.number) ||
+    if (work.root || work.source === 'goal' || this.liveExecution(row.number) ||
       (work.state !== 'planned' && !awaitingUpdate)) {
       throw new Error('Only a planned work item or one awaiting your update can be picked up in this turn.')
     }
