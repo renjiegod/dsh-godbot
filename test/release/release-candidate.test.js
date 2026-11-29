@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
-  CANDIDATE_SCHEMA, ReleaseError, VERIFICATION_SCHEMA, candidateProblems, describe, promote, readback, readbackNet, verification,
+  CANDIDATE_SCHEMA, ReleaseError, VERIFICATION_SCHEMA, candidateProblems, describe, exitCode, main, promote, readback, readbackNet, verification,
 } from '../../scripts/release-candidate.mjs'
 import { release as releaseSuite } from '../e2e/suites.mjs'
 
@@ -221,6 +221,38 @@ test('readback sees the release the way an installed Godbot does', async () => {
   await assert.rejects(readback({ repo: 'r/r', tag: 'v0.9.1', net: fakeNet([draftOnly], files), log: () => {} }), /No published dsh-godbot release/)
   const other = { ...made.candidate, archive: { ...made.candidate.archive, sha256: '0'.repeat(64) } }
   await assert.rejects(readback({ repo: 'r/r', tag: 'v0.9.1', candidate: other, net: fakeNet([release], files), log: () => {} }), /not the verified/)
+  assert.equal(result.downloaded, true)
+})
+
+test('readback without the download finds the release the same way and checks only its record', async () => {
+  const made = await fixture()
+  const { release, files } = releaseFor(made, { draft: false })
+  const downloads = []
+  const net = { ...fakeNet([release], files), async download(url) { downloads.push(url); throw new TypeError('terminated') } }
+  const result = await readback({ repo: 'r/r', tag: 'v0.9.1', download: false, net, log: () => {} })
+  assert.deepEqual(downloads, [])
+  assert.equal(result.downloaded, false)
+  assert.equal(result.sha256, made.candidate.archive.sha256)
+  assert.equal(result.size, made.candidate.archive.size)
+  assert.equal(result.buildId, BUILD)
+
+  // The same choice of release as an installed Godbot's: a newer one fails the check.
+  const newerOne = releaseFor(made, { draft: false, id: 9, tag: 'v0.9.2' }).release
+  newerOne.assets = newerOne.assets.map(entry => ({ ...entry, name: entry.name.replace('0.9.1', '0.9.2') }))
+  await assert.rejects(readback({ repo: 'r/r', tag: 'v0.9.1', download: false, net: fakeNet([release, newerOne], files), log: () => {} }), /would update to v0\.9\.2/)
+  // The record has to state the candidate's SHA-256 and size.
+  const other = { ...made.candidate, archive: { ...made.candidate.archive, sha256: '0'.repeat(64) } }
+  await assert.rejects(readback({ repo: 'r/r', tag: 'v0.9.1', candidate: other, download: false, net: fakeNet([release], files), log: () => {} }), /not the verified/)
+  const resized = { ...release, assets: release.assets.map(entry => entry.name === made.candidate.archive.name ? { ...entry, size: entry.size + 1 } : entry) }
+  await assert.rejects(readback({ repo: 'r/r', tag: 'v0.9.1', download: false, net: fakeNet([resized], files), log: () => {} }), /lists dsh-godbot-0\.9\.1\.tgz at \d+ bytes, not the verified \d+/)
+})
+
+test('a failed check or a wrong command exits 1; anything else exits 75 so the readback can run again', async () => {
+  assert.equal(exitCode(new ReleaseError('v0.9.1 offers the archive 00, not the verified 11')), 1)
+  assert.equal(exitCode(new TypeError('terminated')), 75)
+  assert.equal(exitCode(new Error('https://api.github.com/repos/r/r/releases?per_page=30 answered 502')), 75)
+  await assert.rejects(main(['readback', '--repo', 'r/r', '--no-such-flag']), error => error instanceof ReleaseError && /no-such-flag/.test(error.message))
+  await assert.rejects(main(['readback', '--repo', 'r/r', '--no-download']), error => error instanceof ReleaseError && /needs --tag/.test(error.message))
 })
 
 test('a readback uses a token only for the API, and only once anonymous calls are rate-limited', async () => {
