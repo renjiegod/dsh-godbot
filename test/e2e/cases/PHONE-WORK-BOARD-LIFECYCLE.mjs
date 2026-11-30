@@ -127,7 +127,8 @@ export default async function check(context) {
     await tap('open the team after restarting Android', 'Open team list', '打开团队列表')
     ui.tap(await ui.waitFor(nodes => nodes.find(node => node.clickable && node.desc.startsWith(bot.name + ','))
       ?? nodes.find(node => node.text === bot.name), 'reopen the same Android chat'))
-    await ui.waitFor(fromAndroidTool, 'saved work_open card link after restarting Android')
+    ui.tap(await ui.waitFor(fromAndroidTool, 'saved work_open card link after restarting Android'))
+    await ui.waitFor(nodes => ui.find(nodes, /Revised result: both sample receipts match/), 'saved work_open link reopens the accepted card')
     await detail.getByText(/Accepted|已验收/).first().waitFor()
     await writeFile(join(context.reportDir, 'android-lifecycle-accepted.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
     const originalSession = first.execution.sessionId
