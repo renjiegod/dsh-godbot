@@ -13919,6 +13919,10 @@ var ZH = {
   Disabled: "已停用",
   Capabilities: "能力",
   "Shared capabilities": "共享能力",
+  "Personal skills": "专属技能",
+  "Refresh skills": "刷新技能",
+  "Ask this Bot to save a personal skill, or add a SKILL.md on the host.": "可以请 Bot 保存一项专属技能，或在宿主上添加 SKILL.md。",
+  "Could not load personal skills.": "无法加载专属技能。",
   "Add a skill or MCP server, then enable it for this Bot.": "添加技能或 MCP 服务后，可在这里为此 Bot 启用。",
   "Managed by the agent": "由 Agent 管理",
   "Configure skills and MCP servers in the agent environment for this Bot.": "在此 Bot 的 Agent 运行环境中配置技能和 MCP 服务。",
@@ -17053,6 +17057,8 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     deleteCapability: (name) => after(call3("capability-delete", { name })),
     approveCapability: (name) => after(call3("capability-approve", { name })),
     setBotCapability: (botId, name, attached) => after(call3("bot-capability", { botId, name, attached })),
+    botSkills: (botId) => call3("bot-skills", { botId }),
+    setBotSkill: (botId, name, enabled) => after(call3("bot-skill-set", { botId, name, enabled })),
     exchange: (a3, b2) => call3("exchange", { a: a3, b: b2 }).catch(() => []),
     exchangeText: (id, a3, b2) => call3("exchange-text", { id, ...a3 !== void 0 && b2 !== void 0 ? { a: a3, b: b2 } : {} }).catch(() => void 0),
     fileText: (file) => call3("file-text", { file }).catch(() => void 0),
@@ -37923,11 +37929,59 @@ function BotAvatarControl({ bot, actions, run: run2, children }) {
     editorShown ? (0, import_react30.createElement)(AvatarEditor, { bot, actions, run: run2, onClose: closeEditor, leaving: editorLeaving }) : null
   );
 }
+function BotSkillsCard({ bot, readOnly, actions, run: run2 }) {
+  const [skills, setSkills] = (0, import_react30.useState)(null);
+  const [request, refresh] = (0, import_react30.useState)(0);
+  const [saving, setSaving] = (0, import_react30.useState)(false);
+  (0, import_react30.useEffect)(() => {
+    let current2 = true;
+    actions.botSkills(bot.id).then((items) => {
+      if (current2) setSkills(items);
+    }, () => {
+      if (current2) setSkills(false);
+    });
+    return () => {
+      current2 = false;
+    };
+  }, [actions, bot.id, request]);
+  const change = async (name, enabled) => {
+    setSaving(true);
+    try {
+      await run2(actions.setBotSkill(bot.id, name, enabled));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const hint = skills === null ? t("Loading…") : skills === false ? t("Could not load personal skills.") : skills.length === 0 ? t("Ask this Bot to save a personal skill, or add a SKILL.md on the host.") : null;
+  return (0, import_react30.createElement)(
+    Card2,
+    { title: t("Personal skills") },
+    hint ? (0, import_react30.createElement)("div", { className: "bt-set-row" }, (0, import_react30.createElement)("span", { className: "bt-set-hint", role: skills === false ? "alert" : "status" }, hint)) : null,
+    Array.isArray(skills) ? skills.map((skill) => (0, import_react30.createElement)(SwitchRow, {
+      key: skill.name,
+      label: skill.name,
+      hint: skill.description,
+      on: !bot.disabledSkills.includes(skill.name),
+      disabled: Boolean(readOnly || saving),
+      onChange: (enabled) => void change(skill.name, enabled)
+    })) : null,
+    (0, import_react30.createElement)("button", {
+      className: "bt-set-row bt-bs-row",
+      type: "button",
+      disabled: skills === null || saving,
+      onClick: () => {
+        setSkills(null);
+        refresh((value) => value + 1);
+      }
+    }, (0, import_react30.createElement)("span", { className: "bt-bs-label" }, t("Refresh skills")))
+  );
+}
 function BotRuntimeSettings({ bot, roster, actions, run: run2 }) {
   return [
     actions.godbot.sandboxBinding(bot, roster, actions),
     (0, import_react30.createElement)(RunModeCard, { key: "run-mode", bot, roster, actions, run: run2, Card: Card2 }),
     (0, import_react30.createElement)(BotFailoverSettings, { key: "failover", bot, roster, actions, Card: Card2, Row }),
+    Array.isArray(bot.disabledSkills) ? (0, import_react30.createElement)(BotSkillsCard, { key: "skills-" + bot.id, bot, readOnly: roster.readOnly, actions, run: run2 }) : null,
     (0, import_react30.createElement)(BotCapabilitiesCard, { key: "capabilities", bot, roster, actions, run: run2, Card: Card2, SwitchRow })
   ];
 }

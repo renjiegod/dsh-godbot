@@ -115,7 +115,8 @@ export function install(rt) {
     // `waiting`: the Bot holds its greeting until the user picks its model or fixes
     // what failed it. `blocked`: the facts of a failure only the user can fix (turns.js).
     bots: Object.values(state.bots).map((stored) => {
-      const { segments, kickoff, openParts, failoverHistory, ...bot } = stored
+      const { segments, kickoff, openParts, failoverHistory, disabledSkills: _disabledSkills, ...bot } = stored
+      const disabledSkills = rt.botSkillSettings?.flags(stored)
       const tail = rt.chatTail(rt.chatOf(bot.id))
       // `openParts` are the parts opened while the Bot was busy: live, with their own
       // earlier parts, and each one's run state read from the live turns.
@@ -129,6 +130,7 @@ export function install(rt) {
       }))
       return {
         ...bot, sessionId: rt.chatOf(bot.id), parts: (segments ?? []).map(segment => segment.sessionId), conversations,
+        ...(disabledSkills === undefined ? {} : { disabledSkills }),
         ...(open.length > 0 ? { openParts: open } : {}), ...(kickoff ? { waiting: true } : {}),
         // `engine` is the Bot's local-agent route, present only on abots.
         ...(rt.localAgentBadge?.(bot.model ?? bot.appliedModel) !== undefined ? { engine: rt.localAgentBadge(bot.model ?? bot.appliedModel) } : {}),
@@ -283,7 +285,7 @@ export function install(rt) {
   }
   // What a host that only reads the team may still answer.
   // Updates change the dsh profile, not the team, so a reading host may run them too.
-  const READS = new Set(['secret-store', 'secret-unlock', 'state', 'models', 'efforts', 'providers', 'provider-models', 'earlier', 'chat', 'bot-goal-get', 'chat-tool', 'background-output', 'turn-process', 'turn-restart', 'run-stats', 'room-progress', 'group-rows', 'group-rows-many', 'exchange', 'exchange-text', 'bot-deliveries', 'file-text', 'usage', 'schedules', 'memory-view', 'browser-wait', 'browser-result', 'diagnostics', 'diagnostics-log', 'diagnostics-clear', 'update-check', 'update-install', 'update-settings', 'dsh-update-install', 'repo-stars', 'approval-answer', 'thinking', 'avatar-library', 'computer-system-status', 'computer-shot', 'local-agents', 'local-agent-models', 'browser-frame', 'hello', 'notices', 'avatar', 'room-chat', 'usage-summary', 'image', 'markdown-image', 'file-download', 'changes-check', 'changes-summary', 'changes-diff'])
+  const READS = new Set(['secret-store', 'secret-unlock', 'state', 'models', 'efforts', 'providers', 'provider-models', 'earlier', 'chat', 'bot-goal-get', 'chat-tool', 'background-output', 'turn-process', 'turn-restart', 'run-stats', 'room-progress', 'group-rows', 'group-rows-many', 'exchange', 'exchange-text', 'bot-deliveries', 'file-text', 'usage', 'schedules', 'memory-view', 'bot-skills', 'browser-wait', 'browser-result', 'diagnostics', 'diagnostics-log', 'diagnostics-clear', 'update-check', 'update-install', 'update-settings', 'dsh-update-install', 'repo-stars', 'approval-answer', 'thinking', 'avatar-library', 'computer-system-status', 'computer-shot', 'local-agents', 'local-agent-models', 'browser-frame', 'hello', 'notices', 'avatar', 'room-chat', 'usage-summary', 'image', 'markdown-image', 'file-download', 'changes-check', 'changes-summary', 'changes-diff'])
 
   // One group_relay call's rows in the group's book, from `from` up to `to` or the next anchor.
   function groupRowsOf(roomId, { from: start, to: end, anchor }) {
@@ -805,6 +807,12 @@ export function install(rt) {
         case 'bot-capability':
           await rt.load()
           return ok(await rt.capabilityEndpoint(endpoint, body))
+        case 'bot-skills':
+        case 'bot-skill-set':
+          if (!profileOwner) return fail('Bot skill settings require the profile owner.', 'bot/refused')
+          return ok(endpoint === 'bot-skills'
+            ? rt.botSkillSettings.list(String(body.botId ?? ''))
+            : await rt.botSkillSettings.set({ ...body, botId: String(body.botId ?? '') }))
         case 'schedules':
         case 'schedule-create':
         case 'schedule-delete':

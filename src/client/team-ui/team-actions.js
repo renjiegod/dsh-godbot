@@ -303,6 +303,8 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     deleteCapability: name => after(call('capability-delete', { name })),
     approveCapability: name => after(call('capability-approve', { name })),
     setBotCapability: (botId, name, attached) => after(call('bot-capability', { botId, name, attached })),
+    botSkills: botId => call('bot-skills', { botId }),
+    setBotSkill: (botId, name, enabled) => after(call('bot-skill-set', { botId, name, enabled })),
     exchange: (a, b) => call('exchange', { a, b }).catch(() => []),
     exchangeText: (id, a, b) => call('exchange-text', { id, ...(a !== undefined && b !== undefined ? { a, b } : {}) }).catch(() => undefined),
     fileText: file => call('file-text', { file }).catch(() => undefined),

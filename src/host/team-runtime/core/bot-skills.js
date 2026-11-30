@@ -87,9 +87,12 @@ function skillsIn(home, id) {
 }
 
 const formatList = skills => skills.map(({ name, description }) => `- ${name}: ${description}`).join('\n')
+const disabledSkills = bot => Array.isArray(bot.disabledSkills) ? bot.disabledSkills : []
+const enabledFor = (bot, name) => !disabledSkills(bot).includes(name)
 
 export function install(rt) {
   const { ctx, home } = rt
+  const supportsBotSkills = bot => !rt.isRemoteAgentRef?.(bot.model ?? bot.appliedModel)
   const caller = id => rt.isBotSession(id) ? rt.botOf(rt.selfOf(id)) : undefined
   const requireBot = async exec => {
     await rt.load()
@@ -105,15 +108,15 @@ export function install(rt) {
     interpolate: false,
     text: context => {
       const bot = caller(context?.agent?.id)
-      if (!bot || rt.isRemoteAgentRef?.(bot.model ?? bot.appliedModel)) return ''
+      if (!bot || !supportsBotSkills(bot)) return ''
       let skills
-      try { skills = skillsIn(home, bot.id).filter(skill => skill.discoverable) }
+      try { skills = skillsIn(home, bot.id).filter(skill => skill.discoverable && enabledFor(bot, skill.name)) }
       catch { return '' }
-      if (!skills.length) return ''
+      if (!skills.length && !disabledSkills(bot).length) return ''
       return [
-        'Skills for this Bot. When a listed skill matches the task, call read_bot_skill with its name and read SKILL.md before using it.',
+        'Skills for this Bot. Call read_bot_skill with the skill name before applying it, even if you used it in an earlier turn. Only use skills the tool currently allows.',
         formatList(skills),
-      ].join('\n')
+      ].filter(Boolean).join('\n')
     },
   }), 'godbot: Bot skills context')
 
@@ -128,10 +131,11 @@ export function install(rt) {
     async execute({ name, file }, exec) {
       const bot = await requireBot(exec)
       if (name === undefined && file === undefined) {
-        const list = formatList(skillsIn(home, bot.id)) || 'No skills saved yet.'
+        const list = formatList(skillsIn(home, bot.id).filter(skill => enabledFor(bot, skill.name))) || 'No enabled personal skills.'
         return `Your skills directory: ${botSkillsDirectory(home, bot.id)}\n${list}`
       }
       if (!validName(name)) throw new Error('Use the skill name, with lowercase letters, digits and single hyphens.')
+      if (!enabledFor(bot, name)) throw new Error(`The user disabled "${name}" in Bot Details.`)
       const parts = (file ?? SKILL_FILE).split('/')
       if (parts.some(part => !part || part === '.' || part === '..' || /[\\:\0]/u.test(part) || /[ .]$/u.test(part))) {
         throw new Error('Use a file path relative to the skill directory.')
@@ -187,7 +191,46 @@ export function install(rt) {
       } finally {
         await unlink(temp).catch(() => {})
       }
-      return `Saved ${path}. You can read it now. The catalog refreshes in your next turn.`
+      return enabledFor(bot, name)
+        ? `Saved ${path}. You can read it now. The catalog refreshes in your next turn.`
+        : `Saved ${path}. The skill is disabled in Bot Details.`
     },
   }))
+
+  function settingsBot(id) {
+    const bot = rt.botOf(id)
+    if (!bot) throw new Error('Unknown Bot.')
+    if (!supportsBotSkills(bot)) throw new Error('This Bot uses a remote Agent’s skills.')
+    return bot
+  }
+
+  // Serialize settings changes so a failed save can restore exactly the prior choice.
+  let writes = Promise.resolve()
+  function setBotSkill({ botId, name, enabled }) {
+    const run = writes.then(async () => {
+      const bot = settingsBot(botId)
+      const readOnly = rt.readOnly()
+      if (readOnly !== undefined) throw new Error(readOnly)
+      if (!validName(name) || typeof enabled !== 'boolean') throw new Error('Choose a skill and whether to enable it.')
+      if (!skillsIn(home, bot.id).some(skill => skill.name === name)) throw new Error('This skill is no longer available. Refresh the list.')
+      if (enabledFor(bot, name) === enabled) return true
+      const previous = bot.disabledSkills
+      bot.disabledSkills = enabled ? disabledSkills(bot).filter(skill => skill !== name) : [...disabledSkills(bot), name]
+      try { await rt.save({ required: true }) }
+      catch (error) {
+        if (previous === undefined) delete bot.disabledSkills
+        else bot.disabledSkills = previous
+        throw error
+      }
+      return true
+    })
+    writes = run.catch(() => {})
+    return run
+  }
+
+  rt.botSkillSettings = {
+    flags: bot => supportsBotSkills(bot) ? disabledSkills(bot) : undefined,
+    list: id => skillsIn(home, settingsBot(id).id).map(({ name, description }) => ({ name, description })),
+    set: setBotSkill,
+  }
 }

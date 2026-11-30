@@ -10,8 +10,10 @@ test('Bot skills are resolved by conversation owner and only accept ordinary fil
   const home = await mkdtemp(join(tmpdir(), 'godbot-bot-skills-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   const owners = { first: 'a', later: 'a', groupMember: 'a', other: 'b' }
+  const bots = { a: { id: 'a' }, b: { id: 'b' } }
   let context
   let policy = 'workspace-write'
+  let saveError
   const rt = {
     home,
     ctx: {
@@ -21,10 +23,11 @@ test('Bot skills are resolved by conversation owner and only accept ordinary fil
     },
     teamTools: [],
     load: async () => {},
+    save: async () => { if (saveError) throw saveError },
     readOnly: () => undefined,
     isBotSession: id => Object.hasOwn(owners, id),
     selfOf: id => owners[id],
-    botOf: id => ({ id }),
+    botOf: id => bots[id],
   }
   install(rt)
   const exec = (tool, id, input) => rt.teamTools.find(entry => entry.name === tool).execute(input, {
@@ -53,6 +56,23 @@ test('Bot skills are resolved by conversation owner and only accept ordinary fil
   await assert.rejects(read('first', { name, file: '../notes.md' }), /relative/)
   await symlink(join(directory, 'references', 'steps.md'), join(directory, 'link.md'))
   await assert.rejects(read('first', { name, file: 'link.md' }), /ordinary files/)
+  const settings = rt.botSkillSettings
+  assert.deepEqual(settings.flags(bots.a), [])
+  assert.deepEqual(settings.list('a').map(skill => skill.name), [name])
+  assert.deepEqual(settings.list('b'), [])
+  await settings.set({ botId: 'a', name, enabled: false })
+  assert.deepEqual(settings.flags(bots.a), [name])
+  assert.doesNotMatch(catalog('groupMember'), /Check the first workflow/)
+  assert.doesNotMatch(await read('first', {}), /- check:/)
+  await assert.rejects(read('later', { name }), /disabled/)
+  await assert.rejects(read('first', { name, file: 'references/steps.md' }), /disabled/)
+  assert.equal(await readFile(join(directory, 'SKILL.md'), 'utf8'), content)
+  saveError = new Error('Could not save')
+  await assert.rejects(settings.set({ botId: 'a', name, enabled: true }), saveError)
+  assert.deepEqual(settings.flags(bots.a), [name])
+  saveError = undefined
+  await settings.set({ botId: 'a', name, enabled: true })
+  assert.match(catalog('groupMember'), /Check the first workflow/)
   policy = 'read-only'
   await assert.rejects(save('first', { name, content: content.replace('first', 'updated') }), /read-only/)
   assert.equal(await read('first', { name }), content)

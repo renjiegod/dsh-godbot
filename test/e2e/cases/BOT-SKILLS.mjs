@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { until } from '../host.mjs'
-import { openFullTeam } from '../native-ui.mjs'
+import { openFullTeam, openSettingsPage } from '../native-ui.mjs'
+import { withAndroidBotChat } from '../android-chat.mjs'
 
 const name = 'verify'
 const builtIn = 'deepseek-official/deepseek-flash'
 const markdown = (description, body) => `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n`
 
-export default async function botSkills({ makeHost, candidate, note }) {
+export default async function botSkills(context) {
+  const { makeHost, candidate, note, reportDir } = context
   const host = await makeHost()
   const fixture = new URL('../../external/fixtures/fake-codex.mjs', import.meta.url)
   const record = join(host.root, 'codex-skills.jsonl')
@@ -103,5 +105,60 @@ else {
   const nativePrompts = JSON.stringify(trace.filter(row => row.method === 'turn/start'))
   assert.match(nativePrompts, /Check the CLI workflow\./)
   assert.doesNotMatch(nativePrompts, /Check the (first|second|updated) workflow\.|NATIVE_VERIFICATION_RESULT/)
-  note('bot-skills', { separateSameNameSkills: true, sharedSkill: true, newSession: true, editedInPlace: true, nativeMcpRead: true })
+
+  const openDetails = async () => {
+    await openSettingsPage(host, /^(Bot|Bots)$/u)
+    await host.page.locator('.bt-settings-layer button.bt-set-row').getByText(first.name, { exact: true }).click()
+    const details = host.page.getByRole('complementary', { name: /Conversation details|对话详情/u })
+    const skills = details.locator('.bt-set-section').filter({ has: host.page.getByRole('heading', { name: /^(Personal skills|专属技能)$/u }) })
+    return skills.getByRole('switch', { name, exact: true })
+  }
+  const readDisabled = bot => state().then(team => team.bots.find(row => row.id === bot.id).disabledSkills)
+  const waitSwitch = (toggle, enabled) => until(async () => await toggle.getAttribute('aria-checked') === String(enabled), 'the skill switch ' + (enabled ? 'on' : 'off'))
+  let toggle = await openDetails()
+  await waitSwitch(toggle, true)
+  await toggle.click()
+  await waitSwitch(toggle, false)
+  assert.deepEqual(await readDisabled(first), [name])
+  assert.deepEqual(await readDisabled(second), [])
+  await toolTurn({ bot: first, sessionId, task: 'Read the disabled skill.', tool: 'read_bot_skill', input: { name },
+    expected: 'disabled', excludes: ['Check the updated workflow.'] })
+
+  await host.restart()
+  await openFullTeam(host)
+  toggle = await openDetails()
+  await waitSwitch(toggle, false)
+  await toggle.scrollIntoViewIfNeeded()
+  await host.capture('bot-personal-skills')
+
+  let android = false
+  await withAndroidBotChat(context, host, first, async ui => {
+    const pin = '1234'
+    ui.shell('locksettings clear --old ' + pin + ' >/dev/null 2>&1 || true')
+    ui.shell('locksettings set-pin ' + pin)
+    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.clickable &&
+      (node.desc === first.name || node.desc.startsWith(first.name + ', '))), 'open Bot details on Android'))
+    const skillSwitch = nodes => nodes.find(node => node.cls.endsWith('Switch') && node.desc === name)
+    const phoneSwitch = await ui.scrollTo(skillSwitch, 'personal skill in Android Bot details')
+    assert.equal(phoneSwitch.checked, false, 'Android reads the Web switch')
+    ui.tap(phoneSwitch)
+    await until(() => /BiometricPrompt/.test(ui.focusedWindow()) &&
+      /mInputShown=true/.test(ui.shell('dumpsys input_method')), 'the Android unlock PIN field', 12_000)
+    ui.typeText(pin)
+    ui.shell('input keyevent 66')
+    await until(() => !/BiometricPrompt/.test(ui.focusedWindow()), 'the Android unlock prompt dismissed', 12_000)
+    await waitSwitch(toggle, true)
+    assert.deepEqual(await readDisabled(first), [])
+    await toggle.click()
+    await waitSwitch(toggle, false)
+    await ui.waitFor(nodes => skillSwitch(nodes)?.checked === false, 'Android reads the new Web switch')
+    await writeFile(join(reportDir, 'android-personal-skills.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+    android = true
+  })
+  await toggle.click()
+  await waitSwitch(toggle, true)
+  await toolTurn({ bot: first, sessionId, task: 'Use the re-enabled skill.', tool: 'read_bot_skill', input: { name },
+    expected: 'UPDATED_VERIFICATION_RESULT', includes: ['Check the updated workflow.'] })
+  note('bot-skills', { separateSameNameSkills: true, sharedSkill: true, newSession: true,
+    editedInPlace: true, nativeMcpRead: true, webSettings: true, androidSettings: android, persistsAcrossRestart: true })
 }
