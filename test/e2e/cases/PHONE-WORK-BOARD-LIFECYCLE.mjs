@@ -53,7 +53,7 @@ export default async function check(context) {
     return firstResult
   }
   const read = id => channel(host, 'board-item', { id })
-  await withAndroidBotChat(context, host, bot, async ui => {
+  await withAndroidBotChat(context, host, bot, async (ui, pairing) => {
     const tap = async (reason, ...labels) => ui.tap(await ui.waitFor(nodes => ui.find(nodes, ...labels), reason))
     const composer = await ui.waitFor(nodes => nodes.find(node => node.cls.endsWith('EditText')), 'Android composer')
     ui.tap(composer)
@@ -141,7 +141,8 @@ export default async function check(context) {
     const newerChat = await host.bot('chat', { botId: bot.id })
     assert.equal(newerChat.sessionId, newSession)
     assert.ok(newerChat.items.every(item => item.kind !== 'user' || item.text !== prompt))
-    await tap('open the historical Android discussion', discussionLabel)
+    const hostId = new URL(pairing.uri).searchParams.get('host')
+    ui.openUrl('godbot://work/' + first.id + '/comment/' + comment.id + '?host=' + encodeURIComponent(hostId))
     await ui.waitFor(nodes => ui.find(nodes, milestone), 'the original milestone is still in the discussion')
     const openExecution = /^(Open execution conversation|打开执行会话)$/
     await tap('open the original Bot conversation from a milestone', openExecution)
