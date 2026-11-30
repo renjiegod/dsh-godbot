@@ -134,6 +134,7 @@ else {
   let android = false
   await withAndroidBotChat(context, host, first, async ui => {
     const pin = '1234'
+    ui.shell('locksettings clear --old ' + pin + ' >/dev/null 2>&1 || true')
     ui.shell('locksettings set-pin ' + pin)
     ui.tap(await ui.waitFor(nodes => nodes.find(node => node.clickable &&
       (node.desc === first.name || node.desc.startsWith(first.name + ', '))), 'open Bot details on Android'))
@@ -141,9 +142,11 @@ else {
     const phoneSwitch = await ui.scrollTo(skillSwitch, 'personal skill in Android Bot details')
     assert.equal(phoneSwitch.checked, false, 'Android reads the Web switch')
     ui.tap(phoneSwitch)
-    await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'Android settings unlock', 12_000)
+    await until(() => /BiometricPrompt/.test(ui.focusedWindow()) &&
+      /mInputShown=true/.test(ui.shell('dumpsys input_method')), 'the Android unlock PIN field', 12_000)
     ui.typeText(pin)
     ui.shell('input keyevent 66')
+    await until(() => !/BiometricPrompt/.test(ui.focusedWindow()), 'the Android unlock prompt dismissed', 12_000)
     await waitSwitch(toggle, true)
     assert.deepEqual(await readDisabled(first), [])
     await toggle.click()
