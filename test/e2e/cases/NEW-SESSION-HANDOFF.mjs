@@ -38,11 +38,16 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
   // The fixture reports a context size past the hard limit after this turn.
   const prompt = 'Finish the Codex fixture task grow:430000'
   await host.bot('send', { sessionId: first, text: prompt })
+  // The fresh part takes its handoff note in a turn of its own, which starts a moment
+  // after the chat shows the part: not running alone is also true before that turn, and
+  // the restart below would then cut it off.
   const continued = await until(async () => {
     const current = await chat()
     if (current.sessionId === first || !current.items.some(item => item.kind === 'divider')) return
+    const stats = await host.bot('run-stats', { botId: bot.id })
+    if (!(stats?.sessionStats?.turns >= 1)) return
     const team = await state()
-    return team.partsRunning?.[current.sessionId] !== true && current
+    return team.partsRunning?.[current.sessionId] !== true && (await chat()).sessionId === current.sessionId && current
   }, 'Codex handed off the conversation to another session').catch(async error => {
     const [current, log] = await Promise.all([chat(), host.bot('diagnostics-log')])
     const items = current.items.map(({ kind, text }) => ({ kind, text: text?.slice(0, 200) })).slice(-8)
