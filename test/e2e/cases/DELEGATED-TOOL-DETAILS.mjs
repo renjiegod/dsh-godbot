@@ -6,7 +6,7 @@ import { channel, withAndroidBotChat } from '../android-chat.mjs'
 import { until } from '../host.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
 
-export default async function delegatedTools(context) {
+export default async function delegatedTools(context, { fromWorkBoard = false } = {}) {
   const { makeHost, candidate, note, reportDir } = context
   const host = await makeHost()
   const fixture = new URL('../../external/fixtures/fake-codex.mjs', import.meta.url)
@@ -21,21 +21,31 @@ else await import(${JSON.stringify(fixture.href)})
   await openFullTeam(host)
   const sender = await host.bot('create-bot', { name: 'Tool Requester', model: 'deepseek-official/deepseek-flash' })
   const worker = await host.bot('create-bot', { name: 'Tool Receiver', model: 'local-codex-cli/gpt-5.1-codex' })
-  const sessionId = worker.sessionId ?? worker.id
+  let sessionId = worker.sessionId ?? worker.id
   const state = () => host.bot('state')
-  const chat = () => host.bot('chat', { botId: worker.id, inlineTools: true, turnStatuses: true })
+  const chat = () => host.bot('chat', { botId: worker.id, partId: sessionId, inlineTools: true, turnStatuses: true })
   for (const bot of [sender, worker]) {
     await until(async () => (await host.bot('chat', { botId: bot.id })).items.some(row => row.kind === 'bot') &&
       !(await state()).partsRunning?.[bot.sessionId ?? bot.id], bot.name + ' finished greeting')
   }
+  const message = 'GODBOT-CODEX-EXECUTION-TRACE ' + randomUUID() + ' GODBOT-DELEGATED-TOOL-DETAILS'
+  let boardRun
+  if (fromWorkBoard) {
+    const { id } = await channel(host, 'board-action', { op: 'create', title: 'Tool details fixture', requestId: randomUUID() })
+    const { commentId } = await channel(host, 'board-comment', {
+      id, op: 'post', body: '@' + worker.name + ' ' + message, targets: [worker.id], requestId: randomUUID(),
+    })
+    boardRun = async () => (await channel(host, 'board-discussion', { id })).entries.find(entry => entry.id === commentId)?.runs[0]
+    sessionId = await until(async () => (await boardRun())?.sessionId, 'the comment opened its execution conversation')
+    await host.bot('bot-open-part', { botId: worker.id, sessionId })
+  } else {
+    const request = 'Delegate the tool details fixture'
+    host.model.reply = body => JSON.stringify(body.messages?.at(-1)?.content ?? '').includes(request)
+      ? [{ type: 'tool_use', name: 'message_bot', input: { to: worker.name, conversation: sessionId, when: 'queue', message } }]
+      : 'Fixture acknowledged.'
+    await host.bot('send', { sessionId: sender.sessionId ?? sender.id, text: request })
+  }
   await openBotChat(host, worker)
-  const request = 'Delegate the tool details fixture'
-  const marker = randomUUID()
-  host.model.reply = body => JSON.stringify(body.messages?.at(-1)?.content ?? '').includes(request)
-    ? [{ type: 'tool_use', name: 'message_bot', input: { to: worker.name, conversation: sessionId, when: 'queue',
-        message: 'GODBOT-CODEX-EXECUTION-TRACE ' + marker + ' GODBOT-DELEGATED-TOOL-DETAILS' } }]
-    : 'Fixture acknowledged.'
-  await host.bot('send', { sessionId: sender.sessionId ?? sender.id, text: request })
   const live = await until(async () => {
     const work = (await state()).work.delegated?.[sessionId]
     return work?.canInspect && work.tool === 'Shell' ? work : undefined
@@ -81,11 +91,12 @@ else await import(${JSON.stringify(fixture.href)})
     checkedAndroid = true
   })
   if (!checkedAndroid) await finish()
+  if (boardRun) await until(async () => (await boardRun())?.state === 'answered', 'the reply reached the Work Board comment')
   const pageItems = (await chat()).items.filter(row => row.turn === live.turn)
   assert.equal(pageItems.filter(row => row.delegatedTools?.turn === ref.turn).length, 1)
   assert.ok(pageItems.every(row => row.kind !== 'tool' && row.kind !== 'bot'))
   await page.keyboard.press('Escape')
-  const saved = page.locator('.gb-turn-duration').getByRole('button', { name: label })
+  const saved = page.locator(`.gb-turn-duration [data-gb-delegated-turn="${ref.turn}"]`)
   await saved.click()
   await checkDetail('Codex fixture command output')
   await host.restart()
@@ -94,5 +105,5 @@ else await import(${JSON.stringify(fixture.href)})
   await saved.click()
   await checkDetail('Codex fixture command output')
   await dialog.screenshot({ path: join(reportDir, 'web-saved-delegated-shell.png') })
-  note('delegated-shell-details', { sessionId, turn: ref.turn, liveOutput: true, recoveredAfterRestart: true, checkedAndroid })
+  note('delegated-shell-details', { sessionId, turn: ref.turn, fromWorkBoard, liveOutput: true, recoveredAfterRestart: true, checkedAndroid })
 }

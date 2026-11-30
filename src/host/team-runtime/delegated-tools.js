@@ -1,5 +1,5 @@
 import { HISTORY_TIMEOUT_MS, REPLY_KIND, SOURCE_KIND } from './core/constants.js'
-import { isPrivateDelegation } from './shared/inbox-delivery.js'
+import { hasPrivateRequestTools } from './shared/inbox-delivery.js'
 
 export function privateChatOwner(rt, sessionId) {
   if (rt.roomOwners?.has(sessionId) || rt.groupOwners?.has(sessionId)) return undefined
@@ -15,7 +15,7 @@ export function* delegatedOpenings(events) {
     if (event.type === 'turn/start') {
       turn = event.data?.turn
       waiting = pending === undefined
-      if (isPrivateDelegation(pending?.data?.source)) yield [pending, turn]
+      if (hasPrivateRequestTools(pending?.data?.source)) yield [pending, turn]
       pending = undefined
     } else if (event.type === 'turn/end') {
       turn = undefined
@@ -27,7 +27,7 @@ export function* delegatedOpenings(events) {
       if (turn === undefined) pending = event
       else if (waiting) {
         waiting = false
-        if (isPrivateDelegation(source)) yield [event, turn]
+        if (hasPrivateRequestTools(source)) yield [event, turn]
       }
     } else if (event.type === 'assistant/message' || event.type === 'assistant/attempt') {
       waiting = false
@@ -41,7 +41,7 @@ export function* delegatedOpenings(events) {
 const confirmed = new WeakMap()
 async function privateDelegatedTurn(rt, sessionId, turn, turns) {
   const live = rt.live?.get(sessionId)
-  if (live?.turn === turn && live.info !== undefined) return isPrivateDelegation(live.info)
+  if (live?.turn === turn && live.info !== undefined) return hasPrivateRequestTools(live.info)
   let openings = confirmed.get(turns)
   if (openings === undefined) confirmed.set(turns, openings = new Map())
   const cached = openings.get(turn)

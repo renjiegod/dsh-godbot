@@ -4,12 +4,11 @@ import { runOrigin } from './run-origin.js'
 import { commentBody, BoardCommentStore, absentComment, changedComment, installCommentStore } from './work-board-comment-store.js'
 import { conversationHead } from './team-runtime/core/threads.js'
 import { restartInterrupted } from './team-runtime/shared/turn-outcome.js'
+import { boardCommentRunPrefix, isBoardCommentRun } from './team-runtime/shared/inbox-delivery.js'
 import { boardConversation, runningBoardWork } from './work-board-runs.js'
 import { accessOf, cardId } from './work-board-index.js'
 
-const workPrefix = 'board-comment/'
 const runningStates = new Set(['sending', 'sent', 'running', 'waiting', 'unknown'])
-const matchingWork = (id) => typeof id === 'string' && id.startsWith(workPrefix)
 
 export function boardCommentTargets(rt, card) {
   const access = accessOf(rt)
@@ -91,7 +90,7 @@ export class WorkBoardDiscussion {
 
   progressThread(row, execution, live) {
     const inputs = [live?.info, ...(live?.joined ?? []).map(item => item.info)]
-    const ids = new Set(inputs.map(info => info && (this.rt.workOf?.(info) ?? info.exchangeId)).filter(matchingWork))
+    const ids = new Set(inputs.map(info => info && (this.rt.workOf?.(info) ?? info.exchangeId)).filter(isBoardCommentRun))
     const candidates = [...ids].map(id => this.run.get(id)).filter(run =>
       run?.number === row.number && run.bot_id === execution.botId && run.turn_id === execution.turnId
       && runningStates.has(run.state) && this.validSession(run, execution.sessionId))
@@ -179,7 +178,7 @@ export class WorkBoardDiscussion {
               throw new Error('Only plain text can be sent into a run that accepts interjections.')
             }
           }
-          this.enqueue.run(workPrefix + randomUUID(), row.number, id, botId, Date.now(),
+          this.enqueue.run(boardCommentRunPrefix + randomUUID(), row.number, id, botId, Date.now(),
             mode?.mode ?? 'queue', mode?.runId ?? null, mode?.turnId ?? null, null)
         }
       } else {
@@ -274,7 +273,7 @@ export class WorkBoardDiscussion {
   retryRun(row, run) {
     const original = this.availableRun(this.run.get(run.id))
     if (!original) throw absentComment()
-    this.enqueue.run(workPrefix + randomUUID(), row.number, run.commentId, run.botId, Date.now(), 'queue', null, null, run.id)
+    this.enqueue.run(boardCommentRunPrefix + randomUUID(), row.number, run.commentId, run.botId, Date.now(), 'queue', null, null, run.id)
     this.changed(row.number)
     this.schedule()
   }
@@ -322,11 +321,11 @@ export class WorkBoardDiscussion {
   }
 
   owned(id) {
-    return matchingWork(id) && !!this.run.get(id)
+    return isBoardCommentRun(id) && !!this.run.get(id)
   }
 
   update(id, state, reason) {
-    if (this.board.closed || this.rt.readOnly() || !matchingWork(id)) return
+    if (this.board.closed || this.rt.readOnly() || !isBoardCommentRun(id)) return
     const row = this.run.get(id)
     if (!row || row.state === state || !runningStates.has(row.state)) return
     this.db.prepare('UPDATE board_comment_runs SET state=?,reason=COALESCE(?,reason) WHERE id=?').run(state, reason ?? null, id)
@@ -373,7 +372,7 @@ export class WorkBoardDiscussion {
 
   // Called immediately before an initial send and by DSH's recovery delivery.
   admit(args) {
-    if (!matchingWork(args.exchangeId)) return
+    if (!isBoardCommentRun(args.exchangeId)) return
     this.writable()
     const run = this.run.get(args.exchangeId)
     if (!run || !runningStates.has(run.state)) {
@@ -471,7 +470,7 @@ export class WorkBoardDiscussion {
     if (event.type === 'user/message') {
       const source = event.data?.source
       const id = this.rt.workOf?.(source) ?? source?.exchangeId
-      if (!matchingWork(id)) return
+      if (!isBoardCommentRun(id)) return
       this.recordTurn(id, session.id, live?.turn ?? event.data?.turn, 'running')
     } else if (event.type === 'turn/end') {
       if (!live || live.switched || live.suppressedSubagent) return
@@ -491,7 +490,7 @@ export class WorkBoardDiscussion {
   }
 
   recordTurn(id, sessionId, turnId, state, reason) {
-    if (!matchingWork(id)) return
+    if (!isBoardCommentRun(id)) return
     const run = this.run.get(id)
     if (!run || !runningStates.has(run.state) || !this.validSession(run, sessionId)) return
     const turn = Number.isSafeInteger(turnId) ? turnId : run.turn_id
@@ -510,7 +509,7 @@ export class WorkBoardDiscussion {
   }
 
   reply(id, text) {
-    if (this.board.closed || this.rt.readOnly() || !matchingWork(id)) return
+    if (this.board.closed || this.rt.readOnly() || !isBoardCommentRun(id)) return
     const run = this.run.get(id)
     if (!run || !runningStates.has(run.state)) return
     let row
