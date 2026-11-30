@@ -31,6 +31,8 @@ export const executionStyle = `
 .gb-execution-button:hover, .gb-execution-button[aria-pressed=true] { background: var(--bt-hover); color: var(--bt-ink); }
 .gb-execution-button:focus-visible, .gb-execution-tool > summary:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
 .gb-execution-tool { min-width: 0; border: 1px solid var(--bt-line); border-radius: 8px; }
+.gb-execution-work-tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; }
+.gb-execution-work-tool > button { color: var(--bt-accent); white-space: nowrap; }
 .gb-execution-tool[data-child] { margin-inline-start: 12px; }
 .gb-execution-tool > summary, .gb-execution-legacy { padding: 5px 8px; }
 .gb-execution-tool > summary { cursor: pointer; }
@@ -192,7 +194,7 @@ function ToolOutput({ value, truncated }) {
 
 function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
-  const { client, botId, sessionId, turn, scope } = target
+  const { client, botId, sessionId, turn, scope, openWorkItem } = target
   const live = running && (event.status === 'running' || event.status === 'pending')
   const fetchable = typeof event.id === 'string' && event.id !== ''
   const readDetail = visible && fetchable && expanded
@@ -223,8 +225,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     outcome.length > 0 && h('span', { key: 'outcome', className: 'gb-execution-meta' }, outcome.join(' · ')),
   ]
   const attributes = { className: 'gb-execution-tool', 'data-status': status, 'data-gb-tool-kind': activityKind ?? 'tool' }
-  if (!fetchable) return h('div', { ...attributes, className: 'gb-execution-tool gb-execution-legacy' }, heading)
-  return h('details', {
+  const row = !fetchable ? h('div', { ...attributes, className: 'gb-execution-tool gb-execution-legacy' }, heading) : h('details', {
     ...attributes, open: expanded,
     'data-gb-execution-tool': event.id ?? '',
     'data-child': detail.parentId != null ? '' : undefined,
@@ -243,6 +244,9 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     changes && h(TraceField, { label: '文件变更', truncated: truncated('changes') }, detail.changes == null
       ? h('p', { className: 'gb-execution-note' }, '未记录文件差异')
       : h(FileChanges, { changes: detail.changes }))))
+  const workItemId = event.workItemId
+  return workItemId && openWorkItem ? h('div', { className: 'gb-execution-work-tool' }, row,
+    press(workItemId, () => openWorkItem(workItemId), { 'aria-label': t('Open work item {id}', { id: workItemId }) })) : row
 }
 
 function Rows({ events, target, running, transcript = false, visible = true, initialToolId }) {
@@ -261,7 +265,14 @@ function Rows({ events, target, running, transcript = false, visible = true, ini
   }))
 }
 
-export function InlineExecution({ client, botId, sessionId, turn, running, events }) {
+export function InlineExecution({ running, events, ...target }) {
+  return processSegments(events).map(segment => segment.type === 'tools'
+    ? h(InlineToolRun, { key: segment.key, target, running, events: segment.events })
+    : h(Rows, { key: segment.key, target, running, events: [segment.event] }))
+}
+
+function InlineToolRun({ target, running, events }) {
+  const { sessionId, turn } = target
   const root = useRef(null)
   const disclosure = useRef(null)
   const [group, setGroup] = useState(null)
@@ -283,7 +294,7 @@ export function InlineExecution({ client, botId, sessionId, turn, running, event
   h(group.open ? ChevronDownIcon : ChevronRightIcon),
   h('span', null, t('{count} tool calls', { count: group.count })),
   group.running > 0 && h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: group.running }))),
-  h(Rows, { events, target: { client, botId, sessionId, turn }, running, visible }))
+  h(Rows, { events, target, running, visible }))
 }
 
 // One run of tool calls in a process: folded to its count, except the newest run of a
@@ -303,7 +314,7 @@ function ToolRun({ events, target, running, newest }) {
 // A whole turn's process outside the transcript (a group member's work panel): what the
 // Bot wrote and the tool calls it ran, in order, read again while the turn runs. Each
 // call opens to its input and output, as in the Bot's own chat.
-export function ExecutionProcess({ client, botId, sessionId, turn, running }) {
+export function ExecutionProcess({ client, botId, sessionId, turn, running, openWorkItem }) {
   const info = useExecution(client, botId, sessionId, { turn, running, live: true })
   const data = info.data
   if (!data) {
@@ -314,7 +325,7 @@ export function ExecutionProcess({ client, botId, sessionId, turn, running }) {
   const live = running && data.running !== false
   const segments = processSegments(data.events)
   if (segments.length === 0) return h('p', { className: 'gb-execution-note' }, live ? '还没有调用工具。' : '这一轮没有记录到工作过程。')
-  const target = { client, botId, sessionId, turn }
+  const target = { client, botId, sessionId, turn, openWorkItem }
   const newest = segments.findLastIndex(segment => segment.type === 'tools')
   return h('div', { className: 'gb-execution-process', 'data-running': live || undefined },
     segments.map((segment, index) => segment.type === 'tools'

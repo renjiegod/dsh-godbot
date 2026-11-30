@@ -4,11 +4,11 @@
 export function processSegments(events) {
   const segments = []
   for (const [index, event] of (Array.isArray(events) ? events : []).entries()) {
-    if (event?.type === 'tool') {
+    if (event?.type === 'tool' && !event.workItemId) {
       const last = segments.at(-1)
       if (last?.type === 'tools') last.events.push(event)
       else segments.push({ type: 'tools', key: `tools:${event.id ?? event.seq ?? index}`, events: [event] })
-    } else if (typeof event?.text === 'string' && event.text !== '') {
+    } else if (event?.type === 'tool' || (typeof event?.text === 'string' && event.text !== '')) {
       segments.push({ type: event.type, key: `${event.type}:${event.seq ?? index}`, event })
     }
   }

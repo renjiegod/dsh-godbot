@@ -66,16 +66,25 @@ export default async function check(context) {
     assert.equal(initialBoard.columns.flatMap(column => column.items).length, 0)
     beforeOpen.resolve()
     const running = await until(async () => {
-      const { items } = await host.bot('chat', { botId: bot.id })
+      const { items } = await host.bot('chat', { botId: bot.id, steps: true, inlineTools: true })
       const user = items.find(item => item.kind === 'user' && item.text === prompt)
-      if (!user?.workItemId) return undefined
-      const card = await read(user.workItemId)
+      const tool = items.find(item => item.kind === 'tool' && item.name === 'work_open' && item.workItemId)
+      if (!user || !tool) return undefined
+      assert.equal(user.workItemId, undefined)
+      const card = await read(tool.workItemId)
       return card.lifecycleState === 'running' && card
     }, 'the phone request has an executing work item')
     const { id } = running
-    const linkedCard = host.page.locator('.bt-umsg').filter({ hasText: prompt }).getByRole('button', { name: new RegExp(id) })
-    await linkedCard.click()
-    await tap('open the linked card from Android chat', new RegExp('Open work item ' + id + '|打开工作项 ' + id + '|^' + id + '$'))
+    const linkedCard = new RegExp('^(?:Open work item|打开工作项) ' + id + '$')
+    const fromAndroidTool = (nodes) => {
+      const tool = ui.find(nodes, /^work_open(?:,|$)/)
+      return tool && ui.findInRow(nodes, tool, linkedCard)
+    }
+    await host.page.locator('.gb-execution-work-tool').filter({ hasText: 'work_open' })
+      .getByRole('button', { name: linkedCard }).click()
+    const androidCard = await ui.waitFor(fromAndroidTool, 'card link beside work_open in Android chat')
+    await writeFile(join(context.reportDir, 'android-work-open-link.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+    ui.tap(androidCard)
     const detail = host.page.locator('.wb-detail')
     const discussionLabel = /^(Discussion|讨论)$/
     await tap('open Android discussion during execution', discussionLabel)
@@ -113,6 +122,12 @@ export default async function check(context) {
     await tap('review the current Android evidence', 'Accept evidence', '验收通过')
     await tap('confirm Android acceptance', 'Confirm', '确认')
     await until(async () => (await read(first.id)).lifecycleState === 'done', 'Android acceptance is visible to Web')
+    ui.shell('am force-stop ' + ui.PACKAGE)
+    ui.launch()
+    await tap('open the team after restarting Android', 'Open team list', '打开团队列表')
+    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.clickable && node.desc.startsWith(bot.name + ','))
+      ?? nodes.find(node => node.text === bot.name), 'reopen the same Android chat'))
+    await ui.waitFor(fromAndroidTool, 'saved work_open card link after restarting Android')
     await detail.getByText(/Accepted|已验收/).first().waitFor()
     await writeFile(join(context.reportDir, 'android-lifecycle-accepted.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
     const originalSession = first.execution.sessionId

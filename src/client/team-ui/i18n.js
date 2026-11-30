@@ -232,7 +232,6 @@ const ZH = {
   'Dispatch to the source conversation': '任务将派到发起此工作的会话。',
   'Dispatch to a dedicated task conversation': '任务将派到负责 Bot 的专用任务会话。',
   'This work item changed. Reopen the action to review the current evidence.': '工作项已更新。请返回详情核对最新证据后再操作。',
-  'Create work item from message': '从消息建工作项',
   'Show group board': '查看该群看板',
   'View Bot work': '查看负责的工作',
   'Show section board': '查看分组看板',

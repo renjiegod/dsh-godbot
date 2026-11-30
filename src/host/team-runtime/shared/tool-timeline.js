@@ -5,6 +5,20 @@ const activityStatuses = new Map([
   ['已拒绝', 'declined'], ['已中断', 'interrupted'],
 ])
 
+export const workItemToolNames = ['work_open', 'work_link'].flatMap(name =>
+  [name, 'mcp__godbot__' + name, 'mcp_godbot_' + name])
+
+export function workToolItemId(name, status, output) {
+  if (status !== 'completed' || !workItemToolNames.includes(name)) return
+  try {
+    const receipt = typeof output === 'string' ? JSON.parse(output) : output
+    const result = Array.isArray(receipt) && receipt.length === 1 && receipt[0]?.type === 'text'
+      ? JSON.parse(receipt[0].text) : receipt
+    const id = result?.workItemId
+    if (typeof id === 'string' && /^GB-[1-9]\d{0,14}$/.test(id)) return id
+  } catch { /* unstructured receipt */ }
+}
+
 export function toolReference(line, id) {
   return typeof id === 'string' && id.length > 0 && id.length <= 400
     ? line + referencePrefix + JSON.stringify(id) : line

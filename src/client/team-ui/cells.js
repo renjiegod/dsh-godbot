@@ -22,7 +22,7 @@ import { failureLabel } from './diagnostics.js'
 import { withoutEmptyParts } from './part-dividers.js'
 import { turnReasoning, thinkingStep, opensReply, stepActivity, stepProcess } from './turn-reasoning.js'
 import { parseReplies, relayRange, stackReplies } from '../../host/team-runtime/shared/group-replies.js'
-import { bindToolSlots, toolSlots } from '../../host/team-runtime/shared/tool-timeline.js'
+import { bindToolSlots, toolSlots, workToolItemId } from '../../host/team-runtime/shared/tool-timeline.js'
 import { FOLD_AT, FOLD_HUGE, stripLongNote, useFold } from './fold.js'
 import { ReplyGuide } from './reading.js'
 import { noHover, useViewport, viewBottom } from './motion.js'
@@ -325,7 +325,8 @@ export function AssistantCell({ node, groupPart, sessionId, openFile, fileMentio
     let events = [], index = 0
     const flush = () => {
       if (!events.length) return
-      appendProcess(processBefore, index, actions.godbot.inlineExecution(`tools:${events[0].seq}`, botId, sessionId, data.turn, chatRunning, events))
+      appendProcess(processBefore, index, actions.godbot.inlineExecution(`tools:${events[0].seq}`, botId, sessionId, data.turn, chatRunning,
+        events, id => actions.openWorkBoard({ id })))
       events = []
     }
     for (const { key, beforeText, reasoning } of process) {
@@ -1074,7 +1075,8 @@ export function TurnTailCell({ turn: location, sessionId, useRoster, useTurnCloc
       detail ? h('span', null, detail) : null) : null,
     nativeAttempt ? h('details', { className: 'gb-turn-attempt', onToggle: event => setShowAttempt(event.currentTarget.open) },
       h('summary', null, t('Work before the interruption')),
-      showAttempt ? actions.godbot.memberProcess({ botId: roster.byId[sessionId].id, sessionId, turn, running: false }) : null) : null,
+      showAttempt ? actions.godbot.memberProcess({ botId: roster.byId[sessionId].id, sessionId, turn, running: false,
+        openWorkItem: id => actions.openWorkBoard({ id }) }) : null) : null,
     label ? h('div', { className: 'bt-time-sep', role: 'separator' }, label) : null,
     fresh ? h(NewDivider) : null)
 }
@@ -1511,10 +1513,11 @@ export function ToolCell({ node, sessionId, useRoster, useTurnTriggers, useTurnC
     const detail = activityKind === 'skill' ? args('name') ?? args('skill') ?? skillNameFromPath(path)
       : args('description') ?? path ?? args('pattern') ?? args('query') ??
         commandLabel(args('command') ?? args('cmd'))
+    const status = call.kind === 'tool-result' ? (call.isError ? 'failed' : 'completed') : 'running'
     return {
       type: 'tool', id: call.callId, name, activityKind, text: detail?.slice(0, 240),
       parentId: call === root ? undefined : root.callId,
-      status: call.kind === 'tool-result' ? (call.isError ? 'failed' : 'completed') : 'running',
+      status, workItemId: workToolItemId(name, status, call.content),
       ...byId.get(call.callId),
     }
   }) : []
@@ -1527,6 +1530,7 @@ export function ToolCell({ node, sessionId, useRoster, useTurnTriggers, useTurnC
   if (drawn.length === 0 && inline.length === 0) return h(CellEmpty)
   const env = { sessionId, roster, actions, useUi, useWork, findBot, heldCards, hooks: { useBrowserHolds, useBrowserTabs, useBrowserPages, useComputer } }
   return h(Fragment, null,
-    inline.length > 0 && actions.godbot.inlineExecution('tools', botId, sessionId, turn, node.location?.turn?.status === 'open', inline),
+    inline.length > 0 && actions.godbot.inlineExecution('tools', botId, sessionId, turn, node.location?.turn?.status === 'open',
+      inline, id => actions.openWorkBoard({ id })),
     drawn.map((call, index) => h(Fragment, { key: call.callId ?? index }, renderCall(call, env))))
 }

@@ -13596,7 +13596,6 @@ var ZH = {
   "Dispatch to the source conversation": "任务将派到发起此工作的会话。",
   "Dispatch to a dedicated task conversation": "任务将派到负责 Bot 的专用任务会话。",
   "This work item changed. Reopen the action to review the current evidence.": "工作项已更新。请返回详情核对最新证据后再操作。",
-  "Create work item from message": "从消息建工作项",
   "Show group board": "查看该群看板",
   "View Bot work": "查看负责的工作",
   "Show section board": "查看分组看板",
@@ -39050,6 +39049,17 @@ var activityStatuses = /* @__PURE__ */ new Map([
   ["已拒绝", "declined"],
   ["已中断", "interrupted"]
 ]);
+var workItemToolNames = ["work_open", "work_link"].flatMap((name) => [name, "mcp__godbot__" + name, "mcp_godbot_" + name]);
+function workToolItemId(name, status, output) {
+  if (status !== "completed" || !workItemToolNames.includes(name)) return;
+  try {
+    const receipt = typeof output === "string" ? JSON.parse(output) : output;
+    const result = Array.isArray(receipt) && receipt.length === 1 && receipt[0]?.type === "text" ? JSON.parse(receipt[0].text) : receipt;
+    const id = result?.workItemId;
+    if (typeof id === "string" && /^GB-[1-9]\d{0,14}$/.test(id)) return id;
+  } catch {
+  }
+}
 function readToolActivity(line) {
   if (!line.startsWith(activityPrefix)) return;
   const [label2, reference] = line.slice(activityPrefix.length).split(referencePrefix, 2);
@@ -40167,28 +40177,7 @@ function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageIma
   };
   const fold = { data, text: text2, shown, folded, control, onClick: tapTools };
   const stamp5 = sentAt || via ? (0, import_react36.createElement)("div", { className: "bt-utime", title: clockLabel(data.time) }, via && (0, import_react36.createElement)(ViaTag, { via }), sentAt) : null;
-  const room2 = roster.roomsById[sessionId], bot = roster.byId[sessionId];
-  const messageId = data.seq ?? data.id ?? node.key ?? node.id;
-  const links = roster.workMessageLinks;
-  const workItemId = data.source?.workItemId ?? (links?.sessionId === sessionId ? links.items[messageId] : void 0);
-  const workLink = /^GB-[1-9]\d{0,14}$/.test(workItemId ?? "") ? (0, import_react36.createElement)("button", {
-    type: "button",
-    className: "bt-soft bt-uwork",
-    "aria-label": t("Open work item {id}", { id: workItemId }),
-    onClick: () => actions.openWorkBoard({ id: workItemId })
-  }, workItemId) : null;
-  const copy2 = text2 === "" ? null : (0, import_react36.createElement)(
-    "div",
-    { className: "bt-utools", "data-open": toolsOpen || void 0 },
-    (0, import_react36.createElement)(CopyButton2, { text: text2 }),
-    !workLink && !roster.readOnly && (room2 || bot) && messageId != null ? (0, import_react36.createElement)("button", {
-      type: "button",
-      className: "bt-tool",
-      title: t("Create work item from message"),
-      "aria-label": t("Create work item from message"),
-      onClick: () => actions.openWorkBoard({ seed: { title: text2.slice(0, 160), origin: { sessionId, roomId: room2?.id, botId: room2 ? void 0 : bot?.id, messageId: String(messageId), turnId: data.turn } } })
-    }, "▤") : null
-  );
+  const copy2 = text2 === "" ? null : (0, import_react36.createElement)("div", { className: "bt-utools", "data-open": toolsOpen || void 0 }, (0, import_react36.createElement)(CopyButton2, { text: text2 }));
   const conversation = usesConversationLayout(roster, sessionId);
   return (0, import_react36.createElement)(
     "div",
@@ -40197,7 +40186,6 @@ function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageIma
       "div",
       { className: "bt-ustack" },
       prepared === void 0 ? (0, import_react36.createElement)(ProjectedContent, { ...fold, roster, sessionId, actions, renderMessageImages, openFile, openSkill }) : (0, import_react36.createElement)(HostContent, { ...fold, prepared, loadImage, renderFactorySlot }),
-      workLink,
       conversation ? (stamp5 || copy2) && (0, import_react36.createElement)("div", { className: "bt-umeta" }, stamp5, copy2) : stamp5
     ),
     conversation ? null : copy2
@@ -40206,7 +40194,6 @@ function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageIma
 var USER_MESSAGE_CSS = `
 .bt-umsg{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-start;gap:4px}
 .bt-ustack{min-width:0;max-width:calc(var(--bt-msg-w) * 100%);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.bt-uwork{font-size:12px;white-space:nowrap}
 .bt-ubody{max-width:100%;box-sizing:border-box;background:var(--bt-user);color:var(--bt-user-ink);border-radius:18px;padding:7px 12px;font-size:var(--dsh-content-font-size,14px);line-height:calc(var(--dsh-content-font-size,14px) + 10px);white-space:pre-wrap;word-break:break-word;text-wrap:pretty;text-autospace:normal}
 .bt-ubody a{color:inherit}
 /* The host's content stack sits in Godbot's: the width follows --bt-msg-w (the user's
@@ -40658,7 +40645,15 @@ function AssistantCell({ node, groupPart, sessionId, openFile, fileMentions, use
     let events = [], index = 0;
     const flush = () => {
       if (!events.length) return;
-      appendProcess(processBefore, index, actions.godbot.inlineExecution(`tools:${events[0].seq}`, botId, sessionId, data.turn, chatRunning, events));
+      appendProcess(processBefore, index, actions.godbot.inlineExecution(
+        `tools:${events[0].seq}`,
+        botId,
+        sessionId,
+        data.turn,
+        chatRunning,
+        events,
+        (id) => actions.openWorkBoard({ id })
+      ));
       events = [];
     };
     for (const { key, beforeText, reasoning: reasoning2 } of process2) {
@@ -41395,7 +41390,13 @@ function TurnTailCell({ turn: location2, sessionId, useRoster, useTurnClock, use
       "details",
       { className: "gb-turn-attempt", onToggle: (event) => setShowAttempt(event.currentTarget.open) },
       (0, import_react38.createElement)("summary", null, t("Work before the interruption")),
-      showAttempt ? actions.godbot.memberProcess({ botId: roster.byId[sessionId].id, sessionId, turn, running: false }) : null
+      showAttempt ? actions.godbot.memberProcess({
+        botId: roster.byId[sessionId].id,
+        sessionId,
+        turn,
+        running: false,
+        openWorkItem: (id) => actions.openWorkBoard({ id })
+      }) : null
     ) : null,
     label2 ? (0, import_react38.createElement)("div", { className: "bt-time-sep", role: "separator" }, label2) : null,
     fresh ? (0, import_react38.createElement)(NewDivider) : null
@@ -41850,6 +41851,7 @@ function ToolCell({ node, sessionId, useRoster, useTurnTriggers, useTurnContext,
     const path2 = args("file_path") ?? args("path");
     const activityKind = toolKind(name, path2);
     const detail = activityKind === "skill" ? args("name") ?? args("skill") ?? skillNameFromPath(path2) : args("description") ?? path2 ?? args("pattern") ?? args("query") ?? commandLabel(args("command") ?? args("cmd"));
+    const status = call3.kind === "tool-result" ? call3.isError ? "failed" : "completed" : "running";
     return {
       type: "tool",
       id: call3.callId,
@@ -41857,7 +41859,8 @@ function ToolCell({ node, sessionId, useRoster, useTurnTriggers, useTurnContext,
       activityKind,
       text: detail?.slice(0, 240),
       parentId: call3 === root ? void 0 : root.callId,
-      status: call3.kind === "tool-result" ? call3.isError ? "failed" : "completed" : "running",
+      status,
+      workItemId: workToolItemId(name, status, call3.content),
       ...byId.get(call3.callId)
     };
   }) : [];
@@ -41870,7 +41873,15 @@ function ToolCell({ node, sessionId, useRoster, useTurnTriggers, useTurnContext,
   return (0, import_react38.createElement)(
     import_react38.Fragment,
     null,
-    inline.length > 0 && actions.godbot.inlineExecution("tools", botId, sessionId, turn, node.location?.turn?.status === "open", inline),
+    inline.length > 0 && actions.godbot.inlineExecution(
+      "tools",
+      botId,
+      sessionId,
+      turn,
+      node.location?.turn?.status === "open",
+      inline,
+      (id) => actions.openWorkBoard({ id })
+    ),
     drawn.map((call3, index) => (0, import_react38.createElement)(import_react38.Fragment, { key: call3.callId ?? index }, renderCall(call3, env)))
   );
 }
@@ -56875,7 +56886,17 @@ function MemberWorkView({ roomId, at: at4, roster, actions, useWork }) {
       })
     ) : null
   ) : null;
-  const process2 = target === null ? null : actions.godbot?.memberProcess ? actions.godbot.memberProcess({ key: `${target.sessionId}:${target.turn}`, botId: bot.id, sessionId: target.sessionId, turn: target.turn, running }) : (0, import_react82.createElement)("div", { className: "bt-muted" }, t("This window cannot show the work process"));
+  const process2 = target === null ? null : actions.godbot?.memberProcess ? actions.godbot.memberProcess({
+    key: `${target.sessionId}:${target.turn}`,
+    botId: bot.id,
+    sessionId: target.sessionId,
+    turn: target.turn,
+    running,
+    openWorkItem: (id) => {
+      close();
+      actions.openWorkBoard({ id });
+    }
+  }) : (0, import_react82.createElement)("div", { className: "bt-muted" }, t("This window cannot show the work process"));
   return [
     head,
     who,
@@ -66520,7 +66541,6 @@ function apply(ctx, godbot) {
     if (value.sideChats !== void 0 && JSON.stringify(value.sideChats) !== JSON.stringify(current2.sideChats ?? {})) live2.sideChats = value.sideChats;
     if (value.imStatus !== void 0 && JSON.stringify(value.imStatus) !== JSON.stringify(current2.imStatus ?? {})) live2.imStatus = value.imStatus;
     if (value.imVia !== void 0 && JSON.stringify(value.imVia) !== JSON.stringify(current2.imVia ?? {})) live2.imVia = value.imVia;
-    if (value.workMessageLinks && JSON.stringify(value.workMessageLinks) !== JSON.stringify(current2.workMessageLinks)) live2.workMessageLinks = value.workMessageLinks;
     if (value.readOnly !== void 0 && (value.readOnly ?? null) !== (current2.readOnly ?? null)) live2.readOnly = value.readOnly;
     if (Object.keys(live2).length > 0 && current2.ready) roster.set({ ...current2, ...live2 });
     if (value.unchanged || value.revision === current2.revision && value.modelsKey === current2.modelsKey) {
@@ -71095,11 +71115,11 @@ function executionTools(client, botId, sessionId, turn) {
 function processSegments(events) {
   const segments = [];
   for (const [index, event] of (Array.isArray(events) ? events : []).entries()) {
-    if (event?.type === "tool") {
+    if (event?.type === "tool" && !event.workItemId) {
       const last = segments.at(-1);
       if (last?.type === "tools") last.events.push(event);
       else segments.push({ type: "tools", key: `tools:${event.id ?? event.seq ?? index}`, events: [event] });
-    } else if (typeof event?.text === "string" && event.text !== "") {
+    } else if (event?.type === "tool" || typeof event?.text === "string" && event.text !== "") {
       segments.push({ type: event.type, key: `${event.type}:${event.seq ?? index}`, event });
     }
   }
@@ -71128,6 +71148,8 @@ var executionStyle = `
 .gb-execution-button:hover, .gb-execution-button[aria-pressed=true] { background: var(--bt-hover); color: var(--bt-ink); }
 .gb-execution-button:focus-visible, .gb-execution-tool > summary:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
 .gb-execution-tool { min-width: 0; border: 1px solid var(--bt-line); border-radius: 8px; }
+.gb-execution-work-tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; }
+.gb-execution-work-tool > button { color: var(--bt-accent); white-space: nowrap; }
 .gb-execution-tool[data-child] { margin-inline-start: 12px; }
 .gb-execution-tool > summary, .gb-execution-legacy { padding: 5px 8px; }
 .gb-execution-tool > summary { cursor: pointer; }
@@ -71283,7 +71305,7 @@ function ToolOutput({ value, truncated }) {
 }
 function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const [expanded, setExpanded] = (0, import_react114.useState)(initiallyOpen);
-  const { client, botId, sessionId, turn, scope } = target;
+  const { client, botId, sessionId, turn, scope, openWorkItem } = target;
   const live = running && (event.status === "running" || event.status === "pending");
   const fetchable = typeof event.id === "string" && event.id !== "";
   const readDetail = visible && fetchable && expanded;
@@ -71317,8 +71339,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     outcome.length > 0 && (0, import_react114.createElement)("span", { key: "outcome", className: "gb-execution-meta" }, outcome.join(" · "))
   ];
   const attributes = { className: "gb-execution-tool", "data-status": status, "data-gb-tool-kind": activityKind ?? "tool" };
-  if (!fetchable) return (0, import_react114.createElement)("div", { ...attributes, className: "gb-execution-tool gb-execution-legacy" }, heading2);
-  return (0, import_react114.createElement)(
+  const row2 = !fetchable ? (0, import_react114.createElement)("div", { ...attributes, className: "gb-execution-tool gb-execution-legacy" }, heading2) : (0, import_react114.createElement)(
     "details",
     {
       ...attributes,
@@ -71345,6 +71366,13 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
       changes && (0, import_react114.createElement)(TraceField, { label: "文件变更", truncated: truncated("changes") }, detail.changes == null ? (0, import_react114.createElement)("p", { className: "gb-execution-note" }, "未记录文件差异") : (0, import_react114.createElement)(FileChanges, { changes: detail.changes }))
     )
   );
+  const workItemId = event.workItemId;
+  return workItemId && openWorkItem ? (0, import_react114.createElement)(
+    "div",
+    { className: "gb-execution-work-tool" },
+    row2,
+    press(workItemId, () => openWorkItem(workItemId), { "aria-label": t("Open work item {id}", { id: workItemId }) })
+  ) : row2;
 }
 function Rows({ events, target, running, transcript = false, visible = true, initialToolId }) {
   return (0, import_react114.createElement)("div", { className: "gb-execution-list", hidden: !visible }, events.map((event, index) => {
@@ -71374,7 +71402,11 @@ function Rows({ events, target, running, transcript = false, visible = true, ini
     return null;
   }));
 }
-function InlineExecution({ client, botId, sessionId, turn, running, events }) {
+function InlineExecution({ running, events, ...target }) {
+  return processSegments(events).map((segment) => segment.type === "tools" ? (0, import_react114.createElement)(InlineToolRun, { key: segment.key, target, running, events: segment.events }) : (0, import_react114.createElement)(Rows, { key: segment.key, target, running, events: [segment.event] }));
+}
+function InlineToolRun({ target, running, events }) {
+  const { sessionId, turn } = target;
   const root = (0, import_react114.useRef)(null);
   const disclosure = (0, import_react114.useRef)(null);
   const [group, setGroup] = (0, import_react114.useState)(null);
@@ -71410,7 +71442,7 @@ function InlineExecution({ client, botId, sessionId, turn, running, events }) {
       (0, import_react114.createElement)("span", null, t("{count} tool calls", { count: group.count })),
       group.running > 0 && (0, import_react114.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: group.running }))
     ),
-    (0, import_react114.createElement)(Rows, { events, target: { client, botId, sessionId, turn }, running, visible })
+    (0, import_react114.createElement)(Rows, { events, target, running, visible })
   );
 }
 function ToolRun({ events, target, running, newest }) {
@@ -71430,7 +71462,7 @@ function ToolRun({ events, target, running, newest }) {
     shown && (0, import_react114.createElement)(Rows, { events, target, running })
   );
 }
-function ExecutionProcess({ client, botId, sessionId, turn, running }) {
+function ExecutionProcess({ client, botId, sessionId, turn, running, openWorkItem }) {
   const info = useExecution(client, botId, sessionId, { turn, running, live: true });
   const data = info.data;
   if (!data) {
@@ -71439,7 +71471,7 @@ function ExecutionProcess({ client, botId, sessionId, turn, running }) {
   const live = running && data.running !== false;
   const segments = processSegments(data.events);
   if (segments.length === 0) return (0, import_react114.createElement)("p", { className: "gb-execution-note" }, live ? "还没有调用工具。" : "这一轮没有记录到工作过程。");
-  const target = { client, botId, sessionId, turn };
+  const target = { client, botId, sessionId, turn, openWorkItem };
   const newest = segments.findLastIndex((segment) => segment.type === "tools");
   return (0, import_react114.createElement)(
     "div",
@@ -78303,23 +78335,25 @@ function mountProduct(ctx, client, navigation, target, ready) {
       }) : (0, import_react136.createElement)("p", { role: "status" }, "请选择当前 Bot 的 CLI 会话。");
     },
     useExecutionTools: (botId, sessionId, turn, enabled) => useExecutionTools(client, botId, sessionId, turn, enabled),
-    inlineExecution: (key, botId, sessionId, turn, running, events) => (0, import_react136.createElement)(InlineExecution, {
+    inlineExecution: (key, botId, sessionId, turn, running, events, openWorkItem) => (0, import_react136.createElement)(InlineExecution, {
       key,
       client,
       botId,
       sessionId,
       turn,
       running,
-      events
+      events,
+      openWorkItem
     }),
     // One turn of a group member's work, for the group's member work panel.
-    memberProcess: ({ key, botId, sessionId, turn, running }) => (0, import_react136.createElement)(ExecutionProcess, {
+    memberProcess: ({ key, botId, sessionId, turn, running, openWorkItem }) => (0, import_react136.createElement)(ExecutionProcess, {
       key,
       client,
       botId,
       sessionId,
       turn,
-      running
+      running,
+      openWorkItem
     }),
     delegatedTools: (ref, useWork, close) => (0, import_react136.createElement)(DelegatedToolsDialog, {
       key: JSON.stringify([ref.sessionId, ref.turn]),
