@@ -31,8 +31,9 @@ export const executionStyle = `
 .gb-execution-button:hover, .gb-execution-button[aria-pressed=true] { background: var(--bt-hover); color: var(--bt-ink); }
 .gb-execution-button:focus-visible, .gb-execution-tool > summary:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
 .gb-execution-tool { min-width: 0; border: 1px solid var(--bt-line); border-radius: 8px; }
-.gb-execution-work-tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; }
-.gb-execution-work-tool > button { color: var(--bt-accent); white-space: nowrap; }
+.gb-execution-work-tool { display: flex; align-items: start; gap: 6px; }
+.gb-execution-work-tool > .gb-execution-tool[open] { flex: 1; }
+.gb-execution-work-tool > button { flex: none; color: var(--bt-accent); white-space: nowrap; }
 .gb-execution-tool[data-child] { margin-inline-start: 12px; }
 .gb-execution-tool > summary, .gb-execution-legacy { padding: 5px 8px; }
 .gb-execution-tool > summary { cursor: pointer; }
