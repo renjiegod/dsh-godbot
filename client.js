@@ -40331,7 +40331,9 @@ function turnOutcome(reason) {
 }
 
 // src/host/team-runtime/shared/inbox-delivery.js
-var isPrivateDelegation = (source) => source?.kind === "bot" && source.role === "request" && typeof source.senderSessionId === "string" && source.senderSessionId !== "" && !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== "user";
+var boardCommentRunPrefix = "board-comment/";
+var isBoardCommentRun = (id) => typeof id === "string" && id.startsWith(boardCommentRunPrefix);
+var hasPrivateRequestTools = (source) => source?.kind === "bot" && source.role === "request" && !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== "user" && (isBoardCommentRun(source.exchangeId) || typeof source.senderSessionId === "string" && source.senderSessionId !== "");
 
 // src/client/team-ui/cells.js
 function Bubbles({ nativeReport, texts: texts2, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = "compact" }) {
@@ -41301,7 +41303,7 @@ function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers
   const triggers = useTurnTriggers(String(turn));
   const contexts = useTurnContext(String(turn));
   const opener = triggers[0] ?? contexts.find((context) => context.source?.kind === "bot");
-  return isPrivateDelegation(opener?.source) ? (0, import_react38.createElement)("div", { className: "gb-turn-duration" }, (0, import_react38.createElement)(DelegatedToolsButton, { actions, botId, sessionId, turn })) : (0, import_react38.createElement)(CellEmpty);
+  return hasPrivateRequestTools(opener?.source) ? (0, import_react38.createElement)("div", { className: "gb-turn-duration" }, (0, import_react38.createElement)(DelegatedToolsButton, { actions, botId, sessionId, turn })) : (0, import_react38.createElement)(CellEmpty);
 }
 function DelegatedToolsButton({ actions, botId, sessionId, turn }) {
   if (!botId || !Number.isSafeInteger(turn)) return null;

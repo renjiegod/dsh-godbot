@@ -5,6 +5,10 @@ export const INBOX_DELIVERY = Symbol('godbot inbox delivery')
 // it with the host inbox when the transport cannot tell us whether it accepted.
 export const inboxMarker = id => `[Godbot message ID: ${id}]`
 
-export const isPrivateDelegation = source => source?.kind === 'bot' && source.role === 'request' &&
-  typeof source.senderSessionId === 'string' && source.senderSessionId !== '' &&
-  !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== 'user'
+export const boardCommentRunPrefix = 'board-comment/'
+export const isBoardCommentRun = id => typeof id === 'string' && id.startsWith(boardCommentRunPrefix)
+
+// A Work Board comment opens the same kind of private request without a sending Bot.
+export const hasPrivateRequestTools = source => source?.kind === 'bot' && source.role === 'request' &&
+  !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== 'user' &&
+  (isBoardCommentRun(source.exchangeId) || (typeof source.senderSessionId === 'string' && source.senderSessionId !== ''))

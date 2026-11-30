@@ -35,7 +35,7 @@ import { skillNameFromPath, toolKind } from '../../host/team-runtime/shared/tool
 import { commandLabel } from '../../host/team-runtime/tool-activity.js'
 import { hasProcess, workAt } from './member-work-model.js'
 import { canBeUpdateRestart, turnOutcome } from '../../host/team-runtime/shared/turn-outcome.js'
-import { isPrivateDelegation } from '../../host/team-runtime/shared/inbox-delivery.js'
+import { hasPrivateRequestTools } from '../../host/team-runtime/shared/inbox-delivery.js'
 
 export { clockLabel }
 
@@ -981,7 +981,7 @@ function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers
   const triggers = useTurnTriggers(String(turn))
   const contexts = useTurnContext(String(turn))
   const opener = triggers[0] ?? contexts.find(context => context.source?.kind === 'bot')
-  return isPrivateDelegation(opener?.source)
+  return hasPrivateRequestTools(opener?.source)
     ? h('div', { className: 'gb-turn-duration' }, h(DelegatedToolsButton, { actions, botId, sessionId, turn }))
     : h(CellEmpty)
 }
