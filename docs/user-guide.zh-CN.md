@@ -64,6 +64,14 @@
 
 每个 DSH profile 使用自己的 Bot 名单和任务板。首次运行这个版本会清理该 profile 原独立团队的成员、任务、工作流和关联历史；已有的 Bot、群聊、私聊历史和账号配置继续由 Bot 工作区保存。
 
+### 为单个 Bot 维护技能
+
+在 Bot 的对话里可以说「把这套步骤保存为你自己的 release-check 技能」。Godbot 按 Bot ID 把技能存到宿主数据目录的 `skills/bots/<Bot ID>/<技能名>/SKILL.md`。可以让 Bot 列出自己的技能和目录路径，也可以在宿主上直接添加或编辑文件。技能名使用小写字母、数字和单连字符。
+
+- 在 `SKILL.md` 开头写 YAML frontmatter。填写与目录同名的 `name`，以及说明何时使用的 `description`。后面写操作步骤，参考资料可以放在同一技能目录的 `references/`。
+- Godbot 模型和本地 CLI Bot 会在下一轮收到自己的技能清单，遇到匹配任务时按需读取。新会话沿用同一目录。沙箱 CLI 也通过 Godbot 工具读取宿主上的文件。
+- 团队公用的技能在 **设置 → 能力** 里管理。远程 AG-UI Agent 的技能在远端维护。
+
 ### 接手 Bot 的原生 Agent
 
 打开 Claude Code、Codex 或 Antigravity 的 Bot 私聊，先在聊天中完成一个回合，然后点击右上角的终端图标（**原生 Agent**）：

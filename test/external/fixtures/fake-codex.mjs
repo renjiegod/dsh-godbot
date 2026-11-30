@@ -112,6 +112,19 @@ async function delegate({ rpc }, bridge, [, agent, requestId, to]) {
 }
 
 function runTurn(thread, turnId, text, effort, images = []) {
+  const ownSkill = /GODBOT-READ-OWN-SKILL ([a-z0-9-]+)/u.exec(text)
+  if (ownSkill && process.env.GODBOT_E2E_GATE_DIR) {
+    const bridge = thread.params.config.mcp_servers.godbot
+    void import('../../e2e/fixtures/ticket-client.mjs')
+      .then(({ rpc }) => rpc(bridge, 'tools/call', { name: 'read_bot_skill', arguments: { name: ownSkill[1] } }))
+      .then(result => (result.isError ? 'FIXTURE_ERROR ' : 'NATIVE_SKILL ') + result.content.map(block => block.text).join('\n'))
+      .catch(error => 'FIXTURE_ERROR ' + error.message).then(text => {
+        notice('item/completed', { threadId: thread.id, turnId, item: { id: 'own-skill', type: 'agentMessage', text } })
+        thread.turn = undefined
+        notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+      })
+    return
+  }
   const delegation = text.match(/GODBOT-CODEX-DELEGATE (CLAUDE|CODEX|ACP) ([a-f\d-]+) ([^\r\n]+)/u)
   if (process.env.GODBOT_E2E_GATE_DIR && (delegation || text.includes('GODBOT-TICKET '))) {
     const bridge = thread.params.config.mcp_servers.godbot
