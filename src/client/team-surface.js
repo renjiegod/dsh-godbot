@@ -358,12 +358,12 @@ function mountProduct(ctx, client, navigation, target, ready) {
         openWork: id => actions.openWorkBoard({ id }) }) : h('p', { role: 'status' }, '请选择当前 Bot 的 CLI 会话。')
     },
     useExecutionTools: (botId, sessionId, turn, enabled) => useExecutionTools(client, botId, sessionId, turn, enabled),
-    inlineExecution: (key, botId, sessionId, turn, running, events) => h(InlineExecution, {
-      key, client, botId, sessionId, turn, running, events,
+    inlineExecution: (key, botId, sessionId, turn, running, events, openWorkItem) => h(InlineExecution, {
+      key, client, botId, sessionId, turn, running, events, openWorkItem,
     }),
     // One turn of a group member's work, for the group's member work panel.
-    memberProcess: ({ key, botId, sessionId, turn, running }) => h(ExecutionProcess, {
-      key, client, botId, sessionId, turn, running,
+    memberProcess: ({ key, botId, sessionId, turn, running, openWorkItem }) => h(ExecutionProcess, {
+      key, client, botId, sessionId, turn, running, openWorkItem,
     }),
     delegatedTools: (ref, useWork, close) => h(DelegatedToolsDialog, {
       key: JSON.stringify([ref.sessionId, ref.turn]), client, ...ref, useWork, close,

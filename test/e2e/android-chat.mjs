@@ -34,7 +34,7 @@ export async function withAndroidBotChat(context, host, bot, visit) {
     ui.tap(await ui.waitFor(nodes => ui.find(nodes, 'Open team list', '打开团队列表'), 'open the Android team list'))
     ui.tap(await ui.waitFor(nodes => nodes.find(node => node.text === bot.name && node.bounds.x1 < 700)
       ?? nodes.find(node => node.clickable && node.desc.startsWith(bot.name + ',')), 'open the paired Bot conversation'))
-    await visit(ui)
+    await visit(ui, pairing)
   } finally {
     try {
       if (forwarded) ui.adb(['reverse', '--remove', 'tcp:' + port], { timeout: 5000 })

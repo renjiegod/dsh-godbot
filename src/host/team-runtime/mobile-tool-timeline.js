@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { assembleAssistantStream } from '@deepseek-ai/dsh-llm'
-import { bindToolSlots, readToolActivity, toolSlots } from './shared/tool-timeline.js'
+import { bindToolSlots, readToolActivity, toolSlots, workToolItemId } from './shared/tool-timeline.js'
 import { turnOutcome } from './shared/turn-outcome.js'
 import { readDelegatedTools } from './delegated-tools.js'
 import { toolKind } from './shared/tool-kind.js'
@@ -107,6 +107,7 @@ export async function mobileTurnProcess(rt, { botId, sessionId, turn, knownRev, 
         ...(id !== undefined && !interactive.has(event.name) ? { toolId: id } : {}),
         name: typeof event.name === 'string' && event.name !== '' ? event.name : id ?? '',
         ...(typeof event.status === 'string' ? { status: event.status } : {}),
+        ...(event.workItemId ? { workItemId: event.workItemId } : {}),
         ...(delegated ? { activityKind: toolKind(event.name, target, event.activityKind) } : {}),
         ...(typeof target === 'string' && target !== '' ? { text: clip(clean(target), PROCESS_TARGET) } : {}),
         ...(Number.isFinite(event.exitCode) ? { exitCode: event.exitCode } : {}),
@@ -154,7 +155,9 @@ export function mobileToolRows(rt, sessionId, events, seedTurn) {
       if (id && !group.calls.has(id)) group.calls.set(id, { event, name: data.name })
     } else if (event.type === 'tool/result' || event.type === 'tool/ptc-dispatch') {
       const failed = data.message?.isError || data.message?.ok === false || data.isError
-      group.outcomes.set(data.subCallId ?? data.message?.toolCallId ?? data.callId, failed ? 'failed' : 'completed')
+      group.outcomes.set(data.subCallId ?? data.message?.toolCallId ?? data.callId, {
+        status: failed ? 'failed' : 'completed', output: data.message?.content ?? data.content,
+      })
     }
   }
   for (const [number, group] of groups) {
@@ -169,7 +172,8 @@ export function mobileToolRows(rt, sessionId, events, seedTurn) {
       const toolId = byId.has(tool.id) ? tool.id : undefined
       const text = typeof tool.text === 'string' ? (rt.redactSecrets?.(tool.text) ?? tool.text).slice(0, 400) : undefined
       const row = { kind: 'tool', timelineId: JSON.stringify([sessionId, number, 'tool', tool.id ?? key]),
-        sessionId, botId, turn: number, toolId, name: tool.name, text, status }
+        sessionId, botId, turn: number, toolId, name: tool.name, text, status,
+        ...(tool.workItemId ? { workItemId: tool.workItemId } : {}) }
       const list = rows.get(anchor) ?? []
       list.push(row)
       rows.set(anchor, list)
@@ -178,7 +182,9 @@ export function mobileToolRows(rt, sessionId, events, seedTurn) {
       if (!group.calls.has(tool.id)) add(slot.anchor, slot.key, tool)
     }
     for (const [id, { event, name }] of group.calls) {
-      add(event, id, { id, name, status: group.outcomes.get(id) ?? 'running', ...byId.get(id) })
+      const { status = 'running', output } = group.outcomes.get(id) ?? {}
+      const workItemId = workToolItemId(name, status, output)
+      add(event, id, { id, name, status, workItemId, ...byId.get(id) })
     }
   }
   return rows

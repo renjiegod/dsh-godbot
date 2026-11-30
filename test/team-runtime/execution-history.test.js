@@ -367,7 +367,14 @@ test('several turns of one chat read their tool lists in one request', async (t)
   for (const turn of [1, 2]) {
     history.observe('part', { type: 'turn/start', data: { turn }, seq: turn * 10, time: 10_000 + turn })
     history.record('part', { type: 'tool', id: 'shell-' + turn, name: 'Shell', input: { command: 'echo ' + turn }, status: 'completed' })
-    if (turn === 1) history.record('part', { type: 'tool', id: 'large', name: 'Read', output: 'x'.repeat(64 * 1024), status: 'completed' })
+    if (turn === 1) {
+      history.record('part', { type: 'tool', id: 'large', name: 'Read', output: 'x'.repeat(64 * 1024), status: 'completed' })
+      const output = [{ type: 'text', text: JSON.stringify({ workItemId: 'GB-109', workAttempt: 1 }) }]
+      history.record('part', { type: 'tool', id: 'opened', name: 'work_open', status: 'completed', output })
+      history.record('part', { type: 'tool', id: 'linked', name: 'mcp__godbot__work_link', status: 'completed', output })
+      history.record('part', { type: 'tool', id: 'failed', name: 'work_open', status: 'failed', output })
+      history.record('part', { type: 'tool', id: 'progress', name: 'work_progress', status: 'completed', output })
+    }
     history.observe('part', { type: 'turn/end', data: { turn, reason: { kind: 'completed' } }, seq: turn * 10 + 1, time: 10_100 + turn })
   }
   history.observe('part', { type: 'turn/start', data: { turn: 3 } })
@@ -375,9 +382,13 @@ test('several turns of one chat read their tool lists in one request', async (t)
   const many = await history.read({ botId: 'worker', sessionId: 'part', turns: [2, 1, 2, 'x', 3], onlyTools: true })
   assert.deepEqual(Object.keys(many.byTurn), ['1', '2', '3'])
   assert.deepEqual(many.byTurn[1], await one(1))
-  assert.deepEqual(many.byTurn[1].events.map(row => row.id), ['shell-1', 'large'])
+  assert.deepEqual(many.byTurn[1].events.map(row => row.id), ['shell-1', 'large', 'opened', 'linked', 'failed', 'progress'])
   assert.equal(many.byTurn[1].events[1].detailAvailable, true)
   assert.equal(many.byTurn[1].events[1].output, undefined)
+  const linkedTools = rows => rows.filter(row => row.workItemId).map(row => [row.id, row.workItemId])
+  const links = [['opened', 'GB-109'], ['linked', 'GB-109']]
+  assert.deepEqual(linkedTools(many.byTurn[1].events), links)
+  assert.deepEqual(linkedTools(history.toolSummaries('part', 1)), links)
   assert.deepEqual(many.byTurn[2].events.map(row => row.id), ['shell-2'])
   assert.deepEqual(many.byTurn[3], { events: [], running: true })
   await assert.rejects(history.read({ botId: 'other', sessionId: 'part', turns: [1], onlyTools: true }), /私聊/)

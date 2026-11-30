@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { dshShellOutcome, dshShellToolNames } from '../../drivers/dsh-tool-receipt.js'
 import { readAntigravityToolResult } from './antigravity-tool-result.js'
 import { readClaudeExecutionHistory } from './claude-execution-history.js'
-import { bindToolSlots, mirroredTools, readToolActivity, toolSlots } from './shared/tool-timeline.js'
+import { bindToolSlots, mirroredTools, readToolActivity, toolSlots, workItemToolNames, workToolItemId } from './shared/tool-timeline.js'
 import { skillNameFromPath, toolKind } from './shared/tool-kind.js'
 import { commandLabel } from './tool-activity.js'
 import { turnOutcome } from './shared/turn-outcome.js'
@@ -18,15 +18,17 @@ const pendingClaudeShell = row => row.type === 'tool' && ['Bash', 'PowerShell'].
   row.id?.startsWith('toolu_') && row.parentId === undefined && ['running', 'pending'].includes(row.status)
 const toolDetails = ['input', 'output', 'changes', 'error']
 const persistedFields = ['name', 'activityKind', 'status', 'text', 'layout', 'cwd', 'exitCode', 'durationMs', 'locations', 'parentId', ...toolDetails]
-// A legacy DSH shell result can carry its only exit marker in the output body.
-// All the markers end with ], so only those rows need the full output here.
+const workReceiptSql = data => `(json_extract(${data}, '$.status') = 'completed'
+  AND json_extract(${data}, '$.name') IN (${workItemToolNames.map(name => `'${name}'`).join(', ')}))`
+// Work Board tool results carry the card ID. Some legacy DSH shell results carry
+// their only exit marker (ending in ]) in the output body.
 const toolListsSql = `
   SELECT wanted.value AS turn, saved.turn IS NOT NULL AS saved, event.seq,
-    CASE WHEN json_type(event.data, '$.output') IS 'array'
+    CASE WHEN ${workReceiptSql('event.data')} OR (json_type(event.data, '$.output') IS 'array'
       AND json_extract(event.data, '$.name') IN (${dshShellToolNames.map(name => `'${name}'`).join(', ')})
       AND (json_type(event.data, '$.exitCode') IS NOT 'integer'
         OR json_extract(event.data, '$.exitCode') NOT BETWEEN ${Number.MIN_SAFE_INTEGER} AND ${Number.MAX_SAFE_INTEGER})
-      AND substr(CAST(json_extract(event.data, '$.output[0].text') AS BLOB), -1) = x'5D'
+      AND substr(CAST(json_extract(event.data, '$.output[0].text') AS BLOB), -1) = x'5D')
       THEN event.data
       ELSE json_remove(event.data, '$.output', '$.changes', '$.error')
     END AS preview,
@@ -119,6 +121,8 @@ function summary(row) {
 
 function toolPreview(row, detailAvailable) {
   const preview = { ...row, detailAvailable }
+  const workItemId = workToolItemId(row.name, row.status, row.output)
+  if (workItemId) preview.workItemId = workItemId
   if ((typeof preview.text !== 'string' || preview.text === '') && !Array.isArray(preview.locations)) {
     const target = inputTarget(row)
     if (target) preview.target = target
@@ -433,17 +437,21 @@ export class ExecutionHistory {
   }
 
   // Chat pages refresh during streaming. Select only the fields that fit on
-  // a card; file contents and shell output are read when the card is opened.
+  // a card; only Work Board receipts are read here to extract their card ID.
   toolSummaries(sessionId, turn) {
     if (this.closed || !this.ownerOf(sessionId)) return []
     const db = this.database()
     this.summaryQuery ??= db.prepare(`SELECT json_extract(data,'$.id') AS id, json_extract(data,'$.name') AS name,
       substr(coalesce(json_extract(data,'$.locations[0].path'), nullif(json_extract(data,'$.text'),''),
         json_extract(data,'$.input.file_path'), json_extract(data,'$.input.path')),1,400) AS text,
-      json_extract(data,'$.status') AS status
+      json_extract(data,'$.status') AS status,
+      CASE WHEN ${workReceiptSql('data')} THEN json_extract(data,'$.output') END AS workReceipt
       FROM execution_events WHERE part=? AND turn=? AND identity LIKE 'tool:%' ORDER BY seq`)
-    return this.summaryQuery.all(sessionId, turn).map(row =>
-      Object.fromEntries(Object.entries(row).filter(([, value]) => value != null)))
+    return this.summaryQuery.all(sessionId, turn).map(({ workReceipt, ...row }) => {
+      const workItemId = workToolItemId(row.name, row.status, workReceipt)
+      if (workItemId) row.workItemId = workItemId
+      return Object.fromEntries(Object.entries(row).filter(([, value]) => value != null))
+    })
   }
 
   nativeTurns(sessionId) {

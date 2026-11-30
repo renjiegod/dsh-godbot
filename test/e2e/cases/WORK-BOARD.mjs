@@ -148,6 +148,9 @@ export default async function check({ makeHost, candidate, previous, note }) {
   )
   await openFullTeam(host)
   await openBotChat(host, model)
+  const openFromTool = (scope, id) => scope.locator('.gb-execution-work-tool').filter({ hasText: 'work_open' })
+    .getByRole('button', { name: new RegExp('^(?:Open work item|打开工作项) ' + id + '$') })
+  const cardBadge = { name: /^(?:Open work item|打开工作项) GB-\d+$/ }
   const trackMessage = title => {
     const summary = 'I verified the source message and saved the result.'
     let step = 0
@@ -167,7 +170,6 @@ export default async function check({ makeHost, candidate, previous, note }) {
     text: message,
   })
   const bubble = page.locator('.bt-umsg').filter({ hasText: message }).last()
-  await bubble.getByRole('button', { name: /^Open work item GB-\d+$|^打开工作项 GB-\d+$/ }).click()
   const linked = await until(
     async () => (await board()).columns.flatMap((c) => c.items).find((c) => c.title === message),
     'the Bot opened a card for the chat request',
@@ -175,6 +177,13 @@ export default async function check({ makeHost, candidate, previous, note }) {
   const source = await item(linked.id)
   assert.ok(source.origin?.messageId)
   assert.equal(source.origin.botId, model.id)
+  await openFromTool(page, linked.id).waitFor()
+  assert.equal(await bubble.getByRole('button', cardBadge).count(), 0)
+  await page.reload()
+  await openBotChat(host, model)
+  await openFromTool(page, linked.id).click()
+  await shell.locator('.wb-detail').getByRole('heading', { name: message, exact: true }).waitFor()
+  assert.equal(await bubble.getByRole('button', cardBadge).count(), 0)
   await shell.getByRole('button', { name: /^打开发起会话$|^Open source conversation$/ }).click()
   await shell.locator('.wb-detail pre').filter({ hasText: message }).first().waitFor()
   const same = await channel(host, 'board-action', {
@@ -199,12 +208,16 @@ export default async function check({ makeHost, candidate, previous, note }) {
   trackMessage(groupText)
   await host.bot('send', { sessionId: group.id, text: '@' + model.name + ' ' + groupText })
   const groupBubble = page.locator('.bt-umsg').filter({ hasText: groupText }).last()
-  await groupBubble.getByRole('button', { name: /^Open work item GB-\d+$|^打开工作项 GB-\d+$/ }).click()
   const groupCard = await until(
     async () => (await board()).columns.flatMap((c) => c.items).find((c) => c.title === groupText),
     'group message on the same board',
   )
   assert.equal((await item(groupCard.id)).origin.roomId, group.id)
+  await groupBubble.waitFor()
+  assert.equal(await groupBubble.getByRole('button', cardBadge).count(), 0)
+  await page.locator('.bt-group-work').last().click()
+  await openFromTool(page.locator('.bt-work-content'), groupCard.id).click()
+  await shell.locator('.wb-detail').getByRole('heading', { name: groupText, exact: true }).waitFor()
   const local = await host.bot('create-bot', { name: 'Board CLI', model: 'local-claude-code/default' })
   await until(
     async () => (await host.bot('chat', { botId: local.id })).items.some((i) => i.kind === 'bot'),

@@ -75,7 +75,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     }, 'Android chat mention reached the Bot')
     assert.deepEqual(chat.items.filter(row => row.text === roomReply).map(row => row.botId), [worker.id])
     const groupMessage = chat.items.find(row => row.kind === 'user' && row.text === '@Mobile Reviewer ANDROID_MENTION_PROBE')
-    assert.ok(groupMessage?.workItemId)
+    assert.ok(groupMessage && !groupMessage.workItemId)
 
     const hostId = new URL(pairing.uri).searchParams.get('host')
     assert.ok(hostId)
@@ -135,7 +135,10 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await ui.scrollTo(nodes => ui.find(nodes, /^(?:👍|&#128077;) 1$/), 'Web reaction appeared on Android')
     await writeFile(join(reportDir, 'discussion-android.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
 
-    const memberCard = await channel(host, 'board-item', { id: groupMessage.workItemId })
+    const evaluation = await channel(host, 'board-view', { search: evaluationTitle })
+    const tracked = evaluation.columns.flatMap(column => column.items).find(row => row.title === evaluationTitle)
+    assert.ok(tracked)
+    const memberCard = await channel(host, 'board-item', { id: tracked.id })
     assert.equal(memberCard.title, evaluationTitle)
     assert.equal(memberCard.owner, worker.id)
     assert.equal(memberCard.origin.roomId, room.id)
@@ -155,6 +158,11 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     ui.tap(await scroll(/^(Open execution conversation|打开执行会话)$/))
     await ui.waitFor(nodes => ui.find(nodes, 'Work process', '工作过程'), 'the group card opens the member work process on Android')
     await ui.waitFor(nodes => ui.find(nodes, /This turn has ended|这一轮已结束/), 'the group member link opens the saved execution turn')
+    const memberToolLink = new RegExp('^(?:Open work item|打开工作项) ' + memberCard.id + '$')
+    await ui.waitFor(nodes => {
+      const tool = ui.find(nodes, /^work_open(?:,|$)/)
+      return tool && ui.findInRow(nodes, tool, memberToolLink)
+    }, 'the member work card is visible beside work_open')
     await writeFile(join(reportDir, 'board-group-member-android.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
 
     note('paired-board-discussion', {

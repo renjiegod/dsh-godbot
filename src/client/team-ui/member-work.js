@@ -108,7 +108,8 @@ export function MemberWorkView({ roomId, at, roster, actions, useWork }) {
   const process = target === null
     ? null
     : actions.godbot?.memberProcess
-      ? actions.godbot.memberProcess({ key: `${target.sessionId}:${target.turn}`, botId: bot.id, sessionId: target.sessionId, turn: target.turn, running })
+      ? actions.godbot.memberProcess({ key: `${target.sessionId}:${target.turn}`, botId: bot.id, sessionId: target.sessionId, turn: target.turn, running,
+        openWorkItem: id => { close(); actions.openWorkBoard({ id }) } })
       : h('div', { className: 'bt-muted' }, t('This window cannot show the work process'))
   return [head, who, strip,
     h('div', { key: 'body', ref: body, className: 'bt-drawer-body bt-work-body', onScroll },
