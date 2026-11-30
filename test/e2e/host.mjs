@@ -80,12 +80,24 @@ export async function until(check, explanation, timeout = 30_000) {
   throw new Error('Timed out waiting for ' + explanation + (error ? ': ' + redact(error.message) : ''))
 }
 
+// DSH web takes its port as an argument, so the port is picked here and let go
+// before DSH binds it a second or two later. Cases run side by side, so in that
+// gap another Host's fixtures may listen(0): ports therefore come from below the
+// systems' ephemeral ranges (49152 and up on macOS, 32768 and up on Linux), where
+// listen(0) never lands, and a port handed to one Host is never handed to another.
+const handedOut = new Set()
 async function freePort() {
-  const server = createServer()
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
-  const port = server.address().port
-  await new Promise(resolve => server.close(resolve))
-  return port
+  for (let tries = 0; tries < 200; tries++) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000)
+    if (handedOut.has(port)) continue
+    const server = createServer()
+    const bound = await new Promise(resolve => server.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => resolve(true)))
+    if (!bound) continue
+    await new Promise(resolve => server.close(resolve))
+    handedOut.add(port)
+    return port
+  }
+  throw new EnvironmentError('No free local port below the ephemeral range for DSH web')
 }
 
 export class EnvironmentError extends Error {}
