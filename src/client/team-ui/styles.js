@@ -1234,6 +1234,7 @@ header[class*="_header"]:has(.bt-head){position:absolute!important;top:0;left:0;
 /* Godbot: solid behind the bar (10px inset + 40px), then a short fade, so text
    scrolling up never reads beside the bar at its own height. */
 header[class*="_header"]:has(.bt-head)::before{content:"";position:absolute;inset:0 0 auto;height:calc(72px + env(safe-area-inset-top,0px));background:linear-gradient(to bottom,var(--bt-main) calc(46px + env(safe-area-inset-top,0px)),color-mix(in srgb,var(--bt-main) 0%,transparent));pointer-events:none;z-index:-1}
+body[data-bt-goal] header[class*="_header"]:has(.bt-head)::before{height:calc(98px + env(safe-area-inset-top,0px));background:linear-gradient(to bottom,var(--bt-main) calc(72px + env(safe-area-inset-top,0px)),color-mix(in srgb,var(--bt-main) 0%,transparent))}
 header[class*="_header"]:has(.bt-head)>[class*="_headerLeading"]{position:absolute;left:12px;top:10px;pointer-events:auto}
 header[class*="_header"] .bt-head{flex:1 1 auto;width:100%}
 /* On macOS the shell's header row is the window's drag strip (data-window-drag

@@ -21,43 +21,250 @@ const labels = {
 const markdownLabels = { code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }
 
 export const executionStyle = `
-.gb-execution-inline { align-self: stretch; min-width: 0; margin: 4px 0; color: var(--bt-ink); font-size: 13px; line-height: 1.45; }
+.gb-execution-inline { align-self: stretch; min-width: 0; margin: 2px 0; color: var(--bt-ink); font-size: 13px; line-height: 1.5; }
 .gb-execution-inline > [hidden],
 :is([data-chat-flow-kind=tool-call], [data-chat-flow-kind=assistant-step]):has(> [data-slot="conversation.chat.node"] > .gb-execution-inline[hidden]:only-child) { display: none !important; }
-.gb-tool-group.gb-execution-button { display: flex; width: 100%; align-items: center; gap: 6px; text-align: start; }
-.gb-tool-group > svg { flex: none; }
-.gb-execution-list { display: grid; gap: 5px; min-width: 0; }
 .gb-execution-button { min-height: 28px; padding: 3px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--bt-ink-2); font: inherit; cursor: pointer; }
 .gb-execution-button:hover, .gb-execution-button[aria-pressed=true] { background: var(--bt-hover); color: var(--bt-ink); }
-.gb-execution-button:focus-visible, .gb-execution-tool > summary:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
-.gb-execution-tool { min-width: 0; border: 1px solid var(--bt-line); border-radius: 8px; }
-.gb-execution-work-tool { display: flex; align-items: start; gap: 6px; }
-.gb-execution-work-tool > .gb-execution-tool[open] { flex: 1; }
-.gb-execution-work-tool > button { flex: none; color: var(--bt-accent); white-space: nowrap; }
-.gb-execution-tool[data-child] { margin-inline-start: 12px; }
-.gb-execution-tool > summary, .gb-execution-legacy { padding: 5px 8px; }
+.gb-execution-button:focus-visible, .gb-execution-tool > summary:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: -2px; }
+.gb-tool-group.gb-execution-button {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 12px 5px 10px;
+  border: 0.5px solid var(--bt-line);
+  border-radius: 10px;
+  background: var(--bt-card);
+  color: var(--bt-ink-2);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  box-shadow: var(--bt-card-shadow);
+  text-align: start;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.gb-tool-group.gb-execution-button:hover,
+.gb-tool-group.gb-execution-button[aria-expanded=true] {
+  background: var(--bt-hover);
+  border-color: var(--bt-line-2);
+  color: var(--bt-ink);
+}
+.gb-tool-group.gb-execution-button[aria-expanded=true] { margin-bottom: 6px; }
+.gb-tool-group > svg { flex: none; width: 15px; height: 15px; color: var(--bt-ink-3); }
+.gb-execution-list { display: grid; gap: 6px; min-width: 0; }
+.gb-execution-list:has(> :is(.gb-execution-tool, .gb-execution-work-tool)) {
+  gap: 0;
+  border: 0.5px solid var(--bt-glass-rim, var(--bt-line));
+  border-radius: 10px;
+  background: var(--bt-card);
+  box-shadow: var(--bt-card-shadow);
+  overflow: hidden;
+}
+.gb-execution-list:has(> :is(.gb-execution-tool, .gb-execution-work-tool)) > :is(.gb-execution-tool, .gb-execution-work-tool) + :is(.gb-execution-tool, .gb-execution-work-tool) {
+  border-top: 0.5px solid var(--bt-line);
+}
+.gb-execution-tool { min-width: 0; border: 0; border-radius: 0; }
+.gb-execution-work-tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-inline-end: 10px;
+  transition: background-color 0.12s ease;
+}
+.gb-execution-work-tool:has(> .gb-execution-tool[open]) {
+  display: block;
+  position: relative;
+  padding-inline-end: 0;
+}
+.gb-execution-work-tool > .gb-execution-tool { flex: 1 1 0; min-width: 0; }
+.gb-execution-work-tool:has(> .gb-execution-tool > summary:hover) { background: var(--bt-hover); }
+.gb-execution-work-tool:has(> .gb-execution-tool[open] > summary:hover) { background: transparent; }
+.gb-execution-work-tool > .gb-execution-tool[open] > summary:hover { background: var(--bt-hover); }
+.gb-execution-work-tool:not(:has(> .gb-execution-tool[open])) > .gb-execution-tool > summary:hover { background: transparent; }
+.gb-execution-work-tool > button {
+  flex: none;
+  min-height: 24px;
+  height: 24px;
+  margin-top: 6px;
+  padding: 0 9px;
+  border: 0.5px solid color-mix(in srgb, var(--bt-accent) 28%, transparent);
+  border-radius: 999px;
+  background: var(--bt-accent-soft, color-mix(in srgb, var(--bt-accent) 12%, transparent));
+  color: var(--bt-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.gb-execution-work-tool:has(> .gb-execution-tool[open]) > button {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 10px;
+  margin-top: 0;
+  z-index: 1;
+}
+.gb-execution-work-tool > .gb-execution-tool[open] > summary {
+  padding-inline-end: 90px;
+}
+.gb-execution-work-tool > button:hover {
+  background: color-mix(in srgb, var(--bt-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--bt-accent) 44%, transparent);
+}
+.gb-execution-work-tool > button:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }
+.gb-execution-tool[data-child] { padding-inline-start: 14px; }
+:is(.gb-execution-tool > summary, .gb-execution-legacy) {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  list-style: none;
+  box-sizing: border-box;
+  transition: background-color 0.12s ease;
+}
 .gb-execution-tool > summary { cursor: pointer; }
-:is(.gb-execution-tool > summary, .gb-execution-legacy) > span { margin-inline-end: 8px; overflow-wrap: anywhere; }
-:is(.gb-execution-tool > summary, .gb-execution-legacy) > span:last-child { margin-inline-end: 0; }
+.gb-execution-tool > summary::-webkit-details-marker { display: none; }
+.gb-execution-tool > summary::after {
+  content: '';
+  width: 5.5px;
+  height: 5.5px;
+  flex: none;
+  margin-inline-start: 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  color: var(--bt-ink-3);
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease, color 0.14s ease;
+}
+.gb-execution-tool[open] > summary::after { transform: rotate(45deg); }
+.gb-execution-tool > summary:hover { background: var(--bt-hover); }
+.gb-execution-tool > summary:hover::after { color: var(--bt-ink-2); }
+:is(.gb-execution-tool > summary, .gb-execution-legacy) > span { margin: 0; min-width: 0; }
+:is(.gb-execution-tool > summary, .gb-execution-legacy) > .gb-execution-trail {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.gb-execution-tool > summary:not(:has(> .gb-execution-target, > .gb-execution-trail))::after {
+  margin-inline-start: auto;
+}
+.gb-execution-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--bt-ink);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.gb-execution-action > svg { flex: none; width: 15px; height: 15px; color: var(--bt-ink-2); }
+.gb-execution-name {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bt-tag-bg);
+  color: var(--bt-tag-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.gb-execution-tool:not([data-gb-tool-kind=tool]) .gb-execution-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.gb-execution-target {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--bt-ink-2);
+}
 .gb-execution-state, .gb-execution-meta, .gb-execution-note { color: var(--bt-ink-2); font-size: 12px; }
-.gb-execution-tool[data-status=failed] .gb-execution-state, .gb-execution-error { color: var(--bt-danger); }
-.gb-execution-action { display: inline-flex; align-items: center; gap: 5px; color: var(--bt-ink-2); }
-.gb-execution-action > svg { flex: none; width: 14px; height: 14px; }
-.gb-execution-body { display: grid; gap: 8px; padding: 6px 8px 9px; border-top: 1px solid var(--bt-line); min-width: 0; }
-.gb-execution-body h4 { margin: 0 0 3px; font-size: 12px; }
-.gb-execution-code { max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--bt-hover); font: 12px/1.5 ui-monospace, monospace; }
+.gb-execution-state {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bt-tag-bg);
+  color: var(--bt-ink-2);
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 500;
+}
+.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-state {
+  background: var(--bt-accent-soft, color-mix(in srgb, var(--bt-accent) 12%, transparent));
+  color: var(--bt-accent);
+}
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state,
+.gb-execution-error { color: var(--bt-danger); }
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state {
+  background: var(--bt-danger-soft, color-mix(in srgb, var(--bt-danger) 12%, transparent));
+}
+.gb-execution-exit {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bt-tag-bg);
+  color: var(--bt-ink-2);
+  font-size: 11.5px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.gb-execution-exit[data-nonzero] {
+  background: var(--bt-danger-soft, color-mix(in srgb, var(--bt-danger) 12%, transparent));
+  color: var(--bt-danger);
+}
+.gb-execution-duration {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--bt-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.gb-execution-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 0.5px solid var(--bt-line);
+  background: color-mix(in srgb, var(--bt-hover) 45%, var(--bt-card));
+  min-width: 0;
+}
+.gb-execution-body h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--bt-ink-2); }
+.gb-execution-code { max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; margin: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); font: 12px/1.5 ui-monospace, monospace; }
 .gb-execution-code [data-diff=add] { color: var(--bt-green, #177246); }
 .gb-execution-code [data-diff=remove] { color: var(--bt-danger); }
 .gb-execution-note, .gb-execution-error { margin: 3px 0; overflow-wrap: anywhere; }
 .gb-execution-process { display: grid; gap: 10px; min-width: 0; color: var(--bt-ink); font-size: 13px; line-height: 1.5; }
 .gb-execution-process > .gb-execution-list > .gb-execution-text { overflow-wrap: anywhere; }
-.gb-process-group { display: grid; gap: 5px; min-width: 0; }
-.gb-execution-process .gb-execution-tool > summary { display: flex; align-items: baseline; gap: 6px; min-width: 0; list-style: none; }
-.gb-execution-process .gb-execution-tool > summary::-webkit-details-marker { display: none; }
-.gb-execution-process .gb-execution-tool > summary::before { content: '▸'; flex: none; color: var(--bt-ink-3); }
-.gb-execution-process .gb-execution-tool[open] > summary::before { content: '▾'; }
-.gb-execution-process .gb-execution-tool > summary > span { flex: none; margin-inline-end: 0; white-space: nowrap; }
-.gb-execution-process .gb-execution-tool > summary > .gb-execution-target { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.gb-process-group { display: grid; gap: 6px; min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .gb-tool-group.gb-execution-button,
+  .gb-execution-work-tool,
+  .gb-execution-work-tool > button,
+  :is(.gb-execution-tool > summary, .gb-execution-legacy),
+  .gb-execution-tool > summary::after { transition: none; }
+}
+body[data-bt-effects=off] :is(.gb-tool-group.gb-execution-button, .gb-execution-work-tool, .gb-execution-work-tool > button, .gb-execution-tool > summary, .gb-execution-legacy, .gb-execution-tool > summary::after) {
+  transition: none !important;
+}
 `
 
 function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded = true, running = false, live = false } = {}) {
@@ -211,19 +418,20 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const toolTarget = activityKind === 'skill' ? skill ?? targetText : targetText
   const locations = Array.isArray(detail.locations) ? detail.locations.map(locationText).filter(Boolean) : []
   const truncated = key => detail.truncatedFields?.includes(key)
-  const outcome = [
-    typeof detail.exitCode === 'number' && '退出码 ' + detail.exitCode,
-    Number.isFinite(detail.durationMs) && (detail.durationMs < 1000
-      ? detail.durationMs + ' 毫秒' : (detail.durationMs / 1000).toFixed(1) + ' 秒'),
-  ].filter(Boolean)
+  const durationLabel = Number.isFinite(detail.durationMs)
+    ? (detail.durationMs < 1000 ? detail.durationMs + ' 毫秒' : (detail.durationMs / 1000).toFixed(1) + ' 秒')
+    : null
+  const hasExit = typeof detail.exitCode === 'number'
   const output = detail.output ?? detail.outputDelta
   const changes = detail.changes != null || /^(?:Edit|MultiEdit|Write|WriteFile|ApplyPatch|apply_patch|FileChange)$/iu.test(detail.name ?? '')
   const heading = [
     h('span', { key: 'action', className: 'gb-execution-action' }, h(ProcessIcon, { kind: activityKind }), processLabel(activityKind)),
     h('span', { key: 'name', className: 'gb-execution-name' }, detail.name || event.id || '工具'),
     typeof toolTarget === 'string' && h('span', { key: 'target', className: 'gb-execution-meta gb-execution-target', title: toolTarget }, h('bdi', null, toolTarget)),
-    h('span', { key: 'status', className: 'gb-execution-state' }, statusLabel),
-    outcome.length > 0 && h('span', { key: 'outcome', className: 'gb-execution-meta' }, outcome.join(' · ')),
+    h('span', { key: 'trail', className: 'gb-execution-trail' },
+      h('span', { key: 'status', className: 'gb-execution-state' }, statusLabel),
+      hasExit && h('span', { key: 'exit', className: 'gb-execution-meta gb-execution-exit', 'data-nonzero': detail.exitCode !== 0 ? '' : undefined }, '退出码 ' + detail.exitCode),
+      durationLabel && h('span', { key: 'duration', className: 'gb-execution-meta gb-execution-duration' }, durationLabel)),
   ]
   const attributes = { className: 'gb-execution-tool', 'data-status': status, 'data-gb-tool-kind': activityKind ?? 'tool' }
   const row = !fetchable ? h('div', { ...attributes, className: 'gb-execution-tool gb-execution-legacy' }, heading) : h('details', {
