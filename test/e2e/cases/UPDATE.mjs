@@ -374,6 +374,9 @@ export default async function UPDATE(suite) {
     // DSH may apply a bundle in the running process, or defer it when pnpm moved
     // packages the running module resolution still owns. Verify the receipt and
     // the running build in either case; a deferred install must survive a restart.
+    // A deferral stops and starts again the plugins it would have dropped, and they
+    // load from the files pnpm just wrote, so the build that runs until the restart
+    // may already be the new one: only the restart settles it.
     const liveVersion = `${major}.${minor}.${patch + 2}`
     const live = await bumpedArchive(candidate, scratch, liveVersion)
     const liveHost = await makeHost({ env: { pnpm_config_store_dir: store } })
@@ -389,24 +392,34 @@ export default async function UPDATE(suite) {
     }, { timeout: 180_000 })
     const receipt = { application: applied.application, restartReason: applied.restartReason, error: applied.error }
     note('update-in-place-receipt', receipt)
+    // The start that runs the new build reports it once, with no restart left to do.
+    const liveLabel = new RegExp('^Godbot ' + liveVersion.replaceAll('.', '\\.') + ' (已生效。|is running\\.)$', 'u')
+    const reportsRunning = async () => {
+      assert.equal((await liveHost.snapshot()).buildId, live.buildId)
+      await liveHost.page.getByRole('button', { name: liveLabel }).click({ timeout: 30_000 })
+      const appliedDetails = liveHost.page.getByRole('dialog', { name: /^(Godbot 更新|Godbot update)$/u })
+      await appliedDetails.waitFor()
+      assert.equal(await liveHost.page.getByRole('list', { name: notesLabel }).count(), 0, 'a release without notes has no empty list')
+      assert.equal(await appliedDetails.getByRole('link', { name: notesLabel }).count(), 0)
+      assert.equal(await appliedDetails.getByRole('button', { name: restartLabel }).count(), 0)
+      await liveHost.capture('update-applied')
+    }
     if (applied.application === 'restart-required') {
       assert.equal(applied.restartReason, 'package-moved', JSON.stringify(receipt))
-      assert.equal((await liveHost.snapshot()).buildId, candidate.buildId, 'a deferred install keeps the original build running')
+      const deferredBuild = (await liveHost.snapshot()).buildId
+      assert.ok([candidate.buildId, live.buildId].includes(deferredBuild), 'a deferred install runs one of the two builds, not ' + deferredBuild)
+      const startedEarly = deferredBuild === live.buildId
+      note('update-deferred', { runningBeforeRestart: startedEarly ? 'new' : 'original', buildId: deferredBuild })
+      if (startedEarly) await reportsRunning()
       liveHost.artifact = live
       await liveHost.restart()
-      assert.equal((await liveHost.bot('state')).mainBotId, liveMainBot, 'a deferred update retains the profile')
+      // The restart leaves the browser on DSH's own page.
+      assert.equal(await openFullTeam(liveHost), liveMainBot, 'a deferred update retains the profile')
+      if (!startedEarly) await reportsRunning()
     } else {
       assert.equal(applied.application, 'applied', JSON.stringify(receipt))
+      await reportsRunning()
     }
-    assert.equal((await liveHost.snapshot()).buildId, live.buildId)
-    const liveLabel = new RegExp('^Godbot ' + liveVersion.replaceAll('.', '\\.') + ' (已生效。|is running\\.)$', 'u')
-    await liveHost.page.getByRole('button', { name: liveLabel }).click({ timeout: 30_000 })
-    const appliedDetails = liveHost.page.getByRole('dialog', { name: /^(Godbot 更新|Godbot update)$/u })
-    await appliedDetails.waitFor()
-    assert.equal(await liveHost.page.getByRole('list', { name: notesLabel }).count(), 0, 'a release without notes has no empty list')
-    assert.equal(await appliedDetails.getByRole('link', { name: notesLabel }).count(), 0)
-    assert.equal(await appliedDetails.getByRole('button', { name: restartLabel }).count(), 0)
-    await liveHost.capture('update-applied')
     note(applied.application === 'applied' ? 'update-applied-in-place' : 'update-applied-after-restart', {
       version: liveVersion, buildId: live.buildId, needsRestart: false,
     })
