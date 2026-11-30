@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
-  CANDIDATE_SCHEMA, ReleaseError, VERIFICATION_SCHEMA, candidateProblems, describe, exitCode, main, promote, readback, readbackNet, verification,
+  CANDIDATE_SCHEMA, ReleaseError, VERIFICATION_SCHEMA, build, candidateProblems, checksumLine, describe, exitCode, main, promote, readback, readbackNet, verification,
 } from '../../scripts/release-candidate.mjs'
 import { release as releaseSuite } from '../e2e/suites.mjs'
 
@@ -321,4 +321,74 @@ test('a readback uses a token only for the API, and only once anonymous calls ar
   assert.equal(net.state.authenticated, true)
   assert.deepEqual(seen.map(([, auth]) => auth), [false, true])
   await assert.rejects(net.json('https://example.test/other.json'), /answered 403/)
+})
+
+// A checkout at COMMIT for build(): its package.json, git and tools answered by fakes.
+function buildWorld({ head = COMMIT, statuses = ['', ''], dsh = '0.2.2-rc.5' } = {}) {
+  const cwd = mkdtempSync(join(tmpdir(), 'godbot-build-checkout-'))
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'dsh-godbot', version: '0.9.1', godbot: { verifiedDsh: '0.2.2-rc.5' } }))
+  const out = join(mkdtempSync(join(tmpdir(), 'godbot-build-out-')), 'candidate')
+  const encoderDirectory = mkdtempSync(join(tmpdir(), 'godbot-build-encoder-'))
+  writeFileSync(join(encoderDirectory, 'ffmpeg-8.0.1.tar.xz'), 'ffmpeg sources')
+  writeFileSync(join(encoderDirectory, 'libvpx-v1.17.0.tar.gz'), 'libvpx sources')
+  const packed = archive('0.9.1')
+  const steps = []
+  const pending = [...statuses]
+  const read = (file, args) => {
+    if (file === 'git' && args[0] === 'rev-parse') return head
+    if (file === 'git' && args[0] === 'status') return pending.shift() ?? ''
+    if (file === 'dsh') return dsh
+    if (file === 'pnpm') return '11.1.2'
+    throw new Error('unexpected read ' + file)
+  }
+  const run = (file, args) => {
+    steps.push([file === process.execPath ? 'node' : file, ...args].join(' '))
+    if (file === 'npm' && args[0] === 'pack') copyFileSync(packed.file, join(args[2], 'dsh-godbot-0.9.1.tgz'))
+  }
+  let verified = 0
+  const encoder = {
+    encoderDirectory,
+    encoderSources: [{ name: 'ffmpeg-8.0.1.tar.xz' }, { name: 'libvpx-v1.17.0.tar.gz' }],
+    verifyEncoderDistribution: (directory, { sources }) => { assert.equal(directory, encoderDirectory); assert.equal(sources, true); verified++ },
+  }
+  return { cwd, out, steps, packed, encoder, verifiedCount: () => verified, args: { commit: COMMIT, out, cwd, run, read, encoder, log: () => {} } }
+}
+
+test('build makes the candidate from a clean checkout of its commit and names what the draft carries', async () => {
+  const world = buildWorld()
+  const release = await build(world.args)
+  assert.deepEqual(world.steps, [
+    'npm ci --no-audit --no-fund', 'npm run build', 'npx --no-install playwright-core install --no-shell chromium', 'npm run typecheck', 'npm test',
+    `npm pack --pack-destination ${world.out} --silent`, `node scripts/check-bundled-host-package.mjs ${join(world.out, 'dsh-godbot-0.9.1.tgz')} --require-encoder`,
+  ])
+  assert.equal(world.verifiedCount(), 1)
+  assert.deepEqual(release.assets, ['dsh-godbot-0.9.1.tgz', 'dsh-godbot-0.9.1.tgz.sha256', 'ffmpeg-8.0.1.tar.xz', 'libvpx-v1.17.0.tar.gz', 'godbot-mac-encoder-source.sha256', 'candidate.json'])
+  for (const name of release.assets) assert.ok(existsSync(join(world.out, name)), name)
+  assert.equal(release.tag, 'v0.9.1')
+  assert.equal(release.prerelease, false)
+  assert.match(release.notes, /`ffmpeg-8\.0\.1\.tar\.xz` and `libvpx-v1\.17\.0\.tar\.gz`/)
+  assert.deepEqual(JSON.parse(readFileSync(join(world.out, 'release.json'), 'utf8')), release)
+  const candidate = JSON.parse(readFileSync(join(world.out, 'candidate.json'), 'utf8'))
+  assert.equal(candidate.commit, COMMIT)
+  assert.equal(candidate.archive.sha256, sha256(world.packed.bytes))
+  assert.deepEqual({ by: candidate.built.by, dsh: candidate.built.dsh, pnpm: candidate.built.pnpm, runUrl: candidate.built.runUrl }, { by: 'godbot-release', dsh: '0.2.2-rc.5', pnpm: '11.1.2', runUrl: null })
+  assert.equal(readFileSync(join(world.out, 'dsh-godbot-0.9.1.tgz.sha256'), 'utf8'), `${sha256(world.packed.bytes)}  dsh-godbot-0.9.1.tgz\n`)
+  assert.equal(readFileSync(join(world.out, 'godbot-mac-encoder-source.sha256'), 'utf8'),
+    checksumLine('ffmpeg-8.0.1.tar.xz', Buffer.from('ffmpeg sources')) + checksumLine('libvpx-v1.17.0.tar.gz', Buffer.from('libvpx sources')))
+})
+
+test('build refuses another commit, local changes, stale build output and the wrong dsh', async () => {
+  await assert.rejects(build(buildWorld({ head: OTHER }).args), /at b{40}, not a{40}/)
+  await assert.rejects(build(buildWorld({ statuses: [' M client.js'] }).args), /local changes/)
+  const stale = buildWorld({ statuses: ['', ' M client.js'] })
+  await assert.rejects(build(stale.args), /committed build output is stale[\s\S]*client\.js/)
+  assert.deepEqual(stale.steps, ['npm ci --no-audit --no-fund', 'npm run build'])
+  await assert.rejects(build(buildWorld({ dsh: '0.2.2-rc.2' }).args), /need dsh 0\.2\.2-rc\.5 on PATH, not 0\.2\.2-rc\.2/)
+  await assert.rejects(main(['build', '--out', '/tmp/x']), error => error instanceof ReleaseError && /needs --commit/.test(error.message))
+})
+
+test('the .sha256 lines are what shasum -a 256 writes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'godbot-shasum-'))
+  writeFileSync(join(dir, 'a.tgz'), 'bytes')
+  assert.equal(checksumLine('a.tgz', Buffer.from('bytes')), execFileSync('shasum', ['-a', '256', 'a.tgz'], { cwd: dir, encoding: 'utf8' }))
 })

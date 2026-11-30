@@ -1,34 +1,42 @@
-// Release candidates. A Godbot release is built once, by candidate.yml, from an
-// exact commit on main and staged on a draft GitHub release together with
+// Release candidates. A Godbot release is built once, by the release tool
+// (godbot-server release/) running `build` below in a clean checkout of an exact
+// commit on main, and staged on a draft GitHub release together with
 // candidate.json (commit, version, archive SHA-256, Host build ID). Installed
 // Godbots never see drafts. The strict release e2e suite then verifies that
-// archive, and its report becomes verification.json on the same draft. Pushing
-// the version tag runs release.yml, which publishes the draft only when the tag,
-// the archive bytes and both records agree: nothing is rebuilt or re-uploaded,
-// so the published archive is the one that was tested, and a published release
-// is never changed afterwards.
+// archive, and its report becomes verification.json on the same draft. After
+// pushing the version tag, the release tool runs `promote`, which publishes the
+// draft only when the tag, the archive and both records agree: nothing is rebuilt
+// or re-uploaded, so the published archive is the one that was tested, and a
+// published release is never changed afterwards. No GitHub Actions workflow
+// builds or publishes a release.
 //
+//   node scripts/release-candidate.mjs build --commit <sha> --out <dir>
 //   node scripts/release-candidate.mjs describe <tgz> --commit <sha> [--run-url <url>]
 //   node scripts/release-candidate.mjs verification <report.json> --candidate <candidate.json> [--rerun <report.json> ...]
 //   node scripts/release-candidate.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
 //   node scripts/release-candidate.mjs readback --repo <owner/name> --tag <vX.Y.Z> [--candidate <candidate.json>] [--no-download]
 //
+// build runs in a checkout at <sha> with nothing changed and its dependencies
+// installed (npm ci: this script imports them), and writes into <dir> everything
+// the draft release carries plus release.json, which names them and the draft's
+// title and notes. It needs the dsh named by package.json's godbot.verifiedDsh
+// and pnpm on PATH, as the tests do.
+//
 // promote --no-download checks the archive by the SHA-256 GitHub records for the
-// stored asset instead of downloading it: for the release tool's check before it
-// pushes the tag, after it downloaded and tested exactly those bytes. release.yml
-// runs promote with the download, and the readback after publishing reads the
-// archive in full. (The release tool looks for "[--before-tag] [--no-download]"
-// in the usage line above to know a commit's promote takes the flag.)
+// stored asset instead of downloading it: verify downloaded and tested exactly
+// those bytes, and the readback after publishing reads the archive in full. (The
+// release tool looks for "[--before-tag] [--no-download]" in the usage line above
+// to know a commit's promote takes the flag.)
 //
 // A failed check exits 1. A command that could not finish for another reason,
 // such as GitHub not answering or a download cut short, exits 75 (EX_TEMPFAIL):
 // the release tool runs such a check or readback again.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { assetName, createNet, downloadArchive, GITHUB_API, newer, newestRelease, sidecarDigest } from '../src/host/team-runtime/core/update-release.js'
 import { inspectArchive } from '../test/e2e/artifacts.mjs'
@@ -49,7 +57,89 @@ export function tagVersion(tag) {
   return TAG.exec(String(tag ?? ''))?.[1] ?? fail(`${tag} is not a version tag like v1.2.3`)
 }
 
-/** candidate.json for an archive candidate.yml packed from `commit`. */
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
+
+// A release builds the same on any machine: in CI's locale and time zone, whatever the release machine's are.
+export const BUILD_ENV = { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8', TZ: 'UTC' }
+
+/** What a release command runs, its output shown as it comes; tests pass their own. */
+const runStep = (file, args, { cwd, env } = {}) => {
+  console.error(`$ ${file} ${args.join(' ')}`)
+  execFileSync(file, args, { cwd, env: { ...process.env, ...BUILD_ENV, ...env }, stdio: ['ignore', 'inherit', 'inherit'] })
+}
+const readCommand = (file, args, { cwd } = {}) => execFileSync(file, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+
+/** A line for each file in the format of `shasum -a 256`, which .sha256 files and `shasum -c` use. */
+export const checksumLine = (name, bytes) => `${sha256(bytes)}  ${name}\n`
+
+/**
+ * Build the release candidate of `commit` in `cwd`, a checkout at that commit with
+ * nothing changed: a clean install, the committed build output checked against
+ * the sources, type checks and tests, then the packed plugin. Writes into `out`
+ * the archive and its .sha256, the Mac video encoder's sources and their
+ * checksums, candidate.json, and release.json: the draft release that carries
+ * them (tag, title, notes and the files in upload order). Answers release.json.
+ */
+export async function build({ commit, out, cwd = ROOT, run = runStep, read = readCommand, encoder = null, log = message => console.error(message) }) {
+  if (!COMMIT.test(String(commit ?? ''))) fail('build needs --commit with a full 40-character commit SHA')
+  if (!out) fail('build needs --out <dir>')
+  const head = read('git', ['rev-parse', 'HEAD'], { cwd })
+  if (head !== commit) fail(`This checkout is at ${head}, not ${commit}`)
+  const changed = () => read('git', ['status', '--porcelain'], { cwd })
+  if (changed()) fail('This checkout has local changes; a release is built from the commit alone')
+  const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
+  const { version } = pkg
+  const verifiedDsh = pkg.godbot?.verifiedDsh
+  const tool = (file, args) => { try { return read(file, args, { cwd }).split('\n')[0].trim() } catch { return null } }
+  const dsh = tool('dsh', ['--version'])
+  if (verifiedDsh && dsh !== verifiedDsh) fail(`The tests need dsh ${verifiedDsh} on PATH, not ${dsh ?? 'none'}: npm install -g @deepseek-ai/dsh@${verifiedDsh}`)
+  const pnpm = tool('pnpm', ['--version']) ?? fail('The tests need pnpm on PATH')
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out, { recursive: true, mode: 0o700 })
+
+  run('npm', ['ci', '--no-audit', '--no-fund'], { cwd })
+  run('npm', ['run', 'build'], { cwd })
+  const stale = changed()
+  if (stale) fail(`The committed build output is stale: run npm run build and commit the result\n${stale}`)
+  // The release machine shares Playwright's browser cache: leave other versions' browsers alone.
+  run('npx', ['--no-install', 'playwright-core', 'install', '--no-shell', 'chromium'], { cwd, env: { PLAYWRIGHT_SKIP_BROWSER_GC: '1' } })
+  run('npm', ['run', 'typecheck'], { cwd })
+  run('npm', ['test'], { cwd })
+
+  const name = assetName(NAME, version)
+  const archive = join(out, name)
+  run('npm', ['pack', '--pack-destination', out, '--silent'], { cwd })
+  if (!existsSync(archive) || statSync(archive).size === 0) fail(`npm pack wrote no ${name}`)
+  run(process.execPath, ['scripts/check-bundled-host-package.mjs', archive, '--require-encoder'], { cwd })
+  writeFileSync(archive + '.sha256', checksumLine(name, readFileSync(archive)))
+  // The bundled Mac video encoder is LGPL: its exact sources go out beside it.
+  const { encoderDirectory, encoderSources, verifyEncoderDistribution } = encoder ?? await import('../computer-host/bundled-encoder.js')
+  verifyEncoderDistribution(encoderDirectory, { sources: true })
+  const sourceNames = encoderSources.map(source => source.name)
+  let sums = ''
+  for (const source of sourceNames) {
+    copyFileSync(join(encoderDirectory, source), join(out, source))
+    sums += checksumLine(source, readFileSync(join(out, source)))
+  }
+  writeFileSync(join(out, 'godbot-mac-encoder-source.sha256'), sums)
+  const candidate = await describe(archive, { commit })
+  candidate.built = { ...candidate.built, by: 'godbot-release', dsh, pnpm }
+  writeFileSync(join(out, 'candidate.json'), JSON.stringify(candidate, null, 2) + '\n')
+  const release = {
+    tag: candidate.tag,
+    version,
+    title: `Godbot ${version}`,
+    prerelease: version.includes('-'),
+    notes: `The corresponding source for the bundled Mac video encoder is attached as ${sourceNames.map(item => '`' + item + '`').join(' and ')}. Their checksums are in \`godbot-mac-encoder-source.sha256\`.`,
+    generateNotes: true,
+    assets: [name, name + '.sha256', ...sourceNames, 'godbot-mac-encoder-source.sha256', 'candidate.json'],
+  }
+  writeFileSync(join(out, 'release.json'), JSON.stringify(release, null, 2) + '\n')
+  log(`Built ${name} ${candidate.archive.sha256} (Host build ${candidate.buildId}) from ${commit}`)
+  return release
+}
+
+/** candidate.json for an archive the release tool's `build` packed from `commit`. */
 export async function describe(file, { commit, runUrl = null }) {
   if (!COMMIT.test(String(commit ?? ''))) fail('describe needs --commit with a full 40-character commit SHA')
   const archive = await inspectArchive(file)
@@ -193,7 +283,7 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
   const releases = JSON.parse(gh(['api', `repos/${repo}/releases?per_page=100`]))
   if (!Array.isArray(releases)) fail('GitHub answered without a list of releases')
   const matching = releases.filter(item => item?.tag_name === tag)
-  if (matching.length === 0) fail(`There is no release candidate for ${tag}: run candidate.yml on its commit first`)
+  if (matching.length === 0) fail(`There is no release candidate for ${tag}: build one on its commit first (godbot-release candidate web)`)
   if (matching.length > 1) fail(`${matching.length} releases name ${tag}; delete the stale drafts first`)
   const [release] = matching
   const assetOf = name => (release.assets ?? []).find(item => item?.name === name) ?? fail(`The ${tag} release has no ${name}`)
@@ -328,6 +418,7 @@ function options(rest) {
     return parseArgs({ args: rest, allowPositionals: true, options: {
       commit: { type: 'string' }, 'run-url': { type: 'string' }, candidate: { type: 'string' }, rerun: { type: 'string', multiple: true },
       repo: { type: 'string' }, tag: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'before-tag': { type: 'boolean' }, 'no-download': { type: 'boolean' },
+      out: { type: 'string' },
     } })
   } catch (error) {
     fail(error.message)
@@ -340,6 +431,8 @@ export async function main(argv) {
   const print = value => process.stdout.write(JSON.stringify(value, null, 2) + '\n')
   const need = (value, flag) => value ?? fail(`${command} needs ${flag}`)
   switch (command) {
+    case 'build':
+      return print(await build({ commit: need(values.commit, '--commit'), out: resolve(need(values.out, '--out')) }))
     case 'describe':
       return print(await describe(need(positionals[0], '<tgz>'), { commit: values.commit, runUrl: values['run-url'] ?? null }))
     case 'verification':
@@ -351,7 +444,7 @@ export async function main(argv) {
     case 'readback':
       return print(await readback({ repo: need(values.repo, '--repo'), tag: need(values.tag, '--tag'), candidate: values.candidate ? readJson(values.candidate) : null, download: values['no-download'] !== true }))
     default:
-      fail('Use: describe | verification | promote | readback (see the top of scripts/release-candidate.mjs)')
+      fail('Use: build | describe | verification | promote | readback (see the top of scripts/release-candidate.mjs)')
   }
 }
 
