@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BACKGROUND_ROLE, HISTORY_TIMEOUT_MS, MESSAGE_INLINE_MAX, REPLY_KIND, SOURCE_KIND, STEER_CUT, isBotGoalSource } from './constants.js'
+import { HISTORY_TIMEOUT_MS, MESSAGE_INLINE_MAX, REPLY_KIND, SOURCE_KIND, STEER_CUT, isBotGoalSource } from './constants.js'
 import { replaceFile } from './files.js'
 import { answerSender, cutOffText, failureLine, turnFailure } from './turns.js'
 import { textOf } from './text.js'
@@ -394,11 +394,8 @@ export function install(rt) {
           update(id, record => record && { ...record, goalId: source.goalId })
           break
         }
-        if (source?.role === BACKGROUND_ROLE) {
-          // An unsolicited native result has no prompt to continue.
-          update(id, () => undefined)
-          break
-        }
+        // A native background notification can open a turn that keeps working.
+        // Retain its note until turn/end so a restart can resume the native session.
         if (source?.kind !== SOURCE_KIND && !inputKinds.has(source?.kind)) break
         // turns.js, installed earlier, has already claimed the turn's trigger.
         const { info, joined } = rt.live.get(id) ?? {}

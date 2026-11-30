@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { SOURCE_KIND } from '../../src/host/team-runtime/core/constants.js'
+import { BACKGROUND_ROLE, SOURCE_KIND } from '../../src/host/team-runtime/core/constants.js'
 import { install, staleNudge } from '../../src/host/team-runtime/core/resume.js'
 
 // resume.js with nothing but its journal: deliveries are noted, turns claim and end them.
@@ -20,6 +20,7 @@ async function journal(t) {
     ctx, home, readOnly: () => undefined, warn() {}, noteFailure() {},
     deliver: async args => { sent.push(args) },
     isBotSession: () => true, chatOf: id => id, botOf: id => ({ id }), live: new Map(),
+    groupOwners: new Map(), chatOwners: new Map(),
   }
   install(rt)
   // The journal writes in the background: let it finish before its folder goes.
@@ -36,7 +37,7 @@ async function journal(t) {
     await rt.flushRestartNotes()
     return JSON.parse(await readFile(join(home, 'inflight.json'), 'utf8')).queued
   }
-  return { rt, claim, end, saved, sent }
+  return { rt, claim, end, saved, sent, emit }
 }
 
 const nudge = { toId: 'bot', sessionId: 'part', role: 'resume', resumeOf: 'part:3', exchangeId: 'nudge', text: 'Picking up after a restart' }
@@ -72,6 +73,24 @@ test('only the turn that claimed a delivery settles it', async t => {
   assert.deepEqual(rt.unreadOf('part').map(args => args.exchangeId), ['nudge', 'request'])
   end('part', 4, { kind: 'aborted', reason: { kind: 'user' } })
   assert.deepEqual(rt.unreadOf('part').map(args => args.exchangeId), ['request'])
+})
+
+test('a native background turn keeps its recovery note until it finishes or is stopped', async t => {
+  const { rt, emit, end } = await journal(t)
+  for (const [id, reason, recoverable] of [
+    ['restart', { kind: 'aborted', reason: { kind: 'disposed' } }, true],
+    ['finished', { kind: 'completed' }, false],
+    ['stopped', { kind: 'aborted', reason: { kind: 'user' } }, false],
+  ]) {
+    emit('session/event', { id }, { type: 'turn/start', data: { turn: 4 } })
+    emit('session/event', { id }, { type: 'user/message', data: { source: { kind: SOURCE_KIND, role: BACKGROUND_ROLE, background: id } } })
+    assert.deepEqual(rt.restartTurnContext(id, 4), {}, id + ' has a note while running')
+    end(id, 4, reason)
+    assert.deepEqual(rt.restartTurnContext(id, 4), recoverable ? {} : undefined)
+  }
+  await rt.flushRestartNotes()
+  const saved = JSON.parse(await readFile(join(rt.home, 'inflight.json'), 'utf8'))
+  assert.deepEqual(Object.keys(saved.turns), ['restart'])
 })
 
 test('a start drops nudges a later turn left behind and sends a fresh one', async t => {

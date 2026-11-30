@@ -16,6 +16,8 @@ import { member } from '../tickets.mjs'
 async function checkForcedRestart(context, host, next, install) {
   const { candidate, scratch, note } = context
   const fixture = new URL('../../external/fixtures/fake-claude-turns.mjs', import.meta.url)
+  const backgroundLog = join(scratch, 'restart-background.jsonl')
+  await writeFile(backgroundLog, '')
   await writeFile(join(host.bin, 'claude'), `#!/usr/bin/env node
 process.env.GODBOT_E2E_RESTART_DIR = ${JSON.stringify(scratch)};
 if (process.argv.includes('--version')) console.log('2.1.331 fixture');
@@ -54,6 +56,23 @@ else await import(${JSON.stringify(fixture.href)});
   const answersPath = join(scratch, 'answered.jsonl')
   const answer = JSON.parse((await readFile(answersPath, 'utf8')).trim())
   assert.equal(answer.selected, 'Proceed')
+
+  const backgroundBot = await member(host, 'Claude Background Restart Fixture', 'local-claude-code/default')
+  const backgroundPart = (await host.bot('state')).bots.find(row => row.id === backgroundBot.id).sessionId ?? backgroundBot.id
+  const backgroundChat = async () => (await host.bot('chat', { botId: backgroundBot.id, sessionId: backgroundPart, inlineTools: true, turnStatuses: true })).items
+  await until(async () => (await backgroundChat()).some(item => item.kind === 'bot')
+    && !(await host.bot('state')).partsRunning?.[backgroundPart], 'the background test Bot completed its setup greeting')
+  await host.bot('send', { sessionId: backgroundPart, text: 'UPDATE-RESTART-BACKGROUND' })
+  const backgroundTool = await until(async () => (await backgroundChat()).find(item => item.kind === 'tool' && item.turn
+    && item.name === 'Bash' && item.status === 'completed'), 'Claude performed a check in its own background turn')
+  const { records } = await host.rpc('session/events', {
+    request: { address: { kind: 'session', sessionId: backgroundPart }, maxMessages: 60 },
+  })
+  const events = records.map(record => record.event)
+  const backgroundInput = events.findLast(event => event.type === 'user/message' && event.data.source?.role === 'background')
+  assert.ok(backgroundInput, 'the native background turn opened by itself')
+  assert.equal(events.findLast(event => event.type === 'turn/start' && event.seq < backgroundInput.seq)?.data.turn, backgroundTool.turn)
+
   await openSettingsPage(host, /^(关于 Godbot|About Godbot)$/u)
   await page.getByRole('list', { name: /^(重启 DSH 会影响的任务|Work affected by restarting DSH)$/u })
     .getByText(/Turn \d+ in progress|第 \d+ 轮进行中/u).first().waitFor()
@@ -94,6 +113,27 @@ else await import(${JSON.stringify(fixture.href)});
   await page.getByText(new RegExp(`Continued in turn ${resumed.restart.turn}|已在第 ${resumed.restart.turn} 轮继续`, 'u')).waitFor()
   await host.capture('update-continued-turn')
   note('update-forced-restart', { originalTurn: tool.turn, continuedTurn: resumed.restart.turn, questionAnswerOnce: true, nativeSessionKept: true, toolReceiptKept: true })
+
+  const backgroundRestart = await until(async () => {
+    const items = await backgroundChat()
+    const original = items.find(item => item.kind === 'turn-status' && item.turn === backgroundTool.turn)
+    if (original?.restart?.phase === 'retry') return original
+    return original?.restart?.phase === 'resumed' && items.some(item => item.text === 'Resumed work from the background task.') && original
+  }, 'the background turn resumed without a user prompt', 35_000)
+  assert.equal(backgroundRestart.cause, 'update-restart')
+  assert.equal(backgroundRestart.restart.phase, 'resumed', 'a native background turn must resume automatically')
+  assert.ok(backgroundRestart.restart.turn > backgroundTool.turn)
+  const backgroundRuns = (await readFile(backgroundLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+  assert.ok(backgroundRuns[0].sessionId)
+  assert.deepEqual(backgroundRuns, [
+    { sessionId: backgroundRuns[0].sessionId, event: 'started' },
+    { sessionId: backgroundRuns[0].sessionId, event: 'continued' },
+  ])
+  const backgroundItems = await backgroundChat()
+  assert.equal(backgroundItems.filter(item => item.toolId === backgroundTool.toolId && item.status === 'completed').length, 1)
+  assert.equal(backgroundItems.filter(item => item.text === 'Resumed work from the background task.').length, 1)
+  note('update-forced-background-restart', { originalTurn: backgroundTool.turn, continuedTurn: backgroundRestart.restart.turn, nativeSessionKept: true, toolReceiptKept: true, continuations: 1 })
+
   await withAndroidBotChat(context, host, bot, async ui => {
     const turn = resumed.restart.turn
     await ui.waitFor(nodes => ui.find(nodes, `Interrupted by an update restart. Continued in turn ${turn}.`,

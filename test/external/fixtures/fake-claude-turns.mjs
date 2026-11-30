@@ -112,10 +112,27 @@ function control(message) {
   answer({})
 }
 
+function restartTool(command) {
+  const tool = 'toolu_' + randomUUID()
+  send({ type: 'assistant', message: { id: 'msg_' + randomUUID(), stop_reason: 'tool_use', content: [
+    { type: 'tool_use', id: tool, name: 'Bash', input: { command } },
+  ] } })
+  send({ type: 'user', message: { content: [
+    { type: 'tool_result', tool_use_id: tool, is_error: false, content: 'Fixture completed the check.' },
+  ] } })
+}
+
 async function updateRestartFixture(text) {
   const dir = process.env.GODBOT_E2E_RESTART_DIR
   if (!dir) return false
   if (text.includes('DeepSeek Harness restarted while you were working on this')) {
+    const backgroundLog = join(dir, 'restart-background.jsonl')
+    const background = (await readFile(backgroundLog, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
+    if (background.some(row => row.sessionId === sessionId && row.event === 'started')) {
+      await appendFile(backgroundLog, JSON.stringify({ sessionId, event: 'continued' }) + '\n')
+      await say('Resumed work from the background task.')
+      return true
+    }
     const entries = (await readFile(join(dir, 'answered.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
     const original = entries.find(row => row.sessionId === sessionId)
     await appendFile(join(dir, 'continued.jsonl'), JSON.stringify({ sessionId }) + '\n')
@@ -125,14 +142,16 @@ async function updateRestartFixture(text) {
   if (text.includes('answer_to_pending_question') && text.includes('Restart fixture choice')) {
     const selected = /"selected"\s*:\s*\["Proceed"\]/u.test(text) ? 'Proceed' : null
     await appendFile(join(dir, 'answered.jsonl'), JSON.stringify({ sessionId, selected }) + '\n')
-    const tool = 'toolu_' + randomUUID()
-    send({ type: 'assistant', message: { id: 'msg_' + randomUUID(), stop_reason: 'tool_use', content: [
-      { type: 'tool_use', id: tool, name: 'Bash', input: { command: 'fixture-check-before-restart' } },
-    ] } })
-    send({ type: 'user', message: { content: [
-      { type: 'tool_result', tool_use_id: tool, is_error: false, content: 'Fixture completed the check.' },
-    ] } })
+    restartTool('fixture-check-before-restart')
     await delay(60_000)
+    return true
+  }
+  if (text.includes('UPDATE-RESTART-BACKGROUND')) {
+    await say('started a background task')
+    setTimeout(() => {
+      wakeups.push({ text: 'Checking the finished background task.', holdForRestart: true })
+      void pump()
+    }, 300)
     return true
   }
   if (!text.includes('UPDATE-RESTART-ASK')) return false
@@ -222,11 +241,16 @@ async function turnFor({ uuid, text }) {
   lifecycle(uuid, 'completed')
 }
 
-async function wakeupFor({ text, pause = 0, notified = false }) {
+async function wakeupFor({ text, pause = 0, notified = false, holdForRestart = false }) {
   if (!notified) notification('Background command finished')
   init()
   requesting()
   await say(text, pause)
+  if (holdForRestart) {
+    await appendFile(join(process.env.GODBOT_E2E_RESTART_DIR, 'restart-background.jsonl'), JSON.stringify({ sessionId, event: 'started' }) + '\n')
+    restartTool('fixture-check-background-before-restart')
+    await delay(60_000)
+  }
   result({ origin: { kind: 'task-notification', producer: 'session-task' } })
 }
 
