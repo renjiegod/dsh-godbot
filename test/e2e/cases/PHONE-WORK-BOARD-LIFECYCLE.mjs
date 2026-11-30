@@ -125,9 +125,9 @@ export default async function check(context) {
     ui.shell('am force-stop ' + ui.PACKAGE)
     ui.launch()
     await tap('open the team after restarting Android', 'Open team list', '打开团队列表')
-    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.clickable && node.desc.startsWith(bot.name + ','))
-      ?? nodes.find(node => node.text === bot.name), 'reopen the same Android chat'))
-    ui.tap(await ui.waitFor(fromAndroidTool, 'saved work_open card link after restarting Android'))
+    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.clickable && node.desc === bot.name), 'reopen the same Android chat from the team list'))
+    ui.tap(await ui.waitFor(nodes => !ui.find(nodes, 'Close team list', '关闭团队列表') && fromAndroidTool(nodes),
+      'saved work_open card link after restarting Android'))
     await ui.waitFor(nodes => ui.find(nodes, /Revised result: both sample receipts match/), 'saved work_open link reopens the accepted card')
     await detail.getByText(/Accepted|已验收/).first().waitFor()
     await writeFile(join(context.reportDir, 'android-lifecycle-accepted.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
@@ -143,9 +143,12 @@ export default async function check(context) {
     assert.ok(newerChat.items.every(item => item.kind !== 'user' || item.text !== prompt))
     const hostId = new URL(pairing.uri).searchParams.get('host')
     ui.openUrl('godbot://work/' + first.id + '/comment/' + comment.id + '?host=' + encodeURIComponent(hostId))
-    await ui.waitFor(nodes => ui.find(nodes, milestone), 'the original milestone is still in the discussion')
     const openExecution = /^(Open execution conversation|打开执行会话)$/
-    await tap('open the original Bot conversation from a milestone', openExecution)
+    ui.tap(await ui.waitFor(nodes => {
+      const progress = ui.find(nodes, milestone)
+      return progress && nodes.find(node => node.clickable && openExecution.test(node.desc)
+        && node.bounds.y1 >= progress.bounds.y2)
+    }, 'the execution link below the original milestone'))
     await ui.waitFor(nodes => ui.find(nodes, prompt), 'the Android link opens the executing conversation')
     assert.equal((await host.bot('chat', { botId: bot.id })).sessionId, newSession)
     await writeFile(join(context.reportDir, 'android-board-original-conversation.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
