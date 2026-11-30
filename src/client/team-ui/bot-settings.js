@@ -186,11 +186,46 @@ export function BotAvatarControl({ bot, actions, run, children }) {
     editorShown ? h(AvatarEditor, { bot, actions, run, onClose: closeEditor, leaving: editorLeaving }) : null)
 }
 
+function BotSkillsCard({ bot, readOnly, actions, run }) {
+  const [skills, setSkills] = useState(null)
+  const [request, refresh] = useState(0)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let current = true
+    actions.botSkills(bot.id).then(items => {
+      if (current) setSkills(items)
+    }, () => {
+      if (current) setSkills(false)
+    })
+    return () => { current = false }
+  }, [actions, bot.id, request])
+  const change = async (name, enabled) => {
+    setSaving(true)
+    try { await run(actions.setBotSkill(bot.id, name, enabled)) }
+    finally { setSaving(false) }
+  }
+  const hint = skills === null ? t('Loading…') : skills === false ? t('Could not load personal skills.')
+    : skills.length === 0 ? t('Ask this Bot to save a personal skill, or add a SKILL.md on the host.') : null
+  return h(Card, { title: t('Personal skills') },
+    hint ? h('div', { className: 'bt-set-row' }, h('span', { className: 'bt-set-hint', role: skills === false ? 'alert' : 'status' }, hint)) : null,
+    Array.isArray(skills) ? skills.map(skill => h(SwitchRow, {
+      key: skill.name, label: skill.name, hint: skill.description,
+      on: !bot.disabledSkills.includes(skill.name), disabled: Boolean(readOnly || saving),
+      onChange: enabled => void change(skill.name, enabled),
+    })) : null,
+    h('button', {
+      className: 'bt-set-row bt-bs-row', type: 'button', disabled: skills === null || saving,
+      onClick: () => { setSkills(null); refresh(value => value + 1) },
+    }, h('span', { className: 'bt-bs-label' }, t('Refresh skills'))))
+}
+
 export function BotRuntimeSettings({ bot, roster, actions, run }) {
   return [
     actions.godbot.sandboxBinding(bot, roster, actions),
     h(RunModeCard, { key: 'run-mode', bot, roster, actions, run, Card }),
     h(BotFailoverSettings, { key: 'failover', bot, roster, actions, Card, Row }),
+    Array.isArray(bot.disabledSkills)
+      ? h(BotSkillsCard, { key: 'skills-' + bot.id, bot, readOnly: roster.readOnly, actions, run }) : null,
     h(BotCapabilitiesCard, { key: 'capabilities', bot, roster, actions, run, Card, SwitchRow }),
   ]
 }
