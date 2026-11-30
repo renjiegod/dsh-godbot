@@ -42164,7 +42164,7 @@ function showsDshRow(dsh, app) {
 }
 
 // package.json
-var version = "0.2.63";
+var version = "0.2.64";
 
 // src/client/team-ui/about.js
 var import_react41 = require("react");
