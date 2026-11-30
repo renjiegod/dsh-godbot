@@ -22,6 +22,7 @@ import { serviceOf } from './core/services.js'
 import { FAILOVER_NATIVE } from './core/failover.js'
 import { splitRef } from './core/text.js'
 import { output } from './core/tools.js'
+import { BOT_SKILLS_CONTEXT } from './core/bot-skills.js'
 import { LocalAgentAdapter, DEFAULT_CONTEXT_WINDOW, nativeInputModalities } from './core/local-agents/adapter.js'
 import { AcpEngine, ownToolCall } from './core/local-agents/acp.js'
 import { CodexEngine } from './core/local-agents/codex.js'
@@ -40,7 +41,7 @@ const isLocalAgentRoute = route => isBaseLocalRoute(route) || Boolean(sandboxRou
 // instructions only. Contexts: the working folder and Godbot's own, plus the
 // memory, which leaves the instructions for the runtime context.
 const LOCAL_AGENT_SECTIONS = new Set(['bot-identity'])
-const LOCAL_AGENT_CONTEXTS = new Set(['working-directory:current', 'godbot-learning'])
+const LOCAL_AGENT_CONTEXTS = new Set(['working-directory:current', 'godbot-learning', BOT_SKILLS_CONTEXT])
 const MEMORY_SECTION = 'bot-memory'
 export const MEMORY_CONTEXT = 'godbot-memory'
 

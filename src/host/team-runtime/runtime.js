@@ -45,6 +45,7 @@ import * as computer from './core/computer/index.js'
 import * as secrets from './core/secrets.js'
 import * as connectors from './connector-tools.js'
 import * as capabilities from './core/capabilities.js'
+import * as botSkills from './core/bot-skills.js'
 import * as components from './core/components.js'
 import * as learningObserver from './core/learning.js'
 import * as schedules from './core/schedules.js'
@@ -76,7 +77,7 @@ export { name, inject } from './core/entry.js'
 // call before the hooks of tools do, so a closed call never reaches a card they show.
 const memory = sandboxPrivacy.sandboxAwareObserver(memoryObserver)
 const learning = sandboxPrivacy.sandboxAwareObserver(learningObserver)
-const MODULES = [diagnostics, store, ledger, models, sandboxPrivacy, providers, permissions, governance, turns, failover, steer, handoffs, requests, delivery, inbox, conversationRouting, roster, folders, privacy, agents, prompt, timeContext, tools, chatIndex, groups, goals, agentCommands, tasks, approvals, resume, memory, parts, botGoals, changes, images, avatarLibrary, secrets, connectors, capabilities, components, learning, schedules, browser, browserPlugins, computer, usage, update, dshUpdate, thinking, mobile, feed, phone, im, channel, remote, officeSkills, goalSkills, executionHistory, localAgents, remoteAgents, roomRouting]
+const MODULES = [diagnostics, store, ledger, models, sandboxPrivacy, providers, permissions, governance, turns, failover, steer, handoffs, requests, delivery, inbox, conversationRouting, roster, folders, privacy, agents, prompt, timeContext, tools, chatIndex, groups, goals, agentCommands, tasks, approvals, resume, memory, parts, botGoals, changes, images, avatarLibrary, secrets, connectors, capabilities, botSkills, components, learning, schedules, browser, browserPlugins, computer, usage, update, dshUpdate, thinking, mobile, feed, phone, im, channel, remote, officeSkills, goalSkills, executionHistory, localAgents, remoteAgents, roomRouting]
 
 export function apply(ctx, config = {}) {
   createRuntime(ctx, config)

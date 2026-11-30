@@ -5,6 +5,7 @@
 // a shell can still reach any file the account can (see docs/plans).
 import { join, resolve } from 'node:path'
 import { within } from './core/folders.js'
+import { botSkillsDirectory } from './core/bot-skills.js'
 import { unquote } from './core/text.js'
 import { openSessions } from './core/threads.js'
 
@@ -64,6 +65,7 @@ export function install(rt) {
   const regionsOf = async bot => (await Promise.all([
     bot.workDir,
     join(rt.home, 'memory', 'bots', bot.id),
+    botSkillsDirectory(rt.home, bot.id),
     join(rt.home, 'browser-profiles', bot.id),
     join(rt.home, 'browser-downloads', bot.id),
     join(rt.home, 'side', `${bot.id}.json`),
