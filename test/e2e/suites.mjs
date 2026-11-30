@@ -28,3 +28,14 @@ export const suites = { release, all, 'live-connectors': connectorCases, 'live-r
 
 // Cases that cannot run without a godbot-relay binary (GODBOT_RELAY_BIN).
 export const needsRelay = id => id.startsWith('PHONE') || id === 'REMOTE-COMPUTERS' || id === 'BUNDLED-COMPUTER-HOST'
+
+// The release cases that take longest (about 30-115 s each on an M-series Mac in
+// 0.2.60), longest first. When cases run side by side (scripts/e2e.mjs --jobs)
+// these start first, so none of them starts last and stretches the run; the rest
+// keep the suite order.
+export const longestFirst = ['UPDATE', 'WORK-BOARD', 'NEW-SESSION', 'BACKGROUND-REPLY', 'E13', 'BOT-FAILOVER-SECTIONS', 'WORKSPACE-CAPABILITIES', 'E0', 'E12', 'E1']
+
+// Suites whose cases may run side by side: every case is its own Host (its own
+// directory, DSH home, port, model fixture and browser context). The live suites
+// share real accounts and devices and run one case at a time.
+export const sideBySide = new Set(['release', 'all'])

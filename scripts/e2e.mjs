@@ -6,19 +6,22 @@ import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '../test/e2e/artifacts.mjs'
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
-import { all, androidCases, connectorCases, live, needsRelay, routineFiles, suites } from '../test/e2e/suites.mjs'
+import { all, androidCases, connectorCases, live, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
 
-import { completedPrefix } from '../test/e2e/release-checkpoint.mjs'
+import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
 const usage = 'node scripts/e2e.mjs [--case E0|--suite release|all|live-connectors|live-routines] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
-  '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>]\n\n' +
+  '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
-  '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report'
+  '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
+  '--jobs n      run up to n cases side by side, each in its own Host (release and all suites only; the release\n' +
+  '              suite runs 4 unless --jobs or GODBOT_E2E_JOBS says otherwise, every other run one at a time)'
 
 const { values } = parseArgs({ options: {
   case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' },
   previous: { type: 'string' }, 'resume-from': { type: 'string' }, 'report-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' },
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
+  jobs: { type: 'string' },
 } })
 if (values.help) {
   console.log(usage)
@@ -41,6 +44,14 @@ if (values.help) {
   const cases = values.case ? [values.case] : suites[values.suite ?? 'release']
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
+  const suite = values.case ? null : values.suite ?? 'release'
+  // Side by side only where every case is its own Host; GODBOT_E2E_JOBS changes the
+  // release suite's default (1 runs it one case at a time again).
+  const parallel = suite !== null && sideBySide.has(suite)
+  const jobsText = values.jobs ?? (suite === 'release' ? process.env.GODBOT_E2E_JOBS || undefined : undefined)
+  const jobs = jobsText === undefined ? (suite === 'release' ? 4 : 1) : Number(jobsText)
+  if (!Number.isInteger(jobs) || jobs < 1 || jobs > 8) throw new Error('--jobs takes a whole number from 1 to 8')
+  if (jobs > 1 && !parallel) throw new Error('--jobs: only the release and all suites run cases side by side; live cases share real accounts and devices')
   const allowSkip = [...new Set(values['allow-skip'] ?? [])]
   const waiverReason = values['waiver-reason']?.trim() ?? ''
   if (allowSkip.length && !values.strict) throw new Error('--allow-skip only applies with --strict')
@@ -48,7 +59,6 @@ if (values.help) {
   for (const id of allowSkip) if (!cases.includes(id)) throw new Error('--allow-skip names a case this run does not include: ' + id)
   const reportDir = values['report-dir'] ? resolve(values['report-dir']) : await mkdtemp(join(tmpdir(), 'godbot-e2e-report-'))
   await mkdir(reportDir, { recursive: true, mode: 0o700 })
-  const suite = values.case ? null : values.suite ?? 'release'
   const strictRelease = suite === 'release' && values.strict === true
   const sourceReport = values['resume-from'] && resolve(values['resume-from'])
   if (sourceReport && (!strictRelease || !values.artifact || !values.previous || !values['report-dir'])) {
@@ -58,7 +68,7 @@ if (values.help) {
   const scratch = await mkdtemp(join(tmpdir(), 'godbot-e2e-'))
   const report = { startedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     platform: process.platform + '-' + process.arch, versions: installedVersions(), cases: cases.map(id => ({ id, status: 'not-run', evidence: [] })),
-    suite, ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
+    suite, ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
     level: values.case === 'SANDBOX-SETUP' ? 'packaged DSH Web / browser / disposable Lima guest and provider CLI'
       : androidCases.includes(values.case) ? 'packaged Android app / emulator / relay / packaged DSH Web / fixture agents'
       : cases.some(id => live.includes(id)) ? 'packaged DSH Web / browser / authenticated native CLI / local test application' : 'packaged DSH Web / browser / fixture models' }
@@ -68,7 +78,11 @@ if (values.help) {
     report.relay = { version }
     if (strictRelease && existsSync(process.env.GODBOT_RELAY_BIN)) report.relay.sha256 = sha256(await readFile(process.env.GODBOT_RELAY_BIN))
   }
-  await saveEvidence(reportDir, 'report.json', report)
+  // Cases side by side all report here: one write at a time, each of the report as it
+  // stands then, so the file on disk never goes back to an older state.
+  let saving = Promise.resolve()
+  const save = () => (saving = saving.catch(() => {}).then(() => saveEvidence(reportDir, 'report.json', report)))
+  await save()
   let browser
   let interrupted = false
   const interrupt = () => {
@@ -92,20 +106,22 @@ if (values.help) {
     report.browser = { engine: browser.browserType().name(), version: browser.version(), source: launch.source }
     console.log('Browser: ' + report.browser.engine + ' ' + report.browser.version + ' (' + launch.source + ')')
 
-    let reused = 0
+    const reused = new Set()
     if (sourceReport) {
       const prior = JSON.parse(await readFile(sourceReport, 'utf8'))
-      const prefix = completedPrefix(report, prior, candidate.clientSha256)
-      reused = prefix.length
-      if (reused) {
+      const kept = completedCases(report, prior, candidate.clientSha256)
+      if (kept.length) {
         report.continuedAt = report.startedAt
         report.startedAt = prior.startedAt
-        report.resumedFrom = { report: relative(reportDir, sourceReport), cases: prefix.map(row => row.id) }
-        report.cases.splice(0, reused, ...prefix)
+        report.resumedFrom = { report: relative(reportDir, sourceReport), cases: kept.map(row => row.id) }
+        for (const row of kept) {
+          report.cases[report.cases.findIndex(item => item.id === row.id)] = row
+          reused.add(row.id)
+        }
       }
-      console.log('Continuing with ' + reused + ' previously passed release cases and ' + (cases.length - reused) + ' to run')
+      console.log('Continuing with ' + reused.size + ' previously passed release cases and ' + (cases.length - reused.size) + ' to run')
     }
-    await saveEvidence(reportDir, 'report.json', report)
+    await save()
 
     // One run of a scenario. Each attempt gets its own evidence folder: the first
     // keeps the case's name, a retry adds .attempt-<n>, so a failure is never
@@ -124,12 +140,17 @@ if (values.help) {
         console.log('Running ' + id + (number > 1 ? ' (attempt ' + number + ')' : ''))
         const check = (await import(file)).default
         if (typeof check !== 'function') throw new Error('Missing case implementation')
+        // The case's own files (fixture registries, audit logs, relay credentials) go in
+        // a folder of this attempt: a retry starts clean instead of finding the files
+        // of the attempt before, and cases side by side never share one. Hosts stay in
+        // the suite scratch, where installs are cloned between siblings.
+        const own = await mkdtemp(join(scratch, 'case-' + id + '-'))
         const makeHost = async (options = {}) => {
           const host = await createHost({ scratch, browser, reportDir: dir, note }, options)
           hosts.push(host)
           return host
         }
-        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch, note, scenario: id })
+        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id })
         if (!evidence.some(item => item.event === 'started' && item.buildId === candidate.buildId && item.clientSha256 === candidate.clientSha256)) {
           throw new Error('Scenario did not load the candidate Host and browser client')
         }
@@ -137,7 +158,7 @@ if (values.help) {
       } catch (error) {
         record.status = interrupted ? 'interrupted' : error instanceof EnvironmentError ? 'environment-failure' : 'failed'
         record.reason = redact(error.stack ?? error)
-        console.error(record.reason)
+        console.error(id + ': ' + record.reason)
         for (const [index, host] of hosts.entries()) await host.capture('failure-' + index).catch(() => {})
       } finally {
         for (const host of hosts.reverse()) {
@@ -152,12 +173,12 @@ if (values.help) {
         // Passed only after an earlier attempt failed: the report says so.
         if (row.attempts.length > 1) row.flaky = row.status === 'passed'
         console.log(id + ' ' + row.status + (number > 1 ? ' (attempt ' + number + ')' : ''))
-        await saveEvidence(reportDir, 'report.json', report)
+        await save()
       }
     }
 
-    for (const row of report.cases.slice(reused)) {
-      if (interrupted) break
+    // A case with all its attempts: they run one after another on the same worker.
+    const runCase = async row => {
       const { id } = row
       const scenarioFile = connectorCases.includes(id) ? 'live-connectors.mjs' : (routineFiles[id] ?? 'cases/' + id + '.mjs')
       const file = new URL('../test/e2e/' + scenarioFile, import.meta.url)
@@ -174,8 +195,8 @@ if (values.help) {
         row.reason = skip.reason
         console.log(skip.reason)
         console.log(id + ' ' + row.status)
-        await saveEvidence(reportDir, 'report.json', report)
-        continue
+        await save()
+        return
       }
       row.attempts = []
       for (let number = 1; ; number++) {
@@ -184,6 +205,21 @@ if (values.help) {
         console.log('Running ' + id + ' again on the same archive (' + (number + 1) + ' of ' + (retries + 1) + ')')
       }
     }
+
+    // Up to `jobs` cases at a time, the longest first; each worker takes the next case
+    // when its own is done. After an interruption or a broken run no worker starts
+    // another case, and the run ends once the cases already running have.
+    const pending = report.cases.filter(row => !reused.has(row.id))
+    const queue = [...longestFirst.map(id => pending.find(row => row.id === id)).filter(Boolean), ...pending.filter(row => !longestFirst.includes(row.id))]
+    let broken
+    const worker = async () => {
+      while (!interrupted && !broken && queue.length) {
+        try { await runCase(queue.shift()) } catch (error) { broken ??= error }
+      }
+    }
+    if (jobs > 1) console.log('Running up to ' + jobs + ' cases side by side')
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, queue.length)) }, worker))
+    if (broken) throw broken
   } catch (error) {
     report.environmentFailure = redact(error.stack ?? error)
     for (const row of report.cases) if (row.status === 'not-run' && !row.reason) row.reason = 'Setup failed before this scenario could run'
@@ -197,7 +233,7 @@ if (values.help) {
     const waived = new Set(report.waived.map(item => item.id))
     const blocking = report.cases.filter(row => row.status !== 'passed' && !(row.status === 'skipped' && (!report.strict || waived.has(row.id))))
     report.result = interrupted ? 'interrupted' : report.environmentFailure || blocking.length || report.cases.length !== cases.length ? 'failed' : 'passed'
-    await saveEvidence(reportDir, 'report.json', report)
+    await save()
     const count = status => report.cases.filter(row => row.status === status).length
     console.log('Godbot E2E: ' + report.result + ' (' + count('passed') + ' passed, ' + count('failed') + ' failed, ' +
       count('environment-failure') + ' environment failures, ' + count('skipped') + ' skipped, ' + count('not-run') + ' not run)' + (report.strict ? ', strict' : ''))

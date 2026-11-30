@@ -486,6 +486,7 @@ npm pack --dry-run
 | `npm test` | 单元与集成测试 |
 | `npm run test:e2e` | 浏览器端到端测试，默认 `release` 套件；可加 `--artifact <tgz>` 测试指定安装包 |
 | `npm run test:e2e -- --suite release --strict --retries 1 --artifact <tgz>` | 发布结论用的严格模式：跳过的用例算未通过，除非用 `--allow-skip <用例> --waiver-reason <原因>` 写明；失败的用例在同一安装包上重跑，每次结果都留在报告里（重跑的证据放在 `<用例>.attempt-<n>`） |
+| `npm run test:e2e -- --suite release --jobs <1-8>` | 同时跑几个用例。每个用例有自己的 Host：目录、DSH home、端口、模型 fixture 和浏览器 context 都是独立的。`release` 套件默认 4 个，可用 `--jobs` 或环境变量 `GODBOT_E2E_JOBS` 改，设成 1 就恢复逐个跑；最长的几个用例先开始跑。只有 `release` 和 `all` 套件能并行，live 套件共用真实账号，仍然逐个跑。中断后用 `--resume-from` 接着跑时，所有已通过的用例都会保留，不要求它们按顺序连在一起 |
 | `npm run test:e2e -- --case UPGRADE-PREVIOUS --previous <tgz>` | 从上一公开版升级：先装指定的旧版安装包，建 Bot、会话和看板任务，再升级到当前构建，检查 Bot、会话和任务都保留，升级后能接新任务，重启后仍在。发版工具传入最新的已发布安装包；未传 `--previous` 时记为 `skipped` |
 | `npm run test:e2e -- --case E12` | 0.1.0 迁移测试：用仓库里的 0.1.0 基线提交构建旧版并升级，两套名册切换为一套后只保留 Bot 的数据。仓库中没有该提交时记为 `skipped` |
 | `npm run test:e2e -- --case UPDATE` | 自动更新：从本机模拟的发布列表下载、校验新版本，经 DSH 插件管理器安装，重启后运行新版本 |
