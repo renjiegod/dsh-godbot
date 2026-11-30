@@ -140,12 +140,17 @@ if (values.help) {
         console.log('Running ' + id + (number > 1 ? ' (attempt ' + number + ')' : ''))
         const check = (await import(file)).default
         if (typeof check !== 'function') throw new Error('Missing case implementation')
+        // The case's own files (fixture registries, audit logs, relay credentials) go in
+        // a folder of this attempt: a retry starts clean instead of finding the files
+        // of the attempt before, and cases side by side never share one. Hosts stay in
+        // the suite scratch, where installs are cloned between siblings.
+        const own = await mkdtemp(join(scratch, 'case-' + id + '-'))
         const makeHost = async (options = {}) => {
           const host = await createHost({ scratch, browser, reportDir: dir, note }, options)
           hosts.push(host)
           return host
         }
-        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch, note, scenario: id })
+        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id })
         if (!evidence.some(item => item.event === 'started' && item.buildId === candidate.buildId && item.clientSha256 === candidate.clientSha256)) {
           throw new Error('Scenario did not load the candidate Host and browser client')
         }
