@@ -417,7 +417,9 @@ func copyTables(ctx context.Context, db *sql.DB, attached string, tables []strin
 		return nil, err
 	}
 	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS src", "file:"+attached+"?mode=ro"); err != nil {
+	// immutable: the snapshot copy is complete (folded, preflight checked) and must
+	// not grow -wal/-shm files while it is read.
+	if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS src", snapshotDSN(attached)); err != nil {
 		return nil, err
 	}
 	defer conn.ExecContext(context.Background(), "DETACH DATABASE src")

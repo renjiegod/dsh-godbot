@@ -181,6 +181,11 @@ func copyFile(from, to string) (ManifestFile, error) {
 			return ManifestFile{}, err
 		}
 	}
+	// The copy is the snapshot's own: writable by its owner only, whatever the
+	// source's mode (a clone keeps it, and a read-only copy could not be folded).
+	if err := os.Chmod(to, 0o600); err != nil {
+		return ManifestFile{}, err
+	}
 	sum, size, err := hashFile(to)
 	return ManifestFile{Bytes: size, SHA256: sum}, err
 }
@@ -196,32 +201,73 @@ func hashFile(path string) (string, int64, error) {
 	return hex.EncodeToString(hash.Sum(nil)), size, err
 }
 
-// foldWAL checkpoints a copied database's -wal into it and drops the sidecars.
+// foldWAL checkpoints a copied database's -wal into it, switches the copy to a
+// rollback journal and drops the sidecars. Every step must succeed: a WAL that was
+// not checkpointed completely is never deleted, since it holds committed rows.
 func foldWAL(path string) (string, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		return "", err
 	}
-	if _, err := db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err == nil {
-		_, err = db.Exec("PRAGMA journal_mode=DELETE")
-		if err != nil {
-			db.Close()
-			return "", err
+	db.SetMaxOpenConns(1)
+	fold := func() error {
+		var busy, logFrames, checkpointed int
+		if err := db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
+			return fmt.Errorf("checkpoint: %w", err)
 		}
+		if busy != 0 || logFrames != checkpointed {
+			return fmt.Errorf("checkpoint incomplete (busy %d, %d of %d frames)", busy, checkpointed, logFrames)
+		}
+		var mode string
+		if err := db.QueryRow("PRAGMA journal_mode=DELETE").Scan(&mode); err != nil {
+			return fmt.Errorf("journal mode: %w", err)
+		}
+		if mode != "delete" {
+			return fmt.Errorf("journal mode stayed %q", mode)
+		}
+		var check string
+		if err := db.QueryRow("PRAGMA quick_check").Scan(&check); err != nil || check != "ok" {
+			return fmt.Errorf("integrity check: %v %s", err, check)
+		}
+		return nil
 	}
-	var check string
-	if err := db.QueryRow("PRAGMA quick_check").Scan(&check); err != nil || check != "ok" {
+	if err := fold(); err != nil {
 		db.Close()
-		return "", fmt.Errorf("integrity check: %v %s", err, check)
+		return "", err
 	}
 	if err := db.Close(); err != nil {
 		return "", err
 	}
 	for _, sidecar := range []string{"-wal", "-shm"} {
+		if info, err := os.Stat(path + sidecar); err == nil && sidecar == "-wal" && info.Size() != 0 {
+			return "", fmt.Errorf("%s-wal still holds %d bytes after the checkpoint", filepath.Base(path), info.Size())
+		}
 		os.Remove(path + sidecar)
+	}
+	if mode, err := journalHeader(path); err != nil || mode != rollbackJournal {
+		return "", fmt.Errorf("%s is not in rollback-journal mode after folding (%v)", filepath.Base(path), err)
 	}
 	sum, _, err := hashFile(path)
 	return sum, err
+}
+
+const rollbackJournal = 1 // file header bytes 18 and 19: 1 rollback journal, 2 WAL
+
+// journalHeader reads a database file's journal-mode bytes (both must agree).
+func journalHeader(path string) (int, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	header := make([]byte, 20)
+	if _, err := io.ReadFull(file, header); err != nil {
+		return 0, err
+	}
+	if header[18] != header[19] {
+		return 0, fmt.Errorf("header versions differ: %d %d", header[18], header[19])
+	}
+	return int(header[18]), nil
 }
 
 // ReadManifest loads dir/manifest.json.

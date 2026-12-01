@@ -285,7 +285,7 @@ func checkTables(ctx context.Context, v *Verification, db *sql.DB, path, label s
 	if _, err := os.Stat(path); err != nil {
 		return
 	}
-	src, err := store.OpenReadOnly(path)
+	src, err := sql.Open("sqlite", snapshotDSN(path))
 	if err != nil {
 		v.block("%s: %v", label, err)
 		return
