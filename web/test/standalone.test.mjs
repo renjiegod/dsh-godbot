@@ -301,7 +301,9 @@ test('createStandaloneContext orders Bot sessions by the host\'s part activity',
   assert.equal(rows['s-2'].updatedAt, 200)
   ctx.sessions.updateSessionMeta('s-1', { updatedAt: 9000 })
   ctx.sessions.syncFromSnapshot(bots, [], { 's-1': 5000 })
-  assert.equal(ctx.sessions.list.getSnapshot().byId['s-1'].updatedAt, 9000, 'a later message time is kept')
+  assert.equal(ctx.sessions.list.getSnapshot().byId['s-1'].updatedAt, 5000, 'the host\'s time wins over a reply\'s')
+  ctx.sessions.syncFromSnapshot(bots, [], {})
+  assert.equal(ctx.sessions.list.getSnapshot().byId['s-1'].updatedAt, 5000, 'a restarted host that has not read the chats yet keeps the order')
 })
 
 test('MarkdownText sanitizes dangerous links and primitive helpers format values', () => {

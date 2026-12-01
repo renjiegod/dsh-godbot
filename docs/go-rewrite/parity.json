@@ -115,6 +115,13 @@
       "behavior": "On a read-only host the sidebar folds and opens sections in the window without writing them. A writable JS host still saves each fold; the DSH shell keeps ordering its sidebar by its own session list.",
       "dataFormat": "None; section settings and stored state are unchanged.",
       "goTask": "G1 read-only navigation: the standalone Web shell orders Bots by partActivity, which the Go host computes like DSH's session list."
+    },
+    {
+      "delta": "ba61dbe459668b1a32e639a8a7312ff48295f127c681ca15a133195a80a4a6e6",
+      "contract": "No endpoint changes.",
+      "behavior": "Folds a read-only window made are dropped when the host's read-only state changes, and a move a read-only host refuses no longer opens the section. A writable JS host behaves as before.",
+      "dataFormat": "None.",
+      "goTask": "G1 read-only navigation: the standalone shell orders a Bot's parts only by the host's partActivity, which the Go host takes from the user's last prompt in sequence like DSH's session list."
     }
   ]
 }

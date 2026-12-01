@@ -598,7 +598,8 @@ export function TeamSidebar(props) {
     setDropTarget(null)
     if (!id) return
     void Promise.resolve(actions.setFlags(id, { sectionId: secId })).catch(error => actions.reportError(error, 'section'))
-    if (secId && sections.find(s => s.id === secId)?.collapsed) {
+    // A read-only host refuses the move, so the section stays as it was.
+    if (!roster.readOnly && secId && sections.find(s => s.id === secId)?.collapsed) {
       void Promise.resolve(actions.toggleSection(secId, false)).catch(() => {})
     }
   }

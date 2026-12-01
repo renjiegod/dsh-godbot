@@ -370,7 +370,8 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       activeTargetStore.set({ sessionId: ownerSessionId, partId: partId || null })
     },
     // `activity` is the host's `partActivity`: each part of a Bot's own chat by its
-    // last activity, the times DSH's session list gave the sidebar's order.
+    // last activity, the times DSH's session list gave the sidebar's order. The host's
+    // time wins; a part it has not read yet (a restart sends `{}`) keeps the last one.
     syncFromSnapshot(bots = [], rooms = [], activity = {}) {
       const prev = sessionsState.getSnapshot()
       const currentMain = Object.values(prev.byId).find(row => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? null
@@ -389,7 +390,7 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
             id: sid,
             title: old.title ?? '',
             displayTitle: old.displayTitle ?? '',
-            updatedAt: Math.max(old.updatedAt || 0, Number(activity?.[sid]) || 0) || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
+            updatedAt: Number(activity?.[sid]) > 0 ? Number(activity[sid]) : old.updatedAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
             createdAt: old.createdAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
             retainedBy: sid === currentMain ? { mainView: 1 } : {},
           }

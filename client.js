@@ -43443,7 +43443,7 @@ function TeamSidebar(props) {
     setDropTarget(null);
     if (!id) return;
     void Promise.resolve(actions.setFlags(id, { sectionId: secId })).catch((error) => actions.reportError(error, "section"));
-    if (secId && sections.find((s15) => s15.id === secId)?.collapsed) {
+    if (!roster.readOnly && secId && sections.find((s15) => s15.id === secId)?.collapsed) {
       void Promise.resolve(actions.toggleSection(secId, false)).catch(() => {
       });
     }
@@ -66912,7 +66912,10 @@ function apply(ctx, godbot) {
     if (value.sideChats !== void 0 && JSON.stringify(value.sideChats) !== JSON.stringify(current2.sideChats ?? {})) live2.sideChats = value.sideChats;
     if (value.imStatus !== void 0 && JSON.stringify(value.imStatus) !== JSON.stringify(current2.imStatus ?? {})) live2.imStatus = value.imStatus;
     if (value.imVia !== void 0 && JSON.stringify(value.imVia) !== JSON.stringify(current2.imVia ?? {})) live2.imVia = value.imVia;
-    if (value.readOnly !== void 0 && (value.readOnly ?? null) !== (current2.readOnly ?? null)) live2.readOnly = value.readOnly;
+    if (value.readOnly !== void 0 && (value.readOnly ?? null) !== (current2.readOnly ?? null)) {
+      live2.readOnly = value.readOnly;
+      ui3.set((state) => state.sectionView ? { ...state, sectionView: void 0 } : state);
+    }
     if (Object.keys(live2).length > 0 && current2.ready) roster.set({ ...current2, ...live2 });
     if (value.unchanged || value.revision === current2.revision && value.modelsKey === current2.modelsKey) {
       return value.liveKey !== void 0 && value.liveKey !== prevLiveKey;

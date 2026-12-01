@@ -217,8 +217,10 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         : (res?.cursor ?? null)
       setCursor(nextCursor)
       setError('')
+      // A Bot's parts sort by the host's partActivity, the DSH session-list time a reply
+      // does not move; only a group chat takes its last message's time from here.
       const stamped = [...incoming].reverse().find(it => typeof it?.time === 'number' && it.time > 0)?.time
-      if (stamped && cur.sessionId) {
+      if (stamped && cur.sessionId && cur.kind !== 'bot') {
         actions.godbot?.updateSessionMeta?.(cur.sessionId, { updatedAt: stamped })
       }
       if (!silent) {

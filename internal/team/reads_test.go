@@ -359,14 +359,17 @@ func TestPartActivityFollowsTheSessionList(t *testing.T) {
 	}
 	seed(t, home,
 		`INSERT INTO entities(kind,id,position,data) VALUES
-			('bots','lead',0,'{"id":"lead","name":"Lead","sessionId":"now","segments":[{"sessionId":"missing"},{"sessionId":"old"}]}')`,
+			('bots','lead',0,'{"id":"lead","name":"Lead","sessionId":"now","segments":[{"sessionId":"missing"},{"sessionId":"old"},{"sessionId":"stepped"}]}')`,
 		session("old", 100), session("now", 200),
 		event("old", 0, 500, "user/message", "user"),
 		event("old", 1, 900, "assistant/message", "bot"),
 		event("old", 2, 950, "user/message", "bot"),
 		event("old", 3, 960, "session/title", "user"),
 		event("now", 0, 1000, "user/message", "bot"),
-		event("now", 1, 1100, "turn/end", "bot"))
+		event("now", 1, 1100, "turn/end", "bot"),
+		session("stepped", 100),
+		event("stepped", 0, 700, "user/message", "user"),
+		event("stepped", 1, 600, "user/message", "user"))
 	events := make(chan string, 4)
 	s := NewService(NewRepository(home, root), Config{Context: t.Context(), Version: "1.0.0-test", Publish: func(name string, _ any) error {
 		events <- name
@@ -380,7 +383,8 @@ func TestPartActivityFollowsTheSessionList(t *testing.T) {
 	}
 	warm := obj(value(t, call(t, s, BrowserOwner, "state", object{"since": cold["revision"], "live": cold["liveKey"], "sessionOrder": true})))
 	activity := obj(warm["partActivity"])
-	if len(activity) != 2 || number(activity["old"]) != 500 || number(activity["now"]) != 200 {
+	// A clock that stepped back still counts the last prompt in sequence, as DSH does.
+	if len(activity) != 3 || number(activity["old"]) != 500 || number(activity["now"]) != 200 || number(activity["stepped"]) != 600 {
 		t.Fatalf("part activity should follow the session list: %+v", activity)
 	}
 }
