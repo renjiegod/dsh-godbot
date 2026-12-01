@@ -9,6 +9,7 @@ import { constants, zstdCompressSync } from 'node:zlib'
 import { sessionHeader, sha } from '../../../src/host/backup-files.js'
 import { decryptSecrets, SecretsPassphraseError } from '../../../src/host/team-runtime/core/secrets-crypto.js'
 import { readBoardOnly } from '../../../src/host/work-board.js'
+import { FIXTURE_PROVIDERS, fixtureKey, originalCredentialParsers, parseCredentialsDocument } from './credentials.mjs'
 import { generateAllFixtures } from './generate.mjs'
 import { FIXTURE_PASSPHRASE, VERSIONS } from './helpers.mjs'
 import { ALL_SESSION_EVENT_TYPES } from './sessions-builder.mjs'
@@ -162,7 +163,7 @@ test('negative: mismatched phone.json identity deviceId fails verification', (t)
 test('negative: leaked personal path or API key pattern fails privacy guard', (t) => {
   const vDir = copyToTemp(t, 'v0.2.71')
   withPatchedMeta(vDir, 'dsh/godbot/web/team-workspace/memory/team/MEMORY.md', (p) => {
-    writeFileSync(p, '# Team memory\n- Leaked path /Users/renjiegod/secret [leak · 12-01]\n')
+    writeFileSync(p, '# Team memory\n- Leaked path /Users/fixture-user/secret [leak · 12-01]\n')
   })
   assert.throws(() => verifyVersionFixture(vDir, 'v0.2.71'), /Privacy check failed/)
 })
@@ -174,4 +175,69 @@ test('negative: unrecorded file modification fails fixture-meta SHA-256 check', 
   state.revision += 1
   writeFileSync(statePath, JSON.stringify(state, null, 2))
   assert.throws(() => verifyVersionFixture(vDir, 'v0.2.71'), /file inventory or SHA-256 mismatch/)
+})
+
+// ---------------------------------------------------------------------------
+// Credentials: each version's .credentials.yaml must be what its dsh reads. The
+// equivalent parser always runs; every original dsh-credentials-local found (a
+// global dsh install, or GODBOT_DSH_CREDENTIALS_LIBS) runs beside it and must agree.
+
+const CREDENTIAL_TAGS = ['v0.1.0', 'v0.2.70', 'v0.2.71']
+const parsers = async () => [{ version: 'equivalent', parse: parseCredentialsDocument }, ...await originalCredentialParsers()]
+
+test('credentials: every version parses with each dsh parser and resolves its providers', async (t) => {
+  const all = await parsers()
+  t.diagnostic(`credential parsers: ${all.map(p => p.version).join(', ')}`)
+  for (const tag of CREDENTIAL_TAGS) {
+    const file = join(HERE, tag, 'dsh', '.credentials.yaml')
+    const text = readFileSync(file, 'utf8')
+    for (const { version, parse } of all) {
+      const doc = parse(text, file)
+      for (const { provider, ref } of FIXTURE_PROVIDERS) {
+        assert.equal(doc.refs.get(ref), fixtureKey(provider, tag), `${tag} with ${version}: ${ref} → ${provider}`)
+      }
+      assert.deepEqual([...doc.records.keys()], ['client-connection/browser-session'], `${tag} with ${version}`)
+      assert.deepEqual(doc.ignoredKeys, [], `${tag} with ${version}`)
+    }
+  }
+})
+
+const REJECTED_DOCUMENTS = {
+  // The layout the first fixtures wrote: an object per ref. dsh reads strings only.
+  'object refs': 'version: 1\nrecords: {}\nrefs:\n  DEEPSEEK_API_KEY:\n    source: env\n    env: FIXTURE_DEEPSEEK_KEY_SYNTHETIC\n',
+  'pre-release flat layout': 'DEEPSEEK_API_KEY: synthetic-deepseek-key\n',
+  'unknown version': 'version: 2\nrefs:\n  DEEPSEEK_API_KEY: synthetic-deepseek-key\n',
+  'empty ref value': 'version: 1\nrefs:\n  DEEPSEEK_API_KEY: ""\n',
+  'unaddressable ref name': 'version: 1\nrefs:\n  deepseek-key: synthetic-deepseek-key\n',
+  'record key without scope': 'version: 1\nrecords:\n  browser-session:\n    kind: grant\n    payload: {}\n',
+  'record of unknown kind': 'version: 1\nrecords:\n  client-connection/browser-session:\n    kind: token\n    payload: {}\n',
+  'record with unknown field': 'version: 1\nrecords:\n  client-connection/browser-session:\n    kind: grant\n    payload: {}\n    expires: 1\n',
+  'grant without payload': 'version: 1\nrecords:\n  client-connection/browser-session:\n    kind: grant\n',
+  'duplicate ref': 'version: 1\nrefs:\n  DEEPSEEK_API_KEY: a\n  DEEPSEEK_API_KEY: b\n',
+}
+
+test('negative: credential documents dsh rejects are rejected by every parser', async () => {
+  for (const { version, parse } of await parsers()) {
+    for (const [name, text] of Object.entries(REJECTED_DOCUMENTS)) {
+      assert.throws(() => parse(text, '/fixtures/credentials.yaml'), /credentials-local|credential (ref|key)/, `${version} accepted: ${name}`)
+    }
+  }
+})
+
+test('negative: a ref resolving to another provider, an unread ref or a short session secret fails verify', (t) => {
+  const edits = {
+    'swapped provider keys': text => text.replace('synthetic-fixture-openai-v0271-key', 'TMP').replace('synthetic-fixture-responses-v0271-key', 'synthetic-fixture-openai-v0271-key').replace('TMP', 'synthetic-fixture-responses-v0271-key'),
+    'unread ref': text => `${text}  UNUSED_KEY: synthetic-unused-key\n`,
+    'short session secret': text => text.replace(/secret: \S+/, 'secret: c2hvcnQ'),
+  }
+  const expected = {
+    'swapped provider keys': /does not resolve to the fixture-openai key/,
+    'unread ref': /credential refs no provider reads/,
+    'short session secret': /browser session secret is not 32 bytes/,
+  }
+  for (const [name, edit] of Object.entries(edits)) {
+    const vDir = copyToTemp(t, 'v0.2.71')
+    withPatchedMeta(vDir, 'dsh/.credentials.yaml', (p) => writeFileSync(p, edit(readFileSync(p, 'utf8'))))
+    assert.throws(() => verifyVersionFixture(vDir, 'v0.2.71'), expected[name], name)
+  }
 })

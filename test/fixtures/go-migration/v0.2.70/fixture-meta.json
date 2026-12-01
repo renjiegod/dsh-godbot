@@ -22,12 +22,12 @@
     "usageUserVersion": 3
   },
   "fileCount": 37,
-  "totalBytes": 376547,
+  "totalBytes": 376620,
   "files": [
     {
       "path": "dsh/.credentials.yaml",
-      "bytes": 263,
-      "sha256": "427210815198d47e72088f84685676e7142d66dfdfecf87187d4884329d28392"
+      "bytes": 336,
+      "sha256": "c24d231e5882764119e20ddc91eb46591f3c1c000330bd699a1ed9c74e39a104"
     },
     {
       "path": "dsh/attachments/v1/file-objects/c6/c64d21e738950341110b4b1a077695f34ee4bc4e823f5e2af1492c32632055b4",
