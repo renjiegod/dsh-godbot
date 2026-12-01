@@ -9,11 +9,19 @@ import (
 	"github.com/renjiegod/godbot/internal/semspec"
 )
 
-// The semantic cases this package owns: the send endpoint's request IDs (P2.6);
-// group turns land with P4.
+// The semantic cases this package owns: the send endpoint's request IDs (P2.6)
+// and the group rounds (P4.1).
 func TestSemantics(t *testing.T) {
 	semspec.Run(t, "internal/team", map[string]func(*testing.T){
 		"SEM-REQ-006": testSendRequestID,
+		// P4.1: group rounds.
+		"SEM-ROOM-001": testRoomBusySteered,
+		"SEM-ROOM-002": testRoomTimeouts,
+		"SEM-ROOM-003": testRoomApprovalYields,
+		"SEM-ROOM-004": testRoomOrderedCalls,
+		"SEM-ROOM-005": testRoomJoinsRound,
+		"SEM-ROOM-006": testRoomSessionNoModel,
+		"SEM-SUB-005":  testHelperFailedRow,
 	})
 }
 

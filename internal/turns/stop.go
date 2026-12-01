@@ -153,6 +153,7 @@ func (e *Engine) SubagentStarted(child, parent string) {
 	}
 	if parent != "" {
 		e.noteSubagentStart(parent, child, "", e.now())
+		e.openSubWork(parent, child)
 	}
 }
 
@@ -260,7 +261,7 @@ func (e *Engine) StopChat(ctx context.Context, botID, part string) (bool, error)
 	if id == "" || owner.Kind != PrivateChat || owner.BotID != botID {
 		return false, nil
 	}
-	inboxStopped := e.hooks.StopBotInbox(botID, id)
+	inboxStopped := e.ib().StopBotInbox(botID, id)
 	recoveryStopped := e.stopRestartWork(id)
 	e.hooks.PauseBotGoalForStop(id)
 	handoffStopped := e.cancelFailover(botID, id)
@@ -276,6 +277,105 @@ func (e *Engine) StopChat(ctx context.Context, botID, part string) (bool, error)
 		}
 	}
 	return true, nil
+}
+
+// StopRoomTurn stops the work a member session does for one call of a round
+// (SEM-CANCEL-007): the turn that answers it, else the delivery still waiting in
+// its inbox, and the session's subagents.
+func (e *Engine) StopRoomTurn(sessionID, exchangeID string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.stopRoomTurn(sessionID, exchangeID)
+}
+
+// ReleaseBot runs before a deleted Bot leaves the team (SEM-ROUTE-022): its
+// sessions stop with it, and every Bot still waiting for its reply hears once that
+// it was deleted: a turn's trigger, requests that joined it, requests it has not
+// read yet, and work it was asked for and still waits on.
+func (e *Engine) ReleaseBot(botID string, sessionIDs []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	name := e.botName(botID)
+	text := name + " was deleted before it could answer your message."
+	type waiter struct {
+		id     string
+		source Source
+	}
+	var order []string
+	waiting := map[string]waiter{}
+	add := func(id string, s *Source) {
+		if s == nil || s.Kind != KindBot || !s.expectsReply() || s.answersUser() || s.ExchangeID == "" {
+			return
+		}
+		if _, seen := waiting[s.ExchangeID]; !seen {
+			order = append(order, s.ExchangeID)
+		}
+		waiting[s.ExchangeID] = waiter{id, *s}
+	}
+	for _, id := range sessionIDs {
+		e.stopSubagents(id)
+		entry := e.live[id]
+		if entry != nil {
+			add(id, entry.info)
+			add(id, entry.pending)
+			for i := range entry.joined {
+				add(id, &entry.joined[i].Info)
+			}
+		}
+		if a := e.agents[id]; a != nil {
+			for _, m := range slices.Concat(a.nextStep, a.nextTurn) {
+				s := sourceOf(m)
+				add(id, &s)
+			}
+			if a.running {
+				e.cancelLocked(a, Cause{Kind: CauseHook, Reason: ReasonStopped}, false)
+			}
+		}
+		delete(e.live, id)
+	}
+	chat := e.chatOf(botID)
+	for _, source := range e.forgetBotWork(botID) {
+		if _, seen := waiting[source.ExchangeID]; !seen {
+			s := source
+			add(chat, &s)
+		}
+	}
+	// Requests it never read stay in the Bot inbox; they are answered there.
+	if e.inboxEnabled {
+		for _, row := range e.inbox.list() {
+			if row.Args.To == botID && row.Args.Role == "request" && row.Args.Audience != "user" && !terminalState(row.State) {
+				if _, seen := waiting[row.ID]; !seen {
+					order = append(order, row.ID)
+					waiting[row.ID] = waiter{chat, Source{Kind: KindBot, Role: "request", ExchangeID: row.ID, SenderSessionID: row.Args.From,
+						SenderPart: row.Args.FromPart}}
+				}
+				e.stopRow(row)
+			}
+		}
+		e.later2save()
+	}
+	for _, exchangeID := range order {
+		w := waiting[exchangeID]
+		e.tellDeleted(botID, name, w.id, w.source, text)
+	}
+}
+
+// tellDeleted tells the sender of a request that its recipient was deleted.
+func (e *Engine) tellDeleted(botID, name, id string, source Source, text string) {
+	e.closeWork(source.ExchangeID, name, text)
+	if _, ok := e.botOf(source.SenderSessionID); !ok {
+		return
+	}
+	d := Delivery{FromName: name, To: source.SenderSessionID, Text: text, Role: "reply", ReplyTo: source.ExchangeID, ExchangeID: e.cfg.NewID()}
+	if source.SenderRoomID != "" {
+		d.SessionID = e.roomSession(source.SenderRoomID, source.SenderSessionID)
+	} else {
+		part := source.SenderPart
+		d.ReplyPart = &part
+	}
+	no := false
+	d.RecordExchange = &no
+	e.deliverLater(d, "telling the sender about a deleted Bot failed")
 }
 
 // stopRoomTurn stops the work a member session does for one exchange: the turn
@@ -350,7 +450,7 @@ func (e *Engine) StopBot(ctx context.Context, req StopBotRequest) (string, error
 		if err != nil {
 			return "", err
 		}
-		e.hooks.StopBotInbox(target.ID, id)
+		e.ib().StopBotInbox(target.ID, id)
 		e.cancelLocked(a, Cause{Kind: CauseHook, Reason: ReasonStopped}, false)
 		where = append(where, e.whereOf(id))
 	}

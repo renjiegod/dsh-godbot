@@ -282,6 +282,13 @@ type Config struct {
 	HistoryTimeout time.Duration
 	// Home is the user's home folder, which prompt rejection reasons hide.
 	Home string
+	// Store keeps the engine's durable team fields: the persistent Bot inbox, the
+	// request identities and the work tree (durable.go). With a Store the engine
+	// runs the Bot inbox itself; without one the inbox hooks answer for it.
+	Store Store
+	// ResultsDir keeps long work results whole (handoff-results); empty keeps only
+	// their start.
+	ResultsDir string
 }
 
 // Timer is a scheduled callback.
@@ -302,6 +309,16 @@ type Engine struct {
 	steer  map[string]*steerTrack
 	origin governance
 	works  map[string]*Work
+
+	// The durable P4 state: request identities, abandoned waits, whole results
+	// of this run, the Bot inbox and what message_bot kept for a turn's work.
+	durable      durableState
+	requests     map[string]*RequestRecord
+	abandoned    map[string]*AbandonedWork
+	whole        map[string]string
+	inbox        botInbox
+	inboxEnabled bool
+	keptUp       map[string]*keptMessage
 
 	resume    resumeState
 	failover  failoverState
@@ -344,7 +361,15 @@ func New(cfg Config) *Engine {
 		live:   map[string]*liveEntry{},
 		steer:  map[string]*steerTrack{},
 		works:  map[string]*Work{},
+
+		requests:     map[string]*RequestRecord{},
+		abandoned:    map[string]*AbandonedWork{},
+		whole:        map[string]string{},
+		keptUp:       map[string]*keptMessage{},
+		inboxEnabled: cfg.Store != nil,
 	}
+	e.durable.init()
+	e.inbox.init()
 	if e.hooks == nil {
 		e.hooks = NopHooks{}
 	}
@@ -391,6 +416,10 @@ func (e *Engine) Close() {
 	e.mu.Lock()
 	e.closed = true
 	e.resume.stopped = true
+	e.inbox.stopped = true
+	if e.inbox.timer != nil {
+		e.inbox.timer.Stop()
+	}
 	if e.resume.timer != nil {
 		e.resume.timer.Stop()
 	}
