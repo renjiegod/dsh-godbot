@@ -468,7 +468,7 @@ type routed struct {
 	steer, created bool
 }
 
-var errBotGone = errors.New("The receiving Bot no longer exists.")
+var errBotGone = errors.New("the receiving Bot no longer exists")
 
 // route finds the recipient's conversation for a message (conversation-routing.js route).
 func (e *Engine) route(ctx context.Context, botID string, m routeMessage) (routed, error) {

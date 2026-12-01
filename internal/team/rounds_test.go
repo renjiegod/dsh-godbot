@@ -181,10 +181,6 @@ func (s *roomStore) lines(roomID string) []string {
 	return out
 }
 
-type delivered struct {
-	d turns.Delivery
-}
-
 type roundEngine struct {
 	mu        sync.Mutex
 	delivered []turns.Delivery
@@ -287,21 +283,6 @@ func (h *roundsHarness) answer(exchangeID, text string) {
 func (h *roundsHarness) idle() {
 	h.t.Helper()
 	h.waitFor("the round to end", func() bool { return !h.r.Active("g") })
-}
-
-func (h *roundsHarness) slotStatus(botID string) string {
-	h.r.mu.Lock()
-	defer h.r.mu.Unlock()
-	rd := h.r.running["g"]
-	if rd == nil {
-		return ""
-	}
-	for _, s := range rd.slots {
-		if s.id == botID {
-			return s.status
-		}
-	}
-	return ""
 }
 
 // --- cases ----------------------------------------------------------------------------

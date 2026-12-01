@@ -344,10 +344,7 @@ func testAnswerWithSubWork(t *testing.T) {
 			h.pump()
 			h.settle()
 		}
-		var answers []relayed
-		for _, r := range relays(h.events(a), "reply") {
-			answers = append(answers, r)
-		}
+		answers := relays(h.events(a), "reply")
 		if len(answers) != 1 {
 			t.Fatalf("A read %+v", answers)
 		}

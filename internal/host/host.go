@@ -9,8 +9,10 @@
 //
 // The team state is state.json as the JS host kept it: loaded once from
 // godbot.db's team_fields and entities, changed in memory and written back with
-// a new revision, exactly what the read path serves. Group rounds, the
-// persistent Bot inbox, the ledger and the real tools are later steps (P2.5, P4);
+// a new revision, exactly what the read path serves. From P4.1 the engine keeps
+// the persistent Bot inbox, request identities and the work tree itself, through
+// durableStore; group chats run in team.Rounds over the rooms and their books
+// (groups.go); the execution history and the pair ledger are later steps, and
 // the hooks the engine asks for them answer as an empty team would.
 package host
 

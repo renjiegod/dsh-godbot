@@ -151,7 +151,7 @@ func (r *Runtime) secretEntries() []secrets.Entry {
 // Bot's own chat needs: ask_user, list_bots and the memory tools. The others
 // (Bot-to-Bot messages, groups, work board, automation, components, capabilities,
 // connectors, secrets, skills, the Bot browser) belong to the team runtime of a
-// later step and fail when called.
+// later step and fail when called. message_bot runs from P4.1.
 type teamTools struct{ r *Runtime }
 
 func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
@@ -208,8 +208,49 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 	if len(bots) == 0 {
 		return agent.TextResult("No Bots yet."), nil
 	}
-	if args.Group != "" {
-		return agent.TextResult("Group chats run on a later Godbot host: " + strings.TrimSpace(args.Group) + " is not available here."), nil
+	names := map[string]string{}
+	for _, bot := range bots {
+		names[bot.id] = bot.name
+	}
+	if ref := unquote(args.Group); args.Group != "" {
+		var matches []object
+		var visible []string
+		for _, room := range rooms {
+			visible = append(visible, "\""+str(room["name"])+"\"")
+			if normalize(str(room["name"])) == normalize(ref) {
+				matches = append(matches, room)
+			}
+		}
+		switch {
+		case len(matches) > 1:
+			return agent.TextResult("Several group chats are called \"" + ref + "\". Rename one first."), nil
+		case len(matches) == 0:
+			groups := strings.Join(visible, ", ")
+			if groups == "" {
+				groups = "none"
+			}
+			return agent.TextResult("No group chat called \"" + ref + "\" that you can see. Groups: " + groups + "."), nil
+		}
+		room := matches[0]
+		members := strs(room["members"])
+		var kept []row
+		var memberNames []string
+		for _, bot := range bots {
+			if containsID(members, bot.id) {
+				kept = append(kept, bot)
+				memberNames = append(memberNames, bot.name)
+			}
+		}
+		if args.Bot != "" {
+			found := false
+			for _, bot := range kept {
+				found = found || bot.name == strings.TrimSpace(args.Bot)
+			}
+			if !found {
+				return agent.TextResult(strings.TrimSpace(args.Bot) + " is not in group \"" + str(room["name"]) + "\". Members: " + strings.Join(memberNames, ", ")), nil
+			}
+		}
+		bots, rooms = kept, []object{room}
 	}
 	none := "Group chats: none you can see."
 	if args.Bot != "" {
@@ -262,6 +303,9 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 		if bot.id != self {
 			line += "\n  now: " + r.statusOf(bot.id)
 		}
+		for _, delivery := range r.engine.InboxStatusForBot(bot.id, self) {
+			line += "\n" + delivery
+		}
 		lines = append(lines, line)
 	}
 	lines = append(lines, "")
@@ -270,10 +314,48 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 	} else {
 		lines = append(lines, "Group chats:")
 		for _, room := range rooms {
-			lines = append(lines, "- \""+str(room["name"])+"\"")
+			lines = append(lines, roomLine(room, self, names, sections))
 		}
 	}
 	return agent.TextResult(strings.Join(lines, "\n")), nil
+}
+
+// roomLine is core/tools.js roomLine.
+func roomLine(room object, self string, names, sections map[string]string) string {
+	var members []string
+	for _, id := range strs(room["members"]) {
+		name, ok := names[id]
+		if !ok {
+			continue
+		}
+		if id == str(room["admin"]) {
+			name += " (admin)"
+		}
+		if id == self {
+			name += " (you)"
+		}
+		members = append(members, name)
+	}
+	parts := []string{"members: " + strings.Join(members, ", ")}
+	if section := sections[str(room["sectionId"])]; section != "" {
+		parts = append(parts, "section: "+section)
+	}
+	if str(room["mode"]) == "admin" && str(room["admin"]) != "" {
+		parts = append(parts, "plain messages go to the admin first")
+	} else {
+		parts = append(parts, "every member replies in turn")
+	}
+	if notice := str(room["notice"]); notice != "" {
+		first, _, _ := strings.Cut(notice, "\n")
+		parts = append(parts, "notice: "+clip(first, 100))
+	}
+	if dir := str(room["workDir"]); dir != "" {
+		parts = append(parts, "members work in "+dir+" here")
+	}
+	if permission := str(room["permission"]); permission != "" {
+		parts = append(parts, "members work with the "+permission+" permissions here")
+	}
+	return "- \"" + str(room["name"]) + "\" — " + strings.Join(parts, "; ")
 }
 
 func sectionTag(name string) string {
