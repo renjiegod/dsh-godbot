@@ -1,0 +1,58 @@
+{
+  "pending": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": [
+      "turn-1"
+    ]
+  },
+  "cursors": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": 47
+  },
+  "proposals": {
+    "prop-0271-1": {
+      "id": "prop-0271-1",
+      "kind": "agentsMd",
+      "botId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "at": 1764576079000,
+      "folder": "/fixtures/godbot-migration/v0.2.71/workspaces/main",
+      "path": "AGENTS.md",
+      "base": "",
+      "exists": false,
+      "edits": [
+        {
+          "type": "create"
+        }
+      ],
+      "content": "# Synthetic AGENTS.md\n"
+    }
+  },
+  "settled": {
+    "prop-0271-0": {
+      "id": "prop-0271-0",
+      "kind": "skill",
+      "action": "create",
+      "botId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "at": 1764576056000,
+      "name": "fixture-check",
+      "description": "Run synthetic fixture checks",
+      "content": "---\nname: fixture-check\ndescription: Run synthetic fixture checks\n---\nCheck fixtures.\n",
+      "why": "Recurring check",
+      "sessionId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "outcome": "accepted",
+      "settledAt": 1764576057000
+    }
+  },
+  "declined": [
+    {
+      "name": "noisy-skill",
+      "description": "Declined sample",
+      "at": 1764576058000
+    }
+  ],
+  "learned": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": [
+      "fixture-check"
+    ]
+  },
+  "agentsPending": {},
+  "lastRun": 1764576086000
+}

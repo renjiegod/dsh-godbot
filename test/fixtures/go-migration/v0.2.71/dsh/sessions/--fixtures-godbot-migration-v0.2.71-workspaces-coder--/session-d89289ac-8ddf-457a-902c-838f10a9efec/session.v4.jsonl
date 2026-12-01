@@ -1,0 +1,16 @@
+{"type":"session","version":4,"id":"session-d89289ac-8ddf-457a-902c-838f10a9efec","createdAt":1764576001000,"cwd":"/fixtures/godbot-migration/v0.2.71/workspaces/coder","isSeeded":false,"delegationDepth":0,"agentPreset":"default"}
+{"type":"permission/preset","seq":0,"time":1764576001010,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":1,"time":1764576001260,"data":{"mode":"workspace-write"}}
+{"type":"approval/policy","seq":2,"time":1764576001510,"data":{"policy":"on-request"}}
+{"type":"model/selection","seq":3,"time":1764576001760,"data":{"provider":"local-codex-cli","model":"default","reasoningEffort":"medium"}}
+{"type":"agent/inbox/spliced","seq":4,"time":1764576002010,"data":{"target":"nextTurn","start":0,"inserted":[{"id":"msg-session-d89289ac-8ddf-457a-902c-838f10a9efec-1","role":"user","content":[{"type":"text","text":"Room coder segment 0"}],"source":{"kind":"user","rpcId":"rpc-session-d89289ac-8ddf-457a-902c-838f10a9efec-1"}}]}}
+{"type":"turn/start","seq":5,"time":1764576002260,"data":{"turn":1}}
+{"type":"step/start","seq":6,"time":1764576002510,"data":{"turn":1,"step":1}}
+{"type":"system/message","seq":7,"time":1764576002760,"data":{"turn":1,"step":1,"message":{"id":"sys-session-d89289ac-8ddf-457a-902c-838f10a9efec-1","role":"system","content":[{"type":"text","text":"Synthetic system prompt."}],"source":{"kind":"system"}}},"surfaceOp":"append"}
+{"type":"user/message","seq":8,"time":1764576003010,"data":{"id":"msg-session-d89289ac-8ddf-457a-902c-838f10a9efec-1","role":"user","content":[{"type":"text","text":"Room coder segment 0"}],"source":{"kind":"user","rpcId":"rpc-session-d89289ac-8ddf-457a-902c-838f10a9efec-1"}},"surfaceOp":"append"}
+{"type":"request/context","seq":9,"time":1764576003260,"data":{"provider":"local-codex-cli","model":"default","contextWindow":128000}}
+{"type":"request/header","seq":10,"time":1764576003510,"data":{"header":{"config":{"provider":"local-codex-cli","model":"default","reasoningEffort":"medium"},"tools":[]},"reason":"turn"}}
+{"type":"assistant/message","seq":11,"time":1764576003760,"data":{"turn":1,"step":1,"message":{"id":"asst-session-d89289ac-8ddf-457a-902c-838f10a9efec-1","role":"assistant","content":[{"type":"text","text":"Segment 0 done."}],"source":{"kind":"model","provider":"local-codex-cli","model":"default","replayState":{"signature":"synth-sig-session-d89289ac-8ddf-457a-902c-838f10a9efec"}}},"usage":{"inputTokens":420,"cacheReadTokens":120,"cacheWriteTokens":40,"outputTokens":85},"stream":[{"type":"chunk","time":1764576002200,"chunk":{"type":"usage","usage":{"inputTokens":420,"cacheReadTokens":120,"cacheWriteTokens":40,"outputTokens":85}}}]},"surfaceOp":"append"}
+{"type":"step/end","seq":12,"time":1764576004010,"data":{"turn":1,"step":1}}
+{"type":"turn/end","seq":13,"time":1764576004260,"data":{"turn":1,"reason":{"kind":"stop"}}}
+{"type":"session/title","seq":14,"time":1764576004510,"data":{"title":"Fixture session-d89289ac-8ddf-457a-902c-838f10a9efec","messageSeqs":[4,7],"source":{"kind":"auto"}}}

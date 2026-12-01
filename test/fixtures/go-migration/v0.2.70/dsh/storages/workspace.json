@@ -1,0 +1,31 @@
+{
+  "unit": {
+    "name": "workspace",
+    "version": 2
+  },
+  "global": {
+    "initialized": true,
+    "defaultWorkspaceId": "ws-0270",
+    "workspaceIds": [
+      "ws-0270"
+    ],
+    "archivedSessionIds": [
+      "session-6792c1a7-1c5a-48bf-84c5-a43af381b2e7"
+    ],
+    "pinnedSessionIds": []
+  },
+  "tables": {
+    "workspaces": {
+      "ws-0270": {
+        "path": "/fixtures/godbot-migration/v0.2.70/workspaces/main",
+        "title": "0.2.70 Fixture Workspace",
+        "sessionIds": [
+          "session-110cafab-93e2-4507-862e-de6e754b21e5",
+          "session-beb45bee-2458-4d6e-a909-8b6a85bf0aea"
+        ],
+        "createdAt": "2025-12-01T04:30:29.000Z",
+        "updatedAt": "2025-12-01T04:32:09.000Z"
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "identity": {
+    "deviceId": "d-n_Ivsi_F-5Z4wfhiKIChHA",
+    "publicKey": "AKQKLDwGR4sgHYUxnxR4MEcRzq9ZLlb4Oh-M89WcfS4",
+    "privateKey": "E2Oqa0EBbL5agPbniFRoOWjdHrz93YOTip3Sis6r4G4"
+  },
+  "accessToken": "wpXqaELSjUT1bHYHSpIoUfsQ5axveBx0NyByzIPgu28",
+  "devices": [
+    {
+      "deviceId": "d-C99mln2g9HGw2s6gtZ5KBg",
+      "identityKey": "FUwjdu56nX2LcfxG99x5Gu2dGyBWS0bIV3wtD5wX9lg",
+      "name": "Fixture Android 010",
+      "pairedAt": 1763613062000
+    }
+  ],
+  "pushKeys": {
+    "d-C99mln2g9HGw2s6gtZ5KBg": {
+      "key": "7IRRQTJ0rtPAUC8gEiG2QN6bNI6-eamkZ18_QkqW64A",
+      "at": 1763613063000
+    }
+  }
+}

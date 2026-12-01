@@ -1,0 +1,480 @@
+{
+  "version": 1,
+  "workspaceId": "5733d357-d823-41d6-94ef-0927249ed7c2",
+  "mainBotIds": [
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+  ],
+  "mainRenamed": true,
+  "mainRoleRenamed": true,
+  "whaleStored": true,
+  "revision": 45287,
+  "prefs": {
+    "theme": "dark",
+    "learnSkills": true,
+    "learnAgentsMd": true
+  },
+  "computer": {
+    "enabled": true
+  },
+  "sections": [
+    {
+      "id": "sec-core",
+      "name": "Core Runtime",
+      "description": "Go rewrite core deliverables",
+      "color": "blue"
+    },
+    {
+      "id": "sec-qa",
+      "name": "Verification",
+      "description": "Fixture and contract checks",
+      "collapsed": true,
+      "color": "green"
+    }
+  ],
+  "capabilities": {
+    "items": {
+      "skill-fixture-check": {
+        "kind": "skill",
+        "name": "fixture-check",
+        "description": "Run synthetic fixture checks"
+      }
+    }
+  },
+  "privateArchives": [
+    {
+      "id": "session-3b15b479-8e2d-4a7f-85f3-0070a4e18923",
+      "name": "ArchivedPrivateBot",
+      "sessionIds": [
+        "session-3b15b479-8e2d-4a7f-85f3-0070a4e18923"
+      ],
+      "workDir": "/fixtures/godbot-migration/v0.2.71/workspaces/archived-priv",
+      "archivedAt": 1764575891000
+    }
+  ],
+  "agents": {
+    "dsh-agent": {
+      "id": "dsh-agent",
+      "name": "DSH Agent",
+      "sessions": [
+        "session-e892a3d9-8093-42f3-abe3-cbc0aa35fadb"
+      ]
+    }
+  },
+  "bots": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": {
+      "id": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "name": "GodBot",
+      "role": "Main coordinator",
+      "color": "cyan",
+      "avatar": {
+        "shape": "godbot"
+      },
+      "instructions": "Coordinate Go rewrite tasks.",
+      "model": "fixture-responses/gpt-resp-fixture",
+      "appliedModel": "fixture-responses/gpt-resp-fixture",
+      "effort": "high",
+      "appliedEffort": "high",
+      "sessionId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "segments": [
+        {
+          "sessionId": "session-b8b8563c-0584-479c-8840-36d91de76792",
+          "endedAt": 1764576011000,
+          "tokens": 4500,
+          "note": "Checkpoint handoff"
+        }
+      ],
+      "openParts": [
+        {
+          "sessionId": "session-70e96479-e629-4afb-9279-ddd2ec464484",
+          "segments": [],
+          "startedAt": 1764576051000,
+          "threadStartedAt": 1764576051000
+        }
+      ],
+      "capabilities": [
+        "skill-fixture-check"
+      ],
+      "godbotBrowserEnabled": true,
+      "godbotBrowserTarget": "managed",
+      "computer": {
+        "level": "ask"
+      },
+      "createdAt": 1764575891000,
+      "threadStartedAt": 1764576011000
+    },
+    "session-9daeaa15-084b-44cf-b163-68824eae6be7": {
+      "id": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+      "name": "CodexGo",
+      "role": "Go implementer",
+      "color": "blue",
+      "sectionId": "sec-core",
+      "model": "local-codex-cli/default",
+      "appliedModel": "local-codex-cli/default",
+      "effort": "xhigh",
+      "modelOptions": {
+        "speed": "fast"
+      },
+      "permission": "workspace-write",
+      "workDir": "/fixtures/godbot-migration/v0.2.71/workspaces/coder",
+      "sessionId": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+      "segments": [],
+      "openParts": [],
+      "capabilities": [],
+      "createdAt": 1764575941000
+    },
+    "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9": {
+      "id": "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9",
+      "name": "ClaudeReviewer",
+      "role": "Contract verifier",
+      "color": "orange",
+      "sectionId": "sec-qa",
+      "model": "local-claude-code/default",
+      "appliedModel": "local-claude-code/default",
+      "effort": "high",
+      "permission": "read-only",
+      "workDir": "/fixtures/godbot-migration/v0.2.71/workspaces/claude",
+      "sessionId": "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9",
+      "segments": [],
+      "openParts": [],
+      "capabilities": [],
+      "failures": {
+        "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9": {
+          "turn": 1,
+          "code": "ECONNRESET",
+          "message": "Synthetic transient fault",
+          "provider": "local-claude-code",
+          "at": 1764576071000
+        }
+      },
+      "createdAt": 1764575951000
+    }
+  },
+  "rooms": {
+    "session-b6f35cc4-409d-499b-ae5b-bdbbecc42194": {
+      "id": "session-b6f35cc4-409d-499b-ae5b-bdbbecc42194",
+      "name": "Go Rewrite Sync",
+      "members": [
+        "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+        "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+        "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9"
+      ],
+      "admin": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "mode": "admin",
+      "notice": "Align on frozen 0.2.71 baseline.",
+      "sectionId": "sec-core",
+      "named": true,
+      "sessionId": "session-0b2c2430-5747-4c48-a122-8f856098af6a",
+      "parts": [
+        {
+          "sessionId": "session-b6f35cc4-409d-499b-ae5b-bdbbecc42194",
+          "endedAt": 1764576031000,
+          "reason": "folder-changed"
+        }
+      ],
+      "seq": 2,
+      "seen": {
+        "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": 2,
+        "session-9daeaa15-084b-44cf-b163-68824eae6be7": 2,
+        "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9": 1
+      },
+      "log": [
+        {
+          "who": "user",
+          "text": "Kick off Go P0 checks.",
+          "seq": 1,
+          "time": 1764576061000
+        },
+        {
+          "who": "GodBot",
+          "botId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+          "text": "Assigning fixture verification.",
+          "seq": 2,
+          "time": 1764576066000
+        }
+      ],
+      "sessions": {
+        "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": "session-7b1bde65-db87-4db5-8ed5-b593c6de922d",
+        "session-9daeaa15-084b-44cf-b163-68824eae6be7": "session-23c98d60-4832-4a00-b8fe-b997565f6c1c"
+      },
+      "segments": {
+        "session-9daeaa15-084b-44cf-b163-68824eae6be7": [
+          {
+            "sessionId": "session-d89289ac-8ddf-457a-902c-838f10a9efec",
+            "endedAt": 1764576041000,
+            "tokens": 1800,
+            "note": "Segment 0"
+          }
+        ]
+      },
+      "goal": {
+        "id": "rgoal-0271-1",
+        "revision": 2,
+        "status": "active",
+        "title": "Phase P0 alignment",
+        "objective": "Freeze contracts, goldens, and migration fixtures",
+        "acceptance": "All P0 checks green",
+        "constraints": [
+          "Keep synthetic fixtures strictly isolated"
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "title": "P0",
+            "acceptance": "G0 gate",
+            "status": "active",
+            "tasks": [],
+            "reworks": 0
+          }
+        ],
+        "current": 0,
+        "nudges": 0,
+        "by": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+        "createdAt": 1764576041000,
+        "updatedAt": 1764576081000,
+        "events": [
+          {
+            "at": 1764576041000,
+            "kind": "started",
+            "by": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+          }
+        ],
+        "counter": {
+          "stage": 1,
+          "task": 1
+        },
+        "startedAt": 1764576041000,
+        "idle": false
+      },
+      "tasks": {
+        "rtask-0271-1": {
+          "id": "rtask-0271-1",
+          "goal": "Verify fixture checksums",
+          "botId": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+          "status": "active",
+          "progress": "Scanning v4 logs",
+          "startedAt": 1764576071000,
+          "updatedAt": 1764576081000,
+          "boardRuns": [
+            {
+              "sessionId": "session-23c98d60-4832-4a00-b8fe-b997565f6c1c",
+              "turnId": 1,
+              "workId": "rwork-0271-1",
+              "at": 1764576076000
+            }
+          ]
+        }
+      },
+      "createdAt": 1764575971000
+    }
+  },
+  "exchanges": [
+    {
+      "id": "ex-0271-1",
+      "from": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "to": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+      "role": "request",
+      "text": "Check v0.2.71 fixtures",
+      "time": 1764576073000
+    }
+  ],
+  "exchangeTurns": {
+    "session-9daeaa15-084b-44cf-b163-68824eae6be7": [
+      1
+    ],
+    "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9": [
+      1
+    ]
+  },
+  "works": {
+    "work-0271-1": {
+      "from": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "to": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+      "fromPart": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "open": [],
+      "results": [
+        {
+          "id": "wres-0271-1",
+          "text": "handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body handoff-result-body ",
+          "length": 2599,
+          "file": "work-0271-1.txt"
+        }
+      ],
+      "at": 1764576079000
+    }
+  },
+  "abandonedWorks": {},
+  "requests": {
+    "req-0271-1": {
+      "fingerprint": "80aee9a4ae968a6dde915c5207f4d144d417ce187c08da73d66ba4715fe292af",
+      "outcome": "ok",
+      "at": 1764576076000,
+      "run": "run-0271-1",
+      "receipt": "done"
+    }
+  },
+  "botInbox": {
+    "inbox-0271-1": {
+      "id": "inbox-0271-1",
+      "conversation": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+      "sequence": 2,
+      "at": 1764576082000,
+      "args": {
+        "fromId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+        "toId": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+        "sessionId": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+        "fromPart": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+        "text": "Report P0.6 fixture status",
+        "files": [
+          {
+            "attachmentId": "sha256:40b4141481acdcba330d522c99da6a75d9a8004917fe65039a41e19ae4f8178b",
+            "name": "spec-note.txt",
+            "bytes": 40
+          }
+        ],
+        "role": "request",
+        "exchangeId": "ex-0271-2",
+        "title": "P0.6 status"
+      },
+      "state": "replied",
+      "acceptedAt": 1764576082500,
+      "repliedAt": 1764576084000,
+      "done": true,
+      "attempt": {
+        "token": "att-0271-1",
+        "sessionId": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+        "messageId": "msg-0271-1",
+        "turn": 1,
+        "provider": "local-codex-cli",
+        "native": {
+          "route": "local-codex-cli",
+          "cliSessionId": "cli-0271-codex",
+          "cwd": "/fixtures/godbot-migration/v0.2.71/workspaces/coder",
+          "turnId": "cturn-1"
+        }
+      }
+    }
+  },
+  "questions": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": {
+      "id": "q-0271-1",
+      "callId": "call-q-1",
+      "prompt": "Proceed with P0.6?",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "createdAt": 1764576085000
+    }
+  },
+  "views": {},
+  "botGoals": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": {
+      "id": "bgoal-0271-1",
+      "botId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "anchor": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "objective": "Maintain fixture alignment",
+      "acceptance": "All verification tests pass",
+      "receipts": [
+        "rcpt-1"
+      ],
+      "status": "active",
+      "turns": 1,
+      "stalled": 0,
+      "plan": 1,
+      "history": [],
+      "revision": 1,
+      "checkpoint": {
+        "status": "progress",
+        "summary": "Fixtures generated",
+        "next": "Run verify",
+        "evidence": "ok"
+      }
+    }
+  },
+  "closedCards": {
+    "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6": {
+      "call-closed-1": "answered"
+    }
+  },
+  "roomBatches": {
+    "batch-session-b6f35cc4-409d-499b-ae5b-bdbbecc42194": {
+      "key": "batch-session-b6f35cc4-409d-499b-ae5b-bdbbecc42194",
+      "pending": [],
+      "done": [
+        "session-9daeaa15-084b-44cf-b163-68824eae6be7"
+      ],
+      "results": [
+        {
+          "botId": "session-9daeaa15-084b-44cf-b163-68824eae6be7",
+          "ok": true
+        }
+      ]
+    }
+  },
+  "components": [],
+  "scheduleCheckIns": {
+    "sched-0271-active": {
+      "at": 1764576086000,
+      "sessionId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+    }
+  },
+  "secretRequests": {
+    "sreq-0271-1": {
+      "name": "FIXTURE_API_TOKEN",
+      "botId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+      "status": "pending",
+      "at": 1764576087000
+    }
+  },
+  "switching": {},
+  "localAgents": {
+    "custom": [
+      {
+        "id": "custom-acp",
+        "name": "Fixture ACP",
+        "command": "fixture-acp",
+        "args": [
+          "--acp"
+        ]
+      }
+    ],
+    "sessions": {
+      "session-9daeaa15-084b-44cf-b163-68824eae6be7": {
+        "route": "local-codex-cli",
+        "cliSessionId": "cli-0271-codex",
+        "cwd": "/fixtures/godbot-migration/v0.2.71/workspaces/coder",
+        "handedId": "hand-0271-1",
+        "promptHash": "12ceae0171e02b4f343f5213346a1dc2f5e4999bc0f8cc39fc6febc8600fa56b",
+        "model": "default",
+        "defaultEffort": "high",
+        "effort": "xhigh",
+        "context": {}
+      },
+      "session-025a815a-7da9-4b2b-85c0-afb9e33f44f9": {
+        "route": "local-claude-code",
+        "cliSessionId": "cli-0271-claude",
+        "cwd": "/fixtures/godbot-migration/v0.2.71/workspaces/claude",
+        "handedId": "hand-0271-2",
+        "promptHash": "675a895c1c91aeac71b4920ac2d96980e1e96389767cb67d81f275f96d2d09f6",
+        "model": "default",
+        "defaultEffort": "medium",
+        "effort": "high",
+        "context": {}
+      }
+    },
+    "sandboxHistory": {
+      "session-9daeaa15-084b-44cf-b163-68824eae6be7": false
+    }
+  },
+  "im": {
+    "connections": {
+      "im-0271-1": {
+        "id": "im-0271-1",
+        "platform": "feishu",
+        "botId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+        "enabled": false,
+        "roomBindings": {}
+      }
+    }
+  }
+}

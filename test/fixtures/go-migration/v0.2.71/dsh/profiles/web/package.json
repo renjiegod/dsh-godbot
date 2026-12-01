@@ -1,0 +1,7 @@
+{
+  "name": "dsh-profile-web",
+  "private": true,
+  "dependencies": {
+    "dsh-godbot": "0.2.71"
+  }
+}

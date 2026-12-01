@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 1,
+  "version": "0.2.71",
+  "tag": "v0.2.71",
+  "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d",
+  "buildId": "ced9b6230e717053",
+  "repo": "https://github.com/renjiegod/godbot",
+  "enginesDsh": ">=0.2.2-rc.2 <0.2.3-0",
+  "description": "Frozen alignment baseline 0.2.71 (post-rename renjiegod/godbot, team-workspace layout, full 32-key state, all 47 v4 session event types)",
+  "dsh": "dsh",
+  "home": "home",
+  "teamDirectory": "team-workspace",
+  "passphrase": null,
+  "expectedCounts": {
+    "bots": 3,
+    "rooms": 1,
+    "privateArchives": 1,
+    "dshAgents": 1,
+    "legacyTeams": 0,
+    "legacyMembers": 0,
+    "godbotSessions": 13,
+    "nonGodbotSessions": 1,
+    "boardTables": 16,
+    "usageUserVersion": 3
+  },
+  "fileCount": 61,
+  "totalBytes": 407101,
+  "files": [
+    {
+      "path": "dsh/.credentials.yaml",
+      "bytes": 263,
+      "sha256": "427210815198d47e72088f84685676e7142d66dfdfecf87187d4884329d28392"
+    },
+    {
+      "path": "dsh/attachments/v1/file-objects/40/40b4141481acdcba330d522c99da6a75d9a8004917fe65039a41e19ae4f8178b",
+      "bytes": 40,
+      "sha256": "40b4141481acdcba330d522c99da6a75d9a8004917fe65039a41e19ae4f8178b"
+    },
+    {
+      "path": "dsh/attachments/v1/files/40/40b4141481acdcba330d522c99da6a75d9a8004917fe65039a41e19ae4f8178b/spec-note.txt",
+      "bytes": 40,
+      "sha256": "40b4141481acdcba330d522c99da6a75d9a8004917fe65039a41e19ae4f8178b"
+    },
+    {
+      "path": "dsh/attachments/v1/objects/eb/ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+      "bytes": 67,
+      "sha256": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a"
+    },
+    {
+      "path": "dsh/godbot/web/computer-controller.json",
+      "bytes": 646,
+      "sha256": "ca73f3499288603e1e5e58657734e9325b61bd8e1079ba56c2a03438da34eb4e"
+    },
+    {
+      "path": "dsh/godbot/web/godbot.sqlite3",
+      "bytes": 245760,
+      "sha256": "f01043a2272150c7cbd387b51ce33b8d48483da1233b12cfa384b4994fe06432"
+    },
+    {
+      "path": "dsh/godbot/web/provider-accounts.json",
+      "bytes": 400,
+      "sha256": "d3d6db5a2b846b7741c7efd2d7e04d2db0ab4ac466de1ea98642709d469891b4"
+    },
+    {
+      "path": "dsh/godbot/web/provider-usage.json",
+      "bytes": 763,
+      "sha256": "510abfa9b1b35d8a01683ce9cd12e533d3def25e9e657431bcad8690f704d482"
+    },
+    {
+      "path": "dsh/godbot/web/sandbox-settings.json",
+      "bytes": 22,
+      "sha256": "aa014142a0168313a765dd1211c4c605eb3f15107ab0e1a27ec472170a5fbeca"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/avatars/files/ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a.png",
+      "bytes": 67,
+      "sha256": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/avatars/index.json",
+      "bytes": 239,
+      "sha256": "fd1eadbd613ee3c78fcdb226aa2ed9bb561c86c43f3a3464b21e0158da28bd7a"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/browser-profiles/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/cookies.json",
+      "bytes": 87,
+      "sha256": "e0310ae41a723848ac63d5f2b7ba9325aea9b5f31f36a3737455e3835821d258"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/btw/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6.json",
+      "bytes": 154,
+      "sha256": "08fb7aa3462201594e9e3b89e85e22289660e01c922980a214bbcf7cd8163cd3"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/chat-index.sqlite",
+      "bytes": 32768,
+      "sha256": "367e2cf785da9324fe567122ad81a29b0c2bb66aac5a670df0c709a198632d4f"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/execution.sqlite",
+      "bytes": 32768,
+      "sha256": "b5cb202d80b3e7a201c93c23cb97a3ac1f07178668aafb5fbc63d284ce4dd4f4"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/handoff-results/work-0271-1.txt",
+      "bytes": 2599,
+      "sha256": "dd12fd901832cee946265124eb520254198fd7ef618afa4bac8518e2dd0393df"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/im/connections.json",
+      "bytes": 24,
+      "sha256": "0ce1588765061502c1bc3ad991d14c57d138090d9e93aab8e1fa70a601f2cf17"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/inflight.json",
+      "bytes": 50,
+      "sha256": "832bcc0636a0413cc8354585febbaeea599b42c2e45d847fac134cc4da7e69db"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/learning/state.json",
+      "bytes": 1470,
+      "sha256": "76c1f04d96a9dfcf397b6e540cd1b452609e6fbdc11318c8168aa9d3dedd3715"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/ledger/23455332ce49053799a3b11b34a13be8.jsonl",
+      "bytes": 326,
+      "sha256": "6e4f8e04c6ee6b54fa753c5c88330499f429717f570d410d054117f3ed8e6d93"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/ledger/group-session-b6f35cc4-409d-499b-ae5b-bdbbecc42194.jsonl",
+      "bytes": 233,
+      "sha256": "5c80aa75f2d04c8b94f182d0cd6082a6fe56d621d95ac36424407381fa5fc750"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/archive/session-3b15b479-8e2d-4a7f-85f3-0070a4e18923/MEMORY.md",
+      "bytes": 61,
+      "sha256": "35d20b5ad6d9108ccba79dd92c7887e9792842fcc12de4cbfc897e45d391cb2a"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/bots/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/MEMORY.md",
+      "bytes": 68,
+      "sha256": "79ca767a2e844920b3ed5875e14781dbf19e14a66d43e5d43e814cddfee994ed"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/bots/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/tidied.json",
+      "bytes": 40,
+      "sha256": "7a5b7e982ad247a42ee8d68ad7560a135ba3c5b089fb23e16078ff142983f440"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/bots/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/topics.md",
+      "bytes": 52,
+      "sha256": "02bdb98b03114334ed24400ea14316017344344e40f16397b7c3c360da51ec68"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/groups/session-b6f35cc4-409d-499b-ae5b-bdbbecc42194/MEMORY.md",
+      "bytes": 55,
+      "sha256": "8381d6d7d314e75253db7e1b5482010df03359a2b5927b3ffc5cf5875ae027af"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/journal.jsonl",
+      "bytes": 126,
+      "sha256": "88964fe19b6b7767ea85abd810dce8cbc7ce133fb74b93513210419719dc66d7"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/reviewed.json",
+      "bytes": 111,
+      "sha256": "edd30f34ee0068e5429a3edd8c0fd161248bdb5821b730fb489405ea70498276"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/sections/sec-core/MEMORY.md",
+      "bytes": 69,
+      "sha256": "3ccdf00c12187d8bc7beefa3b85531f31c72b9164692a4db8c4ce09e2b61d83c"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/snapshots/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6.md",
+      "bytes": 81,
+      "sha256": "bf30601291a23f68783914455ccfdeddee2b8f1b379c912d098056200fd88c73"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/summaries/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6.json",
+      "bytes": 74,
+      "sha256": "79adec1423b7e03a9c43b08378dac105a701f56910a54a488710471e35fe7efb"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/memory/team/MEMORY.md",
+      "bytes": 70,
+      "sha256": "de4be0981e01a22c6d959af0274c01200425759668745047aeb9e179af40c8b5"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/ocr.json",
+      "bytes": 155,
+      "sha256": "b1fa71b939af758fd6bb31b462b1ba392505bc3210d31036548bb110212cf6a2"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/phone.json",
+      "bytes": 704,
+      "sha256": "9e498748f33c9089d62f01331f4f932b7ca10d78cd279dbb6acc3322c9ed9650"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/secrets.json",
+      "bytes": 354,
+      "sha256": "a3924ca051b70797ce5c60c8245198c8566b07d00753e982f344cbf08f181b0e"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/side/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6.json",
+      "bytes": 243,
+      "sha256": "5b0fcd1d5c0537316399d57e821319b2d8e98a4400a9f63f4b2459cecefe0ecb"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/skills/bots/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/fixture-check/SKILL.md",
+      "bytes": 101,
+      "sha256": "45674fcc67afe388ad60776f1059dfb15dd2f0fef76930078df07f36ae92eb33"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/state.json",
+      "bytes": 15773,
+      "sha256": "184c9f104e984ed2b4b5b8239e0340098bd3c0fe86b3c848f58395725baf6107"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/update-settings.json",
+      "bytes": 21,
+      "sha256": "6bf5582e62021e90f089a46c551e3af19a0418e375ff40250603ce8b25a1f6a9"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/usage.sqlite",
+      "bytes": 40960,
+      "sha256": "a701f4a46f60ce06918388633df06b4b8248400a65b1acea3d096a3600ac3605"
+    },
+    {
+      "path": "dsh/godbot/web/team-workspace/workspace/README.md",
+      "bytes": 29,
+      "sha256": "34636623cdb64ae47b11e5a4eefcb01773731dd9b59854367c55936e29eb02d2"
+    },
+    {
+      "path": "dsh/profiles/web/cordis.patch.yml",
+      "bytes": 2347,
+      "sha256": "fa06bf70ecfc177d6591f8df1b347c69a322d043006a0700d37aa5ddefb5867f"
+    },
+    {
+      "path": "dsh/profiles/web/node_modules/dsh-godbot/package.json",
+      "bytes": 226,
+      "sha256": "8a5e547a489c816ae817824ac746fea6979ddc7ba7da8a2c7987b07d1b682ae1"
+    },
+    {
+      "path": "dsh/profiles/web/package.json",
+      "bytes": 103,
+      "sha256": "ff0d7c448cd97048bb6441e030bd67d04738c50923f1c5b6e1768314e28be026"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-unrelated--/session-3e4bd061-9fb7-4892-8192-b231fa677d12/session.v4.jsonl.zstd",
+      "bytes": 1318,
+      "sha256": "2ee190f5b9beb6613b739ce88d42247f1d5acc96478ea56f94f79606403ffc80"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-archived-priv--/session-3b15b479-8e2d-4a7f-85f3-0070a4e18923/session.v4.jsonl.zstd",
+      "bytes": 1320,
+      "sha256": "64a19ce3539b432041ff25561f1e5831d14360e9ee7bafe01fe1ac95129323b7"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-claude--/session-025a815a-7da9-4b2b-85c0-afb9e33f44f9/session.v4.jsonl.zstd",
+      "bytes": 1317,
+      "sha256": "1d7c52bf368e86a102748c5b7e3239f2438e0783b432c4e77d9b5d67a57b8d7a"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-coder--/session-23c98d60-4832-4a00-b8fe-b997565f6c1c/session.v4.jsonl.zstd",
+      "bytes": 1313,
+      "sha256": "54dddeb55c219d584f86727b856eee2b920ebb199f638ec53789f908a6e3c0cc"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-coder--/session-9daeaa15-084b-44cf-b163-68824eae6be7/session.v4.jsonl.zstd",
+      "bytes": 1324,
+      "sha256": "722df1aed73cfd0ea23ed1bdafded364706a95185e5a9009d140595c5533881f"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-coder--/session-d89289ac-8ddf-457a-902c-838f10a9efec/session.v4.jsonl",
+      "bytes": 3018,
+      "sha256": "e3093d9f29a310bb1563d50c0fdab1b03ff6c8a178e02b7a880df46f527938cd"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-0b2c2430-5747-4c48-a122-8f856098af6a/session.v4.jsonl.zstd",
+      "bytes": 1312,
+      "sha256": "f0067b4838f2ef51ba516232c9d32f69ede5a2d2e8de93a386f142e46fc78b6f"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-30961157-294f-49a7-8bd4-6985e64c9b53/session.v4.jsonl.zstd",
+      "bytes": 1392,
+      "sha256": "b19f36f36ea45360741f3151ad5de2207815466e0039f598630e0e05fb31ab53"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6/session.v4.jsonl.zstd",
+      "bytes": 3393,
+      "sha256": "a282a90650a3b2191b5028806aafd47ebff6a0b101eb03566e1a67b0835f7970"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-70e96479-e629-4afb-9279-ddd2ec464484/session.v4.jsonl.zstd",
+      "bytes": 1316,
+      "sha256": "60e4aecb09fa30fad2fc08a5db70f1acd2c111cf0c7e0d0dc8f2592e945a5920"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-7b1bde65-db87-4db5-8ed5-b593c6de922d/session.v4.jsonl.zstd",
+      "bytes": 1325,
+      "sha256": "18b34e69c041da5aa2219621cadcd69cc669ef014642ad4bee98f1d2c0527b8e"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-b6f35cc4-409d-499b-ae5b-bdbbecc42194/session.v4.jsonl.zstd",
+      "bytes": 1323,
+      "sha256": "30ac73dde54c4fe5d4bf72f14d0cdc447685d82fe273a0cf4a01ee4507054595"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-b8b8563c-0584-479c-8840-36d91de76792/session.v4.jsonl.zstd",
+      "bytes": 1309,
+      "sha256": "4658e5e2b87b6acb3151fd548673d249cce43b4c08bc816a0b506e6f30165c61"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.71-workspaces-main--/session-e892a3d9-8093-42f3-abe3-cbc0aa35fadb/session.v4.jsonl.zstd",
+      "bytes": 1339,
+      "sha256": "8e7bfff8e97e8c497270a94966d4a600cb3ef7d990a8146c55e33e5d3abf64d0"
+    },
+    {
+      "path": "dsh/storages/schedule.json",
+      "bytes": 1944,
+      "sha256": "3dcff3d1ac24c83dbc3e4c134a5d30856297f8241019f863a3205339e6cd4d79"
+    },
+    {
+      "path": "dsh/storages/workspace.json",
+      "bytes": 1309,
+      "sha256": "77eaa2a2c25f4c62b55f577656f607e6b6896887fbafd436803b92ab42746ea8"
+    },
+    {
+      "path": "home/.local/share/dsh-godbot/sandbox-accounts/sandbox-fixture-a.json",
+      "bytes": 920,
+      "sha256": "b1426cdfeb0b90d4e1fc00bc491dc8eaf8b2b1a5d6a788866c906a986d3c104b"
+    }
+  ]
+}

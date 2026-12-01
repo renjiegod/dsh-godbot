@@ -1,0 +1,35 @@
+{
+  "id": "sandbox-fixture-a",
+  "name": "Fixture Sandbox A",
+  "programs": {
+    "antigravity": "/usr/local/bin/agy",
+    "claude": "/usr/local/bin/claude",
+    "codex": "/usr/local/bin/codex"
+  },
+  "machineId": "fedcba9876543210fedcba9876543210",
+  "uid": 1001,
+  "ssh": [
+    "/bin/bash",
+    "/fixtures/godbot-migration/v0.2.71/sandbox/ssh.sh",
+    "/fixtures/godbot-migration/v0.2.71/sandbox/ssh.config",
+    "lima-sandbox-fixture-a"
+  ],
+  "start": [
+    "/bin/bash",
+    "/fixtures/godbot-migration/v0.2.71/sandbox/start.sh"
+  ],
+  "workspaces": [
+    {
+      "hostPath": "/fixtures/godbot-migration/v0.2.71/workspaces/coder",
+      "guestPath": "/workspace/coder",
+      "readOnly": false,
+      "filesystem": "virtiofs",
+      "source": "mount0"
+    }
+  ],
+  "lima": {
+    "executable": "/usr/local/bin/limactl",
+    "home": "/fixtures/godbot-migration/v0.2.71/.lima",
+    "instance": "godbot-fixture-a"
+  }
+}
