@@ -6,6 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
+  contracts:
+    name: Frozen JS and Android contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: host
+      - uses: actions/checkout@v4
+        with:
+          repository: renjiegod/godbot-app
+          ref: eb0204c51251104e97fa7655abee0a7ffe95ebde
+          path: android
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: host/package-lock.json
+      - run: npm ci
+        working-directory: host
+      - run: npm run contracts:check -- --app ../android
+        working-directory: host
+      - run: node test/fixtures/go-migration/verify.mjs
+        working-directory: host
+
   go-checks:
     runs-on: ubuntu-latest
     steps:

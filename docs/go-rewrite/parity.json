@@ -3,5 +3,20 @@
     "version": "0.2.71",
     "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d"
   },
-  "changes": []
+  "changes": [
+    {
+      "delta": "91066f2802bd6c605993228d85a6efe441ef2f6457f0a1a6e9ed399486fe0721",
+      "contract": "The P0 inventory describes the published 0.2.71 API and is checked against its sources.",
+      "behavior": "Adds development commands for contract checks and fixtures for drift detection.",
+      "dataFormat": "Adds machine-readable contract manifests for developers.",
+      "goTask": "P0.2 freezes the interfaces consumed by G1 through G7."
+    },
+    {
+      "delta": "f45bd0796665b90152ab49ab92650a28d6d5835f4a43e34f6202c6632384f3df",
+      "contract": "The JS host exposes the same endpoints; this change adds a migration-test entry point.",
+      "behavior": "The JS test suite now exercises three generations of stored Godbot data.",
+      "dataFormat": "Synthetic 0.1.0, 0.2.70 and 0.2.71 snapshots model the corresponding legacy layouts.",
+      "goTask": "P0.6 provides fixtures for P1 import and P7 upgrade verification."
+    }
+  ]
 }
