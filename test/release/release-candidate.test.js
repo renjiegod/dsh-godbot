@@ -42,7 +42,7 @@ function strictReport(candidate, overrides = {}) {
 
 async function fixture(version = '0.9.1') {
   const built = archive(version)
-  const candidate = await describe(built.file, { commit: COMMIT, runUrl: 'https://github.com/renjiegod/dsh-godbot/actions/runs/1' })
+  const candidate = await describe(built.file, { commit: COMMIT, runUrl: 'https://github.com/renjiegod/godbot/actions/runs/1' })
   return { ...built, candidate, verified: verification(strictReport(candidate), candidate) }
 }
 
@@ -159,9 +159,9 @@ test('promote publishes the verified draft and nothing else', async () => {
   const { release, files } = releaseFor(made)
   const { gh, calls } = fakeGh([release], files)
   const log = () => {}
-  const result = await promote({ repo: 'renjiegod/dsh-godbot', tag: 'v0.9.1', cwd: packageDir('0.9.1'), gh, git: fakeGit(), log })
+  const result = await promote({ repo: 'renjiegod/godbot', tag: 'v0.9.1', cwd: packageDir('0.9.1'), gh, git: fakeGit(), log })
   assert.equal(result.changed, true)
-  assert.deepEqual(calls.at(-1), ['api', '-X', 'PATCH', 'repos/renjiegod/dsh-godbot/releases/7', '-F', 'draft=false', '-f', 'make_latest=true'])
+  assert.deepEqual(calls.at(-1), ['api', '-X', 'PATCH', 'repos/renjiegod/godbot/releases/7', '-F', 'draft=false', '-f', 'make_latest=true'])
   assert.equal(calls.filter(args => args.includes('upload') || args.includes('--clobber')).length, 0)
 
   const dry = fakeGh([release], files)

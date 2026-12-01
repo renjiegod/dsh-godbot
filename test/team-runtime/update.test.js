@@ -20,7 +20,7 @@ const DSH = PKG.godbot.verifiedDsh
 const [major, minor, patch] = PKG.version.split('-')[0].split('.').map(Number)
 // A stable release newer than whatever this checkout is: offered on either channel.
 const NEXT = `${major}.${minor}.${patch + 1}`
-const REPO = 'renjiegod/dsh-godbot'
+const REPO = 'renjiegod/godbot'
 const LIST = `https://api.github.com/repos/${REPO}/releases?per_page=30`
 const sha = data => createHash('sha256').update(data).digest('hex')
 
@@ -185,7 +185,7 @@ test('a packed archive install updates from GitHub releases; a folder or link do
   assert.equal(sourceOf('link:/Users/me/code/dsh-godbot').kind, 'path')
   assert.equal(sourceOf('file:/Users/me/code/dsh-godbot').kind, 'path')
   assert.equal(sourceOf('dsh-godbot@0.2.0').kind, 'registry')
-  assert.equal(sourceOf('github:renjiegod/dsh-godbot#v0.2.0').kind, 'git')
+  assert.equal(sourceOf('github:renjiegod/godbot#v0.2.0').kind, 'git')
   assert.equal(sourceOf('https://example.com/dsh-godbot-0.2.0.tgz').kind, 'tarball')
 })
 
@@ -227,7 +227,7 @@ test('GODBOT_UPDATE_API points the release list at another server', async () => 
   assert.equal(releasesApi({}), GITHUB_API)
   assert.equal(releasesApi({ GODBOT_UPDATE_API: 'file:///etc/passwd' }), GITHUB_API)
   assert.equal(releasesApi({ GODBOT_UPDATE_API: 'http://127.0.0.1:9000/' }), 'http://127.0.0.1:9000/')
-  const local = 'http://127.0.0.1:9000/repos/renjiegod/dsh-godbot/releases?per_page=30'
+  const local = 'http://127.0.0.1:9000/repos/renjiegod/godbot/releases?per_page=30'
   assert.equal(await newestRelease({ repo: REPO, name: PKG.name, prerelease: false, net: fakeNet({ [local]: [] }), api: 'http://127.0.0.1:9000/' }), null)
 })
 

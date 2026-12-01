@@ -5,9 +5,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/renjiegod/dsh-godbot.git"
+    "url": "git+https://github.com/renjiegod/godbot.git"
   },
-  "homepage": "https://github.com/renjiegod/dsh-godbot#readme",
+  "homepage": "https://github.com/renjiegod/godbot#readme",
   "type": "module",
   "exports": {
     ".": "./src/host/plugin.js",

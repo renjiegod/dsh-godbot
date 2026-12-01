@@ -8,7 +8,7 @@
 
 <p>Use Claude Code, Codex, Antigravity, and DSH agents side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/dsh-godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
 <p><sub>macOS and Linux hosts · DSH Web and Android clients</sub></p>
 
@@ -33,7 +33,7 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5 pnpm@11.1.2
 
 ### 2. Install Godbot and open the workbench
 
-Download `dsh-godbot-X.Y.Z.tgz` and its matching `dsh-godbot-X.Y.Z.tgz.sha256` to the same directory. Replace `X.Y.Z` in the commands with the version you downloaded. [Download the latest stable release](https://github.com/renjiegod/dsh-godbot/releases/latest)
+Download `dsh-godbot-X.Y.Z.tgz` and its matching `dsh-godbot-X.Y.Z.tgz.sha256` to the same directory. Replace `X.Y.Z` in the commands with the version you downloaded. [Download the latest stable release](https://github.com/renjiegod/godbot/releases/latest)
 
 Check the archive from the download directory. Run `shasum -a 256 -c dsh-godbot-X.Y.Z.tgz.sha256` on macOS or `sha256sum -c dsh-godbot-X.Y.Z.tgz.sha256` on Linux. Once the checksum passes, install the plugin and start DSH Web.
 
@@ -76,8 +76,8 @@ Use **Settings → About Godbot** to check your version and choose an update mod
 For development, the install script builds and installs Godbot into DSH from your checkout.
 
 ```sh
-git clone https://github.com/renjiegod/dsh-godbot.git
-cd dsh-godbot
+git clone https://github.com/renjiegod/godbot.git
+cd godbot
 npm ci
 node scripts/install-local.mjs web
 dsh web

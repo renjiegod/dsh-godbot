@@ -52,7 +52,7 @@ Set `GODBOT_COMPUTER_STUN_URL` on the host for operator-configured STUN discover
 
 ## Build and validate from source
 
-Build the shared mobile link first with `npm ci` and `npm run build` in dsh-godbot. `node computer-host/cli.mjs` runs the same CLI. Source checkouts use a Python 3 standard-library terminal worker until `GODBOT_PTY_WORKER` points at a compiled native worker. To build a native executable run `go build -o /path/to/godbot-pty .` in `computer-host/pty-worker`. The standalone packages use this compiled implementation.
+Build the shared mobile link first with `npm ci` and `npm run build` in the Godbot repository root. `node computer-host/cli.mjs` runs the same CLI. Source checkouts use a Python 3 standard-library terminal worker until `GODBOT_PTY_WORKER` points at a compiled native worker. To build a native executable run `go build -o /path/to/godbot-pty .` in `computer-host/pty-worker`. The standalone packages use this compiled implementation.
 
 Run the coordinator tests through the real Go link relay using `GODBOT_RELAY_BIN=/path/to/godbot-relay node --test test/computer-host/host.test.js`. Run `go vet ./...` and `go test ./...` in both the PTY and RTC modules. To build an add-on for the current workstation, run `node computer-host/native/build.mjs`. Its `--rollback` option selects the previous source-built native runtime.
 
