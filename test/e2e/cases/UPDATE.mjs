@@ -213,10 +213,9 @@ export default async function UPDATE(suite) {
     const configuredCache = execFileSync(pnpm, ['config', 'get', 'cache-dir'], { encoding: 'utf8' }).trim()
     const cache = configuredCache && configuredCache !== 'undefined' ? configuredCache : join(process.env.XDG_CACHE_HOME ??
       (process.platform === 'darwin' ? join(homedir(), 'Library', 'Caches') : join(homedir(), '.cache')), 'pnpm')
-    const host = await makeHost({ linkHostPeers: false, patch: feedPatch,
-      env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: base, pnpm_config_store_dir: store,
-        pnpm_config_cache_dir: cache, pnpm_config_prefer_offline: 'true', GODBOT_E2E_RELOAD_TRAP: trap },
-    })
+    const pnpmEnv = { pnpm_config_store_dir: store, pnpm_config_cache_dir: cache, pnpm_config_prefer_offline: 'true' }
+    const updateEnv = { ...pnpmEnv, GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: base, GODBOT_E2E_RELOAD_TRAP: trap }
+    const host = await makeHost({ linkHostPeers: false, patch: feedPatch, env: updateEnv })
     trace = host.trace
     await symlink(realpathSync(pnpm), join(host.bin, 'pnpm'))
     await host.install(candidate)
@@ -429,7 +428,7 @@ export default async function UPDATE(suite) {
     // may already be the new one: only the restart settles it.
     const liveVersion = `${major}.${minor}.${patch + 2}`
     const live = await bumpedArchive(candidate, scratch, liveVersion)
-    const liveHost = await makeHost({ env: { pnpm_config_store_dir: store } })
+    const liveHost = await makeHost({ env: pnpmEnv })
     await symlink(realpathSync(pnpm), join(liveHost.bin, 'pnpm'))
     await liveHost.install(candidate)
     await liveHost.start()
@@ -437,10 +436,14 @@ export default async function UPDATE(suite) {
     await writeFile(join(workspaceHome(join(liveHost.home, 'godbot', 'web')), 'update.json'), JSON.stringify({
       from: candidate.version, to: liveVersion, spec: 'file:' + live.path,
     }), { mode: 0o600 })
+    liveHost.trace?.begin('update-artifact', { path: live.path })({
+      name: live.pkg.name, version: live.version, sha256: live.sha256,
+    })
     const applied = await liveHost.rpc('pluginManager/installBundle', {
       spec: live.path, options: { enabled: true, saveExact: true },
     }, { timeout: 180_000 })
     const receipt = { application: applied.application, restartReason: applied.restartReason, error: applied.error }
+    assert.equal(applied.version, live.version, 'the plugin manager reports the archive version')
     note('update-in-place-receipt', receipt)
     // The start that runs the new build reports it once, with no restart left to do.
     const liveLabel = new RegExp('^Godbot ' + liveVersion.replaceAll('.', '\\.') + ' (已生效。|is running\\.)$', 'u')

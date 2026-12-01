@@ -192,7 +192,7 @@ if (values.help) {
             await writeGolden(dir, 'trace', tape)
             record.golden = { observations: tape.entries.length, file: relative(reportDir, join(dir, 'trace.json.gz')) }
             if (record.status === 'passed') {
-              assertTrace(tape)
+              assertTrace(tape, { fresh: true })
               if (recordGoldenDir) await writeGolden(recordGoldenDir, id, tape)
               if (expected) {
                 const differences = compareGolden(expected.get(id), tape)

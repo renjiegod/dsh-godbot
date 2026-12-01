@@ -25,10 +25,21 @@ credentials and normalizes clocks and revision/sequence values. Replay reruns
 the original scenarios on fresh hosts. It compares signed-in and refused
 transactions, stable request payloads and response types, per-session deliveries
 and complete streamed text, and primary model messages and tool inputs.
+Explicit reads also compare phone API negotiation and advertised capabilities,
+Bot and room rosters, active conversation ownership, and persisted history text
+and its turn associations. Generated turn and tool identities are compared by
+their relationships within a history. Explicit reads keep their order within
+each host, transport and endpoint. Consecutive identical roster reads and
+startup snapshots can coalesce. The first embedded runtime probe directly
+before a settled roster read verifies readiness. Its paired state response
+supplies the roster values.
 The comparison retains refusal codes and the order of replies and tool calls
 within a conversation. Polling and background invalidation frames are kept in the
 tape. Revision and notice cursors are checked for monotonic order within a feed
-connection. Model comparison drops setup greetings, empty handoff notes,
+connection. Each host and transport must deliver observed chat-timeline
+invalidations, including an invalidation for each observed conversation whose
+nonempty history the scenario explicitly read. Several notifications for a
+conversation can coalesce, and extra notifications are allowed. Model comparison drops setup greetings, empty handoff notes,
 schedule edit advisories and auxiliary title, memory and skill prompts. The E5
 crash replay compares the marked idempotency turn, whose model call count is
 also asserted by the case.
@@ -36,11 +47,19 @@ also asserted by the case.
 The original assertion is authoritative for a reply that can race a feed
 disconnect or a scheduled notification. The comparison accounts for those
 specific replies in UPDATE, WORK-BOARD-LIFECYCLE, WORKSPACE-CAPABILITIES,
-CONVERSATION-SCHEDULES and BOT-CONVERSATION-REFERENCE. The settings-only E13
+CONVERSATION-SCHEDULES, BOT-CONVERSATION-REFERENCE and BOT-DELIVERY-INBOX. The settings-only E13
 case can produce identical greeting events from different disposable agents. Each tape retains the observed replies and their
 transport order. E8 records backup, restore and rollback CLI receipts, and
 compares the archive result in the restored workspace. Login input is masked.
 The terminal capture retains byte counts, submission and outcome.
+
+The update fixture produces new archives from the frozen candidate. Replay
+compares release tags and package versions, and checks that each manifest
+digest and size match the served bytes within that run. Fresh captures also
+check the generated local install against the digest and package identity
+observed before installation. Older tapes retain the generated filename and
+install receipt. In-place application and deferral for a moved package both
+qualify after the scenario verifies the actual running build.
 
 Run the same archived candidate and previous package through both passes on an
 Apple silicon Mac with the locked Node, pnpm and DSH versions, Chromium, a locally

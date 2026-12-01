@@ -80,8 +80,15 @@ else {
   const exchange = () => host.bot('exchange', { a: sender.id, b: worker.id })
   const exactOnce = async message => {
     assert.equal((await nativeInputs(message.id)).length, 1, 'the native engine received each message once')
-    assert.equal((await exchange()).filter(row => row.replyTo === message.id).length, 1, 'the host settled each reply once')
+    const replies = (await exchange()).filter(row => row.replyTo === message.id)
+    assert.equal(replies.length, 1, 'the host settled each reply once')
+    return replies[0]
   }
+  const senderReceived = reply => until(() => host.model.calls.some(({ sessionId, body }) => {
+    if (sessionId !== senderPart) return false
+    const input = body.messages.findLast(row => row.role === 'user')?.content
+    return (typeof input === 'string' ? input : textOf(input)).includes(reply.text)
+  }), 'the sender model received the correlated reply')
 
   const active = await hold('OPS-141')
   const immediate = await dispatch('OPS-141 confirm the release checklist and include the receipt')
@@ -164,7 +171,7 @@ else {
   await unlink(unavailable)
   for (const row of [first, second, legacy, late]) {
     await stateOf(row.id, 'replied')
-    await exactOnce(row)
+    await senderReceived(await exactOnce(row))
   }
   const filtered = (await wire()).filter(row => row.method === 'inbox/input')
   const position = id => filtered.findIndex(row => textOf(row.params.input).includes('[Godbot message ID: ' + id + ']'))
@@ -194,7 +201,7 @@ else {
   assert.doesNotMatch(textOf(continuation[0].params.input), /INBOX-HOLD-ACCEPTED/u)
   await exactOnce(interrupted)
   await stateOf(afterRestart.id, 'replied')
-  await exactOnce(afterRestart)
+  await senderReceived(await exactOnce(afterRestart))
   const traceAfterRestart = (await wire()).filter(row => row.method === 'inbox/input')
   assert.ok(traceAfterRestart.findIndex(row => row.params.turnId === continuation[0].params.turnId)
     < traceAfterRestart.findIndex(row => textOf(row.params.input).includes('[Godbot message ID: ' + afterRestart.id + ']')))

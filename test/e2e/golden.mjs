@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip, gunzip } from 'node:zlib'
+import { localArchiveProblems } from './golden-update.mjs'
 
 const compress = promisify(gzip)
 const decompress = promisify(gunzip)
@@ -45,7 +46,7 @@ export function createNormalizer() {
       .replace(identity, id => alias('id', id))
       .replace(/\b(127\.0\.0\.1|localhost|\[::1\])(:|%3A)([0-9]{2,5})\b/gu, (_, name, colon, port) => name + colon + alias('port', port))
       .replace(iso, '<time>')
-      .replace(/(?<!\d)\d{13}(?!\d)/gu, '<time>')
+      .replace(/(?<![a-f0-9])\d{13}(?![a-f0-9])/giu, '<time>')
     // Some test messages plant an image inline. Retain its type and byte count without duplicating it.
     return result.replace(/(?<=base64,)[A-Za-z0-9+/=]{80,}/gu, data => '<base64:' + data.length + '>')
   }
@@ -216,7 +217,10 @@ export async function readGolden(dir, id) {
   return tape
 }
 
-export function assertTrace(tape) {
+export function assertTrace(tape, { fresh = false } = {}) {
+  if (fresh && localArchiveProblems(tape.entries, true).length) {
+    throw new Error('Generated archive digest or version does not match the recorded install')
+  }
   if (tape.entries.some(row => !Number.isInteger(row.host) || row.host < 1)) throw new Error('Invalid Host number in ' + tape.scenario)
   const cursors = new Map()
   for (const row of tape.entries) {
