@@ -1,0 +1,108 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "source": "bin/godbot.mjs",
+  "commands": [
+    "godbot run --title TEXT --criteria TEXT [--bot NAME_OR_ID] [--request-id ID] [--wait]",
+    "godbot run --workflow WORKFLOW_ID --revision N [--request-id ID] [--wait]",
+    "godbot wait RUN_ID [--timeout SECONDS]",
+    "godbot inspect RUN_ID",
+    "godbot export RUN_ID [--output FILE]",
+    "godbot mcp",
+    "godbot sandbox list",
+    "godbot sandbox login ACCOUNT_ID antigravity|claude|codex",
+    "godbot workspace backup|restore|recover|rollback --home PATH [--file ARCHIVE --password-file FILE --map FROM=TO]"
+  ],
+  "exitCodes": {
+    "success": 0,
+    "failed": 1,
+    "stopped": 1,
+    "needs_input": 3,
+    "timeout": 4,
+    "unknown": 5,
+    "requestError": 2
+  },
+  "env": [
+    "GODBOT_TOKEN",
+    "GODBOT_TOKEN_FILE",
+    "GODBOT_URL"
+  ],
+  "mcp": {
+    "protocolVersion": "2025-03-26",
+    "methods": [
+      "initialize",
+      "ping",
+      "tools/call",
+      "tools/list"
+    ],
+    "jsonRpcErrors": [
+      -32600,
+      -32601,
+      -32700
+    ],
+    "tools": [
+      {
+        "name": "run",
+        "required": [
+          "title",
+          "criteria",
+          "requestId"
+        ],
+        "properties": [
+          "criteria",
+          "ownerId",
+          "requestId",
+          "title"
+        ]
+      },
+      {
+        "name": "run_workflow",
+        "required": [
+          "workflowId",
+          "revision",
+          "requestId"
+        ],
+        "properties": [
+          "requestId",
+          "revision",
+          "workflowId"
+        ]
+      },
+      {
+        "name": "wait",
+        "required": [
+          "runId"
+        ],
+        "properties": [
+          "runId",
+          "timeout"
+        ]
+      },
+      {
+        "name": "inspect",
+        "required": [
+          "runId"
+        ],
+        "properties": [
+          "runId"
+        ]
+      },
+      {
+        "name": "export",
+        "required": [
+          "runId"
+        ],
+        "properties": [
+          "runId"
+        ]
+      }
+    ]
+  },
+  "automationPaths": [
+    "/runs",
+    "/runs/"
+  ]
+}

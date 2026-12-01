@@ -1,0 +1,295 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "apiVersion": 1,
+  "apiMin": 1,
+  "pluginName": "dsh-godbot",
+  "capabilities": [
+    {
+      "name": "state",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "state-avatar-refs",
+      "callers": []
+    },
+    {
+      "name": "avatar",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "chat",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "room-chat",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "send",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "send-images",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "feed",
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "feed-room",
+      "callers": []
+    },
+    {
+      "name": "notices",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "questions",
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "views",
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "approvals",
+      "callers": []
+    },
+    {
+      "name": "stop-member-work",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "memory",
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-edit",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "section-context",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "bot-failover",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "usage-summary",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "local-agent-usage",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "unified-automation",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "work-board-v1",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "work-board-management-v1",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "work-board-discussion-v1",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "work-board-lifecycle-v1",
+      "callers": []
+    },
+    {
+      "name": "stop-chat",
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "bot-goals",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "bot-deliveries",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "row-meta",
+      "callers": []
+    },
+    {
+      "name": "chat-steps",
+      "callers": []
+    },
+    {
+      "name": "chat-inline-tools",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "delegated-tool-details",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "link-feed",
+      "callers": []
+    },
+    {
+      "name": "images",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "image-preview",
+      "callers": []
+    },
+    {
+      "name": "file-download",
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "markdown-image",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "file-download-chunks",
+      "callers": []
+    },
+    {
+      "name": "write-state",
+      "callers": []
+    },
+    {
+      "name": "local-agent-login",
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "member-work",
+      "callers": [
+        "app"
+      ]
+    }
+  ],
+  "conditionalCapabilities": [
+    "rpc"
+  ],
+  "noticeKinds": [
+    "message",
+    "group",
+    "done",
+    "question",
+    "view",
+    "approval"
+  ],
+  "pushKinds": [
+    "approval",
+    "question",
+    "view",
+    "message",
+    "done"
+  ],
+  "helloFields": [
+    "api",
+    "apiMin",
+    "apiMax",
+    "plugin",
+    "capabilities",
+    "boot",
+    "seq",
+    "revision",
+    "readOnly",
+    "memory",
+    "feed",
+    "rpc?"
+  ],
+  "mobileEndpoints": [
+    "avatar",
+    "file-download",
+    "hello",
+    "image",
+    "markdown-image",
+    "memory-add",
+    "memory-edit",
+    "notices",
+    "room-chat",
+    "usage-summary"
+  ],
+  "linkRpcMethods": [
+    "PUSH_KEY_METHOD (src/link)",
+    "bot"
+  ],
+  "phoneFile": "phone.json"
+}

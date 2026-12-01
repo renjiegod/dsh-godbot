@@ -1,0 +1,88 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "route": {
+    "method": "GET",
+    "path": "/api/godbot/team/feed",
+    "framing": "text/event-stream: \"event: <name>\\ndata: <json>\\n\\n\"; \": keepalive\" comment every 20 s"
+  },
+  "keepaliveMs": 20000,
+  "maxQueued": 512,
+  "helloFields": [
+    "revision",
+    "api?",
+    "boot?",
+    "seq?"
+  ],
+  "transports": [
+    "sse",
+    "phone-link (feed tap)",
+    "typert-remote godbotTeam/feed"
+  ],
+  "events": [
+    {
+      "name": "chat-timeline",
+      "sources": [
+        "src/host/team-runtime/core/feed.js"
+      ]
+    },
+    {
+      "name": "hello",
+      "sources": [
+        "src/host/team-runtime/core/feed.js"
+      ]
+    },
+    {
+      "name": "live",
+      "sources": [
+        "src/host/team-runtime/core/feed.js",
+        "src/host/team-runtime/core/mobile.js"
+      ]
+    },
+    {
+      "name": "message",
+      "sources": [
+        "src/host/team-runtime/core/feed.js"
+      ]
+    },
+    {
+      "name": "notice",
+      "sources": [
+        "src/host/team-runtime/core/mobile.js"
+      ]
+    },
+    {
+      "name": "revision",
+      "sources": [
+        "src/host/team-runtime/core/feed.js"
+      ]
+    },
+    {
+      "name": "room",
+      "sources": [
+        "src/host/team-runtime/core/mobile.js"
+      ]
+    },
+    {
+      "name": "stream",
+      "sources": [
+        "src/host/team-runtime/core/feed.js"
+      ]
+    },
+    {
+      "name": "work-board",
+      "sources": [
+        "src/host/work-board.js"
+      ]
+    },
+    {
+      "name": "work-board-discussion",
+      "sources": [
+        "src/host/work-board-discussion.js"
+      ]
+    }
+  ]
+}

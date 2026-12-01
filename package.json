@@ -54,7 +54,9 @@
     "prepack": "node scripts/stage-bundled-host.mjs",
     "test": "node --test test/**/*.test.js",
     "test:e2e": "node scripts/e2e.mjs",
-    "typecheck": "tsc -p src/link"
+    "typecheck": "tsc -p src/link",
+    "contracts:check": "node scripts/contracts/check.mjs",
+    "contracts:write": "node scripts/contracts/check.mjs --write"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
