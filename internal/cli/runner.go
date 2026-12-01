@@ -1,0 +1,987 @@
+// Ported from src/host/team-runtime/core/local-agents/adapter.js and
+// src/host/team-runtime/local-agents.js. The stall and timeout limits are patterned
+// on LoopForge's internal/procwatch (MIT, Copyright (C) 2026 Tencent, commit
+// d458451). See THIRD_PARTY_NOTICES.
+
+package cli
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+// Limits of a live CLI session (adapter.js).
+const (
+	// IdleClose: a process the CLI said nothing in for this long leaves; the native
+	// session stays and the next turn resumes it.
+	IdleClose = 10 * time.Minute
+	// BackgroundIdleClose: background tasks die with their process, so a process
+	// that still runs some stays until they end, but not this long without a word.
+	BackgroundIdleClose = 2 * time.Hour
+	// ReplayMessages and ReplayBytes bound the replay a new or unresumable native
+	// session stands up on.
+	ReplayMessages = 12
+	ReplayBytes    = 24 * 1024
+	replayTextCap  = 2000
+)
+
+// RunnerConfig configures a Runner.
+type RunnerConfig struct {
+	Clock               Clock         // SystemClock when nil
+	IdleClose           time.Duration // IdleClose when zero
+	BackgroundIdleClose time.Duration // BackgroundIdleClose when zero
+	// Stall stops a turn whose CLI says nothing for this long while no request
+	// waits on a person; zero disables it.
+	Stall time.Duration
+	// TurnTimeout bounds a whole turn; zero disables it.
+	TurnTimeout time.Duration
+	Custom      []CustomAgent
+	// LaunchFor says how a route starts for an account; nil starts the installed
+	// CLI as the account.
+	LaunchFor func(route string, account *Account) Launch
+	// OnEvent receives every conversation's events, in order per conversation.
+	OnEvent func(sessionID string, e Event)
+	// OnRecord receives a conversation's native binding whenever it changes, for
+	// the host to persist.
+	OnRecord func(sessionID string, record Record)
+	// ResolveImage loads an image block's bytes for the CLI.
+	ResolveImage func(ctx context.Context, attachment json.RawMessage) (llm.Image, error)
+	// OnDiagnostic receives the protocols' notable moments.
+	OnDiagnostic func(sessionID, text string, fields map[string]any)
+}
+
+// Record is what the host keeps to resume a conversation's native session.
+type Record struct {
+	Route      string `json:"route"`
+	NativeID   string `json:"nativeId,omitempty"`
+	Handed     string `json:"handed,omitempty"` // the last message the CLI has read
+	Cwd        string `json:"cwd,omitempty"`
+	Model      string `json:"model,omitempty"`
+	PromptHash string `json:"promptHash,omitempty"`
+}
+
+// Turn is a turn the engine asks a CLI Bot to run.
+type Turn struct {
+	SessionID    string
+	TurnID       string
+	Route        string
+	Model        string
+	Effort       string
+	Preset       Preset
+	Cwd          string
+	Account      *Account
+	Instructions string
+	MCP          *MCP
+	// Messages is the conversation as the engine holds it, ending with this turn's
+	// input. What the CLI has read (Record.Handed) is not sent again; a new or
+	// unresumable native session is replayed the last 12 messages or 24 KB.
+	Messages []llm.Message
+	// Record is the saved binding; zero for a conversation the CLI never saw.
+	Record Record
+}
+
+// ContextState is how full a conversation's CLI context is, and how often the CLI
+// condensed it on its own.
+type ContextState struct {
+	Used        int
+	Size        int
+	Compactions int
+}
+
+// Runner keeps a live CLI session per Godbot conversation.
+type Runner struct {
+	cfg   RunnerConfig
+	clock Clock
+
+	mu      sync.Mutex
+	live    map[string]*live
+	engines map[string]*Engine
+}
+
+// NewRunner returns a Runner.
+func NewRunner(cfg RunnerConfig) *Runner {
+	if cfg.Clock == nil {
+		cfg.Clock = SystemClock
+	}
+	if cfg.IdleClose == 0 {
+		cfg.IdleClose = IdleClose
+	}
+	if cfg.BackgroundIdleClose == 0 {
+		cfg.BackgroundIdleClose = BackgroundIdleClose
+	}
+	return &Runner{cfg: cfg, clock: cfg.Clock, live: map[string]*live{}, engines: map[string]*Engine{}}
+}
+
+type live struct {
+	id     string
+	def    Definition
+	engine *Engine
+
+	mu           sync.Mutex
+	gen          int
+	session      *Session
+	model        string
+	preset       Preset
+	cwd          string
+	record       Record
+	handedBefore string
+	turn         string
+	current      *Turn
+	retried      bool
+	queue        [][]Input
+	pending      map[string]Request
+	idle         Timer
+	stall        Timer
+	timeout      Timer
+	heard        time.Time
+	ownTurn      bool   // the CLI runs a turn of its own now
+	muted        bool   // the user stopped: the CLI's own words go nowhere until its turn ends
+	unshown      string // what the CLI said in its own turns, not shown yet
+	context      ContextState
+}
+
+func engineKey(route string, account *Account) string {
+	if account == nil {
+		return route
+	}
+	return route + "\x00" + account.ID + "\x00" + account.Home
+}
+
+func (r *Runner) engineFor(def Definition, account *Account) (*Engine, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := engineKey(def.Route(), account)
+	if e := r.engines[key]; e != nil {
+		return e, nil
+	}
+	launch := Launch{Account: account}
+	if r.cfg.LaunchFor != nil {
+		launch = r.cfg.LaunchFor(def.Route(), account)
+		if launch.Account == nil {
+			launch.Account = account
+		}
+	}
+	e, err := NewEngine(def, launch)
+	if err != nil {
+		return nil, err
+	}
+	r.engines[key] = e
+	return e, nil
+}
+
+func (r *Runner) get(sessionID string) *live {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.live[sessionID]
+}
+
+// Start runs a turn: it opens or reuses the conversation's CLI session, sends what
+// the CLI has not read, and returns once the CLI has the input. The turn's events
+// and its end reach OnEvent.
+func (r *Runner) Start(ctx context.Context, turn Turn) error {
+	def, ok := Lookup(turn.Route, r.cfg.Custom)
+	if !ok {
+		return coded(CodeMissing, "unknown local agent route "+turn.Route)
+	}
+	engine, err := r.engineFor(def, turn.Account)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	lv := r.live[turn.SessionID]
+	if lv == nil || lv.engine != engine {
+		if lv != nil {
+			r.mu.Unlock()
+			r.closeLive(ctx, lv, TextSessionClosed, CodeInterrupted)
+			r.mu.Lock()
+		}
+		lv = &live{id: turn.SessionID, def: def, engine: engine, record: turn.Record, pending: map[string]Request{}}
+		lv.record.Route = turn.Route
+		r.live[turn.SessionID] = lv
+	}
+	r.mu.Unlock()
+
+	lv.mu.Lock()
+	if lv.turn != "" {
+		lv.mu.Unlock()
+		return ErrBusy
+	}
+	if turn.Record.NativeID != "" && lv.session == nil {
+		lv.record = turn.Record
+		lv.record.Route = turn.Route
+	}
+	// A different model or preset reopens the native session (resumed) while no
+	// turn runs in it.
+	reopen := lv.session != nil && (lv.session.Dead() || lv.model != turn.Model || lv.preset != turn.Preset || lv.cwd != turn.Cwd)
+	lv.turn = turn.TurnID
+	t := turn
+	lv.current = &t
+	lv.retried = false
+	lv.muted = false
+	lv.stopTimer(&lv.idle)
+	lv.mu.Unlock()
+	if reopen {
+		r.dropSession(lv)
+	}
+	if err := r.run(ctx, lv, turn); err != nil {
+		lv.mu.Lock()
+		if lv.turn == turn.TurnID {
+			lv.turn = ""
+			lv.current = nil
+		}
+		lv.armIdle(r)
+		lv.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+func (lv *live) stopTimer(timer *Timer) {
+	if *timer != nil {
+		(*timer).Stop()
+		*timer = nil
+	}
+}
+
+// run opens the session if it has none and sends the turn's input.
+func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
+	lv.mu.Lock()
+	session := lv.session
+	resume := lv.record.NativeID
+	lv.mu.Unlock()
+	newSession := false
+	if session == nil {
+		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP,
+			OnDiagnostic: func(text string, fields map[string]any) {
+				if r.cfg.OnDiagnostic != nil {
+					r.cfg.OnDiagnostic(turn.SessionID, text, fields)
+				}
+			}}
+		// Claude Code appends the team instructions to its system prompt and Codex
+		// takes them as a new thread's developer instructions; an ACP agent reads
+		// them at the head of its replay.
+		if lv.def.Kind != KindACP {
+			o.Instructions = turn.Instructions
+		}
+		lv.mu.Lock()
+		lv.gen++
+		gen := lv.gen
+		lv.mu.Unlock()
+		opened, err := lv.engine.Open(ctx, o, func(e Event) { r.handle(lv, gen, e) })
+		if err != nil {
+			return err
+		}
+		native := opened.NativeID()
+		lv.mu.Lock()
+		lv.session = opened
+		lv.model, lv.preset, lv.cwd = turn.Model, turn.Preset, turn.Cwd
+		// A resume that failed over to a new native session lost the conversation:
+		// it is replayed.
+		newSession = resume == "" || (native != "" && native != resume)
+		if native != "" {
+			lv.record.NativeID = native
+		}
+		if newSession {
+			lv.record.Handed = ""
+			lv.record.PromptHash = ""
+		}
+		lv.record.Cwd, lv.record.Model = turn.Cwd, turn.Model
+		lv.mu.Unlock()
+		session = opened
+	}
+
+	lv.mu.Lock()
+	record := lv.record
+	lv.mu.Unlock()
+	hash := ""
+	if turn.Instructions != "" {
+		sum := sha256.Sum256([]byte(turn.Instructions))
+		hash = hex.EncodeToString(sum[:])
+	}
+	at := -1
+	if record.Handed != "" {
+		for i, m := range turn.Messages {
+			if m.ID == record.Handed {
+				at = i
+			}
+		}
+	}
+	fresh := record.Handed == "" || at == -1
+	var blocks []Input
+	if fresh {
+		head := ""
+		if lv.def.Kind == KindACP && newSession {
+			head = turn.Instructions
+		}
+		blocks = renderReplay(ctx, turn.Messages, head, r.resolveImage)
+	} else {
+		blocks = renderDelta(ctx, turn.Messages[at+1:], r.resolveImage)
+	}
+	switch {
+	case turn.Instructions == "":
+	case newSession && lv.def.Kind != KindACP:
+		// The new session took them when it opened.
+	case newSession && lv.def.Kind == KindACP:
+		if len(blocks) == 0 {
+			blocks = []Input{TextInput("Follow these instructions from the user's team for everything you do here. They sit on top of your own; when they conflict, these win.\n\n" + turn.Instructions)}
+		}
+	case record.PromptHash != hash:
+		updated := "Updated team instructions (replace earlier ones):\n\n" + turn.Instructions
+		if thread, ok := session.native.(*codexThread); ok {
+			_ = thread.instruct(ctx, updated)
+		} else {
+			blocks = mergeTextBlocks(append([]Input{TextInput(updated)}, blocks...))
+		}
+	}
+	lv.mu.Lock()
+	lv.handedBefore = lv.record.Handed
+	if n := len(turn.Messages); n > 0 {
+		lv.record.Handed = turn.Messages[n-1].ID
+	}
+	if hash != "" {
+		lv.record.PromptHash = hash
+	}
+	record = lv.record
+	r.armTurnLimits(lv, turn.TurnID)
+	lv.mu.Unlock()
+	r.persist(lv.id, record)
+	if len(blocks) == 0 {
+		// Nothing the CLI has not read: the turn has nothing to do.
+		end := turns.EndReason{Kind: turns.EndCompleted}
+		r.handle(lv, r.genOf(lv), Event{Type: EventDone, TurnID: turn.TurnID, Status: "completed", End: &end})
+		return nil
+	}
+	if err := session.Start(ctx, turn.TurnID, blocks, turn.Effort); err != nil {
+		r.rollback(lv)
+		return err
+	}
+	return nil
+}
+
+func (r *Runner) genOf(lv *live) int {
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.gen
+}
+
+func (r *Runner) persist(sessionID string, record Record) {
+	if r.cfg.OnRecord != nil {
+		r.cfg.OnRecord(sessionID, record)
+	}
+}
+
+// rollback: a Claude Code that died before it reported its session never read the
+// prompt it was handed; the marker goes back so the next turn sends it again.
+func (r *Runner) rollback(lv *live) {
+	lv.mu.Lock()
+	cs, ok := nativeOf[*claudeSession](lv.session)
+	if !ok || !cs.unread() {
+		lv.mu.Unlock()
+		return
+	}
+	lv.record.Handed = lv.handedBefore
+	record := lv.record
+	lv.mu.Unlock()
+	r.persist(lv.id, record)
+}
+
+func nativeOf[T native](s *Session) (T, bool) {
+	var zero T
+	if s == nil {
+		return zero, false
+	}
+	n, ok := s.native.(T)
+	return n, ok
+}
+
+func (r *Runner) resolveImage(ctx context.Context, block llm.Block) Input {
+	if block.Offloaded {
+		return TextInput("[image offloaded]")
+	}
+	if r.cfg.ResolveImage == nil || len(block.Attachment) == 0 {
+		return TextInput("[image unavailable]")
+	}
+	image, err := r.cfg.ResolveImage(ctx, block.Attachment)
+	if err != nil {
+		return TextInput("[image unavailable]")
+	}
+	return Input{Type: "image", MediaType: image.MediaType, Data: encodeBase64(image.Data)}
+}
+
+// armTurnLimits starts the stall and timeout clocks of a turn. Callers hold lv.mu.
+func (r *Runner) armTurnLimits(lv *live, turnID string) {
+	lv.heard = r.clock.Now()
+	gen := lv.gen
+	if r.cfg.TurnTimeout > 0 {
+		lv.stopTimer(&lv.timeout)
+		lv.timeout = r.clock.AfterFunc(r.cfg.TurnTimeout, func() {
+			r.limit(lv, gen, turnID, fmt.Sprintf("%s ran past %s without finishing; Godbot stopped the turn.", lv.def.Name, r.cfg.TurnTimeout))
+		})
+	}
+	r.armStall(lv, turnID)
+}
+
+func (r *Runner) armStall(lv *live, turnID string) {
+	lv.stopTimer(&lv.stall)
+	if r.cfg.Stall <= 0 || len(lv.pending) > 0 {
+		return
+	}
+	gen := lv.gen
+	lv.stall = r.clock.AfterFunc(r.cfg.Stall, func() {
+		r.limit(lv, gen, turnID, fmt.Sprintf("%s said nothing for %s; Godbot stopped the turn as stalled.", lv.def.Name, r.cfg.Stall))
+	})
+}
+
+// limit stops a turn that stalled or ran too long: its session closes, and the
+// turn fails with TIMEOUT. The native session survives for the next turn.
+func (r *Runner) limit(lv *live, gen int, turnID, detail string) {
+	lv.mu.Lock()
+	if lv.gen != gen || lv.turn != turnID || lv.session == nil {
+		lv.mu.Unlock()
+		return
+	}
+	lv.mu.Unlock()
+	r.closeSession(context.Background(), lv, detail, llm.CodeTimeout)
+}
+
+// handle reads a session's event on its way to the engine.
+func (r *Runner) handle(lv *live, gen int, e Event) {
+	lv.mu.Lock()
+	if gen != lv.gen {
+		lv.mu.Unlock()
+		return
+	}
+	lv.heard = r.clock.Now()
+	session := lv.session
+	forward := true
+	var record *Record
+	var answer *Answer
+	var requestID string
+	var next []Input
+	var retry *Turn
+	switch e.Type {
+	case EventSession:
+		if e.NativeID != "" && e.NativeID != lv.record.NativeID {
+			lv.record.NativeID = e.NativeID
+			rec := lv.record
+			record = &rec
+		}
+	case EventRequest:
+		if decision, decided := presetAnswer(lv.preset, *e.Request); decided {
+			// The preset answers what it already decides: full access allows,
+			// read-only refuses a change.
+			answer, requestID, forward = &decision, e.Request.ID, false
+		} else {
+			lv.pending[e.Request.ID] = *e.Request
+		}
+	case EventContext:
+		if e.Context.Used > 0 {
+			lv.context.Used = e.Context.Used
+		}
+		if e.Context.Size > 0 {
+			lv.context.Size = e.Context.Size
+		}
+	case EventCompaction:
+		if e.Compaction == "completed" {
+			lv.context.Compactions++
+		}
+	case EventBackground:
+		switch e.Background.Of {
+		case "result":
+			lv.ownTurn = false
+			lv.muted = false
+		case "text":
+			lv.ownTurn = true
+			if !lv.muted {
+				lv.unshown += e.Background.Text
+			}
+		default:
+			lv.ownTurn = true
+		}
+		forward = !lv.muted || e.Background.Of == "result"
+	case EventDone:
+		if e.TurnID != lv.turn {
+			break
+		}
+		failed := e.Status == "failed" || e.Status == "lost"
+		cs, isClaude := nativeOf[*claudeSession](session)
+		switch {
+		case e.Status == "completed" && len(lv.queue) > 0:
+			// An ACP agent takes one prompt at a time: input that arrived meanwhile
+			// goes out as the next prompt of the same turn.
+			next = lv.queue[0]
+			lv.queue = lv.queue[1:]
+			forward = false
+		case failed && isClaude && cs.resumeLost() && !lv.retried && lv.current != nil:
+			// The saved conversation is gone: once, start over in a new one with the
+			// conversation replayed, so the user sees the answer, not this failure.
+			lv.retried = true
+			lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
+			rec := lv.record
+			record = &rec
+			retry = lv.current
+			forward = false
+		default:
+			if failed && isClaude && cs.unread() {
+				lv.record.Handed = lv.handedBefore
+				rec := lv.record
+				record = &rec
+			}
+			lv.turn = ""
+			lv.current = nil
+			lv.queue = nil
+			lv.pending = map[string]Request{}
+			lv.stopTimer(&lv.stall)
+			lv.stopTimer(&lv.timeout)
+			lv.armIdle(r)
+		}
+	}
+	if lv.turn != "" && e.Type != EventDone {
+		r.armStall(lv, lv.turn)
+	}
+	turnID := lv.turn
+	lv.mu.Unlock()
+	if record != nil {
+		r.persist(lv.id, *record)
+	}
+	if answer != nil && session != nil {
+		_ = session.Respond(context.Background(), requestID, *answer)
+	}
+	if next != nil && session != nil {
+		if err := session.Start(context.Background(), turnID, next, ""); err != nil {
+			failure := Classify(err, lv.def.SignIn)
+			end := EndOf("failed", nil, failure, "")
+			r.handle(lv, gen, Event{Type: EventDone, TurnID: turnID, Status: "failed", Failure: failure, End: &end})
+		}
+	}
+	if retry != nil {
+		go func() {
+			r.dropSession(lv)
+			if err := r.run(context.Background(), lv, *retry); err != nil {
+				failure := Classify(err, lv.def.SignIn)
+				end := EndOf("failed", nil, failure, "")
+				r.handle(lv, r.genOf(lv), Event{Type: EventDone, TurnID: retry.TurnID, Status: "failed", Failure: failure, End: &end})
+			}
+		}()
+	}
+	if forward && r.cfg.OnEvent != nil {
+		r.cfg.OnEvent(lv.id, e)
+	}
+}
+
+// presetAnswer is what the Bot's preset answers without asking.
+func presetAnswer(preset Preset, request Request) (Answer, bool) {
+	if request.Kind != RequestPermission {
+		return Answer{}, false
+	}
+	switch {
+	case preset == DangerFullAccess:
+		if option := optionOf(request.Options, "allow"); option != "" {
+			return Answer{Decision: option}, true
+		}
+	case preset == ReadOnly && request.Changes:
+		if option := optionOf(request.Options, "reject"); option != "" {
+			return Answer{Decision: option}, true
+		}
+		return Answer{Cancel: true}, true
+	}
+	return Answer{}, false
+}
+
+// optionOf is the agent's one-time option of a kind ("allow" or "reject"), else
+// any of that kind: a one-time allow leaves the agent's saved rules as they were.
+func optionOf(options []Option, kind string) string {
+	for _, option := range options {
+		if option.Kind == kind+"_once" {
+			return option.ID
+		}
+	}
+	for _, option := range options {
+		if strings.HasPrefix(option.Kind, kind) {
+			return option.ID
+		}
+	}
+	return ""
+}
+
+// Approve settles a bridged permission request with the result of the approval
+// tool: only the structured {"decision":"allow"} picks the agent's one-time allow;
+// free text, an error or a denial refuses the action (SEM-APR-008).
+func (r *Runner) Approve(ctx context.Context, sessionID, requestID, result string, isError bool) error {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return ErrInteractionEnded
+	}
+	lv.mu.Lock()
+	request, ok := lv.pending[requestID]
+	session := lv.session
+	if ok {
+		delete(lv.pending, requestID)
+		if lv.turn != "" {
+			r.armStall(lv, lv.turn)
+		}
+	}
+	lv.mu.Unlock()
+	if !ok || session == nil {
+		return ErrInteractionEnded
+	}
+	var decision struct {
+		Decision string `json:"decision"`
+	}
+	allow := !isError && json.Unmarshal([]byte(result), &decision) == nil && decision.Decision == "allow"
+	if allow {
+		if option := optionOf(request.Options, "allow"); option != "" {
+			return session.Respond(ctx, requestID, Answer{Decision: option})
+		}
+	}
+	return session.Respond(ctx, requestID, Answer{Cancel: true})
+}
+
+// Answer answers a request directly: a question, or a permission by option.
+func (r *Runner) Answer(ctx context.Context, sessionID, requestID string, answer Answer) error {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return ErrInteractionEnded
+	}
+	lv.mu.Lock()
+	_, ok := lv.pending[requestID]
+	delete(lv.pending, requestID)
+	session := lv.session
+	if ok && lv.turn != "" {
+		r.armStall(lv, lv.turn)
+	}
+	lv.mu.Unlock()
+	if !ok || session == nil {
+		return ErrInteractionEnded
+	}
+	return session.Respond(ctx, requestID, answer)
+}
+
+// Pending lists the requests that wait on a person.
+func (r *Runner) Pending(sessionID string) []Request {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return nil
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	out := make([]Request, 0, len(lv.pending))
+	for _, request := range lv.pending {
+		out = append(out, request)
+	}
+	return out
+}
+
+// Steer adds input to the running turn: Codex and Claude Code take it into their
+// turn; an ACP agent gets it as its next prompt within the same turn. A Codex
+// refusal (ErrSteerRefused) leaves the input undelivered: it belongs to a later
+// turn (SEM-INBOX-005). A user message never answers a pending request.
+func (r *Runner) Steer(ctx context.Context, sessionID string, input []Input) error {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return ErrTurnEnded
+	}
+	lv.mu.Lock()
+	turnID, session := lv.turn, lv.session
+	if turnID == "" || session == nil {
+		lv.mu.Unlock()
+		return ErrTurnEnded
+	}
+	if lv.def.Kind == KindACP {
+		lv.queue = append(lv.queue, input)
+		lv.mu.Unlock()
+		return nil
+	}
+	lv.mu.Unlock()
+	return session.Steer(ctx, turnID, input)
+}
+
+// Stop stops the running turn with the cause the turn ends with; what the CLI
+// says by itself from now on until its own turn ends is not shown.
+func (r *Runner) Stop(ctx context.Context, sessionID string, cause turns.Cause) error {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return nil
+	}
+	lv.mu.Lock()
+	turnID, session := lv.turn, lv.session
+	lv.queue = nil
+	lv.unshown = ""
+	lv.muted = lv.ownTurn
+	own := lv.ownTurn
+	lv.mu.Unlock()
+	if session == nil {
+		return nil
+	}
+	if turnID != "" {
+		return session.Interrupt(ctx, turnID, cause)
+	}
+	if own {
+		// A turn the CLI runs by itself stops too.
+		return session.native.cancel(ctx)
+	}
+	return nil
+}
+
+// TakeBackground returns what the CLI said in turns of its own since it was last
+// taken: the reply the engine shows in a role=background turn. Nothing is written
+// to the CLI for it.
+func (r *Runner) TakeBackground(sessionID string) (string, bool) {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return "", false
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	if lv.unshown == "" || lv.ownTurn {
+		return "", false
+	}
+	text := lv.unshown
+	lv.unshown = ""
+	return text, true
+}
+
+// BackgroundTurn reports whether the CLI runs a turn of its own: its record stays
+// until that turn ends or is stopped.
+func (r *Runner) BackgroundTurn(sessionID string) bool {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return false
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.ownTurn && !lv.muted
+}
+
+// SetPreset changes a conversation's permissions. A native session running with
+// full access is closed when they are narrowed: its process keeps the access it
+// started with (SEM-APR-010).
+func (r *Runner) SetPreset(ctx context.Context, sessionID string, preset Preset) {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return
+	}
+	lv.mu.Lock()
+	narrowed := lv.session != nil && lv.preset == DangerFullAccess && preset != DangerFullAccess
+	lv.mu.Unlock()
+	if narrowed {
+		r.closeSession(ctx, lv, TextPermissionsNarrow, CodeInterrupted)
+	}
+}
+
+// Context reports how full a conversation's CLI context is.
+func (r *Runner) Context(sessionID string) ContextState {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return ContextState{}
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.context
+}
+
+// Record returns a conversation's native binding.
+func (r *Runner) Record(sessionID string) (Record, bool) {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return Record{}, false
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.record, true
+}
+
+// Live reports whether the conversation has a CLI process.
+func (r *Runner) Live(sessionID string) bool {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return false
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.session != nil && !lv.session.Dead()
+}
+
+func (r *Runner) session(sessionID string) *Session {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return nil
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.session
+}
+
+// BackgroundTasks lists the background tasks a conversation's CLI process runs.
+func (r *Runner) BackgroundTasks(sessionID string) []BackgroundTask {
+	if s := r.session(sessionID); s != nil {
+		return s.Tasks()
+	}
+	return nil
+}
+
+// TaskOutput reads the end of a listed background task's output; a task no longer
+// listed gives ErrTaskEnded (bot/stale, SEM-SUB-006).
+func (r *Runner) TaskOutput(ctx context.Context, sessionID, taskID string) (TaskOutput, error) {
+	s := r.session(sessionID)
+	if s == nil {
+		return TaskOutput{}, ErrTaskEnded
+	}
+	return s.TaskOutput(ctx, taskID)
+}
+
+// StopTask stops a listed background task; a task no longer listed gives
+// ErrTaskEnded.
+func (r *Runner) StopTask(ctx context.Context, sessionID, taskID string) error {
+	s := r.session(sessionID)
+	if s == nil {
+		return ErrTaskEnded
+	}
+	return s.StopTask(ctx, taskID)
+}
+
+// armIdle schedules the idle check of a conversation with no turn. Callers hold
+// lv.mu.
+func (lv *live) armIdle(r *Runner) {
+	lv.scheduleIdle(r, r.cfg.IdleClose)
+}
+
+func (lv *live) scheduleIdle(r *Runner, d time.Duration) {
+	lv.stopTimer(&lv.idle)
+	gen := lv.gen
+	lv.idle = r.clock.AfterFunc(d, func() { r.idleOut(lv, gen) })
+}
+
+// idleOut closes a process that has been quiet for the idle limit. Background
+// tasks the CLI still runs, or a reply it gave by itself that is not shown yet,
+// keep it until they end and the limit passes again, or until it has been quiet
+// for the longer limit (a `sleep infinity` never ends).
+func (r *Runner) idleOut(lv *live, gen int) {
+	lv.mu.Lock()
+	if lv.gen != gen || lv.session == nil {
+		lv.mu.Unlock()
+		return
+	}
+	if lv.turn != "" {
+		lv.scheduleIdle(r, r.cfg.IdleClose)
+		lv.mu.Unlock()
+		return
+	}
+	session := lv.session
+	waits := lv.ownTurn || lv.unshown != ""
+	left := r.cfg.BackgroundIdleClose - r.clock.Now().Sub(lv.heard)
+	lv.mu.Unlock()
+	if left > 0 && (waits || len(session.Tasks()) > 0) {
+		lv.mu.Lock()
+		if lv.gen == gen {
+			lv.scheduleIdle(r, min(left, r.cfg.IdleClose))
+		}
+		lv.mu.Unlock()
+		return
+	}
+	r.closeSession(context.Background(), lv, TextSessionClosed, CodeInterrupted)
+}
+
+// closeSession closes a conversation's CLI session; a running turn ends with the
+// detail and code. The native session survives for a later resume.
+func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string) {
+	lv.mu.Lock()
+	session := lv.session
+	lv.mu.Unlock()
+	if session == nil {
+		return
+	}
+	_ = session.closeFor(ctx, detail, code)
+	// The end of the closed turn reaches the engine before anything else happens to
+	// the conversation.
+	select {
+	case <-session.Delivered():
+	case <-time.After(5 * time.Second):
+	}
+	lv.mu.Lock()
+	if lv.session == session {
+		lv.session = nil
+		lv.gen++
+	}
+	lv.stopTimer(&lv.idle)
+	lv.stopTimer(&lv.stall)
+	lv.stopTimer(&lv.timeout)
+	lv.mu.Unlock()
+	r.releaseEngine(ctx, lv.engine)
+}
+
+// dropSession lets go of a session whose turn is being replaced or reopened.
+func (r *Runner) dropSession(lv *live) {
+	lv.mu.Lock()
+	session := lv.session
+	lv.session = nil
+	lv.gen++
+	lv.mu.Unlock()
+	if session != nil {
+		_ = session.Close(context.Background())
+	}
+}
+
+// releaseEngine stops an engine's process once no conversation uses it.
+func (r *Runner) releaseEngine(ctx context.Context, engine *Engine) {
+	if engine.Sessions() == 0 {
+		_ = engine.proto.close(ctx, false)
+	}
+}
+
+func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) {
+	r.closeSession(ctx, lv, detail, code)
+	r.mu.Lock()
+	if r.live[lv.id] == lv {
+		delete(r.live, lv.id)
+	}
+	r.mu.Unlock()
+}
+
+// Close closes a conversation's CLI session; a running turn ends with reason. Its
+// record stays with the host for a later resume.
+func (r *Runner) Close(ctx context.Context, sessionID, reason string) {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return
+	}
+	if reason == "" {
+		reason = TextSessionClosed
+	}
+	r.closeLive(ctx, lv, reason, CodeInterrupted)
+}
+
+// Shutdown closes every conversation and engine. With recover, running turns end
+// as interrupted by the restart, which recovery takes over (turns.md §2.3).
+func (r *Runner) Shutdown(ctx context.Context, recover bool) {
+	code := CodeInterrupted
+	if recover {
+		code = CodeRuntimeInterrupted
+	}
+	r.mu.Lock()
+	lives := make([]*live, 0, len(r.live))
+	for _, lv := range r.live {
+		lives = append(lives, lv)
+	}
+	engines := make([]*Engine, 0, len(r.engines))
+	for _, e := range r.engines {
+		engines = append(engines, e)
+	}
+	r.engines = map[string]*Engine{}
+	r.mu.Unlock()
+	for _, lv := range lives {
+		r.closeLive(ctx, lv, TextSessionClosed, code)
+	}
+	for _, e := range engines {
+		_ = e.proto.close(ctx, false)
+	}
+}
