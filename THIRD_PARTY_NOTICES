@@ -64,3 +64,8 @@ The historical migration fixture validator adapts the document format and
 validation logic of @deepseek-ai/dsh-credentials-local and @deepseek-ai/dsh-credentials
 0.2.2-rc.1 and 0.2.2-rc.5. Copyright (c) 2026 DeepSeek.
 The MIT license text is in licenses/dsh-MIT.txt.
+
+DeepSeek Harness history projections
+The standalone Go host adapts read projections from
+@deepseek-ai/dsh-session-stats and @deepseek-ai/dsh-token-meter 0.2.2-rc.5.
+Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.

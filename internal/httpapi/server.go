@@ -41,14 +41,14 @@ type Server struct {
 
 // New creates a transport and returns its one-time browser login URL. Address
 // must be the actual address of the loopback listener, with the assigned port.
-func New(address string, backend Backend) (*Server, string, error) {
+func New(address string, backend Backend, events *Hub) (*Server, string, error) {
 	session, login, err := newSessions(address)
 	if err != nil {
 		return nil, "", err
 	}
 	s := &Server{
 		address: address, origin: "http://" + address, sessions: session, backend: backend,
-		hub: NewHub(), mux: http.NewServeMux(),
+		hub: events, mux: http.NewServeMux(),
 	}
 	s.mux.HandleFunc("GET /api/godbot/session", s.withSession(s.sessionStatus))
 	s.mux.HandleFunc("POST "+teamPath, s.withSession(s.call))

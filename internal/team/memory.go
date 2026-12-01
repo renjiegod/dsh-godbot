@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -108,16 +109,17 @@ func readMemoryScope(v *readView, scope memoryScope, today string) ([]object, []
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	files := []string{"MEMORY.md"}
+	topics := []string{}
 	for _, entry := range names {
 		name := entry.Name()
 		if strings.HasSuffix(name, ".md") && name != "MEMORY.md" {
-			files = append(files, name)
+			topics = append(topics, strings.TrimSuffix(name, ".md"))
 		}
 	}
+	slices.Sort(topics)
 	entries, lines, size := []object{}, []string{}, 0
-	for i, name := range files {
-		raw, err := v.file(scope.dir+"/"+name, 4<<20)
+	for i, name := range append([]string{"MEMORY"}, topics...) {
+		raw, err := v.file(scope.dir+"/"+name+".md", 4<<20)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -126,7 +128,7 @@ func readMemoryScope(v *readView, scope memoryScope, today string) ([]object, []
 		}
 		var topic any
 		if i > 0 {
-			topic = strings.TrimSuffix(name, ".md")
+			topic = name
 		}
 		found, text, count := memoryEntries(string(raw), scope.tag, topic, today)
 		entries = append(entries, found...)

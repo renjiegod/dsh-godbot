@@ -29,13 +29,7 @@ func NewRepository(database *store.Home, home *os.Root) *Repository {
 }
 
 type queryer interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}
-
-type storeQuery struct{ tx *store.ReadTx }
-
-func (q storeQuery) QueryContext(_ context.Context, statement string, args ...any) (*sql.Rows, error) {
-	return q.tx.Query(statement, args...)
+	Query(string, ...any) (*sql.Rows, error)
 }
 
 type readView struct {
@@ -47,6 +41,7 @@ type readView struct {
 	err         error
 	cached      *workspace
 	resolvePath func(string) string
+	keyPresent  func(string) bool
 }
 
 func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply {
@@ -64,11 +59,15 @@ func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply
 		v.history = history
 	}
 	if r.store.Main == nil {
-		return read(v)
+		result := read(v)
+		if v.err != nil {
+			return unreadable()
+		}
+		return result
 	}
 	var result Reply
 	err := r.store.Read(ctx, func(tx *store.ReadTx) error {
-		v.db, v.tx = storeQuery{tx}, tx
+		v.db, v.tx = tx, tx
 		result = read(v)
 		return v.err
 	})
@@ -92,7 +91,7 @@ func (v *readView) query(db queryer, statement string, args []any, read func(*sq
 	if db == nil || v.err != nil {
 		return
 	}
-	rows, err := db.QueryContext(v.ctx, statement, args...)
+	rows, err := db.Query(statement, args...)
 	if err != nil {
 		v.err = err
 		return

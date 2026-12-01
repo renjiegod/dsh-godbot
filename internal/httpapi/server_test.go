@@ -35,7 +35,7 @@ func (testBackend) FeedHello(context.Context) (team.FeedCursor, error) {
 
 func authServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	s, login, err := New("127.0.0.1:32751", testBackend{})
+	s, login, err := New("127.0.0.1:32751", testBackend{}, NewHub())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestRealSSEConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, login, err := New(listen.Addr().String(), testBackend{})
+	h, login, err := New(listen.Addr().String(), testBackend{}, NewHub())
 	if err != nil {
 		listen.Close()
 		t.Fatal(err)

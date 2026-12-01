@@ -206,17 +206,22 @@ func botGoal(v *readView, body object) Reply {
 		result["available"] = (yes(conversation["current"]) || yes(conversation["background"])) && number(archived["archived"]) == 0
 		goal := ws.entity("botGoals", str(conversation["id"]))
 		if str(goal["botId"]) == botID && botID != "" {
-			view := selectKeys(goal, "id", "botId", "objective", "acceptance", "status", "turns", "checkpoint", "reason", "revision", "history")
-			view["conversationId"], view["sessionId"], view["activity"] = conversation["id"], tip, nil
-			if str(goal["status"]) == "active" {
-				view["activity"] = "queued"
-				if ws.entity("questions", tip) != nil {
-					view["activity"] = "waiting"
-				}
-			}
-			result["goal"] = view
+			result["goal"] = formatBotGoal(ws, goal, conversation)
 		}
 		break
 	}
 	return Success(result)
+}
+
+func formatBotGoal(ws *workspace, goal, conversation object) object {
+	tip := str(conversation["head"])
+	view := selectKeys(goal, "id", "botId", "objective", "acceptance", "status", "turns", "checkpoint", "reason", "revision", "history")
+	view["conversationId"], view["sessionId"], view["activity"] = conversation["id"], tip, nil
+	if str(goal["status"]) == "active" {
+		view["activity"] = "queued"
+		if ws.entity("questions", tip) != nil {
+			view["activity"] = "waiting"
+		}
+	}
+	return view
 }

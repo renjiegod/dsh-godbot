@@ -2,18 +2,20 @@ package team
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const readOnlyReason = "This Godbot workspace is open read-only."
 const apiVersion = 1
 
 type Config struct {
+	Context      context.Context
 	Version      string
 	BuildID      string
 	ClientSHA256 string
@@ -22,6 +24,8 @@ type Config struct {
 	External     ExternalReads
 	Changes      WorkspaceChanges
 	ResolvePath  func(path string) string
+	KeyPresent   func(ref string) bool
+	Publish      func(event string, value any) error
 	// Diagnostics keeps this host's warnings (nil: in memory only); OS is the os fact
 	// as Node spells it; IssuesURL is offered in the report (empty: null, as 0.2.71).
 	Diagnostics *Diagnostics
@@ -30,29 +34,42 @@ type Config struct {
 }
 
 type Service struct {
-	repo    *Repository
-	config  Config
-	boot    string
-	liveSeq atomic.Uint64
-	opened  atomic.Bool
-	secrets secretMemory
+	repo           *Repository
+	config         Config
+	boot           string
+	liveRun        string
+	liveMu         sync.Mutex
+	liveSeq        uint64
+	liveDigest     [32]byte
+	activityLoaded atomic.Bool
+	historyMu      sync.Mutex
+	historyLoading bool
+	history        *historyView
+	stars          starReceipt
+	secrets        secretMemory
 }
 
 func NewService(repo *Repository, config Config) *Service {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
-	var boot [16]byte
-	rand.Read(boot[:])
+	if config.Context == nil {
+		config.Context = context.Background()
+	}
 	if config.Diagnostics == nil {
 		config.Diagnostics = OpenDiagnostics("")
 	}
-	s := &Service{repo: repo, config: config, boot: hex.EncodeToString(boot[:])}
+	s := &Service{repo: repo, config: config, boot: uuid.NewString(), liveRun: uuid.NewString()}
 	repo.onError = func(err error) {
 		config.Diagnostics.Warn("could not read the Godbot data store: "+err.Error(), "store")
 	}
-	s.liveSeq.Store(1)
 	return s
+}
+
+func (s *Service) publishLive() {
+	if s.config.Publish != nil {
+		_ = s.config.Publish("live", object{})
+	}
 }
 
 func (s *Service) FeedHello(ctx context.Context) (FeedCursor, error) {
@@ -100,6 +117,7 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	}
 	return s.repo.read(ctx, func(v *readView) Reply {
 		v.resolvePath = s.config.ResolvePath
+		v.keyPresent = s.config.KeyPresent
 		return s.endpoint(v, caller, request.Endpoint, body)
 	})
 }
@@ -193,12 +211,13 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 }
 
 func (s *Service) snapshot(v *readView) Reply {
+	v.keyPresent = s.config.KeyPresent
 	ws := v.workspace()
 	bots := []object{}
 	for _, bot := range ws.all("bots") {
 		bots = append(bots, selectKeys(bot, "id", "sessionId", "name", "role", "accountProfileId"))
 	}
-	rooms := projectRooms(ws)
+	rooms := projectRooms(v, ws)
 	tasks := v.records("tasks")
 	teams := v.records("teams")
 	main := first(stringsOf(ws.fields["mainBotIds"]))

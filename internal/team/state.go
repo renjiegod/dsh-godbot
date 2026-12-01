@@ -3,7 +3,7 @@ package team
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+
 	"slices"
 	"sort"
 	"strconv"
@@ -125,7 +125,7 @@ func avatar(ws *workspace, id string) Reply {
 	return Success(object{"botId": id, "image": textOrNil(image), "ref": ref})
 }
 
-func projectBots(v *readView, ws *workspace, avatarRefs, sessionOrder bool) []object {
+func projectBots(v *readView, ws *workspace, tails map[string]object, avatarRefs, sessionOrder bool) []object {
 	out := []object{}
 	var started map[string]int64
 	if sessionOrder {
@@ -144,6 +144,12 @@ func projectBots(v *readView, ws *workspace, avatarRefs, sessionOrder bool) []ob
 		row["parts"] = partIDs(objects(bot["segments"]))
 		row["conversations"] = ownConversations(bot)
 		row["disabledSkills"] = nonNull(bot["disabledSkills"], []any{})
+		if route := strings.SplitN(firstString(bot["model"], bot["appliedModel"]), "/", 2)[0]; strings.HasPrefix(route, "local-") {
+			row["engine"] = route
+		}
+		for key, value := range tails[currentPart(bot)] {
+			row[key] = value
+		}
 		if bot["kickoff"] != nil && bot["kickoff"] != false {
 			row["waiting"] = true
 		}
@@ -173,8 +179,7 @@ func projectBots(v *readView, ws *workspace, avatarRefs, sessionOrder bool) []ob
 			}
 		}
 		if sessionOrder {
-			id := str(bot["id"])
-			ordered := append([]string{id}, allPartIDs(bot)...)
+			ordered := allPartIDs(bot)
 			sort.SliceStable(ordered, func(a, b int) bool {
 				at := func(id string) int64 {
 					if id == str(bot["id"]) {
@@ -206,7 +211,7 @@ func partIDs(parts []object) []string {
 
 func roomPart(room object) string { return firstString(room["sessionId"], room["id"]) }
 
-func projectRooms(ws *workspace) []object {
+func projectRooms(v *readView, ws *workspace) []object {
 	out := []object{}
 	for _, room := range ws.all("rooms") {
 		view := clone(room)
@@ -217,13 +222,21 @@ func projectRooms(ws *workspace) []object {
 		own := partIDs(objects(room["parts"]))
 		view["ownParts"] = own
 		parts := []string{}
-		for _, member := range stringsOf(room["members"]) {
-			if part := str(obj(room["sessions"])[member]); part != "" {
+		// The old host lists the stored session entries in document order.
+		// The membership array can be reordered independently.
+		for _, session := range v.rowMap(v.db, `SELECT member.value AS part FROM entities
+			JOIN json_each(entities.data,'$.sessions') AS member
+			WHERE kind='rooms' AND entities.id=? ORDER BY member.id`, room["id"]) {
+			if part := str(session["part"]); part != "" {
 				parts = append(parts, part)
 			}
 		}
-		for _, member := range stringsOf(room["members"]) {
-			parts = append(parts, partIDs(objects(obj(room["segments"])[member]))...)
+		for _, segment := range v.rowMap(v.db, `SELECT json_extract(segment.value,'$.sessionId') AS part FROM entities
+			JOIN json_each(entities.data,'$.segments') AS member JOIN json_each(member.value) AS segment
+			WHERE kind='rooms' AND entities.id=? ORDER BY member.id, segment.id`, room["id"]) {
+			if part := str(segment["part"]); part != "" {
+				parts = append(parts, part)
+			}
 		}
 		view["parts"] = append(parts, own...)
 		log := objects(room["log"])
@@ -249,8 +262,7 @@ func modelsKey(catalog []object, defaultModel string) string {
 	keys := make([]string, 0, len(catalog))
 	for _, entry := range catalog {
 		row := []any{entry["ref"], yes(entry["needsKey"]), entry["reasoning"], entry["input"], entry["options"]}
-		encoded, _ := json.Marshal(row)
-		keys = append(keys, string(encoded))
+		keys = append(keys, string(encodeJSJSON(row)))
 	}
 	return strings.Join(keys, ",") + "|" + defaultModel
 }
@@ -260,9 +272,19 @@ func (s *Service) state(v *readView, body object) object {
 	catalog, defaultModel := v.catalog()
 	key := modelsKey(catalog, defaultModel)
 	revision := v.revision()
-	seq := s.liveSeq.Load()
-	liveKey := s.boot + ":" + strconv.FormatUint(seq, 10)
-	live := s.liveView(v, ws)
+	if yes(body["sessionOrder"]) {
+		s.activityLoaded.Store(true)
+	}
+	history := s.conversationHistory()
+	live := s.liveView(v, ws, history)
+	digest := sha256.Sum256(encodeJSJSON(live))
+	s.liveMu.Lock()
+	if digest != s.liveDigest {
+		s.liveDigest = digest
+		s.liveSeq++
+	}
+	liveKey := s.liveRun + ":" + strconv.FormatUint(s.liveSeq, 10)
+	s.liveMu.Unlock()
 	if since, ok := integer(body["since"]); ok && since == revision {
 		if model, present := body["models"]; !present || str(model) == key {
 			answer := object{"revision": revision, "unchanged": true, "liveKey": liveKey}
@@ -280,15 +302,16 @@ func (s *Service) state(v *readView, body object) object {
 	}
 	answer := object{
 		"revision": revision, "workspaceId": ws.fields["workspaceId"], "mainBotId": textOrNil(first(main)), "mainBotIds": main,
-		"bots": projectBots(v, ws, str(body["avatars"]) == "ref", yes(body["sessionOrder"])), "rooms": projectRooms(ws),
+		"bots": projectBots(v, ws, history.tails, str(body["avatars"]) == "ref", yes(body["sessionOrder"])), "rooms": projectRooms(v, ws),
 		"privateArchives": nonNull(ws.fields["privateArchives"], []any{}), "sections": nonNull(ws.fields["sections"], []any{}),
 		"agents": ws.all("agents"), "colors": colors, "models": catalog, "defaultModel": textOrNil(defaultModel),
 		"profileDefaultModel": textOrNil(defaultModel), "modelsKey": key, "liveKey": liveKey,
 		"permissions": permissionView(v), "prefs": nonNull(ws.fields["prefs"], object{}),
 		"browser": s.config.BrowserViews, "memory": v.memoryEnabled(),
-		"learningAvailable": object{"skills": false, "agentsMd": false}, "botGoals": goalViews(ws),
-		"capabilities": ws.all("capabilities"), "im": imView(ws), "computer": computerView(ws),
+		"learningAvailable": learningAvailable(v), "botGoals": goalViews(v),
+		"capabilities": objects(obj(ws.fields["capabilities"])["items"]), "im": imView(ws), "computer": computerView(ws),
 	}
+	answer["btwCards"], answer["sideChats"] = botStateFiles(v, ws)
 	for _, field := range []string{"exchangeTurns", "questions", "views", "closedCards", "secretRequests", "connectorRequests", "mailRequests"} {
 		answer[field] = nonNull(ws.fields[field], object{})
 	}
@@ -298,17 +321,30 @@ func (s *Service) state(v *readView, body object) object {
 	return answer
 }
 
-func (s *Service) liveView(v *readView, ws *workspace) object {
+func (s *Service) liveView(v *readView, ws *workspace, history historyView) object {
 	view := object{}
 	for _, name := range []string{"activity", "partsRunning", "nativeTerminals", "newSessions", "emptyParts", "partTitles",
-		"partActivity", "memoryNews", "memoryReviews", "learning", "learningSettled", "connectors", "capabilityStatuses",
-		"botGoalWaits", "imStatus", "imVia", "computerLive", "browserHolds", "btwCards", "sideChats"} {
+		"partActivity", "memoryNews", "botGoalWaits", "imStatus", "imVia", "browserHolds"} {
 		view[name] = object{}
 	}
+	view["memoryReviews"] = 0
+	view["computerLive"] = object{"asks": object{}, "bots": object{}, "cursors": []any{}, "holds": object{}, "leases": []any{}}
+	view["learning"], view["learningSettled"] = learningViews(v, ws)
+	view["connectors"] = connectorView(v, ws)
+	for key, value := range history.fields {
+		if key == "partActivity" && !s.activityLoaded.Load() {
+			continue
+		}
+		view[key] = value
+	}
+	statuses := object{}
+	for _, bot := range ws.all("bots") {
+		statuses[str(bot["id"])] = object{}
+	}
+	view["capabilityStatuses"] = statuses
 	view["phone"] = phoneView(v)
 	view["readOnly"] = readOnlyReason
-	view["secretStore"] = s.secretStatus(v)
-	view["secrets"] = s.secretMetadata(v)
+	view["secretStore"], view["secrets"] = s.secretViews(v)
 	view["work"] = object{"approvals": []any{}, "background": object{}, "bots": object{}, "delegated": object{}, "rooms": object{}, "steered": object{}, "turns": object{}, "waiting": object{}}
 	return view
 }
@@ -342,11 +378,20 @@ func phoneView(v *readView) object {
 	return view
 }
 
-func goalViews(ws *workspace) object {
+func goalViews(v *readView) object {
+	ws := v.workspace()
 	out := object{}
-	for _, goal := range ws.all("botGoals") {
-		if id := str(goal["anchor"]); id != "" {
-			out[id] = goal
+	for _, bot := range ws.all("bots") {
+		id := str(bot["id"])
+		for _, conversation := range ownConversations(bot) {
+			goal := ws.entity("botGoals", str(conversation["id"]))
+			if goal == nil || str(goal["botId"]) != id {
+				continue
+			}
+			result := formatBotGoal(ws, goal, conversation)
+			for _, part := range stringsOf(conversation["parts"]) {
+				out[part] = result
+			}
 		}
 	}
 	return out

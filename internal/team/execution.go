@@ -9,46 +9,6 @@ import (
 	"strings"
 )
 
-type toolEvent struct {
-	id, name, status, label string
-	turn                    int64
-	input, output           any
-}
-
-func toolEvents(events []object, turn int64) map[string]*toolEvent {
-	tools := map[string]*toolEvent{}
-	for _, event := range events {
-		data := obj(event["data"])
-		if v, ok := integer(data["turn"]); ok {
-			turn = v
-		}
-		switch str(event["type"]) {
-		case "tool/call", "tool/ptc-dispatch-start":
-			id := firstString(data["subCallId"], data["callId"])
-			args := data["arguments"]
-			parsed := obj(args)
-			if value := str(args); value != "" {
-				_ = decodeStored(value, &parsed)
-			}
-			if id != "" && tools[id] == nil {
-				tools[id] = &toolEvent{id: id, name: str(data["name"]), status: "running", turn: turn,
-					label: firstString(parsed["description"], parsed["path"], parsed["command"]), input: args}
-			}
-		case "tool/result", "tool/ptc-dispatch":
-			message := obj(data["message"])
-			id := firstString(data["subCallId"], message["toolCallId"], data["callId"])
-			if tool := tools[id]; tool != nil {
-				tool.status = "completed"
-				if yes(message["isError"]) || message["ok"] == false || yes(data["isError"]) {
-					tool.status = "failed"
-				}
-				tool.output = nonNull(message["content"], data["content"])
-			}
-		}
-	}
-	return tools
-}
-
 func interactiveTool(name string) bool {
 	switch name {
 	case "ask_user", "request_secret", "show_view", "group_relay":
@@ -111,7 +71,7 @@ type processRow struct {
 }
 
 func executionProjection(v *readView, endpoint, sessionID string, turn int64, body object, delegated, associated bool) Reply {
-	events := v.jsonRowsOn(v.history, `SELECT data FROM execution_events WHERE part = ? AND turn = ? ORDER BY seq`, sessionID, turn)
+	events := v.executionEvents(sessionID, turn)
 	if delegated {
 		events = slices.DeleteFunc(events, func(event object) bool {
 			name := str(event["name"])
@@ -122,6 +82,8 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 			}
 			return str(event["type"]) != "tool"
 		})
+	} else if endpoint != "chat-tool" {
+		events = orderedExecution(events)
 	}
 	if endpoint == "chat-tool" {
 		wanted := str(body["toolId"])
@@ -142,7 +104,8 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 		case "tool":
 			id, name := str(event["id"]), str(event["name"])
 			label := firstString(name, id)
-			row := processRow{Type: "tool", Name: &label, WorkItemID: str(event["workItemId"]), ParentID: str(event["parentId"])}
+			row := processRow{Type: "tool", Name: &label, WorkItemID: firstString(event["workItemId"],
+				workToolReceipt(name, str(event["status"]), event["output"])), ParentID: str(event["parentId"])}
 			if status, ok := event["status"].(string); ok {
 				row.Status = &status
 			}
@@ -150,6 +113,9 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 				row.ToolID = id
 			}
 			target := firstString(formatLocation(first(array(event["locations"]))), event["text"], event["target"])
+			if target == "" && array(event["locations"]) == nil {
+				target = receiptTarget(event)
+			}
 			row.Text = clippedJS(target, 400)
 			if delegated {
 				row.ActivityKind = toolKind(name, target, str(event["activityKind"]))

@@ -2,7 +2,6 @@ package team
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -88,7 +87,11 @@ func chatCursor(body object) object {
 	return nil
 }
 
-func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, inline, statuses, room bool) object {
+type pageOptions struct {
+	inline, statuses, room, steps bool
+}
+
+func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
 	part := parts[index]
 	before := int64(math.MaxInt64)
 	if seq, ok := integer(cursor["beforeSeq"]); ok {
@@ -96,10 +99,10 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	}
 	events, more, seed := v.eventPage(part.id, before)
 	var items []object
-	if room {
+	if options.room {
 		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id)
 	} else {
-		items = v.chatItems(events, part.id, owner, seed, inline, statuses)
+		items = v.chatItems(events, part.id, owner, seed, options.inline, options.statuses)
 		if index < len(parts)-1 {
 			for _, item := range items {
 				kind := str(item["kind"])
@@ -115,8 +118,11 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	} else if index > floor {
 		next = object{"part": index - 1}
 	}
-	if !room && !more && index > floor {
+	if !options.room && !more && index > floor {
 		items = append([]object{{"kind": "divider", "time": part.startedAt}}, items...)
+	}
+	if options.steps && !options.inline {
+		items = v.applySteps(items, events, part.id)
 	}
 	return object{"items": items, "cursor": next}
 }
@@ -154,7 +160,8 @@ func chat(v *readView, body object) Reply {
 		return Success(object{"sessionId": parts[len(parts)-1].id, "items": []any{}, "cursor": nil})
 	}
 	inline := yes(body["inlineTools"])
-	page := v.partPage(parts, index, floor, cursor, id, inline, yes(body["turnStatuses"]), false)
+	page := v.partPage(parts, index, floor, cursor, id,
+		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"])})
 	page["sessionId"] = parts[len(parts)-1].id
 	if inline {
 		page["inlineTools"] = true
@@ -190,7 +197,7 @@ func roomChat(v *readView, body object) Reply {
 	}
 	result := object{"items": []any{}, "cursor": nil}
 	if index >= 0 && index < len(parts) {
-		result = v.partPage(parts, index, 0, cursor, id, false, false, true)
+		result = v.partPage(parts, index, 0, cursor, id, pageOptions{room: true, steps: yes(body["steps"])})
 	}
 	result["roomId"], result["running"], result["speaking"] = id, false, nil
 	return Success(result)
@@ -227,18 +234,21 @@ func earlier(v *readView, body object) Reply {
 	if at <= 0 || index < floor || index >= at {
 		return Success(object{"items": []any{}, "cursor": nil, "startedAt": startedAt})
 	}
-	page := v.partPage(parts, index, floor, cursor, botID, false, false, false)
+	page := v.partPage(parts, index, floor, cursor, botID, pageOptions{})
 	page["startedAt"] = startedAt
 	page["btw"] = v.asideCards(botID, parts[index].id)
 	return Success(page)
 }
 
 func (v *readView) asideCards(botID, partID string) []object {
-	if botID == "" {
+	if !plainLedgerName.MatchString(botID) || !plainLedgerName.MatchString(partID) {
 		return []object{}
 	}
-	doc := v.setting("btw")
-	return objects(obj(obj(doc["bots"])[botID])[partID])
+	var cards []object
+	if !v.copiedJSON("btw/"+botID+"/"+partID+".json", &cards) || cards == nil {
+		return []object{}
+	}
+	return cards
 }
 
 var groupPostPrefix = regexp.MustCompile(`^\[Group post from (?:[^\r\n]*\]\r?\n|[^\]\r\n]*\])`)
@@ -254,8 +264,7 @@ func contentText(content any) string {
 }
 
 func timelineID(parts ...any) string {
-	encoded, _ := json.Marshal(parts)
-	return string(encoded)
+	return string(encodeJSJSON(parts))
 }
 
 func (v *readView) hiddenTurn(id string, turn int64) bool {
@@ -270,9 +279,9 @@ func (v *readView) hiddenTurn(id string, turn int64) bool {
 func (v *readView) chatItems(events []object, partID, owner string, turn int64, inline, statuses bool) []object {
 	items := []object{}
 	presented := map[int64][]object{}
-	var calls map[string]*toolEvent
+	var toolRows map[toolAnchor][]object
 	if inline {
-		calls = toolEvents(events, turn)
+		toolRows = v.inlineTools(events, partID, owner, turn)
 	}
 	for _, event := range events {
 		data := obj(event["data"])
@@ -292,6 +301,9 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 			}
 			items = append(items, item)
 		}
+		for _, item := range toolRows[toolAnchor{number(event["seq"]), -1}] {
+			stamp(item)
+		}
 		hidden := v.hiddenTurn(partID, turn)
 		switch kind {
 		case "user/message":
@@ -310,7 +322,11 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 			if hidden {
 				continue
 			}
-			for i, block := range objects(obj(data["message"])["content"]) {
+			for i, raw := range array(obj(data["message"])["content"]) {
+				for _, item := range toolRows[toolAnchor{number(event["seq"]), i}] {
+					stamp(item)
+				}
+				block := obj(raw)
 				text := str(block["text"])
 				if str(block["type"]) != "text" || strings.TrimSpace(text) == "" {
 					continue
@@ -320,18 +336,6 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 					item["timelineId"] = timelineID(partID, turn, "text", nonNull(data["step"], event["seq"]), i)
 				}
 				stamp(item)
-			}
-		case "tool/call":
-			id := str(data["callId"])
-			if inline && !hidden && calls[id] != nil && !interactiveTool(calls[id].name) {
-				if tool := calls[id]; tool.turn == turn {
-					item := object{"kind": "tool", "botId": owner, "sessionId": partID, "toolId": id,
-						"name": tool.name, "status": tool.status, "timelineId": timelineID(partID, turn, "tool", id)}
-					if tool.label != "" {
-						item["text"] = clip(tool.label, 400)
-					}
-					stamp(item)
-				}
 			}
 		case "turn/end":
 			if statuses && !hidden {
@@ -506,10 +510,15 @@ func thinking(v *readView, body object) Reply {
 	if !ok || body["turn"] == nil || v.workspace().ownerOf(sessionID) == "" {
 		return Success(nil)
 	}
+	if total, found := v.thinkingTime(sessionID, turn); found {
+		return Success(object{"ms": total})
+	}
+	return Success(object{})
+}
+
+func (v *readView) thinkingTime(sessionID string, turn int64) (total int64, found bool) {
 	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id=? AND type='assistant/message'
 		AND json_extract(line,'$.data.turn')=? ORDER BY seq`, sessionID, turn)
-	total := int64(0)
-	found := false
 	for _, event := range events {
 		var lo, hi int64
 		timed := false
@@ -534,10 +543,7 @@ func thinking(v *readView, body object) Reply {
 			found = true
 		}
 	}
-	if found {
-		return Success(object{"ms": total})
-	}
-	return Success(object{})
+	return total, found
 }
 
 func formatLocation(value any) string {

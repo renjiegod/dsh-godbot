@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/team"
 )
@@ -68,10 +69,11 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	diagnostics := team.OpenDiagnostics(filepath.Join(cfg.home, "logs", "diagnostics.jsonl"))
 	defer diagnostics.Close()
 	logger = slog.New(diagnosticsHandler{Handler: logger.Handler(), diagnostics: diagnostics})
-	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics)
+	events := httpapi.NewHub()
+	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish)
 	if err != nil {
 		return err
 	}
 	defer closeWorkspace()
-	return runHTTP(ctx, cfg, service, stdout, logger)
+	return runHTTP(ctx, cfg, service, events, stdout, logger)
 }
