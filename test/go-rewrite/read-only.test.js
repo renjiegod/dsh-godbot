@@ -22,7 +22,8 @@ const teamChannel = JSON.parse(readFileSync(join(root, 'contracts/team-channel.j
 const copy = value => JSON.parse(JSON.stringify(value))
 const sampleOf = (doc, id) => doc.samples.find(sample => sample.id === id)
 
-// The endpoints the 47 recorded release cases never call (wire coverage at f058851).
+// The endpoints the recorded release cases never call (wire coverage at f058851;
+// G2-STEER, recorded later on the same archive, adds none).
 const WITHOUT_RELEASE_CAPTURE = ['avatar', 'avatar-library', 'browser-result', 'browser-wait', 'changes-check', 'changes-diff', 'changes-summary',
   'computer-shot', 'dsh-update-install', 'exchange-text', 'file-download', 'file-text', 'group-rows-many', 'image', 'markdown-image',
   'provider-models', 'repo-stars', 'secret-store', 'secret-unlock', 'thinking']

@@ -122,6 +122,13 @@
       "behavior": "Folds a read-only window made are dropped when the host's read-only state changes, and a move a read-only host refuses no longer opens the section. A writable JS host behaves as before.",
       "dataFormat": "None.",
       "goTask": "G1 read-only navigation: the standalone shell orders a Bot's parts only by the host's partActivity, which the Go host takes from the user's last prompt in sequence like DSH's session list."
+    },
+    {
+      "delta": "2a8276a7261183e735655ae8d65741dd8e3116c2e2720391c4682cac2ca5e9b2",
+      "contract": "The frozen cases and the published 0.2.71 API are unchanged; the release suite gains G2-STEER, a steered model-routed private chat recorded on the published 0.2.71 archive, and the frozen corpus index lists it as its 48th case.",
+      "behavior": "The e2e runner can build and drive the Go host (--host go, test/e2e/go-host.mjs): the G2 suite runs BOT-RESTART-RESUME and G2-STEER unchanged and the G2 parts of ten more cases, and replays model requests against the JS goldens. JS runs keep their behavior.",
+      "dataFormat": "Adds G2-STEER.json.gz to contracts/golden/release-v0.2.71 and its index entry, and G2-STEER to the release cases of five endpoints in the read-only coverage; no stored-data format changes.",
+      "goTask": "Closes the e2e half of gate G2 (P2 e2e wiring): the Go host passes BOT-RESTART-RESUME and G2-STEER in full with matching model requests, and the G2 parts of E0, CONVERSATION-TOOLS, DRAFT-ATTACHMENTS, NEW-SESSION, WORKSPACE-CAPABILITIES, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX, E4, BOT-USER-FOLLOWUP and E5."
     }
   ]
 }

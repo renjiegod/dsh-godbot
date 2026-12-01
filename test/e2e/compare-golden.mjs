@@ -392,3 +392,71 @@ export function compareGolden(expected, actual) {
   }
   return diffs
 }
+
+// Consecutive messages of one role read as one turn on the Messages wire: dsh's
+// DeepSeek adapter joined them before sending, the Go host's encoder sends them
+// apart. Join them on both sides before comparing.
+function joinRoles(messages) {
+  const joined = []
+  for (const message of messages) {
+    const content = typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content ?? []
+    const last = joined.at(-1)
+    if (last?.role === message.role) last.content = [...last.content, ...content]
+    else joined.push({ ...message, content: [...content] })
+  }
+  return joined
+}
+
+const blockKey = block => JSON.stringify(block).replace(/<(id|port|tmp|device):\d+>/gu, '<$1>')
+
+/**
+ * The model requests of a run on another host against a recorded trace
+ * (docs/go-rewrite/g2-e2e-map.md §2): per session, the model, the semantic
+ * message sequence and the offered tool names, with consecutive same-role
+ * messages joined. `mode` says how much a run of part of a case must match:
+ * "full", every recorded session; "prefix", every session the run drove matches
+ * the start of one recorded session, request by request; "blocks", every
+ * request's model and tool names match a recorded request's and each of its
+ * user, tool call and tool result blocks was sent in the recording (a session
+ * whose recorded history starts with work of a later step).
+ */
+export function compareModelRequests(expected, actual, { mode = 'full' } = {}) {
+  const sequences = tape => modelRequests(tape.entries, tape.scenario, crashSessions(tape.entries, tape.scenario))
+    .map(sequence => sequence.map(call => ({ ...call, messages: joinRoles(call.messages) })))
+  const want = sequences(expected)
+  const got = sequences(actual)
+  if (mode === 'full') {
+    if (isDeepStrictEqual(want, got)) return []
+    const index = want.findIndex((value, i) => !isDeepStrictEqual(value, got[i]))
+    const first = index < 0 ? want.length : index
+    return [{ section: 'model', expectedCount: want.length, actualCount: got.length, index: first, expected: want[first], actual: got[first] }]
+  }
+  if (got.length === 0) return [{ section: 'model', expectedCount: want.length, actualCount: 0, index: 0, expected: want[0], actual: undefined }]
+  const diffs = []
+  if (mode === 'blocks') {
+    const recorded = want.flat()
+    const blocks = new Set(recorded.flatMap(call => call.messages.flatMap(message => message.content.map(blockKey))))
+    const shapes = new Set(recorded.map(call => JSON.stringify([call.model, call.tools])))
+    for (const [index, sequence] of got.entries()) {
+      for (const [request, call] of sequence.entries()) {
+        if (!shapes.has(JSON.stringify([call.model, call.tools]))) {
+          diffs.push({ section: 'model', index, request, expected: [...shapes][0], actual: JSON.stringify([call.model, call.tools]) })
+          continue
+        }
+        const missing = call.messages.flatMap(message => message.content).find(block => !blocks.has(blockKey(block)))
+        if (missing) diffs.push({ section: 'model', index, request, expected: 'a recorded block', actual: missing })
+      }
+    }
+    return diffs
+  }
+  for (const [index, sequence] of got.entries()) {
+    const match = want.some(recorded => recorded.length >= sequence.length && sequence.every((call, i) => isDeepStrictEqual(call, recorded[i])))
+    if (match) continue
+    // The recorded session that shares the longest start with this one shows where they part.
+    const near = want.map(recorded => ({ recorded, same: sequence.findIndex((call, i) => !isDeepStrictEqual(call, recorded[i])) }))
+      .sort((a, b) => (b.same < 0 ? Infinity : b.same) - (a.same < 0 ? Infinity : a.same))[0]
+    diffs.push({ section: 'model', expectedCount: want.length, actualCount: got.length, index,
+      request: near?.same, expected: near?.recorded?.[near.same], actual: sequence[near?.same ?? 0] })
+  }
+  return diffs
+}

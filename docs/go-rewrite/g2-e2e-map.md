@@ -12,9 +12,9 @@
   `TestG2RestartResume` 由测试二进制以子进程运行宿主（`TestMain` 的 helper），能真正 SIGKILL。六个入口都已实现（P2.6）；入口表的
   `rest` 列写明各入口留给后续步骤的部分。`TestG2GateMatchesTheMap` 核对入口表、本文、release 套件（`test/e2e/suites.mjs`）和语义用例登记表
   （`internal/semspec`）一致。
-- **冻结 e2e 用例**：同一批 `test/e2e/cases/*.mjs` 换成 Go 宿主驱动（`test/e2e/host.mjs` 的 `HostDriver`）后原样运行，
-  并用 `--replay-golden contracts/golden/release-v0.2.71` 比对。Go 驱动 `test/e2e/go-host.mjs` 由 P2 写；改 `test/` 要在
-  `docs/go-rewrite/parity.json` 登记（`scripts/go-rewrite/check-parity.mjs`）。
+- **冻结 e2e 用例**：`node scripts/e2e.mjs --host go` 用 Go 宿主驱动 `test/e2e/go-host.mjs`（`HostDriver`）跑 G2 套件
+  `test/e2e/go-g2.mjs`，并用 `--replay-golden contracts/golden/release-v0.2.71` 比对模型请求（§5）。改 `test/` 与 `scripts/`
+  在 `docs/go-rewrite/parity.json` 登记（`scripts/go-rewrite/check-parity.mjs`）。
 
 步骤编号 P2.1–P2.7 对应实施方案 P2 的七步：会话事件库写路径、回合引擎、内置 Agent 循环、模型网关、工具与审批、写端点、前端。
 
@@ -57,8 +57,8 @@ G2 要求 Go 宿主发给假模型的请求与 golden 在语义上一致。比�
 `TestG2ModelRequestParity`（P2.6 已实现）在 Go 宿主上重放 E0、CONVERSATION-TOOLS 与 BOT-RESTART-RESUME，按上面的规则（移植自
 `compare-golden.mjs` 的 `modelRequests`）与 golden 比对：模型、去掉 system 消息与被忽略块后的消息序列、工具调用的名字与参数。
 两处归一：生成的 ID（UUID 与 golden 的 `<id:N>`）记为 `<id>`；相邻同角色消息合并为一条（dsh 的 DeepSeek 适配器在线上就把它们合并，
-Go 的编码器分开发送，Messages 线协议把两者读作同一轮）。工具名：golden 只录名字，Go 提供的每个名字都必须在 JS 的集合里；P2.5 接入
-dsh 内置工具与团队工具之前 Go 只提供其子集，缺的名字记日志，`GODBOT_SEM_PENDING=1` 时记为失败。三个用例的消息序列与 golden 一致。
+Go 的编码器分开发送，Messages 线协议把两者读作同一轮）。工具名：golden 只录名字，宿主接入 `internal/tools.Set` 后 Go 每个请求提供的
+工具名集合与 JS 逐个请求**相等**（模型路由的 Bot 71 个）。三个用例的消息序列与工具名都与 golden 一致。
 
 ## 3. 逐项映射
 
@@ -115,7 +115,10 @@ max-tokens 时不执行该步工具、取消时的 `ABORTED` / `ABORTED_BEFORE_D
 
 **缺口**：release 套件里没有任何用例引导一个**模型路由**的私聊回合（SEM-CANCEL-008 在 P0 记为缺口）。`TestG2Steer` 必须覆盖：
 步内引导并入下一步、idle 时引导顺带认领排队消息、模型调用中的“立即切断”与 carry、工具阶段不切断、前台 shell 转后台。
-建议另写一个冻结风格的 e2e 用例（暂名 G2-STEER），先在冻结 JS 0.2.71 上录 golden，再在 Go 上回放；是否允许往冻结套件加用例由用户定。
+为此新增冻结风格的 e2e 用例 **G2-STEER**（`test/e2e/cases/G2-STEER.mjs`，1.0 决定加入 release 套件）：模型调用中引导即切断，下一回合
+带上首条消息与引导（SEM-CANCEL-008）；工具运行中两次引导不切断，按序并入同一回合的下一步、排在工具结果之后（SEM-CANCEL-009、SEM-TURN-003）；
+引导后的回合 `stop-chat` 读回 stopped。golden 在已发布的 0.2.71 包（sha256 `5ed57079…`）上录制，进 `contracts/golden/release-v0.2.71`
+（`index.json` 第 48 条），JS 对自己的 golden 回放全量一致，Go 整条通过且模型请求全量一致。
 
 语义用例：SEM-TURN-003、004、014、017，SEM-CANCEL-008、009、010。
 
@@ -150,7 +153,24 @@ TURN-OUTCOMES（Claude Code 的中断与停止）属于 P3/G3。
 
 没有密钥时跳过并提示变量名；密钥只从环境读，不落盘、不进日志。三把密钥要由用户提供（见 P2 计划的待决问题）。
 
-## 4. 跑法
+## 4. Go 宿主 e2e（G2 收口）
+
+`scripts/e2e.mjs --host go` 在本 checkout 构建 `godbot`（`-X …/internal/app.revision` 写入 build ID），每个用例一个一次性 Host：
+`GODBOT_HOME` 放在 JS 宿主存团队的位置（`<home>/godbot/web/team-workspace`），所以 Bot 的工作目录、工具结果里的路径与 golden 一致；
+官方 DeepSeek 路由经 `DEEPSEEK_BASE_URL`（与 dsh-llm-deepseek 相同的读法）指向冻结假模型；浏览器经一次性登录链接进入 Go Web 外壳。
+驱动保持两处 JS 宿主语义：`snapshot().workspaceRuntime.mode` 把 standalone 映射为 embedded（与 Go Web 外壳的传输层相同，保留 `rawMode`）；
+`<home>/godbot/web/team-workspace/inflight.json` 是主库 `settings.inflight` 的视图，用例在宿主停止时写入的文件在下次启动前写回主库。
+用例安装的 dsh 审批策略插件（`installTicketPolicy`）翻译成审批策略文件。
+
+G2 套件（`test/e2e/go-g2.mjs`）：BOT-RESTART-RESUME 与 G2-STEER 原样运行冻结文件；其余 10 个用例运行 `test/e2e/go/<ID>.mjs`，即冻结用例的
+G2 部分——同样的团队通道动作与断言，冻结用例在 Web 输入框里打字的地方改发输入框发送的请求（`send`、`session/prompt`、`session/updateQueue`）。
+每条的 `rest` 写明冻结文件超出 G2 的断言（文件:行）与所属步骤，第一条是冻结文件在 Go 上停下的位置（`--go-frozen` 原样跑冻结文件可复现）。
+
+模型请求回放（`compareModelRequests`，相邻同角色消息合并后比较）：full 用例与 golden 全量比较；G2 部分按 `model` 字段用 prefix（驱动的每个会话等于
+golden 某会话的开头）、blocks（会话在 golden 里先做了后续步骤的事时，比较每个请求的模型、工具名集合与每个内容块）或 none（golden 会话属于 P3/P4，
+`modelReason` 写明）。
+
+## 5. 跑法
 
 ```sh
 go test -race -count=1 ./...                                # 待实现的入口跳过并写明原因
@@ -159,8 +179,10 @@ go test -run TestProtocolConformanceWithFixtureModel -v ./internal/llm
 GODBOT_SMOKE_ANTHROPIC_KEY=… go test -run TestRealProviderSmoke/anthropic -v ./internal/llm
 ```
 
-冻结用例对 Go 宿主（P2 写好 `test/e2e/go-host.mjs` 并给 `scripts/e2e.mjs` 加上选择宿主的 `--host` 参数之后）：
+冻结用例对 Go 宿主：
 
 ```sh
-npm run test:e2e -- --host go --case BOT-RESTART-RESUME --replay-golden contracts/golden/release-v0.2.71
+node scripts/e2e.mjs --host go --suite g2 --jobs 4 --replay-golden contracts/golden/release-v0.2.71
+node scripts/e2e.mjs --host go --case BOT-RESTART-RESUME --replay-golden contracts/golden/release-v0.2.71
+node scripts/e2e.mjs --host go --suite g2 --go-frozen     # 原样跑冻结文件，看每条在 Go 上停在哪里
 ```

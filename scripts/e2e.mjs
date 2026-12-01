@@ -7,30 +7,46 @@ import { parseArgs } from 'node:util'
 import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '../test/e2e/artifacts.mjs'
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
 import { all, androidCases, connectorCases, live, release, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
+import { buildGoHost, goHostDriver } from '../test/e2e/go-host.mjs'
+import { goCases, goSuite } from '../test/e2e/go-g2.mjs'
 
-import { compareGolden } from '../test/e2e/compare-golden.mjs'
+import { compareGolden, compareModelRequests } from '../test/e2e/compare-golden.mjs'
 import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
 import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
-const usage = 'node scripts/e2e.mjs [--case E0|--suite release|all|live-connectors|live-routines] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
+const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
   '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir>]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
   '--jobs n      run up to n cases side by side, each in its own Host (release and all suites only; the release\n' +
   '              suite runs 4 unless --jobs or GODBOT_E2E_JOBS says otherwise, every other run one at a time)\n' +
   '--record-golden dir  save normalized traces from fresh release cases to dir\n' +
-  '--replay-golden dir  rerun fresh release cases and compare observations against dir'
+  '--replay-golden dir  rerun fresh release cases and compare observations against dir\n' +
+  '--host go     run the cases on the Go host (godbot serve --writable, test/e2e/go-host.mjs) built from this\n' +
+  '              checkout: the G2 suite (test/e2e/go-g2.mjs) runs each frozen case whole or its G2 part, and\n' +
+  '              --replay-golden compares the model requests against the JS traces\n' +
+  '--go-frozen   with --host go, run the unchanged frozen files of the G2 parts, to show where each stops'
 
 const { values } = parseArgs({ options: {
   case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' },
   previous: { type: 'string' }, 'resume-from': { type: 'string' }, 'report-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' },
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
-  jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' },
+  jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
 } })
 if (values.help) {
   console.log(usage)
 } else {
   if (values.case && values.suite) throw new Error('Select a case or a suite')
+  const goHost = (values.host ?? 'js') === 'go'
+  if (!['js', 'go'].includes(values.host ?? 'js')) throw new Error('--host is js or go')
+  if (goHost) {
+    if (values.artifact || values.previous || values['resume-from'] || values['record-golden']) {
+      throw new Error('--host go builds the Go host from this checkout: no --artifact, --previous, --resume-from or --record-golden (goldens are the JS host\'s)')
+    }
+    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && values.suite !== 'g2')) {
+      throw new Error('--host go runs the G2 cases: ' + Object.keys(goCases).join(', '))
+    }
+  } else if (values.suite === 'g2' || values['go-frozen']) throw new Error('--suite g2 and --go-frozen run on --host go')
   // E12 upgrades from the 0.1.0 build committed at this revision (the two-roster
   // cutover); clones without that commit, such as the public history, skip it.
   // UPGRADE-PREVIOUS upgrades from --previous: the release tool passes the newest
@@ -44,14 +60,14 @@ if (values.help) {
       return false
     }
   }
-  if ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite))) throw new Error('Unknown case or suite')
-  const cases = values.case ? [values.case] : suites[values.suite ?? 'release']
+  if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
+  const cases = values.case ? [values.case] : goHost ? goSuite : suites[values.suite ?? 'release']
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
-  const suite = values.case ? null : values.suite ?? 'release'
+  const suite = values.case ? null : values.suite ?? (goHost ? 'g2' : 'release')
   // Side by side only where every case is its own Host; GODBOT_E2E_JOBS changes the
   // release suite's default (1 runs it one case at a time again).
-  const parallel = suite !== null && sideBySide.has(suite)
+  const parallel = suite !== null && (sideBySide.has(suite) || suite === 'g2')
   const jobsText = values.jobs ?? (suite === 'release' ? process.env.GODBOT_E2E_JOBS || undefined : undefined)
   const jobs = jobsText === undefined ? (suite === 'release' ? 4 : 1) : Number(jobsText)
   if (!Number.isInteger(jobs) || jobs < 1 || jobs > 8) throw new Error('--jobs takes a whole number from 1 to 8')
@@ -67,7 +83,7 @@ if (values.help) {
   if (recordGoldenDir && replayGoldenDir) throw new Error('Select golden record or replay')
   const tracing = Boolean(recordGoldenDir || replayGoldenDir)
   if (tracing) {
-    if (cases.some(id => !release.includes(id)) || values['resume-from']) {
+    if (cases.some(id => !release.includes(id) && !(goHost && goCases[id])) || values['resume-from']) {
       throw new Error('Golden capture needs fresh release cases')
     }
     if (existsSync(join(reportDir, 'report.json'))) throw new Error('Use a new report directory to preserve the earlier evidence')
@@ -88,9 +104,11 @@ if (values.help) {
   const expected = replayGoldenDir ? new Map(await Promise.all(cases.map(async id => [id, await readGolden(replayGoldenDir, id)]))) : null
   const scratch = await mkdtemp(join(tmpdir(), 'godbot-e2e-'))
   const report = { startedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
-    platform: process.platform + '-' + process.arch, versions: installedVersions(), cases: cases.map(id => ({ id, status: 'not-run', evidence: [] })),
+    platform: process.platform + '-' + process.arch, versions: installedVersions(), host: goHost ? 'go' : 'js', cases: cases.map(id => ({ id, status: 'not-run', evidence: [],
+      ...(goHost ? { scope: values['go-frozen'] ? 'frozen-probe' : goCases[id].scope, frozen: goCases[id].frozen, ...(goCases[id].rest?.length ? { rest: goCases[id].rest } : {}) } : {}) })),
     suite, ...(tracing ? { golden: { mode: expected ? 'replay' : 'record' } } : {}), ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
-    level: values.case === 'SANDBOX-SETUP' ? 'packaged DSH Web / browser / disposable Lima guest and provider CLI'
+    level: goHost ? 'Go host (godbot serve --writable) / browser / fixture models'
+      : values.case === 'SANDBOX-SETUP' ? 'packaged DSH Web / browser / disposable Lima guest and provider CLI'
       : androidCases.includes(values.case) ? 'packaged Android app / emulator / relay / packaged DSH Web / fixture agents'
       : cases.some(id => live.includes(id)) ? 'packaged DSH Web / browser / authenticated native CLI / local test application' : 'packaged DSH Web / browser / fixture models' }
   if (process.env.GODBOT_RELAY_BIN) {
@@ -116,10 +134,10 @@ if (values.help) {
     process.on('SIGTERM', interrupt)
   }
   try {
-    const candidate = values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
-    report.archive = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version }
+    const candidate = goHost ? await buildGoHost(scratch) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
+    report[goHost ? 'goBuild' : 'archive'] = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version, ...(goHost ? { clientSha256: candidate.clientSha256 } : {}) }
     const previous = values.previous ? await inspectArchive(values.previous) : undefined
-    const legacy = cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
+    const legacy = !goHost && cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
     if (previous) report.previous = { sha256: previous.sha256, buildId: previous.buildId, version: previous.version }
     if (legacy) report.legacyBaseline = { revision: upgradeBaseline, sha256: legacy.sha256, buildId: legacy.buildId, version: legacy.version }
     const launch = await openBrowser()
@@ -168,7 +186,7 @@ if (values.help) {
         // the suite scratch, where installs are cloned between siblings.
         const own = await mkdtemp(join(scratch, 'case-' + id + '-'))
         const makeHost = async (options = {}) => {
-          const host = await createHost({ scratch, browser, reportDir: dir, note, trace: trace?.host() }, options)
+          const host = await createHost({ scratch, browser, reportDir: dir, note, trace: trace?.host() }, options, goHost ? goHostDriver : undefined)
           hosts.push(host)
           return host
         }
@@ -195,8 +213,14 @@ if (values.help) {
               assertTrace(tape, { fresh: true })
               if (recordGoldenDir) await writeGolden(recordGoldenDir, id, tape)
               if (expected) {
-                const differences = compareGolden(expected.get(id), tape)
-                record.golden.matched = differences.length === 0
+                // The Go host answers the same team channel over its own routes: the
+                // model requests are what G2 compares (docs/go-rewrite/g2-e2e-map.md §2).
+                const modelMode = goHost ? goCases[id].model ?? (goCases[id].scope === 'full' ? 'full' : 'prefix') : undefined
+                if (modelMode === 'none') record.golden.compared = 'none: ' + goCases[id].modelReason
+                const differences = modelMode === 'none' ? [] : goHost ? compareModelRequests(expected.get(id), tape, { mode: modelMode })
+                  : compareGolden(expected.get(id), tape)
+                if (goHost) record.golden.model = modelMode
+                record.golden.matched = modelMode === 'none' ? null : differences.length === 0
                 if (differences.length) {
                   await saveEvidence(dir, 'golden-diff.json', differences)
                   throw new Error('Mismatch in ' + differences.map(diff => diff.section).join(', '))
@@ -226,7 +250,7 @@ if (values.help) {
     // A case with all its attempts: they run one after another on the same worker.
     const runCase = async row => {
       const { id } = row
-      const scenarioFile = connectorCases.includes(id) ? 'live-connectors.mjs' : (routineFiles[id] ?? 'cases/' + id + '.mjs')
+      const scenarioFile = goHost ? (values['go-frozen'] ? goCases[id].frozen : goCases[id].file) : connectorCases.includes(id) ? 'live-connectors.mjs' : (routineFiles[id] ?? 'cases/' + id + '.mjs')
       const file = new URL('../test/e2e/' + scenarioFile, import.meta.url)
       // PHONE needs a godbot-server relay binary (renjiegod/godbot-server, go build ./cmd/godbot-relay).
       const skip = !existsSync(file) ? { status: 'not-run', reason: 'Scenario has no implementation' }

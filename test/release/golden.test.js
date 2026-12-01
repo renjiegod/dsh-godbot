@@ -115,11 +115,13 @@ test('credential arguments and runtime-only model prompts stay out of public fix
   assert.deepEqual(call.tools, [{ name: 'fixture_tool' }])
 })
 
-test('the frozen corpus index verifies all 47 case digests and their capture metadata', async () => {
+// 47 release cases recorded on 0.2.71, and G2-STEER, recorded on the same 0.2.71
+// archive for gate G2 of the Go rewrite.
+test('the frozen corpus index verifies all 48 case digests and their capture metadata', async () => {
   const root = new URL('../../contracts/golden/release-v0.2.71/', import.meta.url)
   const index = JSON.parse(await readFile(new URL('index.json', root), 'utf8'))
   assert.equal(index.baseline.commit, '29dc3ddbf1635870fd5a426392dc11914bc5f73d')
-  assert.equal(new Set(index.cases.map(row => row.id)).size, 47)
+  assert.equal(new Set(index.cases.map(row => row.id)).size, 48)
   for (const entry of index.cases) {
     assert.equal(sha256(await readFile(new URL(entry.file, root))), entry.sha256)
     const tape = await readGolden(fileURLToPath(root), entry.id)
