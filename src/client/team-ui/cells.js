@@ -905,7 +905,9 @@ export function TriggerCell({ node, sessionId, useRoster, useSessions, useTurnCl
     }
     if (source.kind === 'schedule') {
       const prompts = reminderPrompts(contentText(data.content))
-      return h('div', { className: 'bt-event' }, prompts.length > 0 ? t('Scheduled task: {text}', { text: prompts.join(' · ').slice(0, 80) }) : t('Routine started'))
+      const raw = prompts.join(' · ')
+      const text = raw.length > 80 ? `${raw.slice(0, 79)}…` : raw
+      return h('div', { className: 'bt-event' }, prompts.length > 0 ? t('Scheduled task: {text}', { text }) : t('Routine started'))
     }
     if (source.kind === 'user-question-reply' || source.kind === 'goal') return null
     return h('div', { className: 'bt-event' }, contentText(data.content).slice(0, 80) || t('Update'))
