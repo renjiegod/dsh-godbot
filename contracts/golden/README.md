@@ -36,7 +36,7 @@ also asserted by the case.
 The original assertion is authoritative for a reply that can race a feed
 disconnect or a scheduled notification. The comparison accounts for those
 specific replies in UPDATE, WORK-BOARD-LIFECYCLE, WORKSPACE-CAPABILITIES,
-CONVERSATION-SCHEDULES and BOT-CONVERSATION-REFERENCE. The settings-only E13
+CONVERSATION-SCHEDULES, BOT-CONVERSATION-REFERENCE and BOT-DELIVERY-INBOX. The settings-only E13
 case can produce identical greeting events from different disposable agents. Each tape retains the observed replies and their
 transport order. E8 records backup, restore and rollback CLI receipts, and
 compares the archive result in the restored workspace. Login input is masked.

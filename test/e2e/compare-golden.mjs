@@ -257,6 +257,7 @@ const timingDependentReplies = new Map([
   ['WORKSPACE-CAPABILITIES', /^(?:REMOTE-ANSWER-4|REVIEW-RECORDED)$/u],
   ['CONVERSATION-SCHEDULES', /^Fixture response\.$/u],
   ['BOT-CONVERSATION-REFERENCE', /^Fixture acknowledged\.$/u],
+  ['BOT-DELIVERY-INBOX', /^Fixture acknowledged\.$/u],
   ['E8', /^archive-<id:\d+>$/u],
   ['UPDATE', /^Resumed (?:the selected work without repeating its tool|work from the background task)\.$/u],
 ])
