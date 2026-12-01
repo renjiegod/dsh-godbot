@@ -193,12 +193,24 @@ func TestInterruptedImportResumes(t *testing.T) {
 
 func TestRepeatedImportIsIdentical(t *testing.T) {
 	src, _ := fixture(t, "v0.2.71")
-	_, homeA, _, _ := run(t, src)
-	_, homeB, _, _ := run(t, src)
+	// Two snapshots of one source differ only in createdAt (and so in their
+	// manifest digest, which each home records as its binding): the imported
+	// content is the same, whether or not the snapshots straddle a second.
+	dirA, homeA, _, _ := run(t, src)
+	dirB, homeB, _, _ := run(t, src)
 	a := logicalDump(t, homeA)
 	b := logicalDump(t, homeB)
 	if a != b {
 		t.Fatal("two imports of the same source differ")
+	}
+	for _, c := range []struct{ dir, home string }{{dirA, homeA}, {dirB, homeB}} {
+		want, _ := manifestDigest(filepath.Join(c.dir, "migration"))
+		h, _ := store.OpenHome(context.Background(), c.home)
+		bound, _, _ := homeSource(context.Background(), h)
+		h.Close()
+		if bound != want {
+			t.Fatalf("home bound to %q, its snapshot is %q", bound, want)
+		}
 	}
 	// Running the import again over a finished home changes nothing either.
 	dir := t.TempDir()
@@ -237,6 +249,18 @@ func logicalDump(t *testing.T, home string) string {
 		}
 		rows.Close()
 		for _, table := range tables {
+			if table == "meta" {
+				// Everything but the binding, which names the snapshot (its digest
+				// covers createdAt) rather than the imported content.
+				rows, _ := db.QueryContext(ctx, "SELECT key, value FROM meta WHERE key <> ? ORDER BY key", metaSourceManifest)
+				for rows.Next() {
+					var key, value string
+					rows.Scan(&key, &value)
+					fmt.Fprintf(&out, "meta %s=%s\n", key, value)
+				}
+				rows.Close()
+				continue
+			}
 			cols, _ := tableColumns(ctx, db, table)
 			quoted := make([]string, len(cols))
 			for i, c := range cols {
@@ -880,5 +904,201 @@ func TestConcurrentImportsOfOneHome(t *testing.T) {
 	}
 	if v, err := Verify(ctx, a, home, vault, 1); err != nil || len(v.Blocking) != 0 {
 		t.Fatalf("verify: %v %v", err, v.Blocking)
+	}
+}
+
+// liveWALSource copies a fixture and leaves its databases the way a running JS
+// host does: WAL mode, with committed rows still only in the -wal file. The
+// returned close ends the writer (call it after the snapshot).
+func liveWALSource(t *testing.T, version string, readOnly bool) (Source, func()) {
+	t.Helper()
+	src, _ := fixture(t, version)
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(filepath.Dir(src.DshHome))); err != nil {
+		t.Fatal(err)
+	}
+	copied := Source{DshHome: filepath.Join(root, "dsh"), ShareHome: filepath.Join(root, "home", ".local", "share", "dsh-godbot"), Profile: src.Profile}
+	var dbs []*sql.DB
+	filepath.WalkDir(copied.GodbotDir(), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !(strings.HasSuffix(path, ".sqlite3") || strings.HasSuffix(path, ".sqlite")) || strings.Contains(path, "godbot-owner") {
+			return nil
+		}
+		db, err := sql.Open("sqlite", "file:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.SetMaxOpenConns(1)
+		stmts := []string{"PRAGMA journal_mode=WAL", "PRAGMA wal_autocheckpoint=0", "PRAGMA user_version=user_version"}
+		if filepath.Base(path) == "godbot.sqlite3" {
+			stmts = append(stmts, "INSERT INTO records(collection, id, data) VALUES ('fixtureWal', 'probe', '{}')")
+		} else {
+			// Rewrites a page without changing content: the WAL is not empty.
+			stmts = append(stmts, "VACUUM")
+		}
+		for _, stmt := range stmts {
+			if _, err := db.Exec(stmt); err != nil {
+				t.Fatalf("%s: %s: %v", path, stmt, err)
+			}
+		}
+		if info, err := os.Stat(path + "-wal"); err != nil || info.Size() == 0 {
+			t.Fatalf("%s: expected a non-empty WAL", path)
+		}
+		dbs = append(dbs, db)
+		return nil
+	})
+	if len(dbs) == 0 {
+		t.Fatal("no databases")
+	}
+	if readOnly {
+		// Like a frozen evidence copy: every file 0400.
+		filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && entry.Type().IsRegular() {
+				os.Chmod(path, 0o400)
+			}
+			return nil
+		})
+	}
+	return copied, func() {
+		for _, db := range dbs {
+			db.Close()
+		}
+	}
+}
+
+// A snapshot of a live WAL source holds each database as one rollback-journal file
+// with every committed row, and no sidecars; import, verify and a repeat leave the
+// snapshot exactly as taken.
+func TestSnapshotOfLiveWALSource(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		t.Run(fmt.Sprint("read-only source ", readOnly), func(t *testing.T) { liveWALCase(t, readOnly) })
+	}
+}
+
+func liveWALCase(t *testing.T, readOnly bool) {
+	src, done := liveWALSource(t, "v0.2.71", readOnly)
+	dir := t.TempDir()
+	migration := filepath.Join(dir, "migration")
+	manifest, err := Snapshot(src, migration)
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.Folded) != 3 {
+		t.Fatalf("folded %v", manifest.Folded)
+	}
+	for rel := range manifest.Folded {
+		path := filepath.Join(migration, "source", filepath.FromSlash(rel))
+		if mode, err := journalHeader(path); err != nil || mode != rollbackJournal {
+			t.Fatalf("%s is still in WAL mode (%d %v)", rel, mode, err)
+		}
+		for _, sidecar := range []string{"-wal", "-shm", "-journal"} {
+			if _, err := os.Stat(path + sidecar); err == nil {
+				t.Fatalf("%s%s left in the snapshot", rel, sidecar)
+			}
+		}
+	}
+	var probe int
+	db, _ := sql.Open("sqlite", snapshotDSN(filepath.Join(migration, "source", "dsh", "godbot", "web", "godbot.sqlite3")))
+	err = db.QueryRow("SELECT count(*) FROM records WHERE collection = 'fixtureWal'").Scan(&probe)
+	db.Close()
+	if err != nil || probe != 1 {
+		t.Fatalf("the snapshot lost the row that was only in the WAL: %v %d", err, probe)
+	}
+	before := homeState(t, filepath.Join(migration, "source"))
+	vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+	home := filepath.Join(dir, "home")
+	for i := range 2 {
+		if _, err := Import(context.Background(), migration, home, Options{Vault: vault}); err != nil {
+			t.Fatalf("import %d: %v", i, err)
+		}
+		v, err := Verify(context.Background(), migration, home, vault, 1)
+		if err != nil || len(v.Blocking) != 0 {
+			t.Fatalf("verify %d: %v %v", i, err, v.Blocking)
+		}
+		if homeState(t, filepath.Join(migration, "source")) != before {
+			t.Fatalf("run %d changed the snapshot", i)
+		}
+	}
+	h, _ := store.OpenHome(context.Background(), home)
+	h.Main.QueryRow("SELECT count(*) FROM records WHERE collection = 'fixtureWal'").Scan(&probe)
+	h.Close()
+	if probe != 1 {
+		t.Fatal("the WAL-only row was not imported")
+	}
+}
+
+// Sidecars of a folded database: absent or empty ones (SQLite leaves them when it
+// opens a copy) are fine; a WAL with content, a changed database, or a database
+// that was never folded (the old snapshot defect) stop the import and block verify.
+func TestFoldedSidecars(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	cases := []struct {
+		name string
+		edit func(t *testing.T, migration string, folded []string)
+		ok   bool
+	}{
+		{"empty -wal and -shm", func(t *testing.T, migration string, folded []string) {
+			for _, path := range folded {
+				os.WriteFile(path+"-wal", nil, 0o600)
+				os.WriteFile(path+"-shm", make([]byte, 32768), 0o600)
+			}
+		}, true},
+		{"a -wal with content", func(t *testing.T, migration string, folded []string) {
+			os.WriteFile(folded[0]+"-wal", []byte("not empty"), 0o600)
+		}, false},
+		{"changed database bytes", func(t *testing.T, migration string, folded []string) {
+			f, _ := os.OpenFile(folded[0], os.O_WRONLY|os.O_APPEND, 0)
+			f.Write(make([]byte, 4096))
+			f.Close()
+		}, false},
+		{"a database left in WAL mode (resealed)", func(t *testing.T, migration string, folded []string) {
+			f, _ := os.OpenFile(folded[0], os.O_RDWR, 0)
+			f.WriteAt([]byte{2, 2}, 18)
+			f.Close()
+			reseal(t, migration)
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			migration := filepath.Join(dir, "migration")
+			manifest, err := Snapshot(src, migration)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var folded []string
+			for rel := range manifest.Folded {
+				folded = append(folded, filepath.Join(migration, "source", filepath.FromSlash(rel)))
+			}
+			sort.Strings(folded)
+			c.edit(t, migration, folded)
+			vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+			home := filepath.Join(dir, "home")
+			_, err = Import(ctx, migration, home, Options{Vault: vault})
+			if c.ok {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v, err := Verify(ctx, migration, home, vault, 1); err != nil || len(v.Blocking) != 0 {
+					t.Fatalf("verify: %v %v", err, v.Blocking)
+				}
+				return
+			}
+			if !errors.Is(err, ErrSnapshotChanged) {
+				t.Fatalf("import: %v", err)
+			}
+		})
+	}
+	// After a clean import, content that appears in a sidecar blocks verify.
+	dir, home, vault, report := run(t, src)
+	_ = report
+	manifest, _ := ReadManifest(filepath.Join(dir, "migration"))
+	for rel := range manifest.Folded {
+		os.WriteFile(filepath.Join(dir, "migration", "source", filepath.FromSlash(rel))+"-wal", []byte("x"), 0o600)
+		break
+	}
+	if v, err := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1); err != nil || len(v.Blocking) == 0 {
+		t.Fatalf("verify must block: %v", err)
 	}
 }

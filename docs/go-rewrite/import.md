@@ -25,8 +25,15 @@ file with its SHA-256. On APFS each file is a copy-on-write clone. The snapshot 
   `storages/{workspace,schedule}.json`, `.credentials.yaml`,
   `profiles/<profile>/cordis.patch.yml` and the installed `dsh-godbot/package.json`.
 
-Each copied database gets its WAL checkpointed into the copy, and the copy must pass
-`quick_check`. The team directory may be `team-workspace/` (0.2.71) or `ds-bot/` (0.1.0
+Copies are made `0600` whatever the source's mode (a clone keeps a read-only mode, and
+a read-only copy cannot be folded). Each copied database gets its WAL checkpointed
+into the copy completely (no busy readers, every frame), is switched to a rollback
+journal (header bytes 18–19 = 1) and must pass `quick_check`; only then is its `-wal`
+removed. Any failed step fails the snapshot: a WAL holds committed rows. Imports and
+verify read snapshot databases with `immutable=1`, so they never create sidecars.
+Sidecars that appear anyway may be absent or empty; a `-wal` with content, or a
+folded database still in WAL mode (a snapshot taken before this rule, which may have
+dropped its WAL commits), stops the import as a changed snapshot: take a new one. The team directory may be `team-workspace/` (0.2.71) or `ds-bot/` (0.1.0
 through 0.2.70).
 
 ## Where things go

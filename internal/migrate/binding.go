@@ -193,9 +193,24 @@ func snapshotChanges(migrationDir string, manifest *Manifest) ([]string, error) 
 				if folded, ok := manifest.Folded[file.Path]; ok {
 					want = folded
 				}
-				sum, _, err := hashFile(filepath.Join(root, filepath.FromSlash(file.Path)))
+				path := filepath.Join(root, filepath.FromSlash(file.Path))
+				if foldedSidecar(manifest, file.Path) {
+					// Folded away when the snapshot was taken. SQLite may leave an
+					// empty -wal (and its -shm index) behind when it opens the copy;
+					// a -wal with content would change the database, so it counts.
+					if problem := sidecarProblem(path); problem != "" {
+						results <- result{path: file.Path, problem: problem}
+					}
+					continue
+				}
+				if _, folded := manifest.Folded[file.Path]; folded {
+					if mode, err := journalHeader(path); err == nil && mode != rollbackJournal {
+						results <- result{path: file.Path, problem: "was not folded when the snapshot was taken (WAL mode); its WAL commits may be missing, take a new snapshot"}
+						continue
+					}
+				}
+				sum, _, err := hashFile(path)
 				switch {
-				case errors.Is(err, os.ErrNotExist) && foldedSidecar(manifest, file.Path):
 				case errors.Is(err, os.ErrNotExist):
 					results <- result{path: file.Path, problem: "missing"}
 				case err != nil:
@@ -216,6 +231,19 @@ func snapshotChanges(migrationDir string, manifest *Manifest) ([]string, error) 
 	}()
 	var problems []string
 	var first error
+	// Every folded database's WAL, listed in the manifest or not: content there
+	// would change what SQLite reads.
+	listed := map[string]bool{}
+	for _, file := range manifest.Files {
+		listed[file.Path] = true
+	}
+	for rel := range manifest.Folded {
+		if !listed[rel+"-wal"] {
+			if problem := sidecarProblem(filepath.Join(root, filepath.FromSlash(rel)) + "-wal"); problem != "" {
+				problems = append(problems, rel+"-wal: "+problem)
+			}
+		}
+	}
 	for r := range results {
 		if r.err != nil && first == nil {
 			first = r.err
@@ -224,6 +252,20 @@ func snapshotChanges(migrationDir string, manifest *Manifest) ([]string, error) 
 		}
 	}
 	return problems, first
+}
+
+// sidecarProblem: a folded database's sidecar may be absent or empty.
+func sidecarProblem(path string) string {
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return ""
+	case err != nil:
+		return err.Error()
+	case strings.HasSuffix(path, "-wal") && info.Size() != 0:
+		return fmt.Sprintf("a WAL with %d bytes appeared after the snapshot", info.Size())
+	}
+	return ""
 }
 
 func foldedSidecar(manifest *Manifest, path string) bool {
@@ -235,4 +277,9 @@ func foldedSidecar(manifest *Manifest, path string) bool {
 		}
 	}
 	return false
+}
+
+// snapshotDSN opens a snapshot database for reading without creating sidecars.
+func snapshotDSN(path string) string {
+	return "file:" + path + "?mode=ro&immutable=1"
 }
