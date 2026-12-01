@@ -21,6 +21,18 @@ node scripts/go-rewrite/check-parity.mjs
 
 CI 在现有 JS 验证之外运行 Go 1.26 的 vet、staticcheck、race、govulncheck，并分别编译 macOS 和 Linux 的 amd64、arm64 目标。Go 工具链按 1.26 系列获取补丁更新。静态检查器和漏洞扫描器的版本固定在工作流中。
 
+## 复测 JS 性能基线
+
+在安装了冻结版本的 DSH、Chromium、`lsof` 和 `ps` 的测试机上运行以下命令。脚本为指定的正式包创建隔离 profile，使用本机假模型，报告中记录包摘要、构建身份、软硬件版本及原始样本。
+
+```sh
+node scripts/go-rewrite/benchmark-js-host.mjs --artifact "$CANDIDATE" --output "$REPORT"
+```
+
+安装完成后开始计时，直到浏览器确认加载了对应版本的宿主和客户端。三个 Bot 完成问候后，读取监听进程的 RSS。`state` 和 `turn-process` 各预热一次，再记录 30 次读取的耗时。另向三个 Bot 同时发送消息，假模型每次延迟 250 ms，直到三个回执都可从聊天历史读回。不同版本可在同机相同负载下复测。
+
+冻结版在发版机上的一次实测保留了每次请求的读数。[0.2.71 性能基线](./js-performance-0.2.71.json)
+
 ## macOS 签名身份
 
 独立宿主的程序标识是 `io.github.renjiegod.godbot`。发版机在专用钥匙串里保存 20 年期自签名身份。仓库的 `macos-signer.sha256` 固定签名证书 DER 的 SHA-256。用以下命令检验候选程序的代码签名、程序标识和证书指纹。

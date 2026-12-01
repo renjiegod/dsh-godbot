@@ -30,6 +30,21 @@ jobs:
         working-directory: host
       - run: node test/fixtures/go-migration/verify.mjs
         working-directory: host
+      - name: Verify migration credentials with both historical DSH readers
+        working-directory: host
+        run: |
+          readers="$RUNNER_TEMP/credential-readers"
+          npm install --prefix "$readers" --no-save --ignore-scripts \
+            dsh-reader-rc1@npm:@deepseek-ai/dsh-credentials-local@0.2.2-rc.1 \
+            dsh-reader-rc5@npm:@deepseek-ai/dsh-credentials-local@0.2.2-rc.5
+          export GODBOT_DSH_CREDENTIALS_LIBS="$readers/node_modules/dsh-reader-rc1:$readers/node_modules/dsh-reader-rc5"
+          node --input-type=module -e '
+            import assert from "node:assert/strict"
+            import { originalCredentialParsers } from "./test/fixtures/go-migration/credentials.mjs"
+            const versions = (await originalCredentialParsers()).map(parser => parser.version)
+            for (const version of ["0.2.2-rc.1", "0.2.2-rc.5"]) assert.ok(versions.includes(version), version)
+          '
+          node --test test/fixtures/go-migration.test.js
 
   go-checks:
     runs-on: ubuntu-latest

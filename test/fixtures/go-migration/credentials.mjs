@@ -1,3 +1,5 @@
+// Validation adapted from @deepseek-ai/dsh-credentials-local and dsh-credentials
+// 0.2.2-rc.1 / rc.5. Copyright (c) 2026 DeepSeek (MIT); see licenses/dsh-MIT.txt.
 // The dsh credentials document (`<DSH_HOME>/.credentials.yaml`) as the dsh versions
 // behind the fixtures read it, and the synthetic document each fixture carries.
 //
