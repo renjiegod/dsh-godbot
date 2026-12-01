@@ -52,6 +52,48 @@
       "behavior": "The JS build regenerates its identity; the frozen release package in the comparison suite retains its original identity.",
       "dataFormat": "Stored team and session data formats are unchanged.",
       "goTask": "P0.1 records the JS package identity after integrating the validation tooling."
+    },
+    {
+      "delta": "ccf0568fe6b064e00ad2773eb9d85fc8bdd14fd9d4497bd667624282f08c369e",
+      "contract": "Release scenarios retain the queued delivery outcome and the installed package receipt.",
+      "behavior": "The update test reuses the package manager cache and replay admits asynchronous acknowledgement timing.",
+      "dataFormat": "The existing release trace remains readable.",
+      "goTask": "P0.3 compares delivery and in-place update behavior for G4 and G7."
+    },
+    {
+      "delta": "6f0e7437f0e1e222be36b6ac15f5a939090a11fdade24610ff64dfbdb2a56408",
+      "contract": "Update responses expose progress while the operation runs.",
+      "behavior": "The release comparison checks settled update behavior across variations in download progress.",
+      "dataFormat": "The trace keeps the original progress response.",
+      "goTask": "P0.3 supplies a repeatable update comparison for G7."
+    },
+    {
+      "delta": "fbb17f722211df6cdd15101aae386aa1759e2ca099aeeec43bd59b27a36028a5",
+      "contract": "Replay checks durable rules for rosters, chat history, mobile capabilities and chat timeline events.",
+      "behavior": "Release tests check which Bot and turn own a message and wait for the sender to receive correlated replies.",
+      "dataFormat": "The comparator reads business fields from recorded exchanges.",
+      "goTask": "P0.3 provides observable data checks for G1, G4 and G5."
+    },
+    {
+      "delta": "f3c9dac6a0fe0446e5d2652e726428e5c28f995a04d9610fbe40e49a90960e33",
+      "contract": "The update feed digest is bound to the downloaded bytes and the local install receipt identifies the package version.",
+      "behavior": "An independently repacked test archive may have a different digest. The recorder verifies the digest of each individual installation.",
+      "dataFormat": "New captures include a local update-artifact receipt.",
+      "goTask": "P0.3 freezes digest and installation checks for G7."
+    },
+    {
+      "delta": "2a2f447e08030d75223a951a3c40e3c992e91e4ff4a05c96e0c54eb6cdce2df4",
+      "contract": "The live-update fixture installs the candidate through the runtime package manager.",
+      "behavior": "Both isolated test hosts use the configured pnpm store and metadata cache.",
+      "dataFormat": "Existing release traces retain their format.",
+      "goTask": "P0.3 exercises in-place updating for G7."
+    },
+    {
+      "delta": "7b9beccbd2c29638b2df07e0c2ac2bc0f7710b6adcfe2987dada60de087ad248",
+      "contract": "The first readiness snapshot is paired with the first initialized state read.",
+      "behavior": "The comparator allows an initializing workspace to appear empty and checks each subsequent materialized roster.",
+      "dataFormat": "The recorder retains the initial probe alongside subsequent reads.",
+      "goTask": "P0.3 supplies reproducible startup and roster checks for G1."
     }
   ]
 }
