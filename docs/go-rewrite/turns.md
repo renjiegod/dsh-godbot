@@ -47,7 +47,7 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 | `internal/agent` | 内置 Agent 循环：一步之内的请求装配、模型调用、工具执行与结果提交；系统提示词；压缩与换段 | P2.3 已实现：`Executor`（`turns.Executor` 与 `turns.PreStepper`，`Attach` 接引擎、`Notify` 接 `turns.Config.Notify`、`NoteCutOffTurn` 接 `Hooks`）；一步之内：系统提示词（dsh 的 harness 身份、`BotPrompt` 即 `core/prompt.js`、记忆段、按天的运行时事实）放 `system/message`，文件与已卸载图片投影成句柄文字，经 `Step.Stream`（故障切换）调用模型，流写成 `assistant/message` 的紧凑 `stream` 记录并有实时帧 `Live`；纯交接包用固定回执不调模型；工具经 `Tool`/`Toolset` 接口，并行安全的最多 10 个同时跑、结果按模型顺序提交，取消时 `ABORTED`/`ABORTED_BEFORE_DISPATCH`；max-tokens 不执行工具；请求错误链：管家换段、图片卸载、dsh 溢出压缩（团队外会话）、`dsh-llm-retry`（`llm/retry`、`llm/retry-started`）；子代理工具 `subagent`（子会话跑在同一引擎，结算通知按父会话空闲/运行中 followup/steer）。管家：线、步前硬线、回合结束检查、原地检查点、换段与交接包、输入转发与回滚、重启滞留输入、New session、目录与引擎换段，团队的分段记录经 `Parts` 接口（`Folders`、`Engines` 可选）。过 27 条 P2.3 用例 |
 | `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量、供应商与模型目录 | 四种协议都可用（P2.4）：Anthropic Messages 与 DeepSeek 对 `test/e2e/model.mjs` 验证，OpenAI Chat 与 Responses 对 Go 假模型 `internal/testutil/fakeopenai` 验证；DeepSeek 含 Files API、tool-change 块与 beta 头、`deepseek-messages` 回放、推理强度映射、压缩标记；OpenAI 两种协议按 pi-ai 的兼容开关（`Compat`）组装请求并写 `pi-ai` v2 回放状态；`RetryPolicy`、`Meter`、`Catalog` |
 | `internal/secrets` | 密钥库：主密钥放系统钥匙串的加密库文件、JS `secrets.json` 两种格式、`$DSH_SECRET_<名称>` 展开与出站脱敏 | 可用（P2.4）；与 JS `secrets-crypto.js` 双向互通已测 |
-| `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | 未建（P2.5） |
+| `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | P2.5 已实现（见 [tools.md](tools.md)）：`Set`（`agent.Toolset`，按会话种类给出与 golden 一致的工具名：模型路由的 Bot 71 个、本机 CLI 72 个、带连接器 76 个），调用管线（`GODBOT_TEST=1` 审批策略文件、执行策略 `Governance`、参数校验、结果去密钥），dsh 内置工具（bash、文件、glob/grep、web_fetch、todo、作业等，宿主负责的经 `Service`），团队与浏览器工具经 `Team` 接口，`Approvals`（卡片、竞答、`never`、取消），`Presets`（三档），`SeatbeltArgs`/`BwrapArgs`/`DetectRunner` 与升级，`Jobs`，`RedactModels` 与 `$DSH_SECRET_<名称>`；过 12 条 P2.5 用例与 P4 的 SEM-APR-003 |
 | `internal/team` | 团队通道：P1 的读端点；写端点经 `Writer` 交给可写宿主，只读宿主照旧以 `bot/read-only` 拒绝；P4 起承担群聊 | P1 读路径；P2.6 加 `Writer`、`send` 的 requestId 校验（SEM-REQ-006） |
 | `internal/host` | 可写宿主（`godbot serve --writable`）：在主库会话库上组装回合引擎与 Agent 循环，按存储的团队状态实现 `turns.Team`/`Hooks` 与 `agent.Parts`/`Routes`/`Prompts`/`Attachments`；模型路由读导入的 `model_config`，密钥经 `internal/secrets`；审批卡片；写端点与 `session/*` RPC；SSE 实时事件 | P2.6 已实现；工具经 `host.Config.Tools` 接缝，P2.5 接入真实工具前只提供 `ask_user` |
 | `internal/cli` | 本机 CLI 驱动 | 未建（P3） |
@@ -80,6 +80,7 @@ GODBOT_SEM_PENDING=all go test ./internal/turns   # 连同 P4 列出回合引擎
 GODBOT_SEM_PENDING=1 go test ./internal/session   # P2.1 的 9 条用例全部实现
 GODBOT_SEM_PENDING=1 go test ./internal/agent     # P2.3 的 27 条用例全部实现（部分用 Node 起冻结假模型）
 go test -race -run 'TestG2|TestWritable|TestReadOnlyHost' -v ./internal/app   # G2 的六个入口与写端点（可写 Go 宿主 + Go 假模型）
+GODBOT_SEM_PENDING=1 go test ./internal/tools     # P2.5 的 12 条用例与 SEM-APR-003；工具名对照 golden（有 dsh 安装时重新生成 schema 比对）
 go test -run TestProtocolConformanceWithFixtureModel -v ./internal/llm   # 需要 Node 24
 # 用导入的真实数据副本（会被迁移，务必用 APFS 克隆）检查折叠、投影、补齐与逐字节重编码，只输出汇总：
 GODBOT_SESSION_HOME=<副本> go test -run TestImportedCorpus -v ./internal/session
