@@ -67,6 +67,16 @@ test('golden comparison distinguishes permission errors and requests instead of 
     .some(diff => diff.section === 'issued'))
 })
 
+test('replay allows download progress to appear between update reads', () => {
+  const view = exchange({ ok: true, value: { phase: 'preparing' } })
+  view.request.body.endpoint = 'update-check'
+  const reading = structuredClone(view)
+  reading.response.body.value.progress = { downloaded: 20, total: 100 }
+  assert.deepEqual(compareGolden(tape([view]), tape([reading])), [])
+  reading.response.body = { ok: false, error: { code: 'bot/refused' } }
+  assert.ok(compareGolden(tape([view]), tape([reading])).some(diff => diff.section === 'negative'))
+})
+
 test('golden comparison joins chunks and checks user messages and tool arguments', () => {
   const want = tape([event('start'), event(undefined, 'hello'), event('end'),
     model([{ role: 'user', content: 'question' }]),

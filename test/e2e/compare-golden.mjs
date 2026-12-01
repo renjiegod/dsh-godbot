@@ -125,6 +125,11 @@ function wire(row) {
     result = true
   } else if (value !== undefined) {
     result = fieldType(value) === 'object' || Array.isArray(value) ? shape(value) : value
+    // The update view attaches download progress while another request moves it
+    // through preparation. The scenario checks each settled phase.
+    if (/(?:^| )update-(?:check|settings|install)$/u.test(op) && typeof result === 'object' && result !== null) {
+      delete result.progress
+    }
   }
   return comparable({ host: row.host, source: row.source, op, request, outcome, result })
 }
