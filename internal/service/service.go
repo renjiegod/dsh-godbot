@@ -106,7 +106,8 @@ func (s Spec) SystemdUnit() []byte {
 	for i, a := range s.args() {
 		args[i] = quote(a)
 	}
-	fmt.Fprintf(&b, "ExecStart=%s\nWorkingDirectory=%s\n", strings.Join(args, " "), quote(s.Home))
+	// WorkingDirectory takes the path as written: systemd reads quotes there as part of it.
+	fmt.Fprintf(&b, "ExecStart=%s\nWorkingDirectory=%s\n", strings.Join(args, " "), strings.ReplaceAll(s.Home, "%", "%%"))
 	for _, name := range s.names() {
 		fmt.Fprintf(&b, "Environment=%s\n", quote(name+"="+s.Env[name]))
 	}

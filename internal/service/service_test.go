@@ -31,7 +31,8 @@ func TestDefinitionsEscapeValues(t *testing.T) {
 		t.Fatalf("plist values must be XML-escaped:\n%s", plist)
 	}
 	unit := string(spec.SystemdUnit())
-	if !strings.Contains(unit, `ExecStart="/a b/<godbot>&\""`) || !strings.Contains(unit, `Environment="TERM=x\"%%y"`) {
+	if !strings.Contains(unit, `ExecStart="/a b/<godbot>&\""`) || !strings.Contains(unit, `Environment="TERM=x\"%%y"`) ||
+		!strings.Contains(unit, "\nWorkingDirectory=/h\n") {
 		t.Fatalf("unit values must be quoted:\n%s", unit)
 	}
 }
