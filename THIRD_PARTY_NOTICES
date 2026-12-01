@@ -31,6 +31,10 @@ The following parts of Godbot incorporate and adapt that work:
   Godbot adapts protocol handling, request correlation, team tools and
   native turn outcomes. src/team/mentions.js originates in
   ds-bot/src/shared/mentions.js.
+- internal/cli/ (the standalone Go host's local agent drivers) ports that
+  protocol handling, the Claude Code turn attribution and task book, the
+  agent definitions and the local agent adapter's replay, so it remains an
+  adaptation of ds-bot/src/host/local-agents/.
 - test/external/local-agents-*.test.js, protocol fixtures, Windows shims,
   recorded upstream samples and test/team-runtime/fake-ctx.js incorporate
   tests and samples from ds-bot/test/. Godbot's native qualification
@@ -50,6 +54,15 @@ MIT-licensed implementation. See the MIT notice in licenses/DS-Bot-NOTICE.txt.
 xterm.js
 The browser terminal bundles @xterm/xterm and @xterm/addon-fit (MIT).
 Copyright and license texts are in licenses/xterm-MIT.txt.
+
+LoopForge
+Copyright (C) 2026 Tencent. https://github.com/Tencent/LoopForge (commit d458451)
+The standalone Go host's local agent drivers (internal/cli) follow LoopForge's
+process groups and stall and timeout watchdog (internal/runtime/process.go,
+internal/procwatch), its private home per account (internal/runtime/
+command_binding.go) and the shape of its Codex app-server and ACP clients
+(internal/httpapi/assistant_engine_codex.go, assistant_engine_acp.go). No brand
+assets are used. The MIT license text is in licenses/LoopForge-MIT.txt.
 
 Mac desktop encoder
 The managed Mac host invokes the separate FFmpeg 8.0.1 executable (LGPL 2.1

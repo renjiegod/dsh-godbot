@@ -48,7 +48,7 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 | `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量 | Anthropic Messages 客户端可用（对 `test/e2e/model.mjs` 验证）；OpenAI Chat、OpenAI Responses、DeepSeek 返回 `ErrNotImplemented` |
 | `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | 未建（P2.5） |
 | `internal/team` | P1 的只读团队服务；P2.6 起承担写端点，P4 起承担群聊 | 已有（P1） |
-| `internal/cli` | 本机 CLI 驱动 | 未建（P3） |
+| `internal/cli` | 本机 CLI 驱动 | 协议层已实现（P3，[cli.md](cli.md)）：Claude Code、Codex、ACP 驱动与运行器，8 条用例中 5 条通过、3 条待引擎 |
 
 依赖方向：`llm` ← `session` ← `turns` ← `agent`、`cli`；`tools` 由 `agent` 调用；`team` 与 `httpapi` 调 `turns`。
 
