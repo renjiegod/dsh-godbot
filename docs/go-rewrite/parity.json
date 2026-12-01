@@ -17,6 +17,34 @@
       "behavior": "The JS test suite now exercises three generations of stored Godbot data.",
       "dataFormat": "Synthetic 0.1.0, 0.2.70 and 0.2.71 snapshots model the corresponding legacy layouts.",
       "goTask": "P0.6 provides fixtures for P1 import and P7 upgrade verification."
+    },
+    {
+      "delta": "d3be3d58b4dec9203f4f5ba45dac7a31d2d27820b53809d92cb2d9f0144a38b4",
+      "contract": "The release harness records HTTP, phone, SSE, CLI/MCP and model exchanges.",
+      "behavior": "The JS driver implements the shared host interface and can record or replay a fresh release suite.",
+      "dataFormat": "Adds versioned compressed golden traces and an index of their digests.",
+      "goTask": "P0.3/P0.4 provides a common test driver for subsequent Go stages."
+    },
+    {
+      "delta": "33bf327368bebf21a0eac6582c4a9035aff531d8c53339dae1caae1960662609",
+      "contract": "The recorded login and workspace CLI surfaces retain input lengths and result envelopes.",
+      "behavior": "Updates the fixture capture for terminal input and backup/restore commands.",
+      "dataFormat": "Updates the corresponding synthetic release traces and their hashes.",
+      "goTask": "P0.3 tracks terminal and archive semantics for P3 and P4."
+    },
+    {
+      "delta": "91ca0268db278c681a762a948df8cbe71a6c9c87882f37a72df076a019de9c95",
+      "contract": "The inventory records effective routes, registered RPC methods, link constants and observed CLI exit codes.",
+      "behavior": "A loopback CLI probe and explicit wire and route checks catch interface changes.",
+      "dataFormat": "Extends development-only contract manifests with link protocol metadata.",
+      "goTask": "P0.2 supplies the CLI, mobile-link and dispatcher contracts for G1 through G5."
+    },
+    {
+      "delta": "cf4dcdcb2963f878d19f5a4b81304c59d22a6022f7e5e457973d91c873f39a97",
+      "contract": "The frozen list of endpoint callers measures the scenario and driver sources.",
+      "behavior": "The development checker excludes observation-only recorder modules from scenario caller marks.",
+      "dataFormat": "The published wire and stored-data formats are preserved.",
+      "goTask": "P0 integration reconciles the contract scanner with the release recorder."
     }
   ]
 }

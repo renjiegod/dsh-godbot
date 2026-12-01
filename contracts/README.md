@@ -78,7 +78,7 @@ The public contract drifted. If the change is intended, record it in the parity 
 - `app`：同样的规则扫 godbot-app 的 `src/` 和 `App.tsx`，跳过 `*.test.*` 和演示宿主 `demo.ts`。
   `app-shared`：只在 App 同步来的 `godbot/` 共享模块里调用（看板的 `board-view`、`board-item`、`board-discussion`、
   `board-comment` 和 `file-download`）。
-- `e2e`：`test/e2e` 里出现这个端点名（只要出现就算），用来判断 golden 能不能覆盖到。
+- `e2e`：从 `test/e2e` 场景和驱动中出现的端点名标注潜在覆盖。扫描时跳过录制器和比较器。实际调用记录可在对应场景的 golden 中核对。
 - 扫描是启发式的。漏掉的两处已写进 `callers.manual.json`，检查时仍要求这个名字还在对应客户端的代码里。
 
 ## 数量与计划的对照

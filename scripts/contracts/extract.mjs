@@ -205,10 +205,12 @@ function filesUnder(dir, extensions) {
 }
 
 const NOT_CALLER = /(dictionar|i18n|locale|\.test\.|\/demo\.ts$)/i
+// The recorder and comparator inspect endpoint names but do not exercise them.
+const E2E_OBSERVER = /\/(?:compare-golden|golden|trace-http|trace-phone)\.mjs$/
 
-export function corpus(dirs, extensions, { tests = false } = {}) {
+export function corpus(dirs, extensions, { exclude = NOT_CALLER } = {}) {
   return dirs.flatMap(dir => filesUnder(dir, extensions))
-    .filter(file => tests || !NOT_CALLER.test(file))
+    .filter(file => !exclude.test(file))
     .map(file => readFileSync(file, 'utf8'))
     .join('\n')
 }
@@ -674,7 +676,7 @@ export function extract(root, { app } = {}) {
   const src = createSource(root)
   const scans = {
     web: corpus([join(root, 'src/client'), join(root, 'src/team'), join(root, 'src/host/team-runtime/shared')], ['.js']),
-    e2e: corpus([join(root, 'test/e2e')], ['.js', '.mjs'], { tests: true }),
+    e2e: corpus([join(root, 'test/e2e')], ['.js', '.mjs'], { exclude: E2E_OBSERVER }),
     // The App's own code, and the shared modules it copies from this repository.
     app: app ? corpus([join(app, 'src'), join(app, 'App.tsx')], ['.ts', '.tsx', '.js']) : undefined,
     appShared: app ? corpus([join(app, 'godbot')], ['.ts', '.tsx', '.js']) : undefined,
