@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "on": true,
+  "server": "wss://relay.example.invalid/v1/link",
+  "identity": {
+    "deviceId": "d-D7uiyQxn1j44kDjffwfk8w",
+    "publicKey": "i09Wp5cZUh4nZKJkcIxl_lUOywv4gaJEl1HwzH20YHk",
+    "privateKey": "2B7uJSeHER6xi-ywxSOTUZ0ht_VV_62yuuf1KLumYPk"
+  },
+  "accessToken": "1gxADT-KANM1u5IJ9CSQmnM7tjUof9XyyXZxPZw8roY",
+  "devices": [
+    {
+      "deviceId": "d-hdL3HuA3_rYL8Hoi6mOIUw",
+      "identityKey": "h7j7NOBf2VQOJHkG2Z_53DsvJZjhakcIQdqYqLMqTHo",
+      "name": "Fixture Pixel 0270",
+      "pairedAt": 1764563499000
+    }
+  ],
+  "pushKeys": {
+    "d-hdL3HuA3_rYL8Hoi6mOIUw": {
+      "key": "SN_i8oiDWDca7oADCFcEPfO_sJRKAMQDKTXtEoXRykE",
+      "at": 1764563500000
+    }
+  }
+}

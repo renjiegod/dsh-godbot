@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 
 /** An isolated Messages endpoint. Scenarios can substitute a callback returning text or tool blocks. */
-export async function startModel() {
+export async function startModel(observe) {
   const model = { calls: [], reply: () => 'Fixture model acknowledged the request.' }
   const server = createServer(async (req, res) => {
     try {
@@ -17,8 +17,9 @@ export async function startModel() {
       const parts = []
       for await (const chunk of req) parts.push(chunk)
       const body = JSON.parse(Buffer.concat(parts))
-      const call = { id: randomUUID(), sessionId: req.headers['x-deepseek-harness-session-id'], body }
+      const call = { id: randomUUID(), sessionId: req.headers['x-godbot-session-id'] ?? req.headers['x-deepseek-harness-session-id'], body }
       model.calls.push(call)
+      observe?.(call)
       const output = await model.reply(body, call)
       if (output?.failure) {
         const { status, message, retryAfter } = output.failure

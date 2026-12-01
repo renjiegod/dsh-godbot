@@ -260,7 +260,7 @@ async function exerciseAutomation(host, ci) {
   const id = randomUUID()
   const body = JSON.stringify({ source: 'fixture' })
   const signature = createHmac('sha256', hook.secret).update(id + '\n' + body).digest('hex')
-  const post = () => fetch(hook.url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-godbot-delivery': id, 'x-godbot-signature': signature }, body })
+  const post = () => host.fetch(hook.url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-godbot-delivery': id, 'x-godbot-signature': signature }, body })
   const response = await post()
   assert.equal(response.status, 202, await response.clone().text())
   const { runId, workflowId, workflowRevision } = await response.json()

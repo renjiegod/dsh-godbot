@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-12-01T09:26:00Z",
+  "baseline": {
+    "version": "0.2.71",
+    "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d",
+    "buildId": "ced9b6230e717053"
+  },
+  "privacyGuarantee": "Aggregated counts, byte sizes, schema keys, and event-type histograms only; zero message bodies, names, paths, tokens, or secrets.",
+  "profile": {
+    "name": "web",
+    "teamDirectory": "ds-bot",
+    "topLevelFiles": {
+      "godbot.sqlite3": { "bytes": 4743168, "walBytes": 3258952, "shmBytes": 32768 },
+      "godbot-owner.sqlite3": { "bytes": 0, "journalBytes": 512 },
+      "computer-controller.json": { "bytes": 255 },
+      "provider-accounts.json": { "bytes": 1029 },
+      "provider-usage.json": { "bytes": 4502 },
+      "sandbox-settings.json": { "bytes": 17 }
+    },
+    "teamFiles": {
+      "state.json": { "bytes": 1499929, "version": 1, "revision": 45287, "topLevelKeyCount": 32 },
+      "execution.sqlite": { "bytes": 328429568, "walBytes": 4132392, "shmBytes": 32768 },
+      "usage.sqlite": { "bytes": 3244032, "walBytes": 321392, "shmBytes": 32768, "userVersion": 3 },
+      "chat-index.sqlite": { "bytes": 7405568, "walBytes": 3176552, "shmBytes": 32768, "userVersion": 3 },
+      "phone.json": { "bytes": 950 },
+      "inflight.json": { "bytes": 2009 },
+      "update-settings.json": { "bytes": 18 },
+      "secrets.json": { "present": false },
+      "state.lock": { "bytes": 120 }
+    },
+    "teamDirectories": {
+      "browser-profiles": { "files": 1212, "dirs": 296, "bytes": 75644175 },
+      "handoff-results": { "files": 0, "dirs": 0, "bytes": 0 },
+      "learning": { "files": 1, "dirs": 0, "bytes": 170967 },
+      "ledger": { "files": 524, "dirs": 0, "bytes": 2374613, "pairBooks": 19, "otherBooks": 505, "hashedBooks": 0, "lines": 11055 },
+      "logs": { "files": 1, "dirs": 0, "bytes": 955486 },
+      "memory": {
+        "totalFiles": 781,
+        "totalDirs": 33,
+        "totalBytes": 5101739,
+        "breakdown": {
+          "bots": { "dirs": 26, "files": 146, "bytes": 1431698 },
+          "groups": { "dirs": 0, "files": 0, "bytes": 0 },
+          "team": { "dirs": 0, "files": 3, "bytes": 549 },
+          "archive": { "dirs": 1, "files": 2, "bytes": 1693 },
+          "snapshots": { "dirs": 0, "files": 624, "bytes": 2849340 },
+          "summaries": { "dirs": 0, "files": 4, "bytes": 7658 },
+          "journal.jsonl": { "bytes": 792334 },
+          "reviewed.json": { "bytes": 18467 }
+        }
+      },
+      "workspace": { "files": 7, "dirs": 0, "bytes": 24683 }
+    }
+  },
+  "stateEntities": {
+    "mainBotIds": 1,
+    "bots": 21,
+    "botProviderPrefixes": {
+      "local-codex-cli": 10,
+      "local-claude-code": 4,
+      "local-antigravity": 2,
+      "local-sandbox-antigravity": 2,
+      "deepseek-official": 2,
+      "model-go": 1
+    },
+    "privateArchives": 0,
+    "rooms": 2,
+    "roomModes": { "admin": 2 },
+    "agents": 0,
+    "sections": 6,
+    "exchanges": 1,
+    "exchangeTurns": 484,
+    "works": 4,
+    "requests": 188,
+    "botInbox": 162,
+    "questions": 2,
+    "views": 0,
+    "botGoals": 1,
+    "closedCards": 6,
+    "roomBatches": 3,
+    "scheduleCheckIns": 2,
+    "secretRequests": 1,
+    "localAgentSessions": 363,
+    "localAgentCustomEngines": 0,
+    "phoneDevices": 0
+  },
+  "sqliteRowCounts": {
+    "godbotSqlite": {
+      "records": 5321,
+      "recordCollections": {
+        "usageReceipts": 3673,
+        "localUsageGaps": 1607,
+        "automationSetupRequests": 36,
+        "messages": 2,
+        "boardWorkMigrations": 1,
+        "botTaskDeliveries": 1,
+        "tasks": 1
+      },
+      "boardTables": {
+        "board_cards": 139,
+        "board_comments": 482,
+        "board_comment_requests": 482,
+        "board_comment_routes": 3,
+        "board_comment_runs": 4,
+        "board_requests": 10,
+        "board_version": 1,
+        "board_dirty": 0,
+        "board_retired_artifacts": 0,
+        "board_work_bindings": 474,
+        "board_work_input_receipts": 136,
+        "board_work_log": 1078,
+        "board_work_outbox": 0,
+        "board_work_turns": 158
+      }
+    },
+    "executionSqlite": {
+      "execution_events": 62971,
+      "execution_turns": 2021,
+      "execution_restarts": 21
+    },
+    "usageSqlite": {
+      "calls": 10782,
+      "marks": 215,
+      "owners": 409,
+      "kinds": 15
+    },
+    "chatIndexSqlite": {
+      "lines": 1831,
+      "marks": 236
+    }
+  },
+  "dshHome": {
+    "sessions": {
+      "totalFiles": 602,
+      "zstdFiles": 602,
+      "plainFiles": 0,
+      "totalBytes": 122764075,
+      "multiFrameFiles": 602,
+      "maxFramesPerFile": 11466,
+      "parseErrors": 0,
+      "formatVersion": 4,
+      "godbotReferencedFiles": 535,
+      "godbotReferencedBytes": 56848134,
+      "nonGodbotFiles": 67,
+      "nonGodbotBytes": 65915941,
+      "missingDirectRefs": 0,
+      "eventTypeCounts": {
+        "session": 602,
+        "permission/preset": 610,
+        "sandbox/mode": 612,
+        "approval/policy": 612,
+        "agent/inbox/spliced": 6198,
+        "turn/start": 2436,
+        "step/start": 14967,
+        "system/message": 689,
+        "user/message": 7753,
+        "request/header": 1067,
+        "request/context": 656,
+        "session/title": 619,
+        "session/title-llm-request": 22,
+        "assistant/message": 14704,
+        "tool/call": 14566,
+        "tool/result": 14890,
+        "step/end": 14963,
+        "assistant/attempt": 272,
+        "turn/end": 2432,
+        "job/registered": 1133,
+        "job/settled": 1133,
+        "workspace/changes": 40,
+        "session/end-seed": 4515,
+        "model/selection": 7371,
+        "approval/asked": 25,
+        "approval/decided": 25,
+        "working-directory/change": 3,
+        "image/offload": 30,
+        "session-log-deepseek/delivery-accepted": 4419,
+        "developer/message": 44,
+        "todo/write": 128,
+        "compaction/start": 22,
+        "compaction/summary": 17,
+        "compaction/end": 22,
+        "subagent/descriptor": 35,
+        "tool/ptc-dispatch-start": 2943,
+        "tool/ptc-dispatch": 2943,
+        "llm/retry": 57,
+        "llm/retry-started": 57,
+        "command/run": 15,
+        "plan/mode": 4,
+        "command/done": 15,
+        "subagent/catalog": 36,
+        "goal/change": 50,
+        "compaction/prune": 324,
+        "deliverables/presented": 5,
+        "agent-preset/selected": 6
+      }
+    },
+    "attachmentsV1": {
+      "totalFiles": 59,
+      "totalBytes": 7362501,
+      "objects": { "files": 51, "bytes": 7292313 },
+      "file-objects": { "files": 4, "bytes": 35094 },
+      "files": { "files": 4, "bytes": 35094 }
+    },
+    "storages": {
+      "workspaceJsonBytes": 32970,
+      "workspaceCount": 2,
+      "archivedSessionIds": 259,
+      "pinnedSessionIds": 0,
+      "scheduleJsonBytes": 136369,
+      "scheduleTasks": 27,
+      "scheduleStatuses": { "ended": 25, "paused": 1, "active": 1 }
+    },
+    "credentialsYamlSections": ["records", "refs"],
+    "cordisPatchPlugins": [
+      "ui-settings-general",
+      "llm-deepseek",
+      "agent-default-model",
+      "ui-theme",
+      "sandbox-policy",
+      "approval",
+      "permission",
+      "llm-pi-ai",
+      "agent-preset-registry"
+    ]
+  },
+  "externalCaches": {
+    "localShareDshGodbot": { "files": 403, "dirs": 126, "bytes": 3870569833 },
+    "sandboxAccounts": { "files": 3, "bytes": 4310 },
+    "localStateDshGodbot": { "files": 118936, "dirs": 17725, "bytes": 23471065341 }
+  }
+}

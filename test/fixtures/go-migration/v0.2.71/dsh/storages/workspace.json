@@ -1,0 +1,42 @@
+{
+  "unit": {
+    "name": "workspace",
+    "version": 2
+  },
+  "global": {
+    "initialized": true,
+    "defaultWorkspaceId": "ws-0271",
+    "workspaceIds": [
+      "ws-0271"
+    ],
+    "archivedSessionIds": [
+      "session-b8b8563c-0584-479c-8840-36d91de76792",
+      "session-b6f35cc4-409d-499b-ae5b-bdbbecc42194",
+      "session-d89289ac-8ddf-457a-902c-838f10a9efec",
+      "session-3b15b479-8e2d-4a7f-85f3-0070a4e18923",
+      "session-3e4bd061-9fb7-4892-8192-b231fa677d12"
+    ],
+    "pinnedSessionIds": [
+      "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+    ]
+  },
+  "tables": {
+    "workspaces": {
+      "ws-0271": {
+        "path": "/fixtures/godbot-migration/v0.2.71/workspaces/main",
+        "title": "0.2.71 Frozen Baseline Workspace",
+        "sessionIds": [
+          "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6",
+          "session-b8b8563c-0584-479c-8840-36d91de76792",
+          "session-70e96479-e629-4afb-9279-ddd2ec464484",
+          "session-30961157-294f-49a7-8bd4-6985e64c9b53",
+          "session-0b2c2430-5747-4c48-a122-8f856098af6a",
+          "session-b6f35cc4-409d-499b-ae5b-bdbbecc42194",
+          "session-e892a3d9-8093-42f3-abe3-cbc0aa35fadb"
+        ],
+        "createdAt": "2025-12-01T07:58:11.000Z",
+        "updatedAt": "2025-12-01T08:01:31.000Z"
+      }
+    }
+  }
+}

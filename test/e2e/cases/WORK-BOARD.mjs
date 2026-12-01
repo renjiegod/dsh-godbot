@@ -6,9 +6,7 @@ import { openBotChat, openFullTeam } from '../native-ui.mjs'
 import { until } from '../host.mjs'
 
 export async function channel(host, endpoint, payload = {}) {
-  const r = await host.page
-    .context()
-    .request.post(host.url + '/api/godbot/team', { data: { endpoint, payload }, headers: { Origin: host.url } })
+  const r = await host.post('/api/godbot/team', { endpoint, payload })
   const frame = await r.json()
   if (!frame.ok) throw new Error(frame.error?.message ?? 'Work board request failed')
   return frame.value

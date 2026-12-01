@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "providers": {
+    "codex": {
+      "accounts": {
+        "@local": {
+          "customName": "Fixture Codex",
+          "managed": true
+        }
+      },
+      "defaultAccountId": null
+    },
+    "claude": {
+      "accounts": {
+        "@local": {
+          "customName": "Fixture Claude",
+          "managed": true
+        }
+      },
+      "defaultAccountId": null
+    }
+  }
+}

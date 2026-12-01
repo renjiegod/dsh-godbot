@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "accounts": {
+    "codex:@local": {
+      "binding": "bind-local-codex",
+      "status": "ok",
+      "reason": null,
+      "checkedAt": "2025-12-01T04:32:09.000Z",
+      "sample": {
+        "updatedAt": "2025-12-01T04:32:09.000Z",
+        "subject": "fixture",
+        "emailHash": "10066bdd57c83318593094e1e90c0b5cb81fc23880456d342816fa704d4ba9bb",
+        "plan": "plus",
+        "windows": [],
+        "credits": null
+      }
+    }
+  }
+}

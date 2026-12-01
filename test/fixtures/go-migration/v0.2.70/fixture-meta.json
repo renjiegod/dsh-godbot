@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "version": "0.2.70",
+  "tag": "v0.2.70",
+  "commit": "4b753ce34356311dd3f53cbf898d92abc34f45fd",
+  "buildId": "f4d765c07809a84b",
+  "repo": "https://github.com/renjiegod/dsh-godbot",
+  "enginesDsh": ">=0.2.2-rc.2 <0.2.3-0",
+  "description": "Previous public release before 0.2.71 (pre-rename dsh-godbot, upgraded ds-bot layout, encrypted secrets.json v2, full board v2)",
+  "dsh": "dsh",
+  "home": "home",
+  "teamDirectory": "ds-bot",
+  "passphrase": "godbot-fixture-passphrase-v0270",
+  "expectedCounts": {
+    "bots": 3,
+    "rooms": 1,
+    "legacyTeams": 0,
+    "legacyMembers": 0,
+    "godbotSessions": 6,
+    "nonGodbotSessions": 1,
+    "boardTables": 16,
+    "usageUserVersion": 3
+  },
+  "fileCount": 37,
+  "totalBytes": 376620,
+  "files": [
+    {
+      "path": "dsh/.credentials.yaml",
+      "bytes": 336,
+      "sha256": "c24d231e5882764119e20ddc91eb46591f3c1c000330bd699a1ed9c74e39a104"
+    },
+    {
+      "path": "dsh/attachments/v1/file-objects/c6/c64d21e738950341110b4b1a077695f34ee4bc4e823f5e2af1492c32632055b4",
+      "bytes": 34,
+      "sha256": "c64d21e738950341110b4b1a077695f34ee4bc4e823f5e2af1492c32632055b4"
+    },
+    {
+      "path": "dsh/attachments/v1/files/c6/c64d21e738950341110b4b1a077695f34ee4bc4e823f5e2af1492c32632055b4/upgrade-proof.txt",
+      "bytes": 34,
+      "sha256": "c64d21e738950341110b4b1a077695f34ee4bc4e823f5e2af1492c32632055b4"
+    },
+    {
+      "path": "dsh/godbot/web/computer-controller.json",
+      "bytes": 643,
+      "sha256": "c1cca30d134acfc86b64a0b0325652b05046271f8e9ee72c686d2476c976764b"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/browser-profiles/session-110cafab-93e2-4507-862e-de6e754b21e5/cookies.json",
+      "bytes": 90,
+      "sha256": "57bbff04c626e96b2e247c1e35461f39696167580dcb183d3ebd001b70d80194"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/chat-index.sqlite",
+      "bytes": 32768,
+      "sha256": "209f870202bda4f009717d6dbe6e42851c25f5da13109481f7ea281efd18894f"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/execution.sqlite",
+      "bytes": 32768,
+      "sha256": "ed1f3021f5e5c75b37355a03e42ece6f70e1d0a7445f1328ba03217af435e416"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/inflight.json",
+      "bytes": 808,
+      "sha256": "f7d13cd3de715c76957e49d02458bfef3089793094f8018b36f47b938fd82427"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/learning/state.json",
+      "bytes": 216,
+      "sha256": "3f903504ab98f23166cfb82eb9ce824272843fd86e04cca67a3c28437a29bb8a"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/ledger/group-session-beb45bee-2458-4d6e-a909-8b6a85bf0aea.jsonl",
+      "bytes": 125,
+      "sha256": "c79ec7143df584c04a433e5ed6773ca416be1823bc37cffa6dffe5818e223899"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/memory/bots/session-110cafab-93e2-4507-862e-de6e754b21e5/MEMORY.md",
+      "bytes": 46,
+      "sha256": "25359c4d71999d27f0578bb72382b11cc9a4f13009ce6148c7673c24350693ae"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/memory/journal.jsonl",
+      "bytes": 119,
+      "sha256": "ae32e8c236cd81b9a44f1f25d306e777d36be5aaba71b850c0ef7d6fae60ffd6"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/memory/reviewed.json",
+      "bytes": 56,
+      "sha256": "0a147caaf34903eff6da4995af805df6138df0ff8d5397e261587861074a781d"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/memory/team/MEMORY.md",
+      "bytes": 63,
+      "sha256": "52747f12da8c4733527849c21a14d15a708be5d5a4049bf50cb8f0deccc25780"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/phone.json",
+      "bytes": 702,
+      "sha256": "14298a8c9c63bd2c8ef8ca64daedeb3ad2c83a769419209950e7cf0aea8b6307"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/secrets.json",
+      "bytes": 724,
+      "sha256": "13752c07fb1219cf1ac8a27d2a5fdeecc0acafe01830fee89e5e3ed49786286b"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/state.json",
+      "bytes": 5016,
+      "sha256": "2bb19e9624b28805fc9880ca80c8c5ce626f8eeee2c49811be14f1dcceef84da"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/update-settings.json",
+      "bytes": 23,
+      "sha256": "75a06a820c1f6e1f5395bb7d99857754e5d525e66c52a5b3bc47343d26e85968"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/usage.sqlite",
+      "bytes": 40960,
+      "sha256": "2646f544101d84ec9b78558fccb753df524702f1b9299ac0ca3d11ecb49e2e7b"
+    },
+    {
+      "path": "dsh/godbot/web/ds-bot/workspace/README.md",
+      "bytes": 29,
+      "sha256": "cc1a9ec136b81d7c19d3885989d15a06e27a4c966da8d9bde01a9e11247f61d6"
+    },
+    {
+      "path": "dsh/godbot/web/godbot.sqlite3",
+      "bytes": 245760,
+      "sha256": "c0d2122211faf0893b8aac1cc63abc92bc82c6b4b085c0cf2660c21b8bee5bd9"
+    },
+    {
+      "path": "dsh/godbot/web/provider-accounts.json",
+      "bytes": 434,
+      "sha256": "84bc01c89573e37f332caec1eeb77dff6737de02b4ccb10626427409c7831d97"
+    },
+    {
+      "path": "dsh/godbot/web/provider-usage.json",
+      "bytes": 461,
+      "sha256": "1c7d47c0055b405670ec02b38e22881bb30926d10d35a35d5a28d8a6f68159a7"
+    },
+    {
+      "path": "dsh/godbot/web/sandbox-settings.json",
+      "bytes": 22,
+      "sha256": "aa014142a0168313a765dd1211c4c605eb3f15107ab0e1a27ec472170a5fbeca"
+    },
+    {
+      "path": "dsh/profiles/web/cordis.patch.yml",
+      "bytes": 2347,
+      "sha256": "2950caa26b40c19e5a6cc11ebf0e8fa7c02f43f260462e90bce9decc802acf9f"
+    },
+    {
+      "path": "dsh/profiles/web/node_modules/dsh-godbot/package.json",
+      "bytes": 230,
+      "sha256": "b63d5422a89ea619c6b625d2ed510f3bdd0e0a7cc3025c829b9272dbddd8be5d"
+    },
+    {
+      "path": "dsh/profiles/web/package.json",
+      "bytes": 103,
+      "sha256": "72d4c659616ba9b9089d01e296b8d88f56b8f3b2c743e8691da3d1f328bfcd93"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-unrelated--/session-6792c1a7-1c5a-48bf-84c5-a43af381b2e7/session.v4.jsonl.zstd",
+      "bytes": 1304,
+      "sha256": "c105a5dadc7f23ae092f071423fe0d043c1309226c8ee4340682422cc5d8910a"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-workspaces-coder--/session-3e4509ea-0168-414b-8454-cd3e43ba725a/session.v4.jsonl.zstd",
+      "bytes": 1333,
+      "sha256": "e98ea0ab2eda4d7f1ac1cab688c104e83c2566e9b30d84992b618bba1cf33c16"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-workspaces-coder--/session-7b857422-dfba-4dd3-a6f1-a33a526b9f71/session.v4.jsonl.zstd",
+      "bytes": 1314,
+      "sha256": "e0a79328d60da485a62a312ad415e28047fedb81dee513bd7019df2a7dffa88b"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-workspaces-coder--/session-ffb9a207-4dbd-443e-afde-a099dfa137d9/session.v4.jsonl.zstd",
+      "bytes": 1336,
+      "sha256": "056b8e8600b4e3fc7cd573591cf9fc05199c7218c4739bdfba6cf7327f464c84"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-workspaces-main--/session-110cafab-93e2-4507-862e-de6e754b21e5/session.v4.jsonl.zstd",
+      "bytes": 1419,
+      "sha256": "2e4c65a99ff93ce282a26d791ad769f973af35f7dfd4645353471470add23d57"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-workspaces-main--/session-beb45bee-2458-4d6e-a909-8b6a85bf0aea/session.v4.jsonl.zstd",
+      "bytes": 1299,
+      "sha256": "008f3e01fe35ada295e84e61119b1f84b189356c6eeb59342d4394a6ecb0cece"
+    },
+    {
+      "path": "dsh/sessions/--fixtures-godbot-migration-v0.2.70-workspaces-main--/session-e997c416-a1d8-4324-9af8-abe75b0eba87/session.v4.jsonl.zstd",
+      "bytes": 1313,
+      "sha256": "47e0b0f4da25842f2e15e975ec073187591f3da7d97e1eead4f4c1d02dd19db8"
+    },
+    {
+      "path": "dsh/storages/schedule.json",
+      "bytes": 728,
+      "sha256": "f6a16b788c4681d67b11116bc6e7c93255549ee032b877ccbf2ad3e667c9f311"
+    },
+    {
+      "path": "dsh/storages/workspace.json",
+      "bytes": 737,
+      "sha256": "b450fc0a7c0900d6e43e0b98c2753a1360f9c9986bc7c734cf7fe77ca855d94d"
+    },
+    {
+      "path": "home/.local/share/dsh-godbot/sandbox-accounts/sandbox-fixture-a.json",
+      "bytes": 920,
+      "sha256": "ff85686ba1f0e0b0720c7da0bbb91e5fb04b88ced455afb64d4ce24c60073f2d"
+    }
+  ]
+}

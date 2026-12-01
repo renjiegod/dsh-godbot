@@ -37,7 +37,7 @@ async function runJourney(host, tickets, note, origin) {
     const body = JSON.stringify({ commit: randomUUID() })
     const signature = createHmac('sha256', hook.secret).update(requestId).update('\n').update(body).digest('hex')
     const send = async () => {
-      const response = await fetch(hook.url, { method: 'POST', body,
+      const response = await host.fetch(hook.url, { method: 'POST', body,
         headers: { 'x-godbot-delivery': requestId, 'x-godbot-signature': signature } })
       assert.equal(response.status, 202)
       return response.json()

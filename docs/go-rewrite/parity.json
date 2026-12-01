@@ -1,0 +1,99 @@
+{
+  "baseline": {
+    "version": "0.2.71",
+    "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d"
+  },
+  "changes": [
+    {
+      "delta": "91066f2802bd6c605993228d85a6efe441ef2f6457f0a1a6e9ed399486fe0721",
+      "contract": "The P0 inventory describes the published 0.2.71 API and is checked against its sources.",
+      "behavior": "Adds development commands for contract checks and fixtures for drift detection.",
+      "dataFormat": "Adds machine-readable contract manifests for developers.",
+      "goTask": "P0.2 freezes the interfaces consumed by G1 through G7."
+    },
+    {
+      "delta": "f45bd0796665b90152ab49ab92650a28d6d5835f4a43e34f6202c6632384f3df",
+      "contract": "The JS host exposes the same endpoints; this change adds a migration-test entry point.",
+      "behavior": "The JS test suite now exercises three generations of stored Godbot data.",
+      "dataFormat": "Synthetic 0.1.0, 0.2.70 and 0.2.71 snapshots model the corresponding legacy layouts.",
+      "goTask": "P0.6 provides fixtures for P1 import and P7 upgrade verification."
+    },
+    {
+      "delta": "d3be3d58b4dec9203f4f5ba45dac7a31d2d27820b53809d92cb2d9f0144a38b4",
+      "contract": "The release harness records HTTP, phone, SSE, CLI/MCP and model exchanges.",
+      "behavior": "The JS driver implements the shared host interface and can record or replay a fresh release suite.",
+      "dataFormat": "Adds versioned compressed golden traces and an index of their digests.",
+      "goTask": "P0.3/P0.4 provides a common test driver for subsequent Go stages."
+    },
+    {
+      "delta": "33bf327368bebf21a0eac6582c4a9035aff531d8c53339dae1caae1960662609",
+      "contract": "The recorded login and workspace CLI surfaces retain input lengths and result envelopes.",
+      "behavior": "Updates the fixture capture for terminal input and backup/restore commands.",
+      "dataFormat": "Updates the corresponding synthetic release traces and their hashes.",
+      "goTask": "P0.3 tracks terminal and archive semantics for P3 and P4."
+    },
+    {
+      "delta": "91ca0268db278c681a762a948df8cbe71a6c9c87882f37a72df076a019de9c95",
+      "contract": "The inventory records effective routes, registered RPC methods, link constants and observed CLI exit codes.",
+      "behavior": "A loopback CLI probe and explicit wire and route checks catch interface changes.",
+      "dataFormat": "Extends development-only contract manifests with link protocol metadata.",
+      "goTask": "P0.2 supplies the CLI, mobile-link and dispatcher contracts for G1 through G5."
+    },
+    {
+      "delta": "cf4dcdcb2963f878d19f5a4b81304c59d22a6022f7e5e457973d91c873f39a97",
+      "contract": "The frozen list of endpoint callers measures the scenario and driver sources.",
+      "behavior": "The development checker excludes observation-only recorder modules from scenario caller marks.",
+      "dataFormat": "The published wire and stored-data formats are preserved.",
+      "goTask": "P0 integration reconciles the contract scanner with the release recorder."
+    },
+    {
+      "delta": "131b85d66c83a365eeaee7d37c303abb131f5462d9a093115f85e816b3a87a0a",
+      "contract": "The build identifier reported by a package reflects the updated package inputs.",
+      "behavior": "The JS build regenerates its identity; the frozen release package in the comparison suite retains its original identity.",
+      "dataFormat": "Stored team and session data formats are unchanged.",
+      "goTask": "P0.1 records the JS package identity after integrating the validation tooling."
+    },
+    {
+      "delta": "ccf0568fe6b064e00ad2773eb9d85fc8bdd14fd9d4497bd667624282f08c369e",
+      "contract": "Release scenarios retain the queued delivery outcome and the installed package receipt.",
+      "behavior": "The update test reuses the package manager cache and replay admits asynchronous acknowledgement timing.",
+      "dataFormat": "The existing release trace remains readable.",
+      "goTask": "P0.3 compares delivery and in-place update behavior for G4 and G7."
+    },
+    {
+      "delta": "6f0e7437f0e1e222be36b6ac15f5a939090a11fdade24610ff64dfbdb2a56408",
+      "contract": "Update responses expose progress while the operation runs.",
+      "behavior": "The release comparison checks settled update behavior across variations in download progress.",
+      "dataFormat": "The trace keeps the original progress response.",
+      "goTask": "P0.3 supplies a repeatable update comparison for G7."
+    },
+    {
+      "delta": "fbb17f722211df6cdd15101aae386aa1759e2ca099aeeec43bd59b27a36028a5",
+      "contract": "Replay checks durable rules for rosters, chat history, mobile capabilities and chat timeline events.",
+      "behavior": "Release tests check which Bot and turn own a message and wait for the sender to receive correlated replies.",
+      "dataFormat": "The comparator reads business fields from recorded exchanges.",
+      "goTask": "P0.3 provides observable data checks for G1, G4 and G5."
+    },
+    {
+      "delta": "f3c9dac6a0fe0446e5d2652e726428e5c28f995a04d9610fbe40e49a90960e33",
+      "contract": "The update feed digest is bound to the downloaded bytes and the local install receipt identifies the package version.",
+      "behavior": "An independently repacked test archive may have a different digest. The recorder verifies the digest of each individual installation.",
+      "dataFormat": "New captures include a local update-artifact receipt.",
+      "goTask": "P0.3 freezes digest and installation checks for G7."
+    },
+    {
+      "delta": "2a2f447e08030d75223a951a3c40e3c992e91e4ff4a05c96e0c54eb6cdce2df4",
+      "contract": "The live-update fixture installs the candidate through the runtime package manager.",
+      "behavior": "Both isolated test hosts use the configured pnpm store and metadata cache.",
+      "dataFormat": "Existing release traces retain their format.",
+      "goTask": "P0.3 exercises in-place updating for G7."
+    },
+    {
+      "delta": "7b9beccbd2c29638b2df07e0c2ac2bc0f7710b6adcfe2987dada60de087ad248",
+      "contract": "The first readiness snapshot is paired with the first initialized state read.",
+      "behavior": "The comparator allows an initializing workspace to appear empty and checks each subsequent materialized roster.",
+      "dataFormat": "The recorder retains the initial probe alongside subsequent reads.",
+      "goTask": "P0.3 supplies reproducible startup and roster checks for G1."
+    }
+  ]
+}

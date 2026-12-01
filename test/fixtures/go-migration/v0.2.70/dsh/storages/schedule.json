@@ -1,0 +1,30 @@
+{
+  "unit": {
+    "name": "schedule",
+    "version": 2
+  },
+  "global": {},
+  "tables": {
+    "tasks": {
+      "sched-0270-paused": {
+        "record": {
+          "id": "sched-0270-paused",
+          "kind": "cron",
+          "title": "Nightly check",
+          "prompt": "Inspect queue",
+          "scheduledAt": "2025-12-01T05:32:09.000Z"
+        },
+        "involvedSessionIds": [
+          "session-110cafab-93e2-4507-862e-de6e754b21e5"
+        ],
+        "status": "paused",
+        "createdAt": "2025-12-01T04:31:19.000Z",
+        "updatedAt": "2025-12-01T04:31:59.000Z",
+        "target": {
+          "kind": "session",
+          "sessionId": "session-110cafab-93e2-4507-862e-de6e754b21e5"
+        }
+      }
+    }
+  }
+}

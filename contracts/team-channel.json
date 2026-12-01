@@ -1,0 +1,2958 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "route": {
+    "method": "POST",
+    "path": "/api/godbot/team",
+    "body": "{ endpoint, payload }",
+    "reply": "{ ok: true, value } | { ok: false, error: { code, message, details } }"
+  },
+  "errorCodes": [
+    "bot/browser-off",
+    "bot/error",
+    "bot/forbidden",
+    "bot/internal",
+    "bot/invalid",
+    "bot/not-found",
+    "bot/read-only",
+    "bot/refused",
+    "bot/stale",
+    "bot/unavailable"
+  ],
+  "remoteRefused": {
+    "prefixes": [
+      "phone-"
+    ],
+    "names": [
+      "folder-pick"
+    ]
+  },
+  "phoneRefused": {
+    "prefixes": [
+      "phone-"
+    ]
+  },
+  "endpoints": [
+    {
+      "name": "abandon-work",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "add-agent",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "agent-adopt",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "agent-archive",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "agent-rename",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "agent-session",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "answer-question",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "approval-answer",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "automation-change",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "automation-create",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "automation-history",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "automation-view",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "avatar",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "avatar-delete",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "avatar-import",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "avatar-library",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "background-output",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "background-stop",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "board-action",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-artifacts",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-comment",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app-shared",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-comment-file",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-discussion",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app-shared",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-item",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app-shared",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-runs",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "board-view",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app-shared",
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-capability",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-deliveries",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-goal-command",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "bot-goal-control",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-goal-get",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-new-part",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-open-part",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "bot-skill-set",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "bot-skills",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "browser-frame",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "browser-give-back",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "browser-result",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "browser-stop",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "browser-takeover",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "browser-wait",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "btw-delete",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "capability-approve",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "capability-delete",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "capability-save",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "changes-check",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "changes-diff",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": []
+    },
+    {
+      "name": "changes-summary",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": []
+    },
+    {
+      "name": "chat",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "chat-tool",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "computer-allow-foreground",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-app-answer",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "computer-cursor-wait",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-handback",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-hold-answer",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-open-settings",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": []
+    },
+    {
+      "name": "computer-permission",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-provider-retry",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-revoke-app",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-set-enabled",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-set-level",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-shot",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-stop",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "computer-system-status",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-takeover",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "computer-user-active",
+      "source": "src/host/team-runtime/core/computer/index.js#computerEndpoint",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "connector-add",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "connector-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "connector-client",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "connector-connect",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "connector-disconnect",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "connector-import",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "connector-import-scan",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "connector-remove",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "connector-request-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "connector-retry",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "connector-set",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "connector-sign-in-code",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "create-bot",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "create-room",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "delete-bot",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "delete-room",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "diagnostics",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "diagnostics-clear",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "diagnostics-log",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "dismiss-question",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "dismiss-view",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "dsh-update-install",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "duplicate-bot",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "earlier",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "efforts",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "exchange",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "exchange-text",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "file-download",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app-shared"
+      ]
+    },
+    {
+      "name": "file-text",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "folder-list",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "folder-pick",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "folders",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "goal-control",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "goal-draft",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "group-rows",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "group-rows-many",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "group-search",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "hello",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "im-add",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-chat",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-login-start",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-login-wait",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-pair",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-remove",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-retry",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-unpair",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "im-update",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "image",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "learning-answer",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-add",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "local-agent-login-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "local-agent-login-check",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-login-input",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "local-agent-login-start",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "local-agent-login-term-read",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-login-term-resize",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-login-term-write",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-login-wait",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "local-agent-models",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "local-agent-quota",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "local-agent-refresh",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-remove",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-update",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "local-agent-usage",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "local-agents",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "mail-account-add",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "mail-account-remove",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "mail-rule-set",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "mail-send-answer",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "mail-sign-in-code",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "markdown-image",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app"
+      ]
+    },
+    {
+      "name": "memory-add",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "memory-ask",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "memory-edit",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "memory-forget",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "memory-history",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-layer",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-move",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-pin",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-restore",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-tidy-undo",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "memory-view",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "models",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "notices",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "phone-pair",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "phone-pair-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "phone-remove",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "phone-set",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "private-release",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "provider-add",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "provider-key",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "provider-models",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "provider-models-save",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "provider-remove",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "providers",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "remove-agent",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "repo-stars",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": []
+    },
+    {
+      "name": "resume",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "room-chat",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "room-progress",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "room-todo",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "run-stats",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "schedule-create",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "schedule-delete",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "schedules",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "secret-allow",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "secret-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "secret-decrypt",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "secret-delete",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "secret-encrypt",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "secret-set",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "secret-store",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": []
+    },
+    {
+      "name": "secret-unlock",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "secret-update",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "section-delete",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "section-order",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "section-save",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "send",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "set-flags",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "set-main",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "set-prefs",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "side-ask",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "side-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "side-close",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "side-new",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "stage-image",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "state",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "stop-chat",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "stop-member-work",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "stop-room-work",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
+      "name": "task-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "task-note",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "team-workspace",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "thinking",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "turn-process",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "turn-restart",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
+      "name": "update-bot",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "update-check",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "update-install",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "update-restart",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "update-restart-cancel",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "update-room",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "update-settings",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "usage",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "usage-summary",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": true,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "view-reply",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,828 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "namespaces": [
+    {
+      "name": "godbot",
+      "source": "src/host/dsh-remote.js#createGodbotRemote",
+      "access": "profile owner only (requireOwner)",
+      "methods": [
+        "claudeReportSession",
+        "claudeStats",
+        "dispatch",
+        "machine",
+        "machineHost",
+        "slashCommands",
+        "snapshot",
+        "terminalClose",
+        "terminalOpen",
+        "terminalRead",
+        "terminalResize",
+        "terminalStatus",
+        "terminalWrite"
+      ],
+      "unregistered": []
+    },
+    {
+      "name": "godbotTeam",
+      "source": "src/host/team-runtime/core/remote.js#TeamRemote",
+      "access": "any gateway peer; profileOwner decides owner-only endpoints",
+      "methods": [
+        "godbotTeam/call",
+        "godbotTeam/feed"
+      ],
+      "unregistered": []
+    }
+  ],
+  "dispatch": {
+    "source": "src/host/plugin.js#dispatch → src/host/service.js#dispatch",
+    "exactRoutes": [
+      "budget.configure",
+      "budget.view",
+      "connector.tools",
+      "execution.history",
+      "local-provider-usage",
+      "provider-accounts",
+      "provider-usage",
+      "provider-usage-refresh",
+      "sandbox-bot-bind",
+      "sandbox-create",
+      "sandbox-manage",
+      "sandbox-settings",
+      "sandbox-settings-set",
+      "sandbox-setup",
+      "slash.run",
+      "team-workspace.management",
+      "terminal.history",
+      "workflow.list",
+      "workflow.run",
+      "workflow.save"
+    ],
+    "prefixRoutes": [
+      "automation.",
+      "automation.routine.",
+      "automation.setup.",
+      "browser.",
+      "components.",
+      "governance.",
+      "provider-account-",
+      "remote-agents.",
+      "task.",
+      "team-workspace."
+    ],
+    "readOnlyAllowed": [
+      "automation.list",
+      "automation.people.list",
+      "automation.routine.history",
+      "automation.routine.list",
+      "automation.setup.history",
+      "automation.setup.view",
+      "budget.view",
+      "connector.tools",
+      "local-provider-usage",
+      "provider-accounts",
+      "provider-usage",
+      "sandbox-settings",
+      "sandbox-setup",
+      "team-workspace.inbox",
+      "team-workspace.management",
+      "team-workspace.scheduleHistory",
+      "team-workspace.scheduleList",
+      "team-workspace.templateExport",
+      "team-workspace.templatePlans",
+      "team-workspace.templatePreview",
+      "workflow.list"
+    ],
+    "readOnlyUnhandled": [],
+    "actions": [
+      {
+        "name": "automation.fullReview",
+        "sources": [
+          "src/host/automation-api.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.githubCreate",
+        "sources": [
+          "src/host/github-events.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.githubPause",
+        "sources": [
+          "src/host/github-events.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.githubPoll",
+        "sources": [
+          "src/host/github-events.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.grant",
+        "sources": [
+          "src/host/automation-api.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.hook",
+        "sources": [
+          "src/host/automation-api.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.list",
+        "sources": [
+          "src/host/automation-api.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "automation.pauseHook",
+        "sources": [
+          "src/host/automation-api.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.people.invite",
+        "sources": [
+          "src/host/shared-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.people.list",
+        "sources": [
+          "src/host/shared-workspace.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "automation.people.permissions",
+        "sources": [
+          "src/host/shared-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.people.revoke",
+        "sources": [
+          "src/host/shared-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.revoke",
+        "sources": [
+          "src/host/automation-api.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.create",
+        "sources": [
+          "src/host/automation-setup.js",
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.delete",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.history",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "automation.routine.list",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "automation.routine.pause",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.resume",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.run",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.update",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.setup.change",
+        "sources": [
+          "src/host/automation-setup.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.setup.create",
+        "sources": [
+          "src/host/automation-setup.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.setup.history",
+        "sources": [
+          "src/host/automation-setup.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "automation.setup.view",
+        "sources": [
+          "src/host/automation-setup.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "browser.close",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.frame",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.input",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.open",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.release",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.status",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.take",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.teaching.draft",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.teaching.list",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.teaching.remove",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.teaching.start",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "browser.teaching.stop",
+        "sources": [
+          "src/host/team-runtime/browser-viewer.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "budget.configure",
+        "sources": [
+          "src/host/plugin.js",
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "budget.view",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "components.grants",
+        "sources": [
+          "src/host/team-runtime/core/components.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "components.list",
+        "sources": [
+          "src/host/team-runtime/core/components.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "components.preview",
+        "sources": [
+          "src/host/team-runtime/core/components.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "components.publish",
+        "sources": [
+          "src/host/team-runtime/core/components.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "components.save",
+        "sources": [
+          "src/host/team-runtime/core/components.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "components.unpublish",
+        "sources": [
+          "src/host/team-runtime/core/components.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "connector.tools",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "execution.history",
+        "sources": [
+          "src/host/plugin.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "governance.export",
+        "sources": [
+          "src/host/team-runtime/core/governance.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "governance.preview",
+        "sources": [
+          "src/host/team-runtime/core/governance.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "governance.remove",
+        "sources": [
+          "src/host/team-runtime/core/governance.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "governance.save",
+        "sources": [
+          "src/host/team-runtime/core/governance.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "governance.view",
+        "sources": [
+          "src/host/team-runtime/core/governance.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "local-provider-usage",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "provider-account-check",
+        "sources": [
+          "src/host/provider-accounts.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "provider-account-default",
+        "sources": [
+          "src/host/provider-accounts.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "provider-account-login",
+        "sources": [
+          "src/host/provider-accounts.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "provider-account-remove",
+        "sources": [
+          "src/host/provider-accounts.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "provider-account-save",
+        "sources": [
+          "src/host/provider-accounts.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "provider-accounts",
+        "sources": [
+          "src/host/provider-accounts.js",
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "provider-usage",
+        "sources": [
+          "src/host/provider-usage.js",
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "provider-usage-refresh",
+        "sources": [
+          "src/host/provider-usage.js",
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "remote-agents.events",
+        "sources": [
+          "src/host/team-runtime/core/remote-agents.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "remote-agents.list",
+        "sources": [
+          "src/host/team-runtime/core/remote-agents.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "remote-agents.remove",
+        "sources": [
+          "src/host/team-runtime/core/remote-agents.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "remote-agents.save",
+        "sources": [
+          "src/host/team-runtime/core/remote-agents.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "sandbox-bot-bind",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "sandbox-create",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "sandbox-manage",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "sandbox-settings",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "sandbox-settings-set",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "sandbox-setup",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "slash.run",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "task.create",
+        "sources": [
+          "src/host/bot-task-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "task.fail",
+        "sources": [
+          "src/host/bot-task-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "task.report",
+        "sources": [
+          "src/host/bot-task-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "task.retry",
+        "sources": [
+          "src/host/bot-task-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "task.review",
+        "sources": [
+          "src/host/bot-task-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "task.transfer",
+        "sources": [
+          "src/host/bot-task-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.answer",
+        "sources": [
+          "src/host/team-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.inbox",
+        "sources": [
+          "src/host/team-workspace.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "team-workspace.management",
+        "sources": [
+          "src/host/plugin.js",
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "team-workspace.routing",
+        "sources": [
+          "src/host/team-workspace.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.scheduleCreate",
+        "sources": [
+          "src/host/automation-setup.js",
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.scheduleDelete",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.scheduleEdit",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.scheduleHistory",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "team-workspace.scheduleList",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "team-workspace.schedulePause",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.scheduleResume",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.scheduleRun",
+        "sources": [
+          "src/host/team-schedules.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.templateEnable",
+        "sources": [
+          "src/host/team-templates.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.templateExport",
+        "sources": [
+          "src/host/team-templates.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "team-workspace.templateImport",
+        "sources": [
+          "src/host/team-templates.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "team-workspace.templatePlans",
+        "sources": [
+          "src/host/team-templates.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "team-workspace.templatePreview",
+        "sources": [
+          "src/host/team-templates.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "terminal.history",
+        "sources": [
+          "src/host/plugin.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "workflow.list",
+        "sources": [
+          "src/host/service.js"
+        ],
+        "readOnly": true
+      },
+      {
+        "name": "workflow.run",
+        "sources": [
+          "src/host/bot-task-workspace.js",
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "workflow.save",
+        "sources": [
+          "src/host/bot-task-workspace.js",
+          "src/host/service.js"
+        ],
+        "readOnly": false
+      }
+    ]
+  },
+  "machine": {
+    "source": "src/host/remote-computers.js",
+    "actions": [
+      "connect",
+      "forget",
+      "inspect",
+      "leave",
+      "list",
+      "pair",
+      "rpc"
+    ]
+  },
+  "machineHost": {
+    "source": "src/host/bundled-computer-host.js",
+    "actions": [
+      "disable",
+      "enable",
+      "open-permissions",
+      "pair",
+      "reconcile",
+      "status"
+    ]
+  }
+}

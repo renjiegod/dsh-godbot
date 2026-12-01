@@ -1,0 +1,7 @@
+{
+  "about": "Endpoint calls the caller scan in scripts/contracts/extract.mjs cannot see, each read by hand. Paths are in the named client's repository; the check fails when the quoted name disappears from that client.",
+  "endpoints": {
+    "local-agent-usage": { "app": "src/screens/local-agent-usage.tsx: call(LOCAL_AGENT_USAGE, …) with LOCAL_AGENT_USAGE = 'local-agent-usage' (src/team/local-agent-usage.ts)" },
+    "team-workspace": { "app": "src/screens/manage.tsx: choose() builds ['team-workspace', { path }] and passes it to run()" }
+  }
+}

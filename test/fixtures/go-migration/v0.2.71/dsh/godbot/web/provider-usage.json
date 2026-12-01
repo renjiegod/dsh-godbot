@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "accounts": {
+    "codex:@local": {
+      "binding": "bind-0271-codex",
+      "status": "ok",
+      "reason": null,
+      "checkedAt": "2025-12-01T08:01:31.000Z",
+      "sample": {
+        "updatedAt": "2025-12-01T08:01:31.000Z",
+        "subject": "fixture",
+        "emailHash": "10066bdd57c83318593094e1e90c0b5cb81fc23880456d342816fa704d4ba9bb",
+        "plan": "pro",
+        "windows": [
+          {
+            "id": "5h",
+            "label": "5h",
+            "usedPercent": 12,
+            "remainingPercent": 88,
+            "remainingAmount": null,
+            "windowMinutes": 300,
+            "resetsAt": "2025-12-01T09:01:31.000Z",
+            "disabled": false
+          }
+        ],
+        "credits": null
+      }
+    }
+  }
+}

@@ -17,9 +17,7 @@ async function checkAndroid(context, host, bot) {
   const port = new URL(relay.url).port
   let forwarded = false
   const phone = async (endpoint, payload = null) => {
-    const response = await host.page.context().request.post(host.url + '/api/godbot/team', {
-      data: { endpoint, payload }, headers: { Origin: host.url }, timeout: 15_000,
-    })
+    const response = await host.post('/api/godbot/team', { endpoint, payload }, { timeout: 15_000 })
     const result = await response.json()
     assert.ok(response.ok() && result.ok, endpoint)
     return result.value

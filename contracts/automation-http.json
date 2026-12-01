@@ -1,0 +1,57 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "runs": {
+    "source": "src/host/automation-api.js#AutomationApi.handle",
+    "paths": [
+      "/runs"
+    ],
+    "patterns": [
+      "/^\\/runs\\/([a-f0-9-]{36})(\\/export)?$/",
+      "/^\\/hooks\\/([a-f0-9-]{36})$/",
+      "/^[a-f0-9]{64}$/"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "scopes": [
+      "export",
+      "inspect",
+      "run"
+    ],
+    "headers": [
+      "x-godbot-delivery",
+      "x-godbot-signature"
+    ],
+    "grantFormat": "Authorization: Bearer <uuid>.<64 hex>",
+    "webhookSignature": "hex(HMAC-SHA256(hook.key, deliveryId + \"\\n\" + rawBody)) in x-godbot-signature",
+    "fingerprint": "1c48fac46ae99be8"
+  },
+  "share": {
+    "source": "src/host/shared-workspace.js#SharedWorkspace.handle",
+    "paths": [
+      "/share",
+      "/share/",
+      "/share/api/events",
+      "/share/api/join",
+      "/share/api/me",
+      "/share/api/search",
+      "/share/api/sign-in",
+      "/share/app.css",
+      "/share/app.js",
+      "/share/icon.png",
+      "/share/icon.svg",
+      "/share/oidc/callback",
+      "/share/oidc/start"
+    ],
+    "patterns": [
+      "/^\\/share\\/api\\/resources\\/([^/]+)(?:\\/(chat|export|files|approve|review)(?:\\/([^/]+))?)?$/"
+    ],
+    "oidcCallback": "/share/oidc/callback",
+    "fingerprint": "8e30193dcdf557af"
+  }
+}

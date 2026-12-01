@@ -58,3 +58,9 @@ contains the licenses and build recipe. The corresponding source archives
 are provided alongside the plugin in the GitHub release.
 https://ffmpeg.org/legal.html
 https://chromium.googlesource.com/webm/libvpx/
+
+DeepSeek Harness credentials
+The historical migration fixture validator adapts the document format and
+validation logic of @deepseek-ai/dsh-credentials-local and @deepseek-ai/dsh-credentials
+0.2.2-rc.1 and 0.2.2-rc.5. Copyright (c) 2026 DeepSeek.
+The MIT license text is in licenses/dsh-MIT.txt.

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "workspaceId": "2b628261-c62a-4d10-a163-6884b072349e",
+  "mainBotId": "session-421ef483-f097-460d-ac15-819a67d6acda",
+  "revision": 42,
+  "prefs": {
+    "theme": "grok"
+  },
+  "closedViews": {
+    "legacy": true
+  },
+  "btwCards": {
+    "legacy": []
+  },
+  "bots": {
+    "session-421ef483-f097-460d-ac15-819a67d6acda": {
+      "id": "session-421ef483-f097-460d-ac15-819a67d6acda",
+      "name": "Chief",
+      "role": "Main coordinator",
+      "color": "kimi",
+      "model": "deepseek-official/deepseek-chat",
+      "lab": "legacy-lab",
+      "sessionId": "session-421ef483-f097-460d-ac15-819a67d6acda",
+      "openParts": [
+        {
+          "sessionId": "session-240e8998-53f7-46bd-bb82-1c5076528d46",
+          "segments": [],
+          "startedAt": 1763613032000
+        }
+      ],
+      "segments": [
+        {
+          "sessionId": "session-240e8998-53f7-46bd-bb82-1c5076528d46",
+          "endedAt": 1763613072000,
+          "tokens": 1200
+        }
+      ],
+      "createdAt": 1763613022000
+    },
+    "session-852cada8-4b76-4b67-8b0c-6278a460990b": {
+      "id": "session-852cada8-4b76-4b67-8b0c-6278a460990b",
+      "name": "Builder",
+      "role": "Worker bot",
+      "color": "blue",
+      "model": "local-codex-cli/default",
+      "sessionId": "session-852cada8-4b76-4b67-8b0c-6278a460990b",
+      "workDir": "/fixtures/godbot-migration/v0.1.0/workspaces/worker",
+      "createdAt": 1763613042000
+    },
+    "session-66aa6b0e-480c-4a48-8054-d1d20e435397": {
+      "id": "session-66aa6b0e-480c-4a48-8054-d1d20e435397",
+      "name": "PrivateNote",
+      "role": "Private assistant",
+      "color": "violet",
+      "private": true,
+      "model": "deepseek-official/deepseek-chat",
+      "sessionId": "session-66aa6b0e-480c-4a48-8054-d1d20e435397",
+      "workDir": "/fixtures/godbot-migration/v0.1.0/workspaces/private-bot",
+      "createdAt": 1763613052000
+    }
+  },
+  "rooms": {
+    "session-370ec8a9-41b3-4b23-bdfd-10ee3e9ab8e6": {
+      "id": "session-370ec8a9-41b3-4b23-bdfd-10ee3e9ab8e6",
+      "name": "Legacy Team Room",
+      "members": [
+        "session-421ef483-f097-460d-ac15-819a67d6acda",
+        "session-852cada8-4b76-4b67-8b0c-6278a460990b"
+      ],
+      "botRounds": 3,
+      "lateRounds": 1,
+      "relays": 2,
+      "seq": 2,
+      "log": [
+        {
+          "who": "user",
+          "text": "Kick off legacy sync",
+          "seq": 1,
+          "time": 1763613077000
+        },
+        {
+          "who": "Chief",
+          "botId": "session-421ef483-f097-460d-ac15-819a67d6acda",
+          "text": "010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text",
+          "seq": 2,
+          "time": 1763613078000
+        }
+      ],
+      "sessions": {
+        "session-421ef483-f097-460d-ac15-819a67d6acda": "session-d0674e9c-1d3c-49d9-9504-12635e055a68",
+        "session-852cada8-4b76-4b67-8b0c-6278a460990b": "session-f54bd5f0-6a69-47a4-b34c-c4e8cfab2d48"
+      },
+      "createdAt": 1763613057000
+    }
+  },
+  "exchanges": [
+    {
+      "id": "c0903a06-b993-4764-b331-00d778ddd501",
+      "from": "session-421ef483-f097-460d-ac15-819a67d6acda",
+      "to": "session-852cada8-4b76-4b67-8b0c-6278a460990b",
+      "role": "request",
+      "text": "010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text 010-legacy-inline-text",
+      "time": 1763613078500
+    }
+  ]
+}
