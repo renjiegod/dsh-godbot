@@ -37,11 +37,12 @@
 
 | 文件 | 内容 |
 |---|---|
-| [turns.md](turns.md) | 回合生命周期；输入入口（queue / steer / inject、`sessionController.prompt`）；排序与合并；取消与中断；回合结束路由（回复谁、重试、补投）；故障切换；工作（handoff）树；请求去重；重启恢复 |
+| [turns.md](turns.md) | 回合生命周期；输入入口（queue / steer / inject、`sessionController.prompt`）；排序与合并；取消与中断；回合结束路由（回复谁、重试、补投）；故障切换（含 §8.3 五类触发）；工作（handoff）树；请求去重；重启恢复；§13 Go 回合引擎要自己承担的部分 |
 | [inbox.md](inbox.md) | Bot 间直接消息的持久收件箱（`state.botInbox`）；引导与排队的选择；忙碌处理；群聊轮次与成员会话的投递 |
 | [subagents.md](subagents.md) | dsh 子代理与后台作业；`backgroundWork` / `backgroundTasksOf`；完成通知如何回到父会话 |
 | [approvals.md](approvals.md) | 审批请求 → 卡片 → 回答；权限预设；取消与重启；本机 CLI（Claude Code / Codex / ACP）的原生审批桥接 |
 | [compaction.md](compaction.md) | dsh 压缩引擎；Godbot 接管 Bot 会话的压缩：管家（steward）决定原地检查点或换段；交接包；会话 ID 规则 |
+| [session-log.md](session-log.md) | 会话日志写路径与投影：事件编号、surface 标记与替换、模型视图与对话视图、未知事件、被打断回合的补齐（P2 准备补写） |
 | [test-cases.md](test-cases.md) | 编号用例清单 `SEM-*`，每条含前置、动作、预期、出处、现有测试覆盖 |
 
 ## 模块安装顺序（MUST 保持）

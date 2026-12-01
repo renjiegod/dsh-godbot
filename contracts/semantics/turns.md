@@ -330,6 +330,37 @@ Godbot 替换 `prompt` 只为附加拒绝原因（`core/turns.js:1648-1687`）�
 6. 投递（`core/failover.js:315-368`）：逐个备用 Bot，群里用其群成员会话、私聊新开对话 `Failover · <Bot>`；权限预设 MUST 与源会话当前预设一致；先持久化 `targetSessionId/exchangeId/status=queued` 再投递；正文前缀 `Automatic failover from <Bot>. Continue the task below and report the outcome.`；群里 role=room，私聊 role=request 且 audience=user。全部不可用 → exhausted。
 7. 停止：`stopChat` 与群停止调用 `cancelFailover` / `cancelRoomFailover`，结束为 stopped 并停目标回合（`core/failover.js:450-461`）。启动时没有记录目标的任务直接 exhausted（`core/failover.js:462-466`）。
 
+### 8.3 五类触发的判定（`failoverReason`，`core/failover.js:14-42`）
+
+策略的 `triggers` 只能取下面五类（`validateFailover` 以码表的键为准，`core/failover.js:47-48`）。一次失败先经 `turnFailure`
+归一化（AUTH + 403 + 内容审计正文 → `CONTENT_POLICY`；AUTH 的 message 清空；`code` 缺省为 `UNKNOWN`，`core/turns.js:41-54`），
+再按下列顺序判定，命中即停（MUST 保持顺序）：
+
+1. **排除**：归一化后的码是 `ABORTED`、`CONTENT_POLICY`、`CONTENT_REFUSED`，或**原始** message 匹配
+   `/content[\s_-]?(?:polic|violation|filter)|内容审计|内容安全/iu` → 不切换。
+2. **超时文案**：码 ∈ {`UNKNOWN`, `LOCAL_AGENT_ERROR`, `TRANSPORT`} 且归一化 message 匹配 `/(?:timeout|timed out|deadline exceeded)/i` → timeout。
+3. **登录文案**：码同上，且 message 匹配 `SIGN_IN_TEXT`（`src/drivers/external/agent-errors.js:6`）或
+   `/\b(?:expired (?:token|credentials?|session)|(?:token|credentials?|session) (?:has )?expired)\b/i` → authentication。
+4. **码表**（五个集合互不相交，按下表）。
+5. **HTTP 状态**：401/403 → authentication；429 → quota；408/504 → timeout；500–599，或码匹配 `^HTTP_5\d\d$` → network。
+6. 其余 → 不切换（例如 `INVALID_REQUEST`、`CONTEXT_WINDOW_EXCEEDED`、无文案的 `UNKNOWN`、`HTTP_404`）。
+
+| 触发 | 码 | 另由哪一步命中 | 码的来源 |
+|---|---|---|---|
+| `timeout` | `TIMEOUT`、`ETIMEDOUT`、`HTTP_408`、`HTTP_504` | 第 2 步文案；第 5 步 408/504 | 供应商与传输层；故障切换自己的截止时间 `{TIMEOUT, 'The configured Agent response deadline expired.'}`（`core/failover.js:26`） |
+| `authentication` | `AUTH`、`MISSING_CREDENTIAL`、`INVALID_CREDENTIAL`、`ACCOUNT_SIGN_IN_REQUIRED`、`ACCOUNT_SIGNED_OUT`、`ACCOUNT_TOKEN_INVALID`、`LOCAL_AGENT_SIGNIN`、`HTTP_401`、`HTTP_403` | 第 3 步文案；第 5 步 401/403 | 供应商 401/403 映射为 `AUTH`（dsh-llm-deepseek `transport.ts:30`）；密钥库；本机 CLI 登录检测 |
+| `quota` | `QUOTA`、`RATE_LIMIT`、`ACCOUNT_QUOTA`、`LOCAL_AGENT_QUOTA`、`HTTP_429` | 第 5 步 429 | 供应商 402 与余额文案映射为 `QUOTA`，429 映射为 `RATE_LIMIT`（`transport.ts:31-32`）；本机 CLI 额度 |
+| `network` | `TRANSPORT`、`SERVER`、`STREAM_CLOSED`、`MALFORMED_RESPONSE`、`EMPTY_RESPONSE`、`INVALID_RESPONSE`、`PI_AI_ERROR`、`ECONNRESET`、`ECONNREFUSED`、`EAI_AGAIN`、`ENETUNREACH` | 第 5 步 5xx 与 `HTTP_5xx` | 供应商 5xx 与 `api_error`/`overloaded_error` 映射为 `SERVER`；流解析；故障切换自己的“流没有结果就结束” `{STREAM_CLOSED}`（`core/failover.js:27`） |
+| `agent` | `LOCAL_AGENT_MISSING`、`LOCAL_AGENT_EXIT`、`LOCAL_AGENT_ERROR`、`NO_ADAPTER`、`REGISTRATION_DISPOSED`、`UNKNOWN_MODEL`、`HOSTED_ENGINE_ROUTE` | — | 本机 CLI 驱动；模型路由解析 |
+
+注意：
+
+- 文案判断先于码表，所以 `LOCAL_AGENT_ERROR` 带超时或登录文案时分别是 timeout / authentication，不是 agent；`TRANSPORT` 带超时文案是 timeout。
+- AUTH 的 message 被清空，AUTH 永远落在码表的 authentication，文案判断对它不生效。
+- `status:504` 的码若是 `HTTP_504` 在第 4 步就是 timeout；未知码带 504 在第 5 步也是 timeout（408/504 的判断在 5xx 之前）。
+- 分类只决定“这次失败属于哪类”；是否真的切换还要满足 §8.1、§8.2 的条件（未输出、无工具调用、类别在策略里等）。
+- Go 版的分类函数在 `internal/turns`（`FailoverTrigger`），用例 SEM-FAIL-001、008 至 013 逐条覆盖。
+
 ## 9. 工作树（handoffs）[Godbot]
 
 `state.works[id] = {from, to, room?, parent?, fromRoom?, fromPart?, name?, child?, open:[], results:[], held?, late?, at}`（`core/handoffs.js:113-118`）。
@@ -429,3 +460,60 @@ dsh 未重启而插件重新加载时，live map 为空。对每个 running 的 
 5. **`finishFailoverTurn` 的 `inputs.length === 1` 条件**：同一回合有引导进来的第二条输入即不再跨 Bot 重放（§8.2）。是否有意未注明（注释只说“leave cross-Bot replay to the owner”，`core/failover.js:166-168`）。
 6. **`restartInterrupted` 与 `aborted/disposed`**：任何以 `disposed` 中止的回合都被当作重启切断、交给恢复流程（包括 Agent 因其他原因被释放）。
 7. **`RECOVERED_TURN`**：热重载接管的回合没有 info，回合结束时按“无触发源”路由（私聊视为回答用户）。
+
+## 13. P2 补充：Go 回合引擎要自己承担的部分
+
+本节在 P2 准备时补写（`go-p2-prep`）。§1–§12 描述的是 Godbot 在 dsh 之上的行为；Go 版没有 dsh，下面这些原来由 dsh
+默默保证的点要由回合引擎显式实现。用例见 test-cases.md 的 SEM-TURN-017、018，SEM-FAIL-008 至 013，SEM-RES-015，
+SEM-SUB-009 至 011，SEM-LOG-*。Go 包的分工见 `docs/go-rewrite/turns.md`。
+
+### 13.1 三种输入：排队、引导、追加
+
+实施方案说的“排队、引导、追加”对应 dsh 收件箱的三个原语（§3.1），Go 版 MUST 保留三者的区别：
+
+| 名称 | dsh 原语 | 列表 | 唤醒 | 典型来源 |
+|---|---|---|---|---|
+| 排队（queue） | `followup` | next-turn | 是 | 用户 `send`、Bot 间投递、定时、问题卡回答、子代理结算（父 idle）、作业完成（owner idle） |
+| 引导（steer） | `steer` | next-step | 是 | 用户“回车引导”、`updateQueue{steer}`、子代理结算（父 running）、`deliver({steer:true})` |
+| 追加（append） | `inject` | next-step | 否 | 作业完成（owner running）、引导转后台后的完成通知（Agent running）、子代理结算（父所在树正在拆除） |
+
+- 追加不开回合；它要么在运行中回合的下一步被认领，要么等下一次带唤醒的输入把它带进新回合的首步（SEM-TURN-017）。
+- 认领规则不变：首步取走 next-step 全部，再取 next-turn 一条（§4.1）。
+- `prompt` 只有 queue 与 steer 两种模式（§3.2）。追加只供宿主内部使用，团队通道不暴露。
+
+### 13.2 后台作业与子代理是回合的输入，不是回合的一部分
+
+回合从不等待子代理或作业结束（subagents.md §2）。它们的结果以 `subagent-settled` / `agent-message` / `tool-jobs` 来源的消息
+按 §13.1 的表回到父会话或 owner，再按 §5.3 与 §6 的规则认领、路由。Go 版的作业表与子代理运行表都在进程内，重启不恢复
+（SEM-SUB-011；subagents.md §5 第 3、4 条）；重启后能恢复的只有日志里的结算消息和 `inflight` 记录。
+
+### 13.3 事件处理顺序
+
+JS 版靠模块安装顺序与 `prepend` 决定同一事件的处理先后（README“模块安装顺序”，`rt/runtime.js:79`）。Go 版改成显式管线，
+同一会话的事件按追加顺序串行处理，每个事件 MUST 按 `MODULES` 的顺序依次经过：
+
+1. 来源记录（governance，prepend：回合来源，供执行策略与审批读取）；
+2. 回合跟踪与结束路由（turns，§5、§6）；
+3. 故障切换记录（failover，§8；其模型流拦截在模型调用路径上，先于其他流处理）；
+4. 私聊引导的阶段跟踪（steer，§4.4）；
+5. 收件箱行状态推进（inbox，inbox.md §4.5）；
+6. 重启恢复的 `inflight` 维护（resume，§11，读取第 2 步写下的触发源）；
+7. 推送、手机通知、执行历史、用量计量等观察者（不影响路由，可以异步）。
+
+投递路径同样固定为“先记 `inflight` 并落盘，再写账本，再送入收件箱”（§3.4）。
+
+### 13.4 `inflight` 的存放与导入
+
+- Go 版把 §11.1 的三类记录存在主库 `settings` 表名为 `inflight` 的文档里（导入器已按文件名把 `inflight.json` 放在那里，
+  `docs/go-rewrite/import.md`），结构不变：`{turns, queued, inputs}`。
+- 写入语义与 JS 一致：每次投递之前写入并**提交事务**后才送达；同一时刻只排一次写、取最新快照；只读宿主不写。
+- 首次启动时导入来的记录与 JS 宿主重启后的处理完全一样（SEM-RES-015）：冻结 JS 宿主停机时正在进行的回合、排队的投递和
+  停放的用户输入都会接续，且只接续一次。导入的会话最后一个回合若没有 `turn/end`，打开会话时先按 SEM-LOG-007 补齐，
+  补出的 `interrupted` 结束让 §6 第 6 步把它交给恢复流程。
+- e2e 用例 BOT-RESTART-RESUME 直接读写 JS 的 `inflight.json` 文件；Go 宿主的驱动要提供同等的读写入口
+  （`docs/go-rewrite/g2-e2e-map.md`）。
+
+### 13.5 回合号
+
+回合号来自日志：开回合时取日志中最后一个回合号加 1（SEM-TURN-018），不在内存里单独计数。`exchangeTurns`、`inflight.turns`、
+执行历史、`turn-process` 都以它为键，重启前后 MUST 一致。

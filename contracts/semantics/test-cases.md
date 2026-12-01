@@ -120,6 +120,20 @@ Go 版落地建议：`SEM-TURN-*`、`SEM-CANCEL-*` 的 [dsh] 行为在内置 Age
 - 出处：`shared/turn-outcome.js:5-11`。
 - 覆盖：缺口。
 
+**SEM-TURN-017 追加（inject）不唤醒**
+- 前置：A：Agent idle；B：回合运行中，第 1 步调用一个慢工具。
+- 动作：A、B 各 `inject` 一条 N；A 随后再 `followup` 一条 Q。
+- 预期：A：inject 后不开回合、无 `agent/status`；Q 唤醒的回合首步依次认领 N 与 Q（next-step 在前），两条 `user/message` 同在第 1 步。B：N 并入同一回合第 2 步，不开新回合。
+- 出处：`dsh/dsh-agent-loop/src/agent.ts:188-190`、`227-231`；`dsh/dsh-agent-loop/src/inbox.ts:106-110`。turns.md §3.1、§13.1。
+- 覆盖：缺口。
+
+**SEM-TURN-018 回合号从日志延续**
+- 前置：会话日志最后一个回合为 n（含以 `interrupted` 修复结束的回合），宿主重启。
+- 动作：再开一个回合。
+- 预期：`turn/start{turn:n+1}`；回合号不因重启归零或跳号，`exchangeTurns`、`inflight` 等按回合号引用的记录仍指向正确回合。
+- 出处：`dsh/dsh-agent-loop/src/index.ts:568-577`（`turnBoundaryOf(session).lastTurn`）；`agent.ts:340-342`。
+- 覆盖：部分：`e2e:BOT-USER-FOLLOWUP`（`followupTurn === delegatedTurn + 1`，未跨重启）。
+
 ## 2. 取消与中断（SEM-CANCEL）
 
 **SEM-CANCEL-001 dsh Stop 保留收件箱但不续跑**
@@ -386,6 +400,45 @@ Go 版落地建议：`SEM-TURN-*`、`SEM-CANCEL-*` 的 [dsh] 行为在内置 Age
 - 出处：`core/failover.js:44-70`。
 - 覆盖：部分：`e2e:BOT-FAILOVER-SECTIONS`。
 
+SEM-FAIL-008 至 013 把 `failoverReason` 逐类展开（turns.md §8.3）。每条的输入是一个失败 `{code, status?, message}`，
+预期是触发类别或“不切换”。Go 版在 `internal/turns` 以同一张表实现并测试。
+
+**SEM-FAIL-008 timeout 触发**
+- 动作：分类 `TIMEOUT`、`ETIMEDOUT`、`HTTP_408`、`HTTP_504`；`status:408`、`status:504`（码为 `HTTP_408`/`HTTP_504` 以外的未知码）；`UNKNOWN`/`LOCAL_AGENT_ERROR`/`TRANSPORT` 带 “timed out”“timeout”“deadline exceeded” 文案；故障切换自己的截止时间失败 `{code:'TIMEOUT', message:'The configured Agent response deadline expired.'}`。
+- 预期：全部为 timeout。`SERVER` 带 “timed out” 文案仍为 network（文案只在三种通用码上生效）。
+- 出处：`core/failover.js:16`、`26`、`33`、`39`。
+- 覆盖：缺口。
+
+**SEM-FAIL-009 authentication 触发**
+- 动作：分类 `AUTH`、`MISSING_CREDENTIAL`、`INVALID_CREDENTIAL`、`ACCOUNT_SIGN_IN_REQUIRED`、`ACCOUNT_SIGNED_OUT`、`ACCOUNT_TOKEN_INVALID`、`LOCAL_AGENT_SIGNIN`、`HTTP_401`、`HTTP_403`；未知码带 `status:401`/`403`；`LOCAL_AGENT_ERROR` 带 “Failed to authenticate”“Please run claude login”“token expired”“session has expired” 文案。
+- 预期：全部为 authentication。`AUTH` 带 `status:403` 且正文是内容审计（“content policy”“内容审计”）→ 归一化为 `CONTENT_POLICY`，不切换。
+- 出处：`core/failover.js:17`、`34-35`、`38`；`src/drivers/external/agent-errors.js:6`（`SIGN_IN_TEXT`）；`core/turns.js:41-54`（`turnFailure`）。
+- 覆盖：缺口。
+
+**SEM-FAIL-010 quota 触发**
+- 动作：分类 `QUOTA`、`RATE_LIMIT`、`ACCOUNT_QUOTA`、`LOCAL_AGENT_QUOTA`、`HTTP_429`；未知码带 `status:429`。
+- 预期：全部为 quota。
+- 出处：`core/failover.js:18`、`39`。
+- 覆盖：缺口。
+
+**SEM-FAIL-011 network 触发**
+- 动作：分类 `TRANSPORT`、`SERVER`、`STREAM_CLOSED`、`MALFORMED_RESPONSE`、`EMPTY_RESPONSE`、`INVALID_RESPONSE`、`PI_AI_ERROR`、`ECONNRESET`、`ECONNREFUSED`、`EAI_AGAIN`、`ENETUNREACH`；`HTTP_500`、`HTTP_502`、`HTTP_599`；未知码带 `status:500`/`503`；故障切换自己的“流没有结果就结束”失败 `{code:'STREAM_CLOSED'}`。
+- 预期：全部为 network。`status:504` 为 timeout（状态判断里 408/504 先于 5xx）。
+- 出处：`core/failover.js:19`、`27`、`40-41`。
+- 覆盖：缺口。
+
+**SEM-FAIL-012 agent 触发**
+- 动作：分类 `LOCAL_AGENT_MISSING`、`LOCAL_AGENT_EXIT`、`LOCAL_AGENT_ERROR`、`NO_ADAPTER`、`REGISTRATION_DISPOSED`、`UNKNOWN_MODEL`、`HOSTED_ENGINE_ROUTE`。
+- 预期：全部为 agent；但 `LOCAL_AGENT_ERROR` 带超时文案为 timeout、带登录文案为 authentication（文案判断先于码表）。
+- 出处：`core/failover.js:20`、`33-36`。
+- 覆盖：缺口。
+
+**SEM-FAIL-013 不切换与判定顺序**
+- 动作：分类 `ABORTED`、`CONTENT_POLICY`、`CONTENT_REFUSED`；任意码但原始 message 含 “content policy/violation/filter”“内容审计”“内容安全”；`INVALID_REQUEST`、`CONTEXT_WINDOW_EXCEEDED`、`UNKNOWN`（无文案）、`HTTP_404`、无码无状态；`AUTH` 的 message 带 “timed out”。
+- 预期：前两组不切换（即使 status 是 429/5xx）；第三组不切换；最后一项为 authentication（`turnFailure` 清空 AUTH 的 message，文案判断不生效）。判定顺序 MUST 为：排除 → 超时文案 → 登录文案 → 码表（五类互不相交）→ 401/403 → 429 → 408/504 → 5xx 与 `HTTP_5xx`。
+- 出处：`core/failover.js:30-42`；`core/turns.js:41-54`。
+- 覆盖：缺口。
+
 ## 5. 工作树（SEM-WORK）
 
 **SEM-WORK-001 读到才算结束等待**
@@ -542,6 +595,13 @@ Go 版落地建议：`SEM-TURN-*`、`SEM-CANCEL-*` 的 [dsh] 行为在内置 Age
 - 预期：恢复抛错并 5 s 后重试；收件箱行保持 `ENGINE_RECEIPT_UNKNOWN`。
 - 出处：`core/resume.js:29-39`、`654-655`；`core/inbox.js:413-416`。
 - 覆盖：覆盖：`team-runtime/delivery-history.test.js`（两个用例）。
+
+**SEM-RES-015 导入的 inflight 在 Go 首次启动时接续**
+- 前置：冻结 JS 宿主停在一个运行中回合（`inflight.json` 有 `turns[sid]`、一条 `queued` 投递和一条 `inputs` 用户输入），`godbot migrate` 把它导入 `settings` 的 `inflight` 文档。
+- 动作：Go 宿主首次启动。
+- 预期：按 §11 的规则处理导入的记录，与 JS 宿主重启后一致：中断回合以 role=resume 续跑一次，停放的用户输入在续跑之后各运行一次，已在日志中出现的投递不重发；处理完成后 `inflight` 文档清空对应会话；重复启动不再续跑（续跑的 `resumeOf` 幂等）。
+- 出处：turns.md §11、§13.4；`internal/store/schema/0001_core.sql`（`settings` 表）。
+- 覆盖：缺口。
 
 ## 8. Bot 收件箱（SEM-INBOX）
 
@@ -735,6 +795,26 @@ Go 版落地建议：`SEM-TURN-*`、`SEM-CANCEL-*` 的 [dsh] 行为在内置 Age
 - 前置：bash `run_in_background` 作业；owner idle / running 两种情形。
 - 预期：idle → followup 开新回合；running → inject 并入下一步；`job_kill` 杀掉的不通知。
 - 出处：`dsh/dsh-tool-jobs/src/index.ts:358-410`。
+- 覆盖：缺口。
+
+**SEM-SUB-009 后台作业的编号与上限**
+- 前置：同一 owner 已有 10 个运行中作业。
+- 动作：再以 `run_in_background:true` 启动一个；结束其中一个后重试。
+- 预期：第 11 个工具结果失败，码 `JOB_LIMIT_REACHED`，不注册作业；空出名额后成功，返回 `{kind:'background', jobId, cwd}`，`jobId` 形如 `<kind>-<16 位十六进制>`；日志依次出现 `job/registered` 与结束时的 `job/settled`。
+- 出处：`dsh/dsh-jobs-local/src/index.ts:33-34`、`230-243`；`dsh/dsh-tool-jobs/src/index.ts:84-88`；`dsh/dsh-jobs/src/types.ts:53-66`。subagents.md §2。
+- 覆盖：缺口。
+
+**SEM-SUB-010 前台命令超时转后台、被中止则结束**
+- 前置：前台 bash 调用。
+- 动作：A：命令超过前台超时仍在运行；B：命令运行中回合被取消。
+- 预期：A：工具结果为 `{kind:'promoted', cwd, jobId, timeoutMs, output}`，本步结束，命令以作业身份继续，完成时按 SEM-SUB-008 通知。B：作业被结束，工具结果标 `ABORTED`，不发完成通知。
+- 出处：`dsh/dsh-tool-bash/src/index.ts:318-370`、`522-548`。subagents.md §2。
+- 覆盖：部分：`e2e:BACKGROUND-REPLY`（本机 CLI 的后台任务，不是 dsh 作业）。
+
+**SEM-SUB-011 重启不恢复作业**
+- 前置：作业运行中（日志有 `job/registered`、无 `job/settled`），宿主重启。
+- 预期：新进程的作业表为空；该作业不出现在 `job_list` 与团队状态的后台工作里，不补发完成通知，也不在日志里补写 `job/settled`（按现状，见 subagents.md §5 第 3 条）。Agent 被释放时其运行中作业以 teardown 结束且不通知。
+- 出处：`dsh/dsh-jobs/src/index.ts:6-8`；`dsh/dsh-jobs-local/src/index.ts:651-725`。
 - 覆盖：缺口。
 
 ## 11. 审批（SEM-APR）
@@ -946,22 +1026,84 @@ Go 版落地建议：`SEM-TURN-*`、`SEM-CANCEL-*` 的 [dsh] 行为在内置 Age
 - 出处：`core/parts.js:1497-1503`、`1522-1526`。
 - 覆盖：缺口。
 
+## 13. 会话日志写路径与投影（SEM-LOG）
+
+P2 第 1 步“会话事件库写路径”的规则，见 [session-log.md](session-log.md)。dsh 是事件的唯一写入者时这些规则由 dsh-session 保证；
+Go 版自己写日志，MUST 自己保证。
+
+**SEM-LOG-001 seq 从 0 起连续**
+- 前置：新会话；另一情形为导入的会话，最后一条事件 seq 为 n。
+- 动作：追加事件。
+- 预期：新会话第一条事件 seq 为 0，之后每条加 1，无空洞、无重复；导入的会话从 n+1 继续。`time` 为追加时刻（毫秒）。并发追加同一会话时 seq 仍连续，失败的追加不占号。
+- 出处：`dsh/dsh-session/src/index.ts:868`（`seq = log.length`）；`internal/session/v4log/v4log.go:296`（读取时拒绝倒退的 seq）。
+- 覆盖：缺口。
+
+**SEM-LOG-002 surface 标记**
+- 动作：追加 `user/message` 不带 `surfaceOp`；`turn/start` 带 `surfaceOp:'append'`；`tool/call` 带 `sourceEventSeqs`；未知类型带 `ignorable:true` 及任意 `surfaceOp`。
+- 预期：前三者拒绝追加；最后一条接受且原样保存。`system/message`、`developer/message`、`user/message`、`assistant/message`、`tool/result` 五类 MUST 带 `surfaceOp`，其他已知类型 MUST NOT 带 `surfaceOp` 或 `sourceEventSeqs`。
+- 出处：`dsh/dsh-session/src/surface.ts:50-70`、`302-330`。
+- 覆盖：缺口。
+
+**SEM-LOG-003 替换（replace）的校验**
+- 动作：追加 `surfaceOp:{op:'replace', startSeq, endSeq}`，分别让 startSeq 不在当前 surface 里、endSeq ≥ 本条 seq、多一个键、`sourceEventSeqs` 为空/重复/引用当前或之后的 seq/漏掉一个被遮蔽的节点；`assistant/message` 带 `sourceEventSeqs`。
+- 预期：全部拒绝；合法的替换接受。
+- 出处：`dsh/dsh-session/src/surface.ts:290-300`、`332-372`、`400-420`。compaction.md §2。
+- 覆盖：缺口。
+
+**SEM-LOG-004 模型视图投影**
+- 前置：日志含两轮对话、一次带 replace 的压缩检查点、一条 `assistant/attempt`、空内容的 `assistant/message`。
+- 动作：投影模型可见的消息序列。
+- 预期：按 surface 节点顺序；被替换的区间只剩检查点消息，其后的原文保留；`assistant/attempt`、回合与步骤边界、空内容的 system / developer / assistant 消息不产生消息；旧事件仍在日志中。工具结果按 `tool/result.data.message` 投影，`user/message` 的 data 本身就是消息。
+- 出处：`dsh/dsh-session/src/surface.ts:110-140`、`575-578`；`dsh/dsh-session/src/types.ts:290-320`；compaction.md §2。
+- 覆盖：缺口。
+
+**SEM-LOG-005 对话视图只取 append 来源**
+- 前置：同上。
+- 预期：给人看的对话（`chat`、`earlier`）由 `surfaceOp:'append'` 的事件构成；替换产生的副本只进模型视图，压缩不会让用户看过的对话消失。
+- 出处：`dsh/dsh-session/src/surface.ts:80-93`。
+- 覆盖：部分：P1 的 `internal/team` 读路径（`chatItems`）在导入日志上已与冻结 JS 对照一致，但没有单独断言替换副本被排除。
+
+**SEM-LOG-006 未知事件类型**
+- 前置：导入的日志含一条不在已知类型表里的事件。
+- 预期：带 `ignorable:true` → 原样保留、投影时跳过；不带 → 该会话不可解释，投影报错而不是静默跳过。Go 版自己新增的事件类型 MUST 带 `ignorable:true` 写入，或先登记进已知类型表。
+- 出处：`dsh/dsh-session/src/known-event-types.ts:1-20`；`dsh/dsh-session/src/surface.ts:304-306`。
+- 覆盖：缺口。
+
+**SEM-LOG-007 打开会话时补齐被打断的回合**
+- 前置：会话最后一个回合没有 `turn/end`（宿主崩溃或被 SIGKILL；导入的 JS 会话也可能如此），其中一个工具已有 `tool/call`、另一个只出现在 `assistant/message` 的调用块里。
+- 动作：打开会话。
+- 预期：先追加缺的 `tool/result`（已开始的：错误码 `TOOL_OUTCOME_UNKNOWN`，`sourceEventSeqs:[callSeq]`；未开始的：`TOOL_NOT_STARTED`；均 `isError:true`），再追加 `step/end` 与 `turn/end{reason:{kind:'interrupted'}}`，同一批写入；回合结果归一化为 `interrupted/host-interrupted`，交给重启恢复（turns.md §11）。已完整结束的会话不追加任何事件。
+- 出处：`dsh/dsh-agent-loop/src/index.ts:796-804`；`dsh/dsh-session/src/repair.ts:120-195`；turns.md §2.3、§4.3。
+- 覆盖：缺口。
+
+**SEM-LOG-008 Go 写入的事件与导入的事件读法相同**
+- 前置：用 Go 写路径追加一段与某个导入会话逐条相同（seq、time 除外）的事件。
+- 动作：经 `chat`、`earlier`、`turn-process`、`chat-tool` 读取两个会话。
+- 预期：两者读数在规范化 seq 与时间后一致；`session_events.line` 保持 dsh v4 的行格式 `{"type","seq","time","data",…}`，可选键 `surfaceOp`、`sourceEventSeqs`、`ignorable` 只在有值时出现。
+- 出处：`internal/store/read.go`（`Events`）；`internal/team/session.go`（`chatItems`）；`internal/store/schema/0001_core.sql`（`session_events`）。
+- 覆盖：缺口。
+
 ## 统计
 
 | 区域 | 用例数 | 覆盖 | 部分 | 缺口 |
 |---|---|---|---|---|
-| SEM-TURN | 16 | 0 | 3 | 13 |
+| SEM-TURN | 18 | 0 | 4 | 14 |
 | SEM-CANCEL | 10 | 1 | 1 | 8 |
 | SEM-ROUTE | 23 | 0 | 7 | 16 |
-| SEM-FAIL | 7 | 0 | 3 | 4 |
+| SEM-FAIL | 13 | 0 | 3 | 10 |
 | SEM-WORK | 4 | 0 | 1 | 3 |
 | SEM-REQ | 6 | 1 | 0 | 5 |
-| SEM-RES | 14 | 6 | 1 | 7 |
+| SEM-RES | 15 | 6 | 1 | 8 |
 | SEM-INBOX | 16 | 9 | 4 | 3 |
 | SEM-ROOM | 6 | 0 | 1 | 5 |
-| SEM-SUB | 8 | 3 | 0 | 5 |
+| SEM-SUB | 11 | 3 | 1 | 7 |
 | SEM-APR | 11 | 1 | 2 | 8 |
 | SEM-CMP | 22 | 3 | 4 | 15 |
-| **合计** | **143** | **24** | **27** | **92** |
+| SEM-LOG | 8 | 0 | 1 | 7 |
+| **合计** | **163** | **24** | **30** | **109** |
 
 缺口最集中的地方：dsh 循环本身（Go 版要自写，必须先补单元测试）、回合结束路由的分支（重试、joined/later、失败与停止通知）、换段的失败路径、审批竞答与取消。
+
+P2 准备（`go-p2-prep`）补了 20 条：SEM-TURN-017、018，SEM-FAIL-008 至 013（五类触发逐类展开），SEM-RES-015，SEM-SUB-009 至 011，以及 SEM-LOG 全部 8 条。
+每条用例由哪个 Go 包实现、在哪一步实现，登记在 `internal/semspec`；`go test ./internal/semspec` 核对本文件与登记表一致，
+也核对上表的计数。见 [docs/go-rewrite/turns.md](../../docs/go-rewrite/turns.md)。

@@ -8,6 +8,11 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
 /tmp/godbot-dev --version
 ```
 
+## P2：Agent 运行时与模型网关
+
+- [turns.md](turns.md)：回合与收件箱语义的 Go 实现指引——规格在 `contracts/semantics/`，用例由哪个包负责、怎么登记与跳过、现在做到哪里。
+- [g2-e2e-map.md](g2-e2e-map.md)：门槛 G2 要求的冻结 e2e 用例到 Go 测试入口的映射，含假模型的会话请求头和模型请求的语义对照。
+
 ## 登记 JS 行为变化
 
 `parity.json` 记录自基线以后合入的 JS 变更。每条记录填写契约、运行行为、数据格式的影响以及负责对齐的 Go 阶段和任务。对于无影响的字段填明原因。运行下面的命令列出提交、变更指纹和登记状态。

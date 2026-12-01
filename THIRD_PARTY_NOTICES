@@ -69,3 +69,10 @@ DeepSeek Harness history projections
 The standalone Go host adapts read projections from
 @deepseek-ai/dsh-session-stats and @deepseek-ai/dsh-token-meter 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
+DeepSeek Harness model gateway and session log
+The standalone Go host adapts the model request and stream types of
+@deepseek-ai/dsh-llm, the Messages-wire stream translation and provider error
+classification of @deepseek-ai/dsh-llm-deepseek, and the session event vocabulary
+and surface rules of @deepseek-ai/dsh-session, all 0.2.2-rc.5.
+Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.

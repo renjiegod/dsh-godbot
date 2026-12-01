@@ -1,0 +1,77 @@
+# 回合与收件箱语义：Go 实现指引（P2）
+
+回合、收件箱、引导、子代理、中断、压缩与审批的语义规格是 P0.5 写的 [`contracts/semantics/`](../../contracts/semantics/README.md)，
+以冻结 JS 0.2.71（`29dc3dd`）和 dsh 0.2.2-rc.5 为准，每条规范性陈述带源码出处。本文不重复规格，只说明 Go 版怎么按它实现、
+用例由哪个包负责、现在做到哪里。G2 的 e2e 入口见 [g2-e2e-map.md](g2-e2e-map.md)。
+
+## 1. P2 准备补了什么
+
+P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补写：
+
+| 补写 | 位置 | 用例 |
+|---|---|---|
+| 五类故障切换触发的判定顺序、每类的码、状态与文案，以及码的来源 | turns.md §8.3 | SEM-FAIL-008 至 013 |
+| 排队、引导、追加三种输入与 dsh 原语的对应；追加不唤醒 | turns.md §13.1 | SEM-TURN-017 |
+| 后台作业与子代理是回合的输入；作业的编号、上限、转后台、重启不恢复 | turns.md §13.2；subagents.md §2 | SEM-SUB-009 至 011 |
+| 去掉 dsh 后的事件处理顺序（显式管线） | turns.md §13.3 | — |
+| `inflight` 存进主库、导入的记录在首次启动时接续 | turns.md §13.4 | SEM-RES-015 |
+| 回合号来自日志 | turns.md §13.5 | SEM-TURN-018 |
+| 会话日志写路径：编号、surface 标记与替换、两种投影、未知事件、被打断回合的补齐、与导入日志读法相同 | [session-log.md](../../contracts/semantics/session-log.md) | SEM-LOG-001 至 008 |
+
+合计 163 条用例：24 条已有 JS 测试覆盖，30 条部分覆盖，109 条缺口（统计表在 test-cases.md 末尾，由测试核对）。
+
+## 2. 任务清单上的语义在哪里
+
+| 语义 | 规格 | 用例 |
+|---|---|---|
+| 排队（queue） | turns.md §3.1–§3.3、§4.1、§13.1 | SEM-TURN-002、012、013 |
+| 引导（steer） | turns.md §3.2、§4.1、§4.4、§13.1 | SEM-TURN-003、004、014，SEM-CANCEL-008 至 010 |
+| 追加（append / inject） | turns.md §3.1、§13.1 | SEM-TURN-017 |
+| 取消 | turns.md §4.3、§4.4 | SEM-CANCEL-001 至 007 |
+| 回合结束路由 | turns.md §6、§7 | SEM-ROUTE-001 至 023 |
+| 子代理 | subagents.md §1、§3 | SEM-SUB-001 至 005 |
+| 后台作业 | subagents.md §2、§4；turns.md §13.2 | SEM-SUB-006 至 011 |
+| `inflight` 恢复 | turns.md §11、§13.4；session-log.md §6 | SEM-RES-001 至 015，SEM-LOG-007 |
+| 五类故障切换触发 | turns.md §8.3 | SEM-FAIL-001、008 至 013 |
+| 换备用 Agent / 备用 Bot | turns.md §8.1、§8.2 | SEM-FAIL-002 至 007 |
+| Bot 收件箱与群聊投递 | inbox.md | SEM-INBOX-*、SEM-ROOM-* |
+| 审批 | approvals.md | SEM-APR-* |
+| 压缩与换段 | compaction.md | SEM-CMP-* |
+
+## 3. 包分工
+
+| 包 | 负责 | 现状 |
+|---|---|---|
+| `internal/session` | 会话事件库：追加（编号、校验、批量原子）、打开时补齐被打断的回合、模型视图与对话视图的投影、回合号 | 类型、事件词表、`SurfaceOp` 编解码已实现；`Store`、`Validate`、`Repair`、`State`、`ModelView`、`Transcript` 返回 `ErrNotImplemented` |
+| `internal/turns` | 回合引擎：每个会话的收件箱（排队、引导、追加）、回合生命周期与取消、结束路由、故障切换、请求去重、`inflight` 恢复。模型 Bot 与 CLI Bot 共用 | `FailoverTrigger`（五类触发）已实现并通过 SEM-FAIL-001、008 至 013；`Engine`、`OutcomeOf`、`RestartInterrupted` 返回 `ErrNotImplemented` |
+| `internal/agent` | 内置 Agent 循环：一步之内的请求装配、模型调用、工具执行与结果提交；系统提示词；压缩与换段 | 未建（P2.3） |
+| `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量 | Anthropic Messages 客户端可用（对 `test/e2e/model.mjs` 验证）；OpenAI Chat、OpenAI Responses、DeepSeek 返回 `ErrNotImplemented` |
+| `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | 未建（P2.5） |
+| `internal/team` | P1 的只读团队服务；P2.6 起承担写端点，P4 起承担群聊 | 已有（P1） |
+| `internal/cli` | 本机 CLI 驱动 | 未建（P3） |
+
+依赖方向：`llm` ← `session` ← `turns` ← `agent`、`cli`；`tools` 由 `agent` 调用；`team` 与 `httpapi` 调 `turns`。
+
+P1 的 `internal/team` 有一份读路径用的 `turnOutcome`（`session.go`）。P2.2 实现 `turns.OutcomeOf` 时把它移过去，`team` 改为调用它，不留两份。
+
+## 4. 用例登记与测试约定
+
+- 每条 SEM 用例在 `internal/semspec/cases.go` 登记归属包和步骤：P2.1–P2.7 是 P2 的七步，P3 是 CLI 驱动，P4 是团队协作。
+  当前分布：`internal/session` 8（P2.1）；`internal/turns` 66（P2.2）+ 33（P4）；`internal/agent` 27（P2.3）；`internal/tools` 12（P2.5）+ 1（P4）；
+  `internal/team` 1（P2.6）+ 7（P4）；`internal/cli` 8（P3）。
+- 归属包的测试调用 `semspec.Run(t, "<包>", impl)`：`impl` 里有的用例运行，其余跳过并写明“pending <步骤>: <编号> <标题>”。
+  归属包还没建时，由 `internal/semspec` 的 `TestOwnersRunTheirCases` 代为列出并跳过。所以 `go test -v ./...` 能看到全部 163 条。
+- `GODBOT_SEM_PENDING=1` 让待实现的用例失败而不是跳过，用来列出缺口；未实现的函数和方法都返回 `ErrNotImplemented`，
+  错误信息写明函数名、步骤和用例编号，不会返回零值冒充成功。
+- `go test ./internal/semspec` 核对：登记表与 test-cases.md 的编号、顺序、标题一致；归属包和步骤合法；统计表与文件内容相符；
+  已存在的归属包确实调用了 `semspec.Run`。
+- 新增用例：先写进 test-cases.md（含前置、动作、预期、出处、覆盖），更新统计表，再在 `cases.go` 加一行，最后在归属包的
+  `impl` 里实现。
+
+## 5. 现在能跑什么
+
+```sh
+go test -race -count=1 ./internal/llm ./internal/turns ./internal/session ./internal/semspec ./internal/app
+GODBOT_SEM_PENDING=1 go test ./internal/turns     # 列出回合引擎还缺的用例
+go test -run TestProtocolConformanceWithFixtureModel -v ./internal/llm   # 需要 Node 24
+```
