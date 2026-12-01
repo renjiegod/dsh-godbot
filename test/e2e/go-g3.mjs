@@ -19,10 +19,9 @@ export const g3Cases = {
   },
   E1: {
     file: 'cases/E1.mjs', scope: 'full', frozen: 'cases/E1.mjs', model: 'none',
-    modelReason: 'the recorded model session is the DSH member reading the tickets MCP connector (P4)',
+    modelReason: 'the recorded model session of the DSH member goes on into the delegations (P4)',
     rest: [
-      'E1.mjs:10 (first stop) ticketEnvironment → tickets.mjs:84 connector-add: the MCP connector client is P4',
-      'E1.mjs:51-260 Codex delegates through message_bot and the exchange view (P4 Bot inbox)',
+      'E1.mjs:59 → E1.mjs:152 (first stop) Codex delegates through message_bot and the exchange view (P4 Bot inbox); the tickets MCP connector part (E1.mjs:10-58) runs (P6)',
     ],
   },
   'DELEGATED-TOOL-DETAILS': {
@@ -44,12 +43,12 @@ export const g3Cases = {
   'L-CLAUDE': {
     file: 'live-connectors.mjs', scope: 'full', frozen: 'live-connectors.mjs', model: 'none', live: true,
     modelReason: 'a live case: the real CLI calls its own model',
-    rest: ['live-connectors.mjs:19 (first stop) connector-add: the MCP connector client is P4'],
+    rest: ['not run on the Go host: needs the user\'s signed-in Claude Code; its connector stage uses the path E1 runs (P6)'],
   },
   'L-CODEX': {
     file: 'live-connectors.mjs', scope: 'full', frozen: 'live-connectors.mjs', model: 'none', live: true,
     modelReason: 'a live case: the real CLI calls its own model',
-    rest: ['live-connectors.mjs:19 (first stop) connector-add: the MCP connector client is P4'],
+    rest: ['not run on the Go host: needs the user\'s signed-in Codex; its connector stage uses the path E1 runs (P6)'],
   },
 }
 

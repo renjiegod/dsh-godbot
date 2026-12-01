@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/connectors"
 )
 
 // Todo is one todo_write item.
@@ -171,7 +172,8 @@ func (s *Set) resourceTool(connector Connector) body {
 		if err != nil {
 			return agent.ToolResult{}, err
 		}
-		out := agent.ToolResult{Content: textBlocks(string(result))}
+		// dsh-mcp-resources renderResourceResult: the server named, binary blobs described.
+		out := agent.ToolResult{Content: textBlocks(connectors.ResourceText(args.Server, result))}
 		if json.Valid(result) {
 			out.Meta = result
 		}

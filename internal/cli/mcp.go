@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -191,7 +192,12 @@ func (s *TeamServer) answer(m mcpMessage) any {
 			if len(schema.Parameters) > 0 {
 				var decoded any
 				if json.Unmarshal(schema.Parameters, &decoded) == nil {
-					parameters = FlattenSchema(decoded)
+					parameters = decoded
+					// A connector tool's schema comes already expanded for the CLI
+					// (connectors.BridgeSchema); flattening would drop what it keeps.
+					if !strings.HasPrefix(schema.Name, "mcp__") {
+						parameters = FlattenSchema(decoded)
+					}
 				}
 			}
 			tools = append(tools, map[string]any{"name": schema.Name, "description": schema.Description, "inputSchema": parameters})

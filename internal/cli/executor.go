@@ -64,6 +64,12 @@ type ExecutorConfig struct {
 	// Tools are the session's tools; the team server offers those TeamTool names.
 	Tools    agent.Toolset
 	TeamTool func(name string) bool
+	// Bridge is the schema the team server lists a tool with (a connector tool's
+	// expanded input schema); false leaves the tool out (one the CLI transport
+	// cannot express). Nil lists every TeamTool as it is.
+	Bridge func(schema llm.ToolSchema) (llm.ToolSchema, bool)
+	// Listed sees the tools a CLI's tools/list was answered with.
+	Listed func(sessionID string, names []string)
 	// Background opens a turn of its own for what a CLI said by itself
 	// (deliverBackground); false when the session cannot show one.
 	Background func(sessionID, nativeTurnID string) bool
@@ -507,7 +513,17 @@ func (x *Executor) server(sessionID string) (*TeamServer, error) {
 	if s := x.servers[sessionID]; s != nil {
 		return s, nil
 	}
-	s, err := StartTeamServer(func() []llm.ToolSchema { return x.teamTools(sessionID) },
+	s, err := StartTeamServer(func() []llm.ToolSchema {
+		list := x.teamTools(sessionID)
+		if x.cfg.Listed != nil {
+			names := make([]string, 0, len(list))
+			for _, schema := range list {
+				names = append(names, schema.Name)
+			}
+			x.cfg.Listed(sessionID, names)
+		}
+		return list
+	},
 		func(ctx context.Context, call TeamCall) TeamResult { return x.teamCall(ctx, sessionID, call) })
 	if err != nil {
 		return nil, err
@@ -527,9 +543,16 @@ func (x *Executor) teamTools(sessionID string) []llm.ToolSchema {
 	var out []llm.ToolSchema
 	for _, tool := range tools {
 		schema := tool.Definition()
-		if x.cfg.TeamTool == nil || x.cfg.TeamTool(schema.Name) {
-			out = append(out, schema)
+		if x.cfg.TeamTool != nil && !x.cfg.TeamTool(schema.Name) {
+			continue
 		}
+		if x.cfg.Bridge != nil {
+			var ok bool
+			if schema, ok = x.cfg.Bridge(schema); !ok {
+				continue
+			}
+		}
+		out = append(out, schema)
 	}
 	return out
 }

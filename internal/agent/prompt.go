@@ -139,8 +139,8 @@ func BotPrompt(p Persona) string {
 }
 
 // systemPrompt renders a session's whole system prompt, sections in dsh's order:
-// harness identity, the Bot section (order 640), its memory (645), then the
-// runtime facts.
+// harness identity, the Bot section (order 640), its memory (645), the MCP
+// servers (3100), then the runtime facts.
 func (x *Executor) systemPrompt(sessionID string) string {
 	sections := []string{HarnessIdentity}
 	var cwd string
@@ -149,6 +149,11 @@ func (x *Executor) systemPrompt(sessionID string) string {
 			sections = append(sections, BotPrompt(persona))
 			if memory := strings.TrimSpace(p.Memory(sessionID)); memory != "" && !persona.Relay {
 				sections = append(sections, memory)
+			}
+		}
+		if mcp, ok := p.(MCPPrompts); ok {
+			if section := strings.TrimSpace(mcp.MCPServers(sessionID)); section != "" {
+				sections = append(sections, section)
 			}
 		}
 		cwd = p.Cwd(sessionID)

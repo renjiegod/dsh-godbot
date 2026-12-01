@@ -79,6 +79,10 @@ func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) 
 		if request == nil {
 			return team.Reply{}, false
 		}
+		if str(request["action"]) == "connector.tools" {
+			value, err := r.connectors.toolsView(ctx, str(request["botId"]), str(request["sessionId"]))
+			return reply(value, err), true
+		}
 		value, handled, err := r.local.dispatch(ctx, request)
 		if !handled {
 			return team.Reply{}, false

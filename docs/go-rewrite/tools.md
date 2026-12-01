@@ -49,7 +49,7 @@ Go 不实现的 dsh 内置：`subagent_fork`、`list_agents`、`wait_agent`、`s
 3. 结果的每个字段（内容、`meta`、错误信息、附加上下文）去掉已存密钥的值。
 
 宿主负责的效果经接口交出去：团队工具与浏览器工具经 `Team.RunTeamTool(ctx, agent.ToolCall)`；`web_search`、`ask_user_question`、
-`schedule_*`、目标工具、`skill`、`plugin_manager`、`present` 经 `Service`；MCP 连接器经 `Connectors`。没接上的照样出现在工具列表里
+`schedule_*`、目标工具、`skill`、`plugin_manager`、`present` 经 `Service`；MCP 连接器经 `Connectors`（宿主实现见 [connectors.md](connectors.md)）。没接上的照样出现在工具列表里
 （名字要与 golden 一致），调用时以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
 
 ## 3. 审批

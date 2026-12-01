@@ -93,7 +93,7 @@ max-tokens 时不执行该步工具、取消时的 `ABORTED` / `ABORTED_BEFORE_D
 
 | 冻结用例 | G2 范围 | 其余依赖 |
 |---|---|---|
-| E4 | 模型路由的评审 Bot 调 `mcp__tickets__write` → 审批卡片 → `approval-answer allow` → 恰好一次上游写入；拒绝时零次 | 自动化 CLI `run/wait/export`、任务评审（P4）；MCP 连接器客户端 |
+| E4 | 模型路由的评审 Bot 调 `mcp__tickets__write` → 审批卡片 → `approval-answer allow` → 恰好一次上游写入；拒绝时零次 | 自动化 CLI `run/wait/export`、任务评审（P4）。MCP 连接器已在 P6 接上，冻结文件停在 `E4.mjs:16` 打开任务看板 |
 
 - JS 用例用 dsh 插件 `test/e2e/fixtures/ticket-policy.mjs`（`tools/pre-execute` 对该工具返回 `ask`）注入审批。Go 宿主没有插件，
   用测试接缝“审批策略文件”（仅 `GODBOT_TEST=1`）表达同样的规则；Go 驱动把 `installTicketPolicy` 翻译成写这个文件。P2.5 已实现

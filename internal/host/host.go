@@ -27,6 +27,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/tools"
@@ -58,6 +59,12 @@ type Config struct {
 	WorkDir string
 	// UserHome is the user's home folder, hidden in diagnostics.
 	UserHome string
+	// Vault keeps the values of team secrets the host writes (connector
+	// credentials); nil uses the Keys' vault when Keys is VaultKeys.
+	Vault *secrets.Vault
+	// ConnectorHTTP sends the connectors' requests (MCP servers, OAuth); nil
+	// uses connectors.NewHTTPClient (tests reach loopback fakes).
+	ConnectorHTTP *http.Client
 
 	Now   func() time.Time
 	NewID func() string
@@ -86,6 +93,9 @@ type Runtime struct {
 	local   *localAgents
 	history *execHistory
 	natives nativeCache
+	// connectors mounts the MCP connectors (P6).
+	connectors  *connectorHub
+	secretStore secretCache
 
 	mu      sync.Mutex
 	st      *teamState
@@ -122,6 +132,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	if cfg.LookupEnv == nil {
 		cfg.LookupEnv = os.LookupEnv
 	}
+	if keys, ok := cfg.Keys.(VaultKeys); ok && cfg.Vault == nil {
+		cfg.Vault = keys.Vault
+	}
 	st, err := loadState(ctx, cfg.Home)
 	if err != nil {
 		return nil, fmt.Errorf("load the team: %w", err)
@@ -132,6 +145,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.files = session.NewAttachments(cfg.Home)
 	r.memory = &memoryStore{r: r}
 	r.toolApprovals = r.newApprovals()
+	r.connectors = newConnectorHub(r)
 	r.models = &gatewaySwitch{}
 	if err := r.reloadModels(ctx); err != nil {
 		return nil, err
@@ -143,8 +157,11 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		r.set = r.newToolSet()
 		r.tools = r.set
 		// Stored secret values leave every model request (secrets.js llm/stream).
-		models = tools.RedactModels{Models: r.models, Secrets: tools.EntrySecrets{Entries: r.secretEntries, BotOf: r.botOfSession}}
+		models = tools.RedactModels{Models: r.models, Secrets: hostSecrets{r}}
 	}
+	// A Bot's own model round shows which connector tools it was offered
+	// (connector-tools.js llm/stream).
+	models = observedModels{models: models, connectors: r.connectors}
 	// A turn that fails over to a local agent route reaches its CLI through the
 	// local agents' executor; every other route goes to the model gateway.
 	viaLocal := &localModels{models: models}
@@ -198,6 +215,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	r.loop.Start()
 	go r.local.scan()
+	r.connectors.start()
 	return nil
 }
 
@@ -213,6 +231,7 @@ func (r *Runtime) Close() {
 	r.mu.Unlock()
 	r.engine.Close()
 	r.local.close()
+	r.connectors.close()
 	if r.set != nil {
 		r.set.Jobs().Close()
 	}

@@ -143,6 +143,13 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 still runs the G2 parts; --suite g3, or a single --case, runs the frozen files of E1, AGENT-MODEL-OPTIONS, LOCAL-SIGNIN, BOT-RESTART-RESUME, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP, Bots on the fake local agent CLIs; L-CLAUDE and L-CODEX can run there by --case and stay out of the suite.",
       "dataFormat": "None; no stored data or golden traces change.",
       "goTask": "Gate G3 (P3 host wiring): CLI Bots as turn executors on the writable Go host; AGENT-MODEL-OPTIONS, LOCAL-SIGNIN and BOT-RESTART-RESUME pass unchanged, and the cases that need P4 (MCP connectors, message_bot) report the line they stop at."
+    },
+    {
+      "delta": "5a19c23dc57db91a9bf8cc7b71a9494aa7ee86a24493522a765831565bb3d68e",
+      "contract": "No frozen case, endpoint or golden changes. Only the notes of the Go host's case lists change (test/e2e/go-g2.mjs E4, test/e2e/go-g3.mjs E1, L-CLAUDE, L-CODEX): where each frozen file now stops.",
+      "behavior": "JS runs are unchanged. On --host go the same files run; E1 and E4 now pass their tickets MCP connector part and stop later (E1.mjs:152 message_bot, E4.mjs:16 task board), as the notes say.",
+      "dataFormat": "None; no stored data or golden traces change.",
+      "goTask": "P6 connectors: the MCP connector client, its management endpoints, OAuth and the CLI bridge on the writable Go host (docs/go-rewrite/connectors.md)."
     }
   ]
 }

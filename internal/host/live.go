@@ -134,6 +134,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 	if r.history != nil {
 		r.history.observe(sessionID, e)
 	}
+	if r.connectors != nil {
+		r.connectors.event(sessionID, e)
+	}
 	switch e.Type {
 	case session.TypeToolCall:
 		var data struct {
@@ -300,6 +303,7 @@ func (r *Runtime) Live() map[string]any {
 		"partsRunning": partsRunning,
 		"activity":     activity,
 		"readOnly":     nil,
+		"connectors":   r.connectors.view(),
 		"work": map[string]any{"approvals": r.approvalsView(), "background": map[string]any{}, "bots": bots, "delegated": map[string]any{},
 			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
