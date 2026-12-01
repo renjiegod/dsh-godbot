@@ -26,6 +26,10 @@ The following parts of Godbot incorporate and adapt that work:
   RelayTransport.registerPush and the end-to-end encrypted notifications in
   push.ts. src/host/team-runtime/mobile-link.js is built from it by
   scripts/build-link.mjs.
+- pkg/linkproto/ and internal/link/ port that link code (with the push
+  extension) and src/host/team-runtime/core/phone.js to Go for the standalone
+  host: control frames, identities, Noise IK, DSBF fragments, pairing, push
+  encryption, the computer's HostLink and its paired-device registry.
 - src/drivers/external/{acp,claude,codex,discover,engines,jsonrpc,mcp-stdio}.js
   and src/team/mcp.js originate in ds-bot/src/host/local-agents/.
   Godbot adapts protocol handling, request correlation, team tools and

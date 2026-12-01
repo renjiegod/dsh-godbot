@@ -47,7 +47,7 @@ func openReadDB(ctx context.Context, home, name string) (*sql.DB, error) {
 	return db, nil
 }
 
-func openWorkspace(ctx context.Context, home, version string, diagnostics *team.Diagnostics, publish func(string, any) error) (*team.Service, func(), error) {
+func openWorkspace(ctx context.Context, home, version string, diagnostics *team.Diagnostics, publish func(string, any) error, phone team.PhoneLink) (*team.Service, func(), error) {
 	dir, err := os.OpenRoot(home)
 	if err != nil {
 		return nil, nil, err
@@ -78,8 +78,10 @@ func openWorkspace(ctx context.Context, home, version string, diagnostics *team.
 		External:           team.ExternalReads{RepoStarsURL: "https://api.github.com/repos/renjiegod/godbot"},
 		DisableUpdateCheck: os.Getenv("GODBOT_UPDATE_CHECK") == "0",
 		KeyPresent:         func(ref string) bool { return ref == "DEEPSEEK_API_KEY" && os.Getenv(ref) != "" },
-		Diagnostics:        diagnostics, OS: team.NodeOS(runtime.GOOS, runtime.GOARCH, team.KernelRelease())}
+		Diagnostics:        diagnostics, OS: team.NodeOS(runtime.GOOS, runtime.GOARCH, team.KernelRelease()),
+		Phone: phone}
 	if os.Getenv("GODBOT_TEST") == "1" {
+		config.TestHooks = true
 		config.BrowserViews = os.Getenv("GODBOT_TEST_BROWSER") == "1"
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))
 		config.ResolvePath = fixtureWorkspace(os.Getenv("GODBOT_TEST_WORKSPACE_FROM"), os.Getenv("GODBOT_TEST_WORKSPACE_TO"))

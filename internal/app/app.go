@@ -14,7 +14,9 @@ import (
 	"syscall"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/migrate"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
@@ -70,10 +72,20 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	defer diagnostics.Close()
 	logger = slog.New(diagnosticsHandler{Handler: logger.Handler(), diagnostics: diagnostics})
 	events := httpapi.NewHub()
-	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish)
+	settings := &link.SettingsStore{Path: filepath.Join(cfg.home, store.MainDB), Name: "phone"}
+	defer settings.Close()
+	hostname, _ := os.Hostname()
+	phone := link.NewPhone(link.PhoneOptions{
+		Store: settings, Relay: cfg.phoneRelay, Hostname: hostname, Logger: logger,
+		// Every Go host is read-only until it can write the team (P2–P4).
+		ReadOnly: func() string { return team.ReadOnlyReason },
+	})
+	defer phone.Close()
+	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish, phone)
 	if err != nil {
 		return err
 	}
 	defer closeWorkspace()
+	phone.Serve(ctx, service, events)
 	return runHTTP(ctx, cfg, service, events, stdout, logger)
 }
