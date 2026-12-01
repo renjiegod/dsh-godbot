@@ -39,7 +39,7 @@ through 0.2.70).
 | `execution.sqlite` | `history.db`, same tables | |
 | `*.json` in the profile and team directories (provider-accounts, provider-usage, sandbox-settings, computer-controller, phone, update-settings, inflight, ocr, …) | `settings` by file name | Verbatim. `secrets.json`: an encrypted envelope stays as it is; a plaintext one has each `value` moved to the vault (`godbot-secret:<name>`) and replaced by `vaultItem`. |
 | Sandbox accounts | `settings.locations` | Path only: the accounts stay in place. |
-| Session logs | `sessions` (header verbatim, parent, counts, source SHA-256, `reason`, dsh `archived` flag) and `session_events` (each line verbatim, by `(session_id, seq)`) | The team's sessions, with their `reason`. `ref`: the frozen JS `sessionRefs(state)` (Bots and their parts, groups with their member sessions and parts, private archives, the DSH Agent). `archivedCLI`: sessions Godbot still binds to a native CLI session (`state.localAgents.sessions`) that dsh lists in `storages/workspace.json` `global.archivedSessionIds`. `descendant`: subagents and forks of either, through `parentSession`. A session that is only archived in dsh is dsh's. Other logs are parsed and counted but not imported. The report counts logged sessions that `state.json` mentions elsewhere and the rule leaves out (`sessionsMentionedOnly`). |
+| Session logs | `sessions` (header verbatim, parent, counts, source SHA-256, `reason`, dsh `archived` flag) and `session_events` (each line verbatim, by `(session_id, seq)`) | The team's sessions, with their `reason`. `ref`: the frozen JS `sessionRefs(state)` (Bots and their parts, groups with their member sessions and parts, private archives, the DSH Agent). `archivedCLI`: sessions Godbot still binds to a native CLI session (`state.localAgents.sessions`) that dsh lists in `storages/workspace.json` `global.archivedSessionIds`. `exchangeTurns`: sessions keyed in `state.exchangeTurns`, Godbot's index of the Bot-to-Bot turns inside a session. `descendant`: subagents and forks of any of these, through `parentSession`. Only these structured fields decide; a session ID inside message text, tool output or any other value is a mention. A session that is only archived in dsh is dsh's. Other logs are parsed and counted but not imported. The report counts logged sessions that `state.json`'s text mentions and the rule leaves out (`sessionsMentionedOnly`), as a diagnostic. |
 | `attachments/v1/` | `files/`, same layout; `files` table | SHA-256 per file. |
 | Team subdirectories (`memory`, `ledger`, `learning`, `browser-profiles`, `side`, `btw`, `avatars`, `skills`, `handoff-results`, `im`, `group-logs`, …) | `HOME/<same name>/`; `copied_files` table | Byte for byte. |
 | `storages/workspace.json`, `schedule.json` | `dsh_storages` | Verbatim. |
@@ -51,17 +51,27 @@ The team's work folder and Bot work folders keep their absolute paths
 
 ## Resume and repeat
 
+A home is the import of one snapshot. Before the first step the import stores the
+SHA-256 of the snapshot's `manifest.json` in `meta.sourceManifest`, so every checkpoint
+in the home is about that snapshot. An import or resume with another snapshot, or into
+a home that holds import data but names no snapshot, stops before writing anything
+(`ErrOtherSource`, exit 2: use a new `--home`). Every run also rehashes the snapshot's
+files against the manifest and stops when one changed or went missing
+(`ErrSnapshotChanged`).
+
 Every step records itself in `import_steps` when it finishes. A rerun skips the finished
 steps. Sessions are written one transaction each, and a session's `sessions` row (with
 the source log's SHA-256) is its checkpoint. A rerun imports only sessions that are
 missing or came from other bytes. Two imports of one snapshot, one of them killed
-mid-sessions and resumed, give byte-identical `sqlite3 .dump` output. `import_steps` is
-the only table that differs.
+mid-sessions and resumed, give byte-identical `sqlite3 .dump` output: rows and recreated
+triggers are written in a fixed order, never in Go map order.
 
 ## Verify
 
 Blocking findings:
 
+- The home was imported from another snapshot (`meta.sourceManifest`), or a snapshot
+  file differs from the manifest.
 - The import did not finish.
 - `state.json` differs field by field, or entity order differs.
 - A settings document differs.

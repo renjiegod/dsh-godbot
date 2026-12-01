@@ -57,6 +57,27 @@ func Verify(ctx context.Context, migrationDir, homeDir string, vault Vault, seed
 	team := filepath.Join(godbot, manifest.TeamDirectory)
 	v := &Verification{Checks: map[string]int{}, Blocking: []string{}, Warnings: []string{}}
 
+	// The home must be the import of this very snapshot, and the snapshot unchanged.
+	digest, err := manifestDigest(migrationDir)
+	if err != nil {
+		return nil, err
+	}
+	bound, _, err := homeSource(ctx, home)
+	if err != nil {
+		return nil, err
+	}
+	if bound != digest {
+		v.block("the home was imported from snapshot %q, not from this one (%s)", short(bound), short(digest))
+	}
+	problems, err := snapshotChanges(migrationDir, manifest)
+	if err != nil {
+		return nil, err
+	}
+	for _, problem := range problems {
+		v.block("snapshot file %s", problem)
+	}
+	v.Checks["snapshotFiles"] = len(manifest.Files)
+
 	var complete string
 	_ = home.Main.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'importComplete'").Scan(&complete)
 	if complete != "true" {
