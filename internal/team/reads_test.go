@@ -112,6 +112,40 @@ func TestCatalogUsesPersistedNativeRoutes(t *testing.T) {
 	}
 }
 
+func TestUpdateCheckDisabledUsesIdleContract(t *testing.T) {
+	home, root := storeFixture(t)
+	repo := NewRepository(home, root)
+	called := 0
+	config := Config{Version: "0.2.72-g1review", External: ExternalReads{
+		Update: func(_ context.Context, _ string, _ string) Reply {
+			called++
+			return Success(object{"enabled": true})
+		},
+	}}
+	for _, disable := range []bool{false, true} {
+		config.DisableUpdateCheck = disable
+		s := NewService(repo, config)
+		response := obj(value(t, call(t, s, BrowserOwner, "update-check", object{})))
+		if disable {
+			dsh := obj(response["dsh"])
+			if called != 1 || response["mode"] != "notify" || response["enabled"] != false ||
+				response["current"] != config.Version || dsh["phase"] != "idle" || dsh["available"] != false ||
+				len(dsh) != 10 || dsh["current"] != nil || dsh["verified"] != nil {
+				t.Fatalf("unexpected disabled update view: %+v", response)
+			}
+		} else if called != 1 || response["enabled"] != true {
+			t.Fatalf("enabled update engine not called: %+v", response)
+		}
+	}
+	seed(t, home, `INSERT INTO settings(name,data) VALUES ('host-features','{"updateCheck":false}')`)
+	config.DisableUpdateCheck = false
+	s := NewService(repo, config)
+	status := obj(value(t, call(t, s, BrowserOwner, "update-check", object{})))
+	if called != 1 || status["enabled"] != false {
+		t.Fatalf("stored update configuration was ignored: %+v", status)
+	}
+}
+
 func TestExecutionLayoutKeepsTextAndRemovesBridgeDuplicates(t *testing.T) {
 	home, root := storeFixture(t)
 	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES

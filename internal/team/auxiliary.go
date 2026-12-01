@@ -80,7 +80,8 @@ func (s *Service) update(v *readView, caller Caller, endpoint string, body objec
 	if endpoint == "update-settings" && !slices.Contains(updateModes, mode) {
 		return Failure("bot/invalid", "Choose an update mode")
 	}
-	if fn := s.config.External.Update; fn != nil {
+	disabled := s.config.DisableUpdateCheck || v.setting("host-features")["updateCheck"] == false
+	if fn := s.config.External.Update; fn != nil && !disabled {
 		return fn(v.ctx, endpoint, mode)
 	}
 	if endpoint == "dsh-update-install" || endpoint == "update-install" {
