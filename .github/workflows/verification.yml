@@ -6,6 +6,49 @@ on:
 permissions:
   contents: read
 jobs:
+  go-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+      - run: node --test scripts/go-rewrite/check-parity.test.mjs
+      - run: node scripts/go-rewrite/check-parity.mjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+          cache: false
+      - run: go vet ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - run: go test -race ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Verify the native executable's build version
+        run: go run -trimpath -ldflags="-X main.version=${GITHUB_SHA}" ./cmd/godbot --version | grep -Fx "godbot ${GITHUB_SHA}"
+
+  go-build:
+    name: Build Go host (${{ matrix.os }}/${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [darwin, linux]
+        arch: [arm64, amd64]
+    runs-on: ${{ matrix.os == 'darwin' && 'macos-latest' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: go build -trimpath -ldflags="-X main.version=${GITHUB_SHA}" -o "$RUNNER_TEMP/godbot" ./cmd/godbot
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: ${{ matrix.os == 'darwin' && '1' || '0' }}
+
   # Every push and pull request: unit and integration tests, the client build
   # and a dry-run of the npm package.
   test:
