@@ -1,0 +1,85 @@
+# Import and store (P1.3, P1.4)
+
+`godbot migrate` imports one dsh profile's Godbot data into a Go Godbot home. The
+source is never written: it is cloned first, and every later step reads only the clone.
+
+```sh
+godbot migrate discover                                  # profiles, versions, sizes, whether the JS host runs
+godbot migrate snapshot --out MIGRATION [--allow-running]
+godbot migrate import   --migration MIGRATION --home HOME (--vault-file FILE | --keychain SERVICE)
+godbot migrate verify   --migration MIGRATION --home HOME (--vault-file FILE | --keychain SERVICE) [--seed N]
+godbot migrate check    --migration MIGRATION --home HOME [--seed N]   # import + verify, secret values discarded
+```
+
+Reports are JSON with no secret values or message text. Exit codes: 0 done, 1 blocking
+findings, 2 usage or I/O error.
+
+## Snapshot
+
+`MIGRATION/source/dsh/…` mirrors the dsh home, and `MIGRATION/manifest.json` lists each
+file with its SHA-256. On APFS each file is a copy-on-write clone. The snapshot takes:
+
+- `godbot/<profile>/`, except the host lock database, SQLite `-shm`/`-journal` files,
+  `state.lock`, and the team directory's `workspace/`, `logs/` and `chat-index.sqlite`.
+- every `sessions/**/session.v4.jsonl[.zstd]`, `attachments/v1/`,
+  `storages/{workspace,schedule}.json`, `.credentials.yaml`,
+  `profiles/<profile>/cordis.patch.yml` and the installed `dsh-godbot/package.json`.
+
+Each copied database gets its WAL checkpointed into the copy, and the copy must pass
+`quick_check`. The team directory may be `team-workspace/` (0.2.71) or `ds-bot/` (0.1.0
+through 0.2.70).
+
+## Where things go
+
+| Source | Home | Notes |
+| --- | --- | --- |
+| `state.json` | `godbot.db`: `entities` (one row per ID of `bots`, `rooms`, `agents`, `works`, `requests`, `botInbox`, `questions`, `views`, `botGoals`, `closedCards`, `roomBatches`, `exchangeTurns`, `scheduleCheckIns`, `secretRequests`, `localAgents`, `capabilities`, … in source order) and `team_fields` (every other field verbatim, including unknown ones and empty keyed fields) | `meta.revision` continues from the source. `ReadTx.Team()` rebuilds the whole object. |
+| `godbot.sqlite3` `records`, `board_*` | `godbot.db`, same tables | 0.2.71 schemas (`internal/store/schema/0002_js_v0.2.71.sql`); rows are copied over the shared columns with triggers suspended. |
+| `usage.sqlite` `calls`, `marks`, `owners`, `kinds` | `godbot.db`, same tables | Older `marks` without `listed` import with it `NULL`. |
+| `execution.sqlite` | `history.db`, same tables | |
+| `*.json` in the profile and team directories (provider-accounts, provider-usage, sandbox-settings, computer-controller, phone, update-settings, inflight, ocr, …) | `settings` by file name | Verbatim. `secrets.json`: an encrypted envelope stays as it is; a plaintext one has each `value` moved to the vault (`godbot-secret:<name>`) and replaced by `vaultItem`. |
+| Sandbox accounts | `settings.locations` | Path only: the accounts stay in place. |
+| Session logs | `sessions` (header verbatim, parent, counts, source SHA-256) and `session_events` (each line verbatim, by `(session_id, seq)`) | Only the sessions Godbot references: IDs in `state.json` and `records`, plus their descendants through `parentSession`. Unrelated dsh sessions are parsed (counted) but not imported. |
+| `attachments/v1/` | `files/`, same layout; `files` table | SHA-256 per file. |
+| Team subdirectories (`memory`, `ledger`, `learning`, `browser-profiles`, `side`, `btw`, `avatars`, `skills`, `handoff-results`, `im`, `group-logs`, …) | `HOME/<same name>/`; `copied_files` table | Byte for byte. |
+| `storages/workspace.json`, `schedule.json` | `dsh_storages` | Verbatim. |
+| `cordis.patch.yml` sections `llm-deepseek`, `llm-pi-ai`, `agent-default-model`, `permission`, `approval`, `sandbox-policy` | `model_config` (as JSON) | |
+| `.credentials.yaml` refs and records | vault items `godbot-credential:<ref>`, `godbot-credential-record:<key>`; `credential_refs` names them | Values never reach the database or a report. |
+
+The team's work folder and Bot work folders keep their absolute paths
+(`meta.teamWorkFolder`).
+
+## Resume and repeat
+
+Every step records itself in `import_steps` when it finishes. A rerun skips the finished
+steps. Sessions are written one transaction each, and a session's `sessions` row (with
+the source log's SHA-256) is its checkpoint. A rerun imports only sessions that are
+missing or came from other bytes. Two imports of one snapshot, one of them killed
+mid-sessions and resumed, give byte-identical `sqlite3 .dump` output. `import_steps` is
+the only table that differs.
+
+## Verify
+
+Blocking findings:
+
+- The import did not finish.
+- `state.json` differs field by field, or entity order differs.
+- A settings document differs.
+- A table differs in row count or content digest over the shared columns, or a source
+  column has no place in the new schema.
+- An attachment or copied file differs.
+- A session's stored event count differs.
+- A session came from other bytes than the snapshot holds.
+- In a random sample of 50 sessions (`--seed` makes the sample repeatable), a header or
+  event line differs.
+- A credential or secret has no vault item.
+
+Warnings: an imported session whose parent was not imported.
+
+## Reading the store
+
+`internal/store`: `OpenHome(ctx, dir)` opens and migrates both databases, backing up
+an older one to `backups/` first. `Home.Read(ctx, func(*ReadTx) error)` runs one read
+transaction. `ReadTx` offers `Meta`, `Revision`, `Team`, `Entities(kind)`,
+`Entity(kind, id)`, `Settings(name)`, `Records(collection)`, `Query(sql, …)` for the
+JS-shaped tables, `Session(id)`, `SessionIDs()` and `Events(id, Page)`.

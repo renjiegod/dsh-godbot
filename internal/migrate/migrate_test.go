@@ -1,0 +1,344 @@
+package migrate
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/renjiegod/godbot/internal/session/v4log"
+	"github.com/renjiegod/godbot/internal/store"
+)
+
+// The P0.6 fixtures: synthetic installations of 0.1.0, 0.2.70 and 0.2.71.
+func fixture(t *testing.T, version string) (Source, map[string]any) {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", "..", "test", "fixtures", "go-migration", version))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]any
+	data, err := os.ReadFile(filepath.Join(root, "fixture-meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(data, &meta)
+	return Source{DshHome: filepath.Join(root, "dsh"), ShareHome: filepath.Join(root, "home", ".local", "share", "dsh-godbot"), Profile: "web"}, meta
+}
+
+// treeDigest hashes every file under root: the source must not change.
+func treeDigest(t *testing.T, root string) string {
+	t.Helper()
+	hash := sha256.New()
+	var paths []string
+	filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	sort.Strings(paths)
+	for _, path := range paths {
+		data, _ := os.ReadFile(path)
+		info, _ := os.Lstat(path)
+		hash.Write([]byte(path + "\x00" + info.Mode().String() + "\x00"))
+		hash.Write(data)
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+func run(t *testing.T, src Source) (dir, home string, vault *FileVault, report *Report) {
+	t.Helper()
+	dir = t.TempDir()
+	if _, err := Snapshot(src, filepath.Join(dir, "migration")); err != nil {
+		t.Fatal(err)
+	}
+	home = filepath.Join(dir, "home")
+	vault = &FileVault{Path: filepath.Join(dir, "vault.json")}
+	report, err := Import(context.Background(), filepath.Join(dir, "migration"), home, Options{Vault: vault})
+	if err != nil {
+		t.Fatalf("import: %v (report %+v)", err, report)
+	}
+	return dir, home, vault, report
+}
+
+func TestImportEachFixtureVersion(t *testing.T) {
+	for _, version := range []string{"v0.1.0", "v0.2.70", "v0.2.71"} {
+		t.Run(version, func(t *testing.T) {
+			src, meta := fixture(t, version)
+			before := treeDigest(t, filepath.Dir(src.DshHome))
+			dir, home, vault, report := run(t, src)
+			if after := treeDigest(t, filepath.Dir(src.DshHome)); after != before {
+				t.Fatal("the import wrote to its source")
+			}
+			expect := meta["expectedCounts"].(map[string]any)
+			if got, want := report.Entities["bots"], int(expect["bots"].(float64)); got != want {
+				t.Errorf("bots %d, want %d", got, want)
+			}
+			if got, want := report.Entities["rooms"], int(expect["rooms"].(float64)); got != want {
+				t.Errorf("rooms %d, want %d", got, want)
+			}
+			if got, want := report.SessionsImported, int(expect["godbotSessions"].(float64)); got != want {
+				t.Errorf("Godbot sessions %d, want %d", got, want)
+			}
+			if got, want := report.SessionsUnrelated, int(expect["nonGodbotSessions"].(float64)); got != want {
+				t.Errorf("unrelated sessions %d, want %d", got, want)
+			}
+			if report.SourceVersion != meta["version"] {
+				t.Errorf("source version %q", report.SourceVersion)
+			}
+			if len(report.ParseFailures) != 0 {
+				t.Errorf("parse failures: %v", report.ParseFailures)
+			}
+			board := 0
+			for table := range report.Tables {
+				if strings.HasPrefix(table, "board_") && report.Tables[table] >= 0 {
+					board++
+				}
+			}
+			if want := int(expect["boardTables"].(float64)); want > 0 && board != want {
+				t.Errorf("board tables copied %d, want %d", board, want)
+			}
+			verification, err := Verify(context.Background(), filepath.Join(dir, "migration"), home, vault, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(verification.Blocking) != 0 {
+				t.Fatalf("blocking: %v", verification.Blocking)
+			}
+			if verification.Checks["sampledSessions"] != report.SessionsImported {
+				t.Errorf("sampled %d of %d sessions", verification.Checks["sampledSessions"], report.SessionsImported)
+			}
+			// No secret value reached the database.
+			assertNoSecretInDB(t, home, vault)
+		})
+	}
+}
+
+// assertNoSecretInDB scans every text value in godbot.db for the vault's values.
+func assertNoSecretInDB(t *testing.T, home string, vault *FileVault) {
+	t.Helper()
+	data, err := os.ReadFile(vault.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	var items map[string]string
+	json.Unmarshal(data, &items)
+	db, err := os.ReadFile(filepath.Join(home, store.MainDB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wal, _ := os.ReadFile(filepath.Join(home, store.MainDB+"-wal"))
+	for item, value := range items {
+		if len(value) < 8 {
+			continue
+		}
+		if strings.Contains(string(db), value) || strings.Contains(string(wal), value) {
+			t.Errorf("vault item %s's value is in godbot.db", item)
+		}
+	}
+	if len(items) == 0 {
+		t.Log("no vault items")
+	}
+}
+
+func TestInterruptedImportResumes(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	dir := t.TempDir()
+	migration := filepath.Join(dir, "migration")
+	if _, err := Snapshot(src, migration); err != nil {
+		t.Fatal(err)
+	}
+	vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+	home := filepath.Join(dir, "home")
+	// Crash in the middle of the sessions.
+	stops := 0
+	_, err := Import(context.Background(), migration, home, Options{Vault: vault, Interrupt: func(step string, n int) bool {
+		if step == "session" && n == 5 {
+			stops++
+			return true
+		}
+		return false
+	}})
+	if !errors.Is(err, ErrInterrupted) || stops != 1 {
+		t.Fatalf("expected an interruption, got %v (stops %d)", err, stops)
+	}
+	if v, _ := Verify(context.Background(), migration, home, vault, 1); len(v.Blocking) == 0 {
+		t.Fatal("an interrupted import must not verify")
+	}
+	report, err := Import(context.Background(), migration, home, Options{Vault: vault})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.SessionsSkipped == 0 || report.SessionsImported == 0 {
+		t.Fatalf("resume should skip the imported sessions and import the rest: %+v", report)
+	}
+	if len(report.StepsSkipped) != 9 {
+		t.Fatalf("finished steps should be skipped on resume: %v", report.StepsSkipped)
+	}
+	v, err := Verify(context.Background(), migration, home, vault, 1)
+	if err != nil || len(v.Blocking) != 0 {
+		t.Fatalf("resumed import: %v %v", err, v.Blocking)
+	}
+}
+
+func TestRepeatedImportIsIdentical(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	_, homeA, _, _ := run(t, src)
+	_, homeB, _, _ := run(t, src)
+	a := logicalDump(t, homeA)
+	b := logicalDump(t, homeB)
+	if a != b {
+		t.Fatal("two imports of the same source differ")
+	}
+	// Running the import again over a finished home changes nothing either.
+	dir := t.TempDir()
+	migration := filepath.Join(dir, "migration")
+	Snapshot(src, migration)
+	vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+	home := filepath.Join(dir, "home")
+	Import(context.Background(), migration, home, Options{Vault: vault})
+	first := logicalDump(t, home)
+	report, err := Import(context.Background(), migration, home, Options{Vault: vault})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.SessionsImported != 0 || logicalDump(t, home) != first {
+		t.Fatalf("a repeated import changed the home: %+v", report)
+	}
+}
+
+// logicalDump renders godbot.db and history.db content without import-run details.
+func logicalDump(t *testing.T, home string) string {
+	t.Helper()
+	ctx := context.Background()
+	h, err := store.OpenHome(ctx, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	var out strings.Builder
+	for _, db := range []*sql.DB{h.Main, h.History} {
+		rows, _ := db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('import_steps') AND name NOT LIKE 'sqlite_%' ORDER BY name")
+		var tables []string
+		for rows.Next() {
+			var name string
+			rows.Scan(&name)
+			tables = append(tables, name)
+		}
+		rows.Close()
+		for _, table := range tables {
+			cols, _ := tableColumns(ctx, db, table)
+			quoted := make([]string, len(cols))
+			for i, c := range cols {
+				quoted[i] = `"` + c + `"`
+			}
+			digest, n, err := tableDigest(ctx, db, table, quoted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(&out, "%s %s %d\n", table, digest, n)
+		}
+	}
+	return out.String()
+}
+
+func TestVerifyCatchesDamage(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	cases := map[string]string{
+		"a deleted Bot":               "DELETE FROM entities WHERE kind = 'bots' AND id IN (SELECT id FROM entities WHERE kind = 'bots' LIMIT 1)",
+		"a changed team field":        "UPDATE team_fields SET value = '\"changed\"' WHERE name = 'workspaceId'",
+		"a lost event":                "DELETE FROM session_events WHERE (session_id, seq) IN (SELECT session_id, max(seq) FROM session_events GROUP BY session_id LIMIT 1)",
+		"an edited event":             "UPDATE session_events SET line = json_set(line, '$.time', 1) WHERE (session_id, seq) IN (SELECT session_id, min(seq) FROM session_events GROUP BY session_id)",
+		"a lost board card":           "DELETE FROM board_cards WHERE rowid IN (SELECT rowid FROM board_cards LIMIT 1)",
+		"an edited record":            "UPDATE records SET data = json_set(data, '$.x', 1) WHERE rowid IN (SELECT rowid FROM records LIMIT 1)",
+		"a lost usage call":           "DELETE FROM calls WHERE rowid IN (SELECT rowid FROM calls LIMIT 1)",
+		"a changed settings document": "UPDATE settings SET data = '{}' WHERE name = 'phone'",
+		"an unfinished import":        "DELETE FROM meta WHERE key = 'importComplete'",
+	}
+	for name, damage := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, home, vault, _ := run(t, src)
+			h, err := store.OpenHome(ctx, home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := h.Main.Exec(damage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, _ := result.RowsAffected(); n == 0 {
+				t.Fatalf("the damage changed nothing: %s", damage)
+			}
+			h.Close()
+			v, err := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(v.Blocking) == 0 {
+				t.Fatalf("verify missed %s", name)
+			}
+		})
+	}
+	t.Run("a changed attachment", func(t *testing.T) {
+		dir, home, vault, _ := run(t, src)
+		var victim string
+		filepath.WalkDir(filepath.Join(home, store.FilesDir), func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && entry.Type().IsRegular() && victim == "" {
+				victim = path
+			}
+			return nil
+		})
+		os.WriteFile(victim, []byte("tampered"), 0o600)
+		v, _ := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1)
+		if len(v.Blocking) == 0 {
+			t.Fatal("verify missed a changed attachment")
+		}
+	})
+	t.Run("a missing vault item", func(t *testing.T) {
+		dir, home, _, _ := run(t, src)
+		empty := &FileVault{Path: filepath.Join(dir, "empty.json")}
+		v, _ := Verify(ctx, filepath.Join(dir, "migration"), home, empty, 1)
+		if len(v.Blocking) == 0 {
+			t.Fatal("verify missed credentials absent from the vault")
+		}
+	})
+}
+
+func TestCorruptSessionLogStopsTheImport(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	dir := t.TempDir()
+	migration := filepath.Join(dir, "migration")
+	manifest, err := Snapshot(src, migration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range manifest.Files {
+		if strings.HasSuffix(file.Path, ".zstd") {
+			// Garbage where the second frame starts: dsh refuses an invalid frame magic.
+			path := filepath.Join(migration, "source", filepath.FromSlash(file.Path))
+			data, _ := os.ReadFile(path)
+			starts, err := v4log.FrameStarts(data)
+			if err != nil || len(starts) < 2 {
+				t.Fatalf("fixture log has %d frames: %v", len(starts), err)
+			}
+			copy(data[starts[1]:], []byte("XXXX"))
+			os.WriteFile(path, data, 0o600)
+			break
+		}
+	}
+	report, err := Import(context.Background(), migration, filepath.Join(dir, "home"), Options{Vault: &FileVault{Path: filepath.Join(dir, "v.json")}})
+	if err == nil || len(report.ParseFailures) != 1 {
+		t.Fatalf("a corrupt log must stop the import: %v %v", err, report.ParseFailures)
+	}
+}
