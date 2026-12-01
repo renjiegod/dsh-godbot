@@ -34,13 +34,13 @@ type Registry struct {
 	mu       sync.Mutex
 	devices  []PairedDevice // in pairing order, as the Map in DeviceRegistry keeps them
 	pairing  *openPairing
-	onChange func([]PairedDevice)
+	onChange func([]PairedDevice) error
 	now      func() time.Time
 }
 
 // NewRegistry starts with the paired devices; onChange runs (outside the lock) after
-// each pairing or removal with the new list.
-func NewRegistry(devices []PairedDevice, onChange func([]PairedDevice), now func() time.Time) *Registry {
+// each pairing or removal with the new list, and saves it.
+func NewRegistry(devices []PairedDevice, onChange func([]PairedDevice) error, now func() time.Time) *Registry {
 	if now == nil {
 		now = time.Now
 	}
@@ -109,7 +109,8 @@ func (r *Registry) Admits(deviceID, identityKey string) bool {
 }
 
 // Authorize is the check after the handshake: a paired device, or a new one that holds
-// the open code (which it then uses up).
+// the open code (which it then uses up). A pairing that cannot be saved is refused, as
+// phone.js's failed write fails the handshake.
 func (r *Registry) Authorize(deviceID, identityKey string, hello linkproto.HandshakeHello) bool {
 	r.mu.Lock()
 	if r.matches(deviceID, identityKey) {
@@ -136,14 +137,15 @@ func (r *Registry) Authorize(deviceID, identityKey string, hello linkproto.Hands
 	r.put(PairedDevice{DeviceID: deviceID, IdentityKey: identityKey, Name: name, PairedAt: r.now().UnixMilli()})
 	list := append([]PairedDevice(nil), r.devices...)
 	r.mu.Unlock()
-	if r.onChange != nil {
-		r.onChange(list)
+	if r.onChange != nil && r.onChange(list) != nil {
+		return false
 	}
 	return true
 }
 
-// Revoke forgets a device; it reports whether it was paired.
-func (r *Registry) Revoke(deviceID string) bool {
+// Revoke forgets a device; it reports whether it was paired, and whether the new list
+// could not be saved.
+func (r *Registry) Revoke(deviceID string) (bool, error) {
 	r.mu.Lock()
 	index := -1
 	for i, device := range r.devices {
@@ -153,15 +155,15 @@ func (r *Registry) Revoke(deviceID string) bool {
 	}
 	if index < 0 {
 		r.mu.Unlock()
-		return false
+		return false, nil
 	}
 	r.devices = append(r.devices[:index], r.devices[index+1:]...)
 	list := append([]PairedDevice(nil), r.devices...)
 	r.mu.Unlock()
 	if r.onChange != nil {
-		r.onChange(list)
+		return true, r.onChange(list)
 	}
-	return true
+	return true, nil
 }
 
 func (r *Registry) matches(deviceID, identityKey string) bool {

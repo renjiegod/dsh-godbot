@@ -80,12 +80,13 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 		// Every Go host is read-only until it can write the team (P2–P4).
 		ReadOnly: func() string { return team.ReadOnlyReason },
 	})
-	defer phone.Close()
 	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish, phone)
 	if err != nil {
 		return err
 	}
 	defer closeWorkspace()
+	// Phones stop before the workspace closes under their calls.
+	defer phone.Close()
 	phone.Serve(ctx, service, events)
 	return runHTTP(ctx, cfg, service, events, stdout, logger)
 }

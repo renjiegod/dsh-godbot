@@ -97,15 +97,24 @@ func (r *fakeRelay) serve(w http.ResponseWriter, req *http.Request) {
 		if r.host == peer {
 			r.host = nil
 		}
+		host := r.host
+		var gone []string
 		for id, l := range r.links {
 			if l.phone == peer || peer.role == "host" {
 				delete(r.links, id)
+				gone = append(gone, id)
 			}
 		}
 		if r.phones[peer.deviceID] == peer {
 			delete(r.phones, peer.deviceID)
 		}
 		r.mu.Unlock()
+		// E3: the computer hears that a phone's link ended (protocol.md §5).
+		if peer.role != "host" && host != nil {
+			for _, id := range gone {
+				host.send("error", map[string]any{"code": "CONNECTION_FAILED", "message": "CONNECTION_FAILED", "connectionId": id, "retryable": true})
+			}
+		}
 	}()
 	for {
 		_, data, err := ws.Read(context.Background())

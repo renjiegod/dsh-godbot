@@ -32,6 +32,9 @@ const link = await import(pathToFileURL(resolve(args.bundle ?? join(root, 'src/h
 const { DeviceRegistry, HostLink, RelayTransport, RpcClient, SecureTransport, deviceIdFor, generateKeyPair, randomToken } = link
 
 const sha = data => createHash('sha256').update(data).digest('hex')
+// Children end with this script, also when a step fails.
+const children = new Set()
+process.on('exit', () => { for (const child of children) child.kill('SIGTERM') })
 const log = []
 const step = (name, detail = {}) => { log.push({ at: new Date().toISOString(), step: name, ...detail }); console.log(name, JSON.stringify(detail)) }
 const minimalEnv = extra => ({ PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LANG: process.env.LANG ?? 'en_US.UTF-8', ...extra })
@@ -59,6 +62,7 @@ step('copied phone.json', { source: args['phone-json'], sourceSha256: sourceBefo
 // A local relay with its own data file.
 async function startRelay() {
   const child = spawn(resolve(args.relay), [], { env: minimalEnv({ GODBOT_RELAY_HOST: '127.0.0.1', GODBOT_RELAY_PORT: '0', GODBOT_RELAY_DATA: join(work, 'relay.db') }), stdio: ['ignore', 'pipe', 'pipe'] })
+  children.add(child)
   const url = await new Promise((resolve, reject) => {
     createInterface({ input: child.stdout }).on('line', line => { const m = /^godbot-relay listening on (ws:\/\/\S+)$/.exec(line); if (m) resolve(m[1]) })
     child.once('exit', code => reject(new Error(`relay exited ${code}`)))
@@ -105,7 +109,7 @@ const home = join(out, 'home')
 const snapshot = JSON.parse(execFileSync(resolve(args.binary), ['migrate', 'snapshot', '--out', migration, '--dsh-home', dsh, '--share-home', join(work, 'share'), '--profile', 'web'], { env: minimalEnv({}), encoding: 'utf8' }))
 const imported = JSON.parse(execFileSync(resolve(args.binary), ['migrate', 'import', '--migration', migration, '--home', home, '--vault-file', join(work, 'vault.json')], { env: minimalEnv({}), encoding: 'utf8', maxBuffer: 64 << 20 }))
 step('migrated', { snapshotFiles: snapshot.files, hostRunning: snapshot.hostRunning ?? null, settings: imported.settings ?? imported.report?.settings ?? null, importElapsed: imported.importElapsed ?? null })
-const row = JSON.parse(execFileSync('sqlite3', [`file:${join(home, 'godbot.db')}?mode=ro`, "SELECT data FROM settings WHERE name = 'phone'"], { encoding: 'utf8' }))
+const row = JSON.parse(execFileSync('sqlite3', [join(home, 'godbot.db'), "SELECT data FROM settings WHERE name = 'phone'"], { encoding: 'utf8' }))
 step('imported phone row', { row: summary(row), sameAsCopy: JSON.stringify(row) === JSON.stringify(paired) })
 
 // (3) The Go host on the migrated home, pointed at the local relay. Its proxy settings
@@ -116,6 +120,7 @@ const trap = createServer(socket => { proxied += 1; socket.destroy() })
 await new Promise(r => trap.listen(0, '127.0.0.1', r))
 const proxy = `http://127.0.0.1:${trap.address().port}`
 const goHost = spawn(resolve(args.binary), ['serve', '--listen', '127.0.0.1:0', '--no-open', '--phone-relay', relay.url], { env: minimalEnv({ GODBOT_HOME: home, GODBOT_UPDATE_CHECK: '0', HTTPS_PROXY: proxy, HTTP_PROXY: proxy, NO_PROXY: '' }), stdio: ['ignore', 'pipe', 'pipe'] })
+children.add(goHost)
 let goLog = ''
 goHost.stderr.on('data', chunk => { goLog += chunk })
 const login = await new Promise((resolve, reject) => {

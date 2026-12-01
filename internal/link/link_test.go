@@ -2,14 +2,23 @@ package link
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
@@ -684,7 +693,8 @@ func mustJSON(v any) string {
 func TestRegistryCodes(t *testing.T) {
 	now := time.UnixMilli(1_000)
 	var changes [][]PairedDevice
-	r := NewRegistry(nil, func(d []PairedDevice) { changes = append(changes, d) }, func() time.Time { return now })
+	var failSave error
+	r := NewRegistry(nil, func(d []PairedDevice) error { changes = append(changes, d); return failSave }, func() time.Time { return now })
 	if r.Admits("d-a", "k") {
 		t.Fatal("admitted with no code open")
 	}
@@ -718,7 +728,270 @@ func TestRegistryCodes(t *testing.T) {
 	if !r.Authorize("d-a", "k", linkproto.HandshakeHello{}) || r.Authorize("d-a", "other", linkproto.HandshakeHello{}) {
 		t.Fatal("a paired device is checked by its key")
 	}
-	if !r.Revoke("d-a") || r.Revoke("d-a") || len(r.List()) != 0 || len(changes) != 2 {
+	if removed, err := r.Revoke("d-a"); !removed || err != nil || len(r.List()) != 0 || len(changes) != 2 {
 		t.Fatal("Revoke")
+	}
+	if removed, _ := r.Revoke("d-a"); removed {
+		t.Fatal("Revoke twice")
+	}
+	// A pairing that cannot be saved is refused, as phone.js's failed write fails it.
+	failSave = errors.New("disk full")
+	code, _, _ = r.OpenPairing()
+	if r.Authorize("d-b", "k", linkproto.HandshakeHello{PairingCode: &code}) {
+		t.Fatal("an unsaved pairing was accepted")
+	}
+}
+
+func TestRelayPacing(t *testing.T) {
+	var c relayConn
+	start := time.UnixMilli(1_000_000)
+	// Small frames: 511 a second, so 512 frames per second stay under the relay limit.
+	first := c.reserve(200, start)
+	second := c.reserve(200, start)
+	if gap := second.Sub(start); !first.Equal(start) || gap < 1956*time.Microsecond || gap > 1957*time.Microsecond {
+		t.Fatalf("small frames due at %v and %v", first.Sub(start), second.Sub(start))
+	}
+	// A full 1 MiB frame takes its share of 7 MiB a second (1/7 s).
+	var big relayConn
+	big.reserve(linkproto.MaxRelayFrameBytes, start)
+	next := big.reserve(1, start)
+	if gap := next.Sub(start); gap < 142*time.Millisecond || gap > 143*time.Millisecond {
+		t.Fatalf("after a 1 MiB frame the next is due in %v", gap)
+	}
+	// A quiet socket does not bank time: the slot starts now.
+	later := start.Add(time.Hour)
+	if due := big.reserve(1, later); !due.Equal(later) {
+		t.Fatalf("a quiet socket was due at %v", due.Sub(later))
+	}
+}
+
+// A tunnel's context ends when its phone leaves. Writing with it would close the whole
+// socket (the WebSocket closes its connection when a write's context ends) and cut off
+// every other phone; the write must leave the socket alone.
+func TestDroppedTunnelLeavesTheSocketOpen(t *testing.T) {
+	received := make(chan string, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer ws.CloseNow()
+		for {
+			_, data, err := ws.Read(context.Background())
+			if err != nil {
+				return
+			}
+			received <- string(data)
+		}
+	}))
+	defer server.Close()
+	ws, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	c := &relayConn{ws: ws}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := 0; i < 20; i++ {
+		if err := c.write(gone, []byte("dropped"), 10); err == nil {
+			t.Fatal("a write for a dropped tunnel went out")
+		}
+	}
+	if err := c.write(context.Background(), []byte("still open"), 0); err != nil {
+		t.Fatalf("the socket closed with the tunnel: %v", err)
+	}
+	select {
+	case got := <-received:
+		if got != "still open" {
+			t.Fatalf("the relay got %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the relay got nothing")
+	}
+}
+
+// A read-only host reads the phone row on every state request: that must not open the
+// database for writing, switch its journal or migrate it.
+func TestSettingsStoreReadsWithoutWriting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, store.MainDB)
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, _ := store.MainMigrations()
+	if _, _, err := store.Migrate(context.Background(), db, path, steps[:1], ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO settings(name, data) VALUES ('phone', '{"on":true}')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	before, _ := os.ReadFile(path)
+	s := &SettingsStore{Path: path, Name: "phone"}
+	defer s.Close()
+	data, err := s.Load(context.Background())
+	if err != nil || string(data) != `{"on":true}` {
+		t.Fatalf("Load = %s, %v", data, err)
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) {
+		t.Fatal("Load changed the database file")
+	}
+	ro, _ := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	defer ro.Close()
+	var version int
+	if err := ro.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+		t.Fatalf("user_version %d, %v: a read migrated the database", version, err)
+	}
+	// A save keeps the schema it found.
+	if err := s.Save(context.Background(), []byte(`{"on":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ro.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+		t.Fatalf("a save migrated the database to %d", version)
+	}
+	if data, _ := s.Load(context.Background()); string(data) != `{"on":false}` {
+		t.Fatalf("after Save, Load = %s", data)
+	}
+	// A home without a database has nothing to read, and gets one on the first save.
+	fresh := &SettingsStore{Path: filepath.Join(dir, "new", store.MainDB), Name: "phone"}
+	defer fresh.Close()
+	if data, err := fresh.Load(context.Background()); data != nil || err != nil {
+		t.Fatalf("a missing database read %s, %v", data, err)
+	}
+	if _, err := os.Stat(fresh.Path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a read created the database")
+	}
+	os.MkdirAll(filepath.Dir(fresh.Path), 0o700)
+	if err := fresh.Save(context.Background(), []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type failingStore struct{ memoryStore }
+
+func (f *failingStore) Save(context.Context, []byte) error { return errors.New("disk full") }
+
+func TestPhoneReportsFailedSaves(t *testing.T) {
+	relay := newFakeRelay(t, false)
+	host, paired := newIdentity(t), newIdentity(t)
+	token, _ := linkproto.RandomToken(32)
+	st := &failingStore{memoryStore{data: migratedDoc(t, host, token, paired)}}
+	p := NewPhone(PhoneOptions{Store: st, Relay: relay.url(), RetryMin: 20 * time.Millisecond, RetryMax: 100 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { cancel(); p.Close() })
+	p.Serve(ctx, &fakeTeam{}, httpapi.NewHub())
+	if _, fault := p.Endpoint(ctx, "phone-set", map[string]any{"on": true}); fault == nil || fault.Code != "bot/internal" {
+		t.Fatalf("phone-set with a failing store = %+v", fault)
+	}
+	wait, done := context.WithTimeout(ctx, 5*time.Second)
+	defer done()
+	if err := p.WaitOnline(wait); err != nil {
+		t.Fatal(err)
+	}
+	ph := dialPhone(t, relay, host, paired)
+	if err := ph.handshake(host.PublicKey, linkproto.HandshakeHello{}); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := linkproto.GeneratePushKey()
+	if m := ph.rpc("push.key", map[string]string{"key": key}); code(m) != "HOST_ERROR" {
+		t.Fatalf("an unsaved push key answered %s", m.RawPayload)
+	}
+}
+
+// controlledFeed lets a test drop the link's reader as the hub does when it falls behind.
+type controlledFeed struct {
+	mu   sync.Mutex
+	subs []*controlledSub
+}
+
+type controlledSub struct {
+	events chan httpapi.Event
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (f *controlledFeed) Subscribe() (<-chan httpapi.Event, <-chan struct{}, func()) {
+	sub := &controlledSub{events: make(chan httpapi.Event, 8), done: make(chan struct{})}
+	f.mu.Lock()
+	f.subs = append(f.subs, sub)
+	f.mu.Unlock()
+	return sub.events, sub.done, sub.drop
+}
+
+// drop is what the hub does to a reader that fell behind, and what unsubscribe does.
+func (s *controlledSub) drop() { s.once.Do(func() { close(s.done) }) }
+
+func (f *controlledFeed) latest() (*controlledSub, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.subs) == 0 {
+		return nil, 0
+	}
+	return f.subs[len(f.subs)-1], len(f.subs)
+}
+
+// When the hub drops the link's feed reader, phones may have missed events: they are
+// dropped to read the team again, and the next ready phone listens anew.
+func TestPhoneFeedThatFellBehindDropsPhones(t *testing.T) {
+	relay := newFakeRelay(t, false)
+	host, paired := newIdentity(t), newIdentity(t)
+	token, _ := linkproto.RandomToken(32)
+	feed := &controlledFeed{}
+	p := NewPhone(PhoneOptions{Store: &memoryStore{data: migratedDoc(t, host, token, paired)}, Relay: relay.url(),
+		RetryMin: 20 * time.Millisecond, RetryMax: 100 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { cancel(); p.Close() })
+	p.Serve(ctx, &fakeTeam{}, feed)
+	wait, done := context.WithTimeout(ctx, 5*time.Second)
+	defer done()
+	if err := p.WaitOnline(wait); err != nil {
+		t.Fatal(err)
+	}
+	ph := dialPhone(t, relay, host, paired)
+	if err := ph.handshake(host.PublicKey, linkproto.HandshakeHello{}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the feed reader", func() bool { _, n := feed.latest(); return n == 1 })
+	first, _ := feed.latest()
+	first.events <- httpapi.Event{Name: "live", Data: json.RawMessage(`{}`)}
+	select {
+	case <-ph.events:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event before the drop")
+	}
+	first.drop() // the hub dropped the reader
+	if code := ph.rejection(); code != "SEND_FAILED" {
+		t.Fatalf("a phone behind a dropped feed got %s", code)
+	}
+	again := dialPhone(t, relay, host, paired)
+	if err := again.handshake(host.PublicKey, linkproto.HandshakeHello{}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a new feed reader", func() bool { _, n := feed.latest(); return n == 2 })
+	second, _ := feed.latest()
+	second.events <- httpapi.Event{Name: "revision", Data: json.RawMessage(`{"revision":9}`)}
+	select {
+	case event := <-again.events:
+		if name, _ := event.Str("event"); name != "revision" {
+			t.Fatalf("event %s", name)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reconnected phone hears nothing")
+	}
+	// The phone leaves: the reader is closed, and no third one is made.
+	again.ws.CloseNow()
+	eventually(t, "the reader to close", func() bool {
+		select {
+		case <-second.done:
+			return true
+		default:
+			return false
+		}
+	})
+	if _, n := feed.latest(); n != 2 {
+		t.Fatalf("%d readers", n)
 	}
 }

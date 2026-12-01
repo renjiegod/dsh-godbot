@@ -281,6 +281,14 @@ func (h *HostLink) Disconnect(deviceID string) {
 	}
 }
 
+// DropReady ends every ready tunnel with code; the phones reconnect and read the team
+// again. The phone link uses it when it may have missed feed events.
+func (h *HostLink) DropReady(code string) {
+	for _, t := range h.tunnelsWhere(func(t *tunnel) bool { return t.stage == stageReady }) {
+		h.dropTunnel(t, code)
+	}
+}
+
 // Emit tells every connected phone that something changed. A phone more than 64 events
 // behind is dropped; it reconnects and reads the team again.
 func (h *HostLink) Emit(event string, data json.RawMessage) {
@@ -967,20 +975,13 @@ func (h *HostLink) send(t *tunnel, item outbound) error {
 
 // write sends one text frame. Relay frames (wireBytes > 0) are paced across all tunnels
 // of the socket under the relay's per-connection limits (512 frames and 8 MiB a
-// second), keeping a full frame of headroom for control traffic.
+// second), keeping a full frame of headroom for control traffic. ctx (a tunnel's) only
+// stops the wait: the write itself has its own deadline, because the WebSocket closes
+// the whole connection when a write's context ends, and one phone leaving must not
+// disconnect the others.
 func (c *relayConn) write(ctx context.Context, frame []byte, wireBytes int) error {
 	if wireBytes > 0 {
-		perFrame := float64(time.Second) / float64(linkproto.MaxRelayFramesPerSecond-1)
-		perByte := float64(time.Second) * float64(wireBytes) / float64(linkproto.MaxRelayBytesPerSecond-linkproto.MaxRelayFrameBytes)
-		interval := time.Duration(math.Max(perFrame, perByte))
-		c.paceMu.Lock()
-		now := time.Now()
-		due := now
-		if c.next.After(now) {
-			due = c.next
-		}
-		c.next = due.Add(interval)
-		c.paceMu.Unlock()
+		due := c.reserve(wireBytes, time.Now())
 		if wait := time.Until(due); wait > 0 {
 			timer := time.NewTimer(wait)
 			select {
@@ -993,9 +994,29 @@ func (c *relayConn) write(ctx context.Context, frame []byte, wireBytes int) erro
 	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	writeCtx, cancel := context.WithTimeout(ctx, writeTimeout)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	writeCtx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 	defer cancel()
 	return c.ws.Write(writeCtx, websocket.MessageText, frame)
+}
+
+// reserve books the next send slot of the socket for a relay frame of wireBytes and
+// returns when it may go: each frame takes 1/511 s or its share of 7 MiB/s, whichever
+// is longer (transport.ts waitForRelayCapacity).
+func (c *relayConn) reserve(wireBytes int, now time.Time) time.Time {
+	perFrame := float64(time.Second) / float64(linkproto.MaxRelayFramesPerSecond-1)
+	perByte := float64(time.Second) * float64(wireBytes) / float64(linkproto.MaxRelayBytesPerSecond-linkproto.MaxRelayFrameBytes)
+	interval := time.Duration(math.Max(perFrame, perByte))
+	c.paceMu.Lock()
+	defer c.paceMu.Unlock()
+	due := now
+	if c.next.After(now) {
+		due = c.next
+	}
+	c.next = due.Add(interval)
+	return due
 }
 
 // sendControl sends one control frame on the current connection and returns its id.

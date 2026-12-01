@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
@@ -104,7 +105,7 @@ type Phone struct {
 	team       Team
 	feed       Feed
 	ctx        context.Context
-	tap        func()
+	tap        *feedTap
 	stopping   []*HostLink
 }
 
@@ -207,14 +208,16 @@ func (p *Phone) read(ctx context.Context) error {
 	return nil
 }
 
-func (p *Phone) devicesChanged(devices []PairedDevice) {
+// devicesChanged saves the registry's list as it is now: callbacks of a pairing and a
+// removal may arrive in either order.
+func (p *Phone) devicesChanged([]PairedDevice) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.data["devices"] = devicesValue(devices)
-	p.writeLocked()
+	p.data["devices"] = devicesValue(p.registry.List())
+	return p.writeLocked()
 }
 
-func (p *Phone) writeLocked() {
+func (p *Phone) writeLocked() error {
 	data, err := json.MarshalIndent(p.data, "", "  ")
 	if err == nil {
 		err = p.opts.Store.Save(p.ctxLocked(), append(data, '\n'))
@@ -222,7 +225,10 @@ func (p *Phone) writeLocked() {
 	if err != nil {
 		p.log.Error("could not save the phone settings", "error", err.Error())
 	}
+	return err
 }
+
+var errSave = &team.Fault{Code: "bot/internal", Message: "Could not save the phone settings", Details: map[string]any{}}
 
 func (p *Phone) ctxLocked() context.Context {
 	if p.ctx != nil {
@@ -240,18 +246,18 @@ func (p *Phone) serverURL() string {
 
 // identityLocked returns this computer's identity, making one only when the stored one
 // is missing or broken (which also forgets every paired phone, as phone.js does).
-func (p *Phone) identityLocked() linkproto.DeviceIdentity {
+func (p *Phone) identityLocked() (linkproto.DeviceIdentity, error) {
 	keys, _ := p.data["identity"].(map[string]any)
 	stored := linkproto.DeviceIdentity{DeviceID: str(keys["deviceId"]), PublicKey: str(keys["publicKey"]), PrivateKey: str(keys["privateKey"])}
 	_, privateOK := keys["privateKey"].(string)
 	_, tokenOK := p.data["accessToken"].(string)
 	if id, err := linkproto.DeviceIDFor(stored.PublicKey); err == nil && id == stored.DeviceID && privateOK && tokenOK {
-		return stored
+		return stored, nil
 	}
 	fresh, err := linkproto.GenerateKeyPair()
 	token, tokenErr := linkproto.RandomToken(32)
 	if err != nil || tokenErr != nil {
-		return stored
+		return stored, errors.Join(err, tokenErr)
 	}
 	id, _ := linkproto.DeviceIDFor(fresh.PublicKey)
 	identity := linkproto.DeviceIdentity{DeviceID: id, PublicKey: fresh.PublicKey, PrivateKey: fresh.PrivateKey}
@@ -260,8 +266,7 @@ func (p *Phone) identityLocked() linkproto.DeviceIdentity {
 	p.data["devices"] = []any{}
 	p.data["pushKeys"] = map[string]any{}
 	p.registry = NewRegistry(nil, p.devicesChanged, p.opts.Now)
-	p.writeLocked()
-	return identity
+	return identity, p.writeLocked()
 }
 
 // reconcile starts, restarts or stops the link to match the settings.
@@ -288,10 +293,14 @@ func (p *Phone) reconcile(ctx context.Context) {
 	if !want || p.link != nil {
 		return
 	}
-	identity := p.identityLocked()
+	identity, err := p.identityLocked()
+	if err != nil {
+		p.blocked = "Could not save the phone settings"
+		return
+	}
 	hostname := p.opts.Hostname
 	var created *HostLink
-	created, err := NewHostLink(HostOptions{
+	created, err = NewHostLink(HostOptions{
 		URL: p.serverURL(), Identity: identity, AccessToken: str(p.data["accessToken"]), Name: &hostname,
 		Admits: func(deviceID, key string) bool { return p.registryOf().Admits(deviceID, key) },
 		Authorize: func(deviceID, key string, hello linkproto.HandshakeHello) bool {
@@ -299,7 +308,7 @@ func (p *Phone) reconcile(ctx context.Context) {
 		},
 		Handle:       p.handle,
 		Push:         p.data["push"] != false,
-		OnReadyCount: func(count int) { p.readyCount(created, count) },
+		OnReadyCount: func(int) { p.readyCount(created) },
 		RetryMin:     p.opts.RetryMin, RetryMax: p.opts.RetryMax,
 		HTTPClient: p.opts.HTTPClient, Logger: p.log,
 	})
@@ -344,54 +353,70 @@ func (p *Phone) stopLocked() {
 }
 
 // readyCount forwards feed events over the link while a phone is ready to hear them;
-// with no tunnel the host does no feed work for phones.
-func (p *Phone) readyCount(from *HostLink, count int) {
+// with no tunnel the host does no feed work for phones. It reads the count from the
+// link, so callbacks that arrive out of order settle on the current one.
+func (p *Phone) readyCount(from *HostLink) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.link != from || p.feed == nil {
 		return
 	}
-	if count > 0 && p.tap == nil {
-		p.tap = p.subscribe(from)
-	} else if count == 0 {
+	if len(from.ConnectedDevices()) == 0 {
 		p.untapLocked()
+		return
+	}
+	if p.tap == nil || p.tap.dead.Load() {
+		p.untapLocked()
+		p.tap = p.subscribe(from)
 	}
 }
 
-func (p *Phone) subscribe(to *HostLink) func() {
+// feedTap is one subscription to the host's feed for the link.
+type feedTap struct {
+	stop        chan struct{}
+	once        sync.Once
+	unsubscribe func()
+	dead        atomic.Bool
+}
+
+func (f *feedTap) close() {
+	f.once.Do(func() {
+		close(f.stop)
+		f.unsubscribe()
+	})
+}
+
+func (p *Phone) subscribe(to *HostLink) *feedTap {
 	events, done, unsubscribe := p.feed.Subscribe()
-	stop := make(chan struct{})
+	tap := &feedTap{stop: make(chan struct{}), unsubscribe: unsubscribe}
 	go func() {
 		for {
 			select {
-			case <-stop:
+			case <-tap.stop:
 				return
 			case event := <-events:
 				to.Emit(event.Name, event.Data)
 			case <-done:
-				// The hub dropped a reader that fell behind; listen again.
 				select {
-				case <-stop:
+				case <-tap.stop: // our own close
 					return
 				default:
 				}
-				p.log.Warn("phone link feed fell behind")
-				events, done, unsubscribe = p.feed.Subscribe()
+				// The hub dropped a reader that fell behind, so the phones may have
+				// missed events: they reconnect and read the team again.
+				tap.dead.Store(true)
+				p.log.Warn("phone link feed fell behind; phones reconnect")
+				to.DropReady("SEND_FAILED")
+				return
 			}
 		}
 	}()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			close(stop)
-			unsubscribe()
-		})
-	}
+	return tap
 }
 
 func (p *Phone) untapLocked() {
 	if p.tap != nil {
-		p.tap()
+		p.tap.close()
 		p.tap = nil
 	}
 }
@@ -471,7 +496,9 @@ func (p *Phone) setPushKey(deviceID string, params json.RawMessage) (any, error)
 	keys := p.data["pushKeys"].(map[string]any)
 	if entry, _ := keys[deviceID].(map[string]any); str(entry["key"]) != key {
 		keys[deviceID] = map[string]any{"key": key, "at": p.opts.Now().UnixMilli()}
-		p.writeLocked()
+		if err := p.writeLocked(); err != nil {
+			return nil, &CallError{"HOST_ERROR", "Could not save the push key"}
+		}
 	}
 	return map[string]bool{"ok": true}, nil
 }
@@ -643,9 +670,12 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 			p.data["push"] = push == true
 			p.stopLocked()
 		}
-		p.identityLocked()
-		p.writeLocked()
+		_, idErr := p.identityLocked()
+		err := p.writeLocked()
 		p.mu.Unlock()
+		if idErr != nil || err != nil {
+			return nil, errSave
+		}
 	case "phone-pair":
 		p.reconcile(ctx)
 		p.mu.Lock()
@@ -680,7 +710,8 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 		p.mu.Lock()
 		registry, running := p.registry, p.link
 		p.mu.Unlock()
-		if !registry.Revoke(id) {
+		removed, saveErr := registry.Revoke(id)
+		if !removed {
 			return nil, invalid("This phone is not paired")
 		}
 		if running != nil {
@@ -690,10 +721,13 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 		keys := p.data["pushKeys"].(map[string]any)
 		if _, present := keys[id]; present {
 			delete(keys, id)
-			p.writeLocked()
+			saveErr = errors.Join(saveErr, p.writeLocked())
 		}
 		delete(p.lastPush, id)
 		p.mu.Unlock()
+		if saveErr != nil {
+			return nil, errSave
+		}
 	default:
 		return nil, invalid("Unknown endpoint " + endpoint)
 	}
