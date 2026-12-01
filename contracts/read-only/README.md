@@ -105,3 +105,14 @@ them, and their first differences are kept in the evidence.
 
 A value that is not plausible for its type, such as `ms: 0`, stays as it is and fails
 the comparison.
+
+## The same data for the Go host
+
+`--export DIR` saves the first host's data after its last sample (the host stopped):
+the parts of its dsh home that `godbot migrate snapshot` reads, the installed package
+metadata, the work folder the Bots used (`work/`), `paths.json` with the capture host's
+root, DSH home and work folder, and `samples-raw.json`, the first host's samples with
+their real IDs and paths. A Go host that imports the export (`godbot migrate snapshot
+--dsh-home DIR/dsh`, then `import`) answers the same requests, and its answers normalize
+with the same aliases once `paths.json`'s paths are registered. The secrets file of the
+export is encrypted with the synthetic passphrase `reference-passphrase-0271`.

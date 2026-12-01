@@ -25,10 +25,10 @@ const root = fileURLToPath(new URL('../..', import.meta.url))
 export async function run(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     artifact: { type: 'string' }, record: { type: 'string' }, compare: { type: 'string' },
-    'report-dir': { type: 'string' }, 'keep-scratch': { type: 'boolean' },
+    'report-dir': { type: 'string' }, 'keep-scratch': { type: 'boolean' }, export: { type: 'string' },
   } })
   if (!values.artifact || Boolean(values.record) === Boolean(values.compare)) {
-    throw new Error('Usage: --artifact <dsh-godbot tgz> (--record <dir> | --compare <dir>) [--report-dir <dir>]')
+    throw new Error('Usage: --artifact <dsh-godbot tgz> (--record <dir> | --compare <dir>) [--report-dir <dir>] [--export <dir>]')
   }
   const candidate = await inspectArchive(values.artifact)
   const target = resolve(values.record ?? values.compare)
@@ -45,7 +45,9 @@ export async function run(argv = process.argv.slice(2)) {
   const { browser } = await openBrowser()
   const started = Date.now()
   try {
-    const capture = await captureReadOnly({ candidate, browser, scratch, log: line => console.log(line) })
+    const exportDir = values.export ? resolve(values.export) : undefined
+    const capture = await captureReadOnly({ candidate, browser, scratch, log: line => console.log(line), exportDir })
+    if (exportDir) console.log(`exported the first host's data to ${exportDir}`)
     const reference = normalizeCapture(capture, { candidate, dsh: installedVersions().dsh, browser: browser.version() })
     if (reportDir) await writeFile(join(reportDir, 'capture.json'), JSON.stringify(reference, null, 2) + '\n')
     console.log(`${reference.samples.length} samples in ${Math.round((Date.now() - started) / 1000)} s`)

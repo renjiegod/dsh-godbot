@@ -7,7 +7,7 @@
 // scenario checks each answer as it goes, so a capture that did not reach the state it
 // meant to sample fails instead of recording the wrong thing.
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHost, until } from '../../e2e/host.mjs'
 import { startMessagesModel, startOutboundProxy, startUpdateSource, refusesThrough, writeFakeNpm } from './seams.mjs'
@@ -52,7 +52,7 @@ export function scriptedReply(body) {
  * Runs the scenario. `browser` is a Playwright browser, `scratch` a private directory.
  * @returns {Promise<{ samples: object[], receipts: object, hosts: object[] }>}
  */
-export async function captureReadOnly({ candidate, browser, scratch, note = () => {}, log = () => {} }) {
+export async function captureReadOnly({ candidate, browser, scratch, note = () => {}, log = () => {}, exportDir }) {
   const samples = []
   const hosts = []
   const seams = []
@@ -243,6 +243,14 @@ export async function captureReadOnly({ candidate, browser, scratch, note = () =
     await sample(main, 'secret-unlock.passphrase', 'secret-unlock', { passphrase: PASSPHRASE }, 'data', ok())
     await sample(main, 'secret-store.unlocked', 'secret-store', {}, 'data', ok(v => assert.equal(v.locked, false)))
 
+    // The first host's data, for a Go host to import and answer the same requests.
+    if (exportDir) {
+      await main.stop()
+      await exportHost(main, exportDir)
+      // The first host's samples with their real IDs and paths, to replay on the import.
+      await writeFile(join(exportDir, 'samples-raw.json'), JSON.stringify(samples.filter(entry => entry.host === 1), null, 2) + '\n')
+    }
+
     // ----- Host 2: Bot browsers on (as in the desktop window) -----
     const windowHost = await makeHost({ browser: true })
     await windowHost.install(candidate)
@@ -276,4 +284,23 @@ export async function captureReadOnly({ candidate, browser, scratch, note = () =
     for (const host of hosts.reverse()) await host.close().catch(() => {})
     for (const seam of seams) await seam.close().catch(() => {})
   }
+}
+
+// What `godbot migrate snapshot` reads from a dsh home, plus the host's work folder
+// (the Bots' workDir, where the workspace image and the presented file live). The
+// installed plugin and its node_modules stay out, except the package metadata the
+// import reads for the source version.
+const DSH_PARTS = ['godbot', 'sessions', 'attachments', 'storages', '.credentials.yaml']
+export async function exportHost(host, dir) {
+  await mkdir(join(dir, 'dsh', 'profiles', 'web', 'node_modules', 'dsh-godbot'), { recursive: true, mode: 0o700 })
+  for (const name of DSH_PARTS) {
+    try { await cp(join(host.home, name), join(dir, 'dsh', name), { recursive: true, verbatimSymlinks: true }) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  }
+  for (const name of ['cordis.patch.yml', 'node_modules/dsh-godbot/package.json']) {
+    await cp(join(host.home, 'profiles', 'web', name), join(dir, 'dsh', 'profiles', 'web', name))
+  }
+  await cp(host.workspace, join(dir, 'work'), { recursive: true, filter: source => !source.includes('/.git/') && !source.endsWith('/.git') })
+  // Paths recorded inside the data are the capture host's; a comparison aliases them.
+  await writeFile(join(dir, 'paths.json'), JSON.stringify({ hostRoot: host.root, dshHome: host.home, workspace: host.workspace }, null, 2) + '\n')
+  return (await readdir(dir)).sort()
 }
