@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { createClient } from '../../src/client/model.js'
 import {
   callRpc,
   extractLoginToken,
@@ -193,6 +194,56 @@ test('callRpc normalizes standalone snapshot mode and bridges execution.history'
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('createClient reads one turn, multiple turns and tool details through the standalone RPC bridge', async (t) => {
+  const calls = []
+  const teamRoute = '/api/godbot/team'
+  const dispatchRoute = '/api/godbot/rpc/godbot/dispatch'
+  const readOnly = { ok: false, error: { code: 'bot/read-only', message: 'Read-only in P1' } }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body)
+    calls.push({ url, body })
+    if (url === dispatchRoute) return Response.json(readOnly)
+    assert.equal(url, teamRoute)
+    if (body.endpoint === 'chat-tool') {
+      return Response.json({ ok: true, value: { name: 'Read', output: 'full text' } })
+    }
+    assert.equal(body.endpoint, 'turn-process')
+    const { turn } = body.payload
+    return Response.json({
+      ok: true,
+      value: { running: turn === 4, events: [{ type: 'tool', toolId: `t-${turn}` }] },
+    })
+  })
+
+  const client = createClient({ rpc: { call: (_endpoint, method, args) => callRpc(method, args) } })
+  const session = { botId: 'b1', sessionId: 's1' }
+  const history = { ...session, action: 'execution.history' }
+  const turn3 = { running: false, events: [{ type: 'tool', toolId: 't-3', id: 't-3' }] }
+  const turn4 = { running: true, events: [{ type: 'tool', toolId: 't-4', id: 't-4' }] }
+
+  assert.deepEqual(await client.dispatch({ ...history, turn: 3 }), turn3)
+  assert.deepEqual(
+    await client.dispatch({ ...history, turns: [3, 4], onlyTools: true }),
+    { byTurn: { 3: turn3, 4: turn4 } },
+  )
+  assert.deepEqual(
+    await client.dispatch({ ...history, turn: 4, toolId: 't-4' }),
+    { events: [{ id: 't-4', type: 'tool', name: 'Read', output: 'full text' }] },
+  )
+
+  const write = { action: 'task.create', title: 'Read-only test' }
+  await assert.rejects(client.dispatch(write), /^Error: bot\/read-only/)
+  assert.deepEqual(await callRpc('godbot/dispatch', { request: write }), readOnly)
+  assert.deepEqual(calls, [
+    { url: teamRoute, body: { endpoint: 'turn-process', payload: { ...session, turn: 3 } } },
+    { url: teamRoute, body: { endpoint: 'turn-process', payload: { ...session, turn: 3 } } },
+    { url: teamRoute, body: { endpoint: 'turn-process', payload: { ...session, turn: 4 } } },
+    { url: teamRoute, body: { endpoint: 'chat-tool', payload: { ...session, turn: 4, toolId: 't-4' } } },
+    { url: dispatchRoute, body: { args: { request: write } } },
+    { url: dispatchRoute, body: { request: write } },
+  ])
 })
 
 test('installReadOnlyNavigationBridge switches archived part when bot-open-part answers bot/read-only', async () => {

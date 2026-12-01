@@ -129,9 +129,10 @@ async function handleExecutionHistory(request, signal) {
 export async function callRpc(method, rawArgs = {}, signal) {
   const cleanMethod = String(method ?? '').replace(/^\/+/, '')
   const body = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {}
-  if (cleanMethod === 'godbot/dispatch' && body.request?.action === 'execution.history') {
+  const request = body.request ?? body.args?.request
+  if (cleanMethod === 'godbot/dispatch' && request?.action === 'execution.history') {
     try {
-      const value = await handleExecutionHistory(body.request, signal)
+      const value = await handleExecutionHistory(request, signal)
       return { ok: true, value }
     } catch (error) {
       return {
