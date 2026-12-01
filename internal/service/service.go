@@ -164,7 +164,10 @@ func (m Manager) Install(s Spec) error {
 	content := s.SystemdUnit()
 	if m.GOOS == "darwin" {
 		content = s.LaunchdPlist()
-		m.Run("launchctl", "bootout", domain()+"/"+Label) // replaced below; an absent job is fine
+		// A reinstall replaces the loaded agent; a first install has none to remove.
+		if _, err := os.Stat(m.File()); err == nil {
+			m.Run("launchctl", "bootout", domain()+"/"+Label)
+		}
 	}
 	if err := os.WriteFile(m.File(), content, 0o644); err != nil {
 		return err
