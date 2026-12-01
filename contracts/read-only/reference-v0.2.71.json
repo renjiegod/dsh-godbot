@@ -1,0 +1,1603 @@
+{
+  "schema": 1,
+  "baseline": {
+    "version": "0.2.71",
+    "buildId": "ced9b6230e717053",
+    "archiveSha256": "5ed57079f0c5328b0e7d75c69b93bcff893cba453d2d3f93ed05610c639421b0",
+    "dsh": "0.2.2-rc.5",
+    "browser": "156.0.8078.4"
+  },
+  "route": "POST /api/godbot/team",
+  "hosts": [
+    {
+      "host": 1,
+      "browsers": false
+    },
+    {
+      "host": 2,
+      "browsers": true
+    }
+  ],
+  "samples": [
+    {
+      "endpoint": "avatar",
+      "host": 1,
+      "id": "avatar.unknown-bot",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "botId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "avatar-library",
+      "host": 1,
+      "id": "avatar-library.empty",
+      "kind": "empty",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "items": [],
+            "next": 0,
+            "total": 0
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-store",
+      "host": 1,
+      "id": "secret-store.plaintext",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "locked": false,
+            "mode": "plaintext",
+            "source": null
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-unlock",
+      "host": 1,
+      "id": "secret-unlock.short-passphrase",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "passphrase": "<secret>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/refused",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "thinking",
+      "host": 1,
+      "id": "thinking.unknown-session",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "sessionId": "session-<id:1>",
+          "turn": 1
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": null
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "thinking",
+      "host": 1,
+      "id": "thinking.no-turn",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": null
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-check",
+      "host": 1,
+      "id": "changes-check.unknown",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "seq": 1,
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-summary",
+      "host": 1,
+      "id": "changes-summary.unknown",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "seq": 1,
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/refused",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-diff",
+      "host": 1,
+      "id": "changes-diff.unknown",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "index": 0,
+          "seq": 1,
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/refused",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "exchange-text",
+      "host": 1,
+      "id": "exchange-text.unknown",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "id": "<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/stale",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-text",
+      "host": 1,
+      "id": "file-text.no-file",
+      "kind": "refused",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-text",
+      "host": 1,
+      "id": "file-text.unreadable",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "file": {
+            "attachmentId": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "name": "missing.txt"
+          }
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/unavailable",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "group-rows-many",
+      "host": 1,
+      "id": "group-rows-many.unknown-room",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "ranges": [
+            {
+              "from": 0
+            }
+          ],
+          "roomId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": [
+            {
+              "open": false,
+              "rows": [],
+              "speaking": []
+            }
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "group-rows-many",
+      "host": 1,
+      "id": "group-rows-many.no-ranges",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "roomId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": []
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "provider-models",
+      "host": 1,
+      "id": "provider-models.no-endpoint",
+      "kind": "refused",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "image",
+      "host": 1,
+      "id": "image.unknown-session",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "attachmentId": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.no-path",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.unknown-session",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "path": "chart.png",
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-download",
+      "host": 1,
+      "id": "file-download.no-file",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-download",
+      "host": 1,
+      "id": "file-download.bad-offset",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "attachmentId": "x",
+          "offset": -1,
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-download",
+      "host": 1,
+      "id": "file-download.unknown-session",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "attachmentId": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "sessionId": "session-<id:1>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "computer-shot",
+      "host": 1,
+      "id": "computer-shot.off",
+      "kind": "empty",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": null
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "browser-wait",
+      "host": 1,
+      "id": "browser-wait.off",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "clientId": "reference-window"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/browser-off",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "browser-result",
+      "host": 1,
+      "id": "browser-result.off",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "id": "read-1",
+          "ok": true,
+          "page": {}
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/browser-off",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "dsh-update-install",
+      "host": 1,
+      "id": "dsh-update-install.nothing-offered",
+      "kind": "refused",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/refused",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "repo-stars",
+      "host": 1,
+      "id": "repo-stars.count",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": 42
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "dsh-update-install",
+      "host": 1,
+      "id": "dsh-update-install.installing",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "available": true,
+            "blockedBy": null,
+            "checkedAt": "<time>",
+            "checking": false,
+            "current": "0.2.2-rc.5",
+            "error": null,
+            "installed": null,
+            "kind": "npm",
+            "phase": "installing",
+            "verified": "0.2.2-rc.6"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "avatar",
+      "host": 1,
+      "id": "avatar.photo",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "botId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "botId": "session-<id:2>",
+            "image": "data:image/png;base64,<base64:92>",
+            "ref": "5f725fc5592dfa02"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "avatar",
+      "host": 1,
+      "id": "avatar.none",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "botId": "session-<id:3>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "botId": "session-<id:3>",
+            "image": null,
+            "ref": null
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "avatar-library",
+      "host": 1,
+      "id": "avatar-library.one",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "items": [
+              {
+                "bytes": 67,
+                "createdAt": "<time>",
+                "id": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+                "image": "data:image/png;base64,<base64:92>",
+                "mime": "image/png",
+                "name": "Reference photo"
+              }
+            ],
+            "next": 1,
+            "total": 1
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "avatar-library",
+      "host": 1,
+      "id": "avatar-library.past-end",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "limit": 2,
+          "offset": 5
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "items": [],
+            "next": 5,
+            "total": 1
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "thinking",
+      "host": 1,
+      "id": "thinking.measured",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "sessionId": "session-<id:2>",
+          "turn": 2
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "ms": "<duration-ms>"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "thinking",
+      "host": 1,
+      "id": "thinking.no-reasoning",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "sessionId": "session-<id:2>",
+          "turn": 1
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {}
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "image",
+      "host": 1,
+      "id": "image.full",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "attachmentId": "sha256:ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "data": "<base64:92>",
+            "mime": "image/png"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "image",
+      "host": 1,
+      "id": "image.preview",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "attachmentId": "sha256:ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+          "preview": true,
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "data": "<base64:92>",
+            "mime": "image/png"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "image",
+      "host": 1,
+      "id": "image.unknown-attachment",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "attachmentId": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.workspace",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "path": "chart.png",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+            "mime": "image/png",
+            "rev": "67:ebf4f635a17d10d6",
+            "size": 67
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.unchanged",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "knownRev": "67:ebf4f635a17d10d6",
+          "path": "chart.png",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "mime": "image/png",
+            "rev": "67:ebf4f635a17d10d6",
+            "size": 67,
+            "unchanged": true
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.missing",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "path": "absent.png",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.scheme",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "path": "https://example.invalid/chart.png",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "markdown-image",
+      "host": 1,
+      "id": "markdown-image.outside-workspace",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "path": "<scratch>/outside.png",
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/forbidden",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-download",
+      "host": 1,
+      "id": "file-download.presented",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "index": 0,
+          "seq": 3,
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "bytes": "IyBSZWZlcmVuY2UgcmVwb3J0CgpQcmVzZW50ZWQgdG8gdGhlIHVzZXIuCg==",
+            "mime": "text/markdown",
+            "name": "report.md",
+            "size": 43
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-download",
+      "host": 1,
+      "id": "file-download.presented-chunk",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "index": 0,
+          "offset": 0,
+          "seq": 3,
+          "sessionId": "session-<id:2>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "bytes": "IyBSZWZlcmVuY2UgcmVwb3J0CgpQcmVzZW50ZWQgdG8gdGhlIHVzZXIuCg==",
+            "done": true,
+            "mime": "text/markdown",
+            "name": "report.md",
+            "nextOffset": 43,
+            "size": 43,
+            "version": "<device>:<inode>:43:<mtime>"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-download",
+      "host": 1,
+      "id": "file-download.presented-other-session",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "index": 0,
+          "seq": 3,
+          "sessionId": "session-<id:3>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/not-found",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "exchange-text",
+      "host": 1,
+      "id": "exchange-text.by-pair",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "a": "session-<id:2>",
+          "b": "session-<id:3>",
+          "id": "<id:4>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "text": "Reference request from Reader. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. ",
+            "whole": true
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "exchange-text",
+      "host": 1,
+      "id": "exchange-text.reversed-pair",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "a": "session-<id:3>",
+          "b": "session-<id:2>",
+          "id": "<id:4>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "text": "Reference request from Reader. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. ",
+            "whole": true
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "exchange-text",
+      "host": 1,
+      "id": "exchange-text.id-without-pair",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "id": "<id:4>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/stale",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "file-text",
+      "host": 1,
+      "id": "file-text.long-message",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "file": {
+            "attachmentId": "sha256:7e5759ea0e23f243ad024e3168796f9fc36246bbb1f173d693ddf5db9a4618fc",
+            "bytes": 23831,
+            "name": "Message from Reader.txt"
+          }
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "text": "Reference request from Reader. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. Detailed context for the request. ",
+            "whole": true
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "group-rows-many",
+      "host": 1,
+      "id": "group-rows-many.ranges",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "ranges": [
+            {
+              "from": 0
+            },
+            {
+              "from": 1
+            },
+            {
+              "from": 2
+            },
+            {
+              "from": 0,
+              "to": 2
+            }
+          ],
+          "roomId": "session-<id:5>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": [
+            {
+              "active": false,
+              "open": false,
+              "rows": [],
+              "speaking": []
+            },
+            {
+              "active": false,
+              "open": false,
+              "rows": [
+                {
+                  "botId": "session-<id:2>",
+                  "changes": {
+                    "added": 4,
+                    "deleted": 0,
+                    "files": [
+                      {
+                        "added": 4,
+                        "deleted": 0,
+                        "path": "group-notes.md"
+                      }
+                    ],
+                    "seq": 2,
+                    "sessionId": "session-<id:6>",
+                    "total": 1,
+                    "turn": 1
+                  },
+                  "duration": "<duration-ms>",
+                  "name": "Reader",
+                  "text": "Reference tool step finished.",
+                  "time": "<time>",
+                  "work": {
+                    "sessionId": "session-<id:6>",
+                    "tools": 1,
+                    "turn": 1
+                  }
+                }
+              ],
+              "speaking": []
+            },
+            {
+              "active": false,
+              "open": false,
+              "rows": [
+                {
+                  "botId": "session-<id:2>",
+                  "changes": {
+                    "added": 4,
+                    "deleted": 0,
+                    "files": [
+                      {
+                        "added": 4,
+                        "deleted": 0,
+                        "path": "group-notes.md"
+                      }
+                    ],
+                    "seq": 2,
+                    "sessionId": "session-<id:6>",
+                    "total": 1,
+                    "turn": 1
+                  },
+                  "duration": "<duration-ms>",
+                  "name": "Reader",
+                  "text": "Reference tool step finished.",
+                  "time": "<time>",
+                  "work": {
+                    "sessionId": "session-<id:6>",
+                    "tools": 1,
+                    "turn": 1
+                  }
+                }
+              ],
+              "speaking": []
+            },
+            {
+              "active": false,
+              "open": false,
+              "rows": [
+                {
+                  "botId": "session-<id:2>",
+                  "changes": {
+                    "added": 4,
+                    "deleted": 0,
+                    "files": [
+                      {
+                        "added": 4,
+                        "deleted": 0,
+                        "path": "group-notes.md"
+                      }
+                    ],
+                    "seq": 2,
+                    "sessionId": "session-<id:6>",
+                    "total": 1,
+                    "turn": 1
+                  },
+                  "duration": "<duration-ms>",
+                  "name": "Reader",
+                  "text": "Reference tool step finished.",
+                  "time": "<time>",
+                  "work": {
+                    "sessionId": "session-<id:6>",
+                    "tools": 1,
+                    "turn": 1
+                  }
+                }
+              ],
+              "speaking": []
+            }
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-check",
+      "host": 1,
+      "id": "changes-check.available",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "seq": 2,
+          "sessionId": "session-<id:6>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": true
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-summary",
+      "host": 1,
+      "id": "changes-summary.turn",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "seq": 2,
+          "sessionId": "session-<id:6>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "added": 4,
+            "cwd": "<host-1>/work",
+            "deleted": 0,
+            "files": [
+              {
+                "added": 4,
+                "deleted": 0,
+                "display": "group-notes.md",
+                "path": "group-notes.md"
+              }
+            ],
+            "snapshot": {
+              "after": "90e5a0bbe735cdec6c5d56c6b39fd1a6b333e1c3",
+              "before": "9e94b7ccd06c73389d1c9fcba31da4b3f400649f"
+            },
+            "total": 1,
+            "turn": 1
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-diff",
+      "host": 1,
+      "id": "changes-diff.file",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "index": 0,
+          "seq": 2,
+          "sessionId": "session-<id:6>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "after": true,
+            "before": false,
+            "coarse": false,
+            "display": "group-notes.md",
+            "hunks": [
+              {
+                "lines": [
+                  "+# Group notes",
+                  "+",
+                  "+Line one.",
+                  "+Line two."
+                ],
+                "newLines": 4,
+                "newStart": 1,
+                "oldLines": 0,
+                "oldStart": 1
+              }
+            ],
+            "kind": "text",
+            "path": "group-notes.md"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "changes-diff",
+      "host": 1,
+      "id": "changes-diff.no-such-file",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "index": 7,
+          "seq": 2,
+          "sessionId": "session-<id:6>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/refused",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "provider-models",
+      "host": 1,
+      "id": "provider-models.discovered",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "api": "anthropic-messages",
+          "baseURL": "http://127.0.0.1:<port:1>/v1",
+          "key": "reference-provider-key"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": [
+            {
+              "contextWindow": 1000000,
+              "id": "deepseek-flash",
+              "inputModalities": [
+                "text",
+                "image"
+              ],
+              "name": "deepseek-flash"
+            },
+            {
+              "id": "reference-model-a",
+              "name": "reference-model-a"
+            }
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-store",
+      "host": 1,
+      "id": "secret-store.encrypted",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "locked": false,
+            "mode": "encrypted",
+            "source": "user"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-store",
+      "host": 1,
+      "id": "secret-store.locked",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "locked": true,
+            "mode": "encrypted",
+            "reason": "missing-passphrase",
+            "source": null
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-unlock",
+      "host": 1,
+      "id": "secret-unlock.wrong-passphrase",
+      "kind": "refused",
+      "request": {
+        "payload": {
+          "passphrase": "<secret>"
+        }
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/refused",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-unlock",
+      "host": 1,
+      "id": "secret-unlock.passphrase",
+      "kind": "data",
+      "request": {
+        "payload": {
+          "passphrase": "<secret>"
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "locked": false,
+            "mode": "encrypted",
+            "source": "user"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "secret-store",
+      "host": 1,
+      "id": "secret-store.unlocked",
+      "kind": "data",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "locked": false,
+            "mode": "encrypted",
+            "source": "user"
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "repo-stars",
+      "host": 2,
+      "id": "repo-stars.github-unavailable",
+      "kind": "empty",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": null
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "browser-wait",
+      "host": 2,
+      "id": "browser-wait.no-client",
+      "kind": "refused",
+      "request": {
+        "payload": {}
+      },
+      "response": {
+        "body": {
+          "error": {
+            "code": "bot/invalid",
+            "details": {}
+          },
+          "ok": false
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "browser-wait",
+      "host": 2,
+      "id": "browser-wait.idle",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "clientId": "reference-window",
+          "open": {}
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": {
+            "holds": {},
+            "requests": []
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "endpoint": "browser-result",
+      "host": 2,
+      "id": "browser-result.unknown-read",
+      "kind": "empty",
+      "request": {
+        "payload": {
+          "id": "read-404",
+          "ok": true,
+          "page": {
+            "url": "https://example.invalid/"
+          }
+        }
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "value": false
+        },
+        "status": 200
+      }
+    }
+  ],
+  "receipts": {
+    "github": [
+      {
+        "body": {
+          "full_name": "renjiegod/godbot",
+          "stargazers_count": 42
+        },
+        "host": "api.github.com",
+        "method": "GET",
+        "path": "/repos/renjiegod/godbot",
+        "status": 200,
+        "userAgent": "dsh-godbot/0.2.71"
+      },
+      {
+        "body": {
+          "message": "Service Unavailable"
+        },
+        "host": "api.github.com",
+        "method": "GET",
+        "path": "/repos/renjiegod/godbot",
+        "status": 503,
+        "userAgent": "dsh-godbot/0.2.71"
+      }
+    ],
+    "npm": [
+      "install -g @deepseek-ai/dsh@0.2.2-rc.6",
+      "prefix -g"
+    ],
+    "proxyRefusalCheck": "HTTP/1.1 403 Forbidden",
+    "refusedOutbound": [
+      {
+        "method": "CONNECT",
+        "target": "example.com:443"
+      }
+    ],
+    "updateSource": [
+      {
+        "method": "GET",
+        "path": "/repos/renjiegod/godbot/contents/package.json?ref=v0.2.71",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/repos/renjiegod/godbot/releases?per_page=30",
+        "status": 200
+      }
+    ]
+  }
+}
