@@ -1,0 +1,77 @@
+package service
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestOnlyAllowedVariablesReachTheService(t *testing.T) {
+	spec := FromEnvironment("/u/bin/godbot", "/u/.godbot", "", []string{
+		"HOME=/u", "PATH=/usr/bin:/bin", "LANG=zh_CN.UTF-8", "AWS_SECRET_ACCESS_KEY=leak", "OPENAI_API_KEY=leak",
+		"GH_TOKEN=leak", "TMPDIR=/tmp/x", "USER=u", "SHELL=/bin/zsh", "malformed",
+	})
+	for _, rendered := range []string{string(spec.LaunchdPlist()), string(spec.SystemdUnit())} {
+		if strings.Contains(rendered, "leak") {
+			t.Fatalf("a credential reached the service definition:\n%s", rendered)
+		}
+		for _, want := range []string{"GODBOT_HOME", "/u/.godbot", "127.0.0.1:3090", "serve", "--no-open", "zh_CN.UTF-8"} {
+			if !strings.Contains(rendered, want) {
+				t.Fatalf("missing %q in\n%s", want, rendered)
+			}
+		}
+	}
+}
+
+func TestDefinitionsEscapeValues(t *testing.T) {
+	spec := FromEnvironment(`/a b/<godbot>&"`, "/h", "127.0.0.1:4000", []string{`TERM=x"%y`})
+	plist := string(spec.LaunchdPlist())
+	if !strings.Contains(plist, "/a b/&lt;godbot&gt;&amp;&#34;") {
+		t.Fatalf("plist values must be XML-escaped:\n%s", plist)
+	}
+	unit := string(spec.SystemdUnit())
+	if !strings.Contains(unit, `ExecStart="/a b/<godbot>&\""`) || !strings.Contains(unit, `Environment="TERM=x\"%%y"`) {
+		t.Fatalf("unit values must be quoted:\n%s", unit)
+	}
+}
+
+func TestInstallRunsThePlatformManager(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Run(goos, func(t *testing.T) {
+			var calls []string
+			m := Manager{GOOS: goos, Dir: t.TempDir(), Run: func(name string, args ...string) error {
+				calls = append(calls, name+" "+strings.Join(args, " "))
+				return nil
+			}}
+			home := t.TempDir()
+			if err := m.Install(FromEnvironment("/bin/godbot", home, "", nil)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(m.File()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(home, "logs")); err != nil {
+				t.Fatal("the log directory should exist before the service starts")
+			}
+			joined := strings.Join(calls, "\n")
+			want := map[string]string{"darwin": "launchctl bootstrap gui/", "linux": "systemctl --user enable --now " + Label + ".service"}[goos]
+			if !strings.Contains(joined, want) {
+				t.Fatalf("expected %q in %s", want, joined)
+			}
+			calls = nil
+			if err := m.Restart(); err != nil || len(calls) != 1 {
+				t.Fatalf("restart: %v %v", err, calls)
+			}
+			if err := m.Uninstall(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(m.File()); !os.IsNotExist(err) {
+				t.Fatal("uninstall should remove the definition")
+			}
+			if err := m.Restart(); err == nil {
+				t.Fatal("restarting a removed service should fail")
+			}
+		})
+	}
+}
