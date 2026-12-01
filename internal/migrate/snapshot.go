@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -42,6 +43,15 @@ type Manifest struct {
 	Files         []ManifestFile `json:"files"`
 	// SQLite copies whose WAL was folded in: their SHA-256 after folding.
 	Folded map[string]string `json:"folded"`
+	// Per folded database, each table's row count and content digest, read through
+	// the WAL before folding and found identical in the folded file.
+	FoldedTables map[string]map[string]TableDigest `json:"foldedTables,omitempty"`
+}
+
+// TableDigest is a table's row count and the SHA-256 of its rows in a stable order.
+type TableDigest struct {
+	Rows   int    `json:"rows"`
+	SHA256 string `json:"sha256"`
 }
 
 // What a snapshot leaves out of the Godbot profile directory.
@@ -141,11 +151,15 @@ func Snapshot(src Source, dir string) (*Manifest, error) {
 			continue
 		}
 		path := filepath.Join(root, filepath.FromSlash(file.Path))
-		sum, err := foldWAL(path)
+		sum, tables, err := foldWAL(path)
 		if err != nil {
 			return nil, fmt.Errorf("fold WAL of %s: %w", file.Path, err)
 		}
 		manifest.Folded[file.Path] = sum
+		if manifest.FoldedTables == nil {
+			manifest.FoldedTables = map[string]map[string]TableDigest{}
+		}
+		manifest.FoldedTables[file.Path] = tables
 	}
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -204,13 +218,25 @@ func hashFile(path string) (string, int64, error) {
 // foldWAL checkpoints a copied database's -wal into it, switches the copy to a
 // rollback journal and drops the sidecars. Every step must succeed: a WAL that was
 // not checkpointed completely is never deleted, since it holds committed rows.
-func foldWAL(path string) (string, error) {
+func foldWAL(path string) (string, map[string]TableDigest, error) {
+	ctx := context.Background()
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	db.SetMaxOpenConns(1)
+	var before map[string]TableDigest
 	fold := func() error {
+		// What the copy holds with its WAL: every committed row.
+		var err error
+		if before, err = databaseDigests(ctx, db); err != nil {
+			return fmt.Errorf("read through the WAL: %w", err)
+		}
+		if foldHook != nil {
+			if err := foldHook(db); err != nil {
+				return err
+			}
+		}
 		var busy, logFrames, checkpointed int
 		if err := db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
 			return fmt.Errorf("checkpoint: %w", err)
@@ -233,22 +259,90 @@ func foldWAL(path string) (string, error) {
 	}
 	if err := fold(); err != nil {
 		db.Close()
-		return "", err
+		return "", nil, err
 	}
 	if err := db.Close(); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	for _, sidecar := range []string{"-wal", "-shm"} {
 		if info, err := os.Stat(path + sidecar); err == nil && sidecar == "-wal" && info.Size() != 0 {
-			return "", fmt.Errorf("%s-wal still holds %d bytes after the checkpoint", filepath.Base(path), info.Size())
+			return "", nil, fmt.Errorf("%s-wal still holds %d bytes after the checkpoint", filepath.Base(path), info.Size())
 		}
 		os.Remove(path + sidecar)
 	}
 	if mode, err := journalHeader(path); err != nil || mode != rollbackJournal {
-		return "", fmt.Errorf("%s is not in rollback-journal mode after folding (%v)", filepath.Base(path), err)
+		return "", nil, fmt.Errorf("%s is not in rollback-journal mode after folding (%v)", filepath.Base(path), err)
+	}
+	// The folded file alone, read as imports read it, must hold the same rows.
+	folded, err := sql.Open("sqlite", snapshotDSN(path))
+	if err != nil {
+		return "", nil, err
+	}
+	after, err := databaseDigests(ctx, folded)
+	folded.Close()
+	if err != nil {
+		return "", nil, err
+	}
+	for _, table := range sortedTableNames(before, after) {
+		if before[table] != after[table] {
+			return "", nil, fmt.Errorf("table %s: %d rows before folding, %d after, or different content", table, before[table].Rows, after[table].Rows)
+		}
 	}
 	sum, _, err := hashFile(path)
-	return sum, err
+	return sum, before, err
+}
+
+// foldHook lets a test change a copy between reading it and folding it.
+var foldHook func(*sql.DB) error
+
+// databaseDigests digests every table of a database, row by row in a stable order.
+func databaseDigests(ctx context.Context, db *sql.DB) (map[string]TableDigest, error) {
+	rows, err := db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	rows.Close()
+	out := map[string]TableDigest{}
+	for _, name := range names {
+		columns, err := tableColumns(ctx, db, name)
+		if err != nil {
+			return nil, err
+		}
+		quoted := make([]string, len(columns))
+		for i, column := range columns {
+			quoted[i] = fmt.Sprintf("%q", column)
+		}
+		sum, n, err := tableDigest(ctx, db, name, quoted)
+		if err != nil {
+			return nil, fmt.Errorf("table %s: %w", name, err)
+		}
+		out[name] = TableDigest{Rows: n, SHA256: sum}
+	}
+	return out, nil
+}
+
+func sortedTableNames(maps ...map[string]TableDigest) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, m := range maps {
+		for name := range m {
+			if !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 const rollbackJournal = 1 // file header bytes 18 and 19: 1 rollback journal, 2 WAL

@@ -997,6 +997,17 @@ func liveWALCase(t *testing.T, readOnly bool) {
 			}
 		}
 	}
+	// The manifest records the per-table digests read through the WAL; the WAL-only
+	// row is counted in them.
+	records := manifest.FoldedTables["dsh/godbot/web/godbot.sqlite3"]["records"]
+	var fixtureRecords int
+	plain, _ := fixture(t, "v0.2.71")
+	fdb, _ := sql.Open("sqlite", snapshotDSN(filepath.Join(plain.GodbotDir(), "godbot.sqlite3")))
+	fdb.QueryRow("SELECT count(*) FROM records").Scan(&fixtureRecords)
+	fdb.Close()
+	if records.Rows != fixtureRecords+1 || records.SHA256 == "" {
+		t.Fatalf("records digest %+v, fixture has %d", records, fixtureRecords)
+	}
 	var probe int
 	db, _ := sql.Open("sqlite", snapshotDSN(filepath.Join(migration, "source", "dsh", "godbot", "web", "godbot.sqlite3")))
 	err = db.QueryRow("SELECT count(*) FROM records WHERE collection = 'fixtureWal'").Scan(&probe)
@@ -1100,5 +1111,22 @@ func TestFoldedSidecars(t *testing.T) {
 	}
 	if v, err := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1); err != nil || len(v.Blocking) == 0 {
 		t.Fatalf("verify must block: %v", err)
+	}
+}
+
+// A fold that would lose or change rows fails the snapshot instead of producing it.
+func TestFoldThatChangesRowsFails(t *testing.T) {
+	src, done := liveWALSource(t, "v0.2.71", true)
+	defer done()
+	foldHook = func(db *sql.DB) error {
+		// Stands in for any fold that does not carry the WAL rows over (godbot.sqlite3
+		// is the first database folded; it is the one with records).
+		_, err := db.Exec("DELETE FROM records WHERE rowid = (SELECT max(rowid) FROM records)")
+		return err
+	}
+	defer func() { foldHook = nil }()
+	_, err := Snapshot(src, filepath.Join(t.TempDir(), "migration"))
+	if err == nil || !strings.Contains(err.Error(), "before folding") {
+		t.Fatalf("expected the fold check to fail the snapshot: %v", err)
 	}
 }
