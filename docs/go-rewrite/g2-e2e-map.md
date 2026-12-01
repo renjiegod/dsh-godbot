@@ -87,7 +87,9 @@ max-tokens 时不执行该步工具、取消时的 `ABORTED` / `ABORTED_BEFORE_D
 | E4 | 模型路由的评审 Bot 调 `mcp__tickets__write` → 审批卡片 → `approval-answer allow` → 恰好一次上游写入；拒绝时零次 | 自动化 CLI `run/wait/export`、任务评审（P4）；MCP 连接器客户端 |
 
 - JS 用例用 dsh 插件 `test/e2e/fixtures/ticket-policy.mjs`（`tools/pre-execute` 对该工具返回 `ask`）注入审批。Go 宿主没有插件，
-  用测试接缝“审批策略文件”（仅 `GODBOT_TEST=1`）表达同样的规则；Go 驱动把 `installTicketPolicy` 翻译成写这个文件。
+  用测试接缝“审批策略文件”（仅 `GODBOT_TEST=1`）表达同样的规则；Go 驱动把 `installTicketPolicy` 翻译成写这个文件。P2.5 已实现
+  （`internal/tools` 的 `TestPolicyPath`）：文件在 `GODBOT_TEST_APPROVAL_POLICY`，否则 `$GODBOT_HOME/test-approval-policy.json`，每次调用重读，
+  规则为 `{"tool", "argPrefix"?, "decision"?: "ask"|"deny", "reason"?}`，格式见 [tools.md](tools.md) §6。
 - E2 是本机 CLI 的原生审批（Claude Code `can_use_tool`），属于 P3/G3，不在 G2。
 - `TestG2Approval` 不等 P4：直接对一个私聊里的模型 Bot 发需要审批的工具调用，覆盖竞答、拒绝、取消、`never` 策略和重启后审批失效的续跑说明。
 

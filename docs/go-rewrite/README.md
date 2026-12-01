@@ -11,6 +11,7 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
 ## P2：Agent 运行时与模型网关
 
 - [turns.md](turns.md)：回合与收件箱语义的 Go 实现指引——规格在 `contracts/semantics/`，用例由哪个包负责、怎么登记与跳过、现在做到哪里。
+- [tools.md](tools.md)：工具与审批（P2.5）——工具名与参数 schema 从冻结的 dsh 与 JS 生成并与 golden 对照、调用管线、审批卡片与竞答、预设、执行策略、OS 沙箱、后台作业、密钥与 `GODBOT_TEST=1` 审批策略文件。
 - [g2-e2e-map.md](g2-e2e-map.md)：门槛 G2 要求的冻结 e2e 用例到 Go 测试入口的映射，含假模型的会话请求头和模型请求的语义对照。
 
 ## 登记 JS 行为变化
