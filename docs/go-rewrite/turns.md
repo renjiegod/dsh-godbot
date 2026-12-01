@@ -43,7 +43,7 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 | 包 | 负责 | 现状 |
 |---|---|---|
 | `internal/session` | 会话事件库：追加（编号、校验、批量原子）、打开时补齐被打断的回合、模型视图与对话视图的投影、回合号；附件存放 | P2.1 已实现：`DB`（主库 `session_events`，`Create`/`Append`/`Read`/`Open`/`LastTurn`）、`Validate`、`Repair`、`State`、`ModelView`、`Transcript`、`Attachments`；过 SEM-LOG-001 至 008、SEM-TURN-018 |
-| `internal/turns` | 回合引擎：每个会话的收件箱（排队、引导、追加）、回合生命周期与取消、结束路由、故障切换、请求去重、`inflight` 恢复。模型 Bot 与 CLI Bot 共用 | `FailoverTrigger`（五类触发）已实现并通过 SEM-FAIL-001、008 至 013；`Engine`、`OutcomeOf`、`RestartInterrupted` 返回 `ErrNotImplemented` |
+| `internal/turns` | 回合引擎：每个会话的收件箱（排队、引导、追加）、回合生命周期与取消、结束路由、故障切换、请求去重、`inflight` 恢复。模型 Bot 与 CLI Bot 共用 | P2.2 已实现：`Engine`（`Prompt`/`UpdateQueue`/`Cancel`/`Followup`/`Steer`/`Inject`、`StopChat`、`StopBot`、`Deliver`、`Start`/`Recover`、`UnblockBots`/`ResumeBot`），执行器接口 `Executor`（P2.3 的 Agent 循环与 P3 的 CLI 驱动接在后面），§13.3 的显式管线，`inflight` 存 `settings.inflight`（`SettingsJournal`），`OutcomeOf`、`RestartInterrupted`、`FailoverTrigger`、`ValidateFailover`；过 65 条 P2.2 用例。群聊轮次、持久收件箱、账本与工作树的持久化经 `Hooks`/`Ledger` 接口交给 P2.6、P4 |
 | `internal/agent` | 内置 Agent 循环：一步之内的请求装配、模型调用、工具执行与结果提交；系统提示词；压缩与换段 | 未建（P2.3） |
 | `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量 | Anthropic Messages 客户端可用（对 `test/e2e/model.mjs` 验证）；OpenAI Chat、OpenAI Responses、DeepSeek 返回 `ErrNotImplemented` |
 | `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | 未建（P2.5） |
@@ -52,7 +52,7 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 
 依赖方向：`llm` ← `session` ← `turns` ← `agent`、`cli`；`tools` 由 `agent` 调用；`team` 与 `httpapi` 调 `turns`。
 
-P1 的 `internal/team` 有一份读路径用的 `turnOutcome`（`session.go`）。P2.2 实现 `turns.OutcomeOf` 时把它移过去，`team` 改为调用它，不留两份。
+P1 的 `internal/team` 读路径的 `turnOutcome`（`session.go`）在 P2.2 改为调用 `turns.OutcomeOf`，只留一份。
 
 ## 4. 用例登记与测试约定
 
@@ -61,7 +61,8 @@ P1 的 `internal/team` 有一份读路径用的 `turnOutcome`（`session.go`）�
   `internal/team` 1（P2.6）+ 7（P4）；`internal/cli` 8（P3）。
 - 归属包的测试调用 `semspec.Run(t, "<包>", impl)`：`impl` 里有的用例运行，其余跳过并写明“pending <步骤>: <编号> <标题>”。
   归属包还没建时，由 `internal/semspec` 的 `TestOwnersRunTheirCases` 代为列出并跳过。所以 `go test -v ./...` 能看到全部 163 条。
-- `GODBOT_SEM_PENDING=1` 让待实现的用例失败而不是跳过，用来列出缺口；未实现的函数和方法都返回 `ErrNotImplemented`，
+- `GODBOT_SEM_PENDING=1` 让 P2 各步（G2 门槛）待实现的用例失败而不是跳过，用来列出 G2 的缺口；P3、P4 的用例仍跳过并写明步骤。
+  `GODBOT_SEM_PENDING=all` 让所有步骤待实现的用例都失败。未实现的函数和方法都返回 `ErrNotImplemented`，
   错误信息写明函数名、步骤和用例编号，不会返回零值冒充成功。
 - `go test ./internal/semspec` 核对：登记表与 test-cases.md 的编号、顺序、标题一致；归属包和步骤合法；统计表与文件内容相符；
   已存在的归属包确实调用了 `semspec.Run`。
@@ -72,7 +73,8 @@ P1 的 `internal/team` 有一份读路径用的 `turnOutcome`（`session.go`）�
 
 ```sh
 go test -race -count=1 ./internal/llm ./internal/turns ./internal/session ./internal/semspec ./internal/app
-GODBOT_SEM_PENDING=1 go test ./internal/turns     # 列出回合引擎还缺的用例
+GODBOT_SEM_PENDING=1 go test ./internal/turns     # P2.2 的 65 条用例全部实现（P4 的 33 条跳过）
+GODBOT_SEM_PENDING=all go test ./internal/turns   # 连同 P4 列出回合引擎还缺的用例
 GODBOT_SEM_PENDING=1 go test ./internal/session   # P2.1 的 9 条用例全部实现
 go test -run TestProtocolConformanceWithFixtureModel -v ./internal/llm   # 需要 Node 24
 # 用导入的真实数据副本（会被迁移，务必用 APFS 克隆）检查折叠、投影、补齐与逐字节重编码，只输出汇总：

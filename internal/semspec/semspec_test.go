@@ -119,7 +119,7 @@ func TestOwnersRunTheirCases(t *testing.T) {
 				for _, c := range Owned(owner) {
 					t.Run(c.ID, func(t *testing.T) {
 						reason := owner + " does not exist yet; " + c.Pending()
-						if RunPending() {
+						if c.Due() {
 							t.Fatal(reason)
 						}
 						t.Skip(reason)

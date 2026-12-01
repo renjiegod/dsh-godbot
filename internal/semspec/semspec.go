@@ -3,8 +3,9 @@
 // it and the plan step that delivers it (docs/go-rewrite/turns.md).
 //
 // Each owning package runs its cases with Run. A case without an implementation is
-// skipped with a reason naming the step; GODBOT_SEM_PENDING=1 makes it fail instead,
-// which lists exactly what is still missing:
+// skipped with a reason naming the step. GODBOT_SEM_PENDING=1 makes the pending
+// cases of the P2 steps (the G2 gate) fail instead, which lists exactly what G2
+// still misses; GODBOT_SEM_PENDING=all does so for every step, P3 and P4 included:
 //
 //	GODBOT_SEM_PENDING=1 go test ./internal/turns
 package semspec
@@ -13,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -66,11 +68,27 @@ func (c Case) Pending() string {
 	return fmt.Sprintf("pending %s: %s %s (contracts/semantics/test-cases.md)", Steps[c.Step], c.ID, c.Title)
 }
 
-// RunPending reports whether pending cases should fail rather than skip.
-func RunPending() bool { return os.Getenv("GODBOT_SEM_PENDING") == "1" }
+// RunPending reports whether GODBOT_SEM_PENDING asks pending work to fail rather
+// than skip (1 or all).
+func RunPending() bool {
+	mode := os.Getenv("GODBOT_SEM_PENDING")
+	return mode == "1" || mode == "all"
+}
 
-// Run runs a package's cases: those in impl run, the others skip (or fail under
-// GODBOT_SEM_PENDING=1) with their pending reason. An impl key the package does not
+// Due reports whether this case fails rather than skips while pending:
+// GODBOT_SEM_PENDING=1 for the P2 steps, GODBOT_SEM_PENDING=all for every step.
+func (c Case) Due() bool {
+	switch os.Getenv("GODBOT_SEM_PENDING") {
+	case "all":
+		return true
+	case "1":
+		return strings.HasPrefix(c.Step, "P2.")
+	}
+	return false
+}
+
+// Run runs a package's cases: those in impl run, the others skip (or fail when
+// Due) with their pending reason. An impl key the package does not
 // own is an error, so a case cannot silently move between packages.
 func Run(t *testing.T, owner string, impl map[string]func(*testing.T)) {
 	t.Helper()
@@ -99,7 +117,7 @@ func Run(t *testing.T, owner string, impl map[string]func(*testing.T)) {
 				test(t)
 				return
 			}
-			if RunPending() {
+			if c.Due() {
 				t.Fatal(c.Pending())
 			}
 			t.Skip(c.Pending())

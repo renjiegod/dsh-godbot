@@ -1,9 +1,7 @@
 package turns
 
 import (
-	"context"
-	"errors"
-	"strings"
+	"regexp"
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/llm"
@@ -12,6 +10,43 @@ import (
 
 func TestSemantics(t *testing.T) {
 	semspec.Run(t, "internal/turns", map[string]func(*testing.T){
+		"SEM-TURN-001":   testEventOrder,
+		"SEM-TURN-002":   testQueuedNotMerged,
+		"SEM-TURN-003":   testSteerJoinsNextStep,
+		"SEM-TURN-004":   testIdleSteerTakesOldestQueued,
+		"SEM-TURN-005":   testWakeAfterCancel,
+		"SEM-TURN-008":   testPreStepReject,
+		"SEM-TURN-009":   testErrorStopsDriver,
+		"SEM-TURN-011":   testEmptyContinuation,
+		"SEM-TURN-012":   testPromptModes,
+		"SEM-TURN-013":   testPromptRequestID,
+		"SEM-TURN-014":   testUpdateQueueSteer,
+		"SEM-TURN-015":   testOutcomeOf,
+		"SEM-TURN-016":   testRestartInterrupted,
+		"SEM-TURN-017":   testInjectDoesNotWake,
+		"SEM-CANCEL-001": testStopKeepsInbox,
+		"SEM-CANCEL-002": testStopChatDropsQueued,
+		"SEM-CANCEL-003": testStopChatResult,
+		"SEM-CANCEL-006": testStopBotTool,
+		"SEM-CANCEL-008": testSteerCut,
+		"SEM-CANCEL-009": testNoSteerCut,
+		"SEM-ROUTE-001":  testReplyToSender,
+		"SEM-ROUTE-002":  testFailureNotice,
+		"SEM-ROUTE-003":  testStoppedWithoutText,
+		"SEM-ROUTE-004":  testCompletedWithoutText,
+		"SEM-ROUTE-005":  testAudienceUser,
+		"SEM-ROUTE-006":  testJoinedRedelivered,
+		"SEM-ROUTE-007":  testJoinedOnFailure,
+		"SEM-ROUTE-008":  testLaterResults,
+		"SEM-ROUTE-009":  testPendingRelay,
+		"SEM-ROUTE-010":  testWrittenToolCall,
+		"SEM-ROUTE-012":  testCutOffNote,
+		"SEM-ROUTE-013":  testFailureNormalization,
+		"SEM-ROUTE-014":  testBlockingFailure,
+		"SEM-ROUTE-015":  testGoOn,
+		"SEM-ROUTE-017":  testRestartCutNotRouted,
+		"SEM-ROUTE-018":  testBareHandoff,
+		"SEM-ROUTE-023":  testPromptRejectionReason,
 		"SEM-FAIL-001": classify([]classification{
 			{llm.Failure{Code: "TIMEOUT"}, TriggerTimeout},
 			{llm.Failure{Code: "HTTP_429"}, TriggerQuota},
@@ -21,6 +56,12 @@ func TestSemantics(t *testing.T) {
 			{llm.Failure{Code: "UNKNOWN", Message: "The request timed out"}, TriggerTimeout},
 			{llm.Failure{Code: "LOCAL_AGENT_ERROR", Message: "OAuth token expired"}, TriggerAuthentication},
 		}),
+		"SEM-FAIL-002": testBackupAgent,
+		"SEM-FAIL-003": testResponseDeadline,
+		"SEM-FAIL-004": testBackupBot,
+		"SEM-FAIL-005": testStopCancelsBackup,
+		"SEM-FAIL-006": testBackupWithoutTargetAtStart,
+		"SEM-FAIL-007": testValidateFailover,
 		"SEM-FAIL-008": classify(append(codes(TriggerTimeout, "TIMEOUT", "ETIMEDOUT", "HTTP_408", "HTTP_504"),
 			classification{llm.Failure{Code: "GATEWAY", Status: 408}, TriggerTimeout},
 			classification{llm.Failure{Code: "GATEWAY", Status: 504}, TriggerTimeout},
@@ -72,6 +113,21 @@ func TestSemantics(t *testing.T) {
 			{llm.Failure{}, ""},
 			{llm.Failure{Code: "AUTH", Message: "the request timed out"}, TriggerAuthentication},
 		}),
+		"SEM-RES-001": testDeliveryNotedFirst,
+		"SEM-RES-002": testClaimingTurnSettles,
+		"SEM-RES-003": testResumeAfterRestart,
+		"SEM-RES-004": testResumeOnce,
+		"SEM-RES-005": testStaleNudge,
+		"SEM-RES-006": testResendParkedAndUnparked,
+		"SEM-RES-007": testUnseenEnd,
+		"SEM-RES-008": testResumeNamesApproval,
+		"SEM-RES-009": testResumeNamesQuestionReply,
+		"SEM-RES-011": testStopDropsRecovery,
+		"SEM-RES-013": testAdoptRunningTurn,
+		"SEM-RES-014": testUnreadableHistory,
+		"SEM-RES-015": testImportedInflight,
+		"SEM-SUB-001": testBackgroundWork,
+		"SEM-SUB-003": testStoppedSubagents,
 	})
 }
 
@@ -118,27 +174,4 @@ func TestTriggerCodesAreDisjoint(t *testing.T) {
 	}
 }
 
-func TestPendingPartsFailClearly(t *testing.T) {
-	ctx := context.Background()
-	engine := New()
-	for _, test := range []struct {
-		name, cases string
-		call        func() error
-	}{
-		{"Engine.Prompt", "SEM-TURN-012", func() error { return engine.Prompt(ctx, PromptRequest{SessionID: "s", Mode: ModeQueue}) }},
-		{"Engine.UpdateQueue", "SEM-TURN-014", func() error { return engine.UpdateQueue(ctx, "s", "i", QueueSteer, nil) }},
-		{"Engine.Cancel", "SEM-CANCEL-001", func() error { return engine.Cancel(ctx, "s", Cause{Kind: CauseUser}, true) }},
-		{"Engine.StopChat", "SEM-CANCEL-002", func() error { _, err := engine.StopChat(ctx, "b", ""); return err }},
-		{"Engine.Deliver", "SEM-RES-001", func() error { _, err := engine.Deliver(ctx, Delivery{To: "b"}); return err }},
-		{"Engine.Recover", "SEM-RES-003", func() error { return engine.Recover(ctx) }},
-		{"OutcomeOf", "SEM-TURN-015", func() error { _, err := OutcomeOf(EndReason{Kind: EndCompleted}); return err }},
-		{"RestartInterrupted", "SEM-TURN-016", func() error { _, err := RestartInterrupted(EndReason{Kind: EndInterrupted}); return err }},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			err := test.call()
-			if !errors.Is(err, ErrNotImplemented) || !strings.Contains(err.Error(), test.name) || !strings.Contains(err.Error(), test.cases) {
-				t.Fatalf("err %v", err)
-			}
-		})
-	}
-}
+var keyShape = regexp.MustCompile(`\bsk-[A-Za-z0-9_*.-]{6,}`)

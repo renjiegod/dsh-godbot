@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/turns"
 )
 
 const messagesPerPage = 60
@@ -438,46 +441,27 @@ func projectUser(data object) object {
 	return nil
 }
 
+// turnOutcome normalizes a turn/end reason as the turn engine does
+// (turns.OutcomeOf, contracts/semantics/turns.md §2.3); nil for a reason with no
+// verdict.
 func turnOutcome(reason object) object {
-	cause := ""
-	switch str(reason["kind"]) {
-	case "aborted":
-		why := obj(reason["reason"])
-		cause = str(why["kind"])
-		if cause == "hook" {
-			cause = str(why["reason"])
-		}
-		switch cause {
-		case "user", "godbot/stopped", "ds-bot/stopped":
-			return object{"status": "stopped", "cause": cause}
-		case "godbot/steer", "ds-bot/steer":
-			cause = "steered"
-		}
-	case "interrupted":
-		cause = "host-interrupted"
-	case "max-tokens":
-		cause = "output-limit"
-	case "completed":
-		return object{"status": "completed"}
-	case "error", "failed":
-		code := str(obj(reason["error"])["code"])
-		switch code {
-		case "INTERRUPTED":
-			return object{"status": "interrupted", "cause": "host-interrupted", "code": code}
-		case "LOCAL_AGENT_INTERRUPTED", "LOCAL_AGENT_EXIT":
-			return object{"status": "interrupted", "cause": "agent-interrupted", "code": code}
-		}
-		item := object{"status": "failed"}
-		if code != "" {
-			item["code"] = code
-		}
-		return item
-	default:
+	end := turns.EndReason{Kind: turns.EndKind(str(reason["kind"]))}
+	if why := obj(reason["reason"]); why != nil {
+		end.Reason = &turns.Cause{Kind: turns.CauseKind(str(why["kind"])), Reason: str(why["reason"])}
+	}
+	if failure := obj(reason["error"]); failure != nil {
+		end.Error = &llm.Failure{Code: str(failure["code"]), Message: str(failure["message"])}
+	}
+	outcome, ok := turns.OutcomeOf(end)
+	if !ok {
 		return nil
 	}
-	out := object{"status": "interrupted"}
-	if cause != "" {
-		out["cause"] = cause
+	out := object{"status": outcome.Status}
+	if outcome.Cause != "" {
+		out["cause"] = outcome.Cause
+	}
+	if outcome.Code != "" {
+		out["code"] = outcome.Code
 	}
 	return out
 }

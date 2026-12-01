@@ -79,3 +79,9 @@ of @deepseek-ai/dsh-session-format-v1-to-v2 and -v3-to-v4, the image offload
 projection of @deepseek-ai/dsh-compaction-image-offload, and the attachment layout
 and name rules of @deepseek-ai/dsh-attachment-local, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
+DeepSeek Harness turn loop
+The standalone Go turn engine adapts the inbox, turn driver and cancellation of
+@deepseek-ai/dsh-agent-loop and the prompt admission, request de-duplication and
+queue updates of @deepseek-ai/dsh-api-session-controller, both 0.2.2-rc.5.
+Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
