@@ -122,6 +122,13 @@
       "behavior": "Folds a read-only window made are dropped when the host's read-only state changes, and a move a read-only host refuses no longer opens the section. A writable JS host behaves as before.",
       "dataFormat": "None.",
       "goTask": "G1 read-only navigation: the standalone shell orders a Bot's parts only by the host's partActivity, which the Go host takes from the user's last prompt in sequence like DSH's session list."
+    },
+    {
+      "delta": "eb35537285526ee908267925bf4e299709eb32604afb6ec7965127ee6dc9b0f9",
+      "contract": "No endpoint changes. The shared ApprovalCard is exported and takes an optional answerHere prop; client.js and the host build ID are rebuilt from it.",
+      "behavior": "Unchanged in the DSH shell: without answerHere a Bot's own-chat approval still opens that chat and a group approval is answered in the details panel. The standalone Web shell passes answerHere to answer own-chat approvals above its composer with approval-answer.",
+      "dataFormat": "None; approval cards, team state and stored data are unchanged.",
+      "goTask": "P2.7 writable Web shell: the standalone composer answers the Go host's work.approvals cards in place, beside send, stage-image, stop-chat, answer-question and the session/state and session/updateQueue queue methods."
     }
   ]
 }

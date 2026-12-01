@@ -71,6 +71,38 @@ P2.5's `internal/tools` fills; until then the host offers `ask_user`, and a tool
 wrapped with `Runtime.NeedsApproval` asks the user through an approval card in
 `work.approvals`.
 
+### The Web shell on a writable host
+
+The embedded shell (`web/`, built into `internal/httpapi/web` by
+`npm --prefix web run build`) reads `readOnly` from the team state. While it names
+a reason, every conversation keeps the read-only badge. When it is `null`, a Bot's
+current chat and a group chat get a composer; an earlier part and an imported DSH
+Agent session still read only.
+
+- **Sending.** The composer sends with `send` (`{sessionId, text, images, requestId}`);
+  each photo is staged first with `stage-image`. JPEG, PNG, WebP and GIF are accepted.
+  A photo over 1.45 MB is scaled down as JPEG, because a team request body is capped
+  at 2 MiB. Each conversation keeps its own draft, text and photos, while the window
+  is open. Enter sends unless `prefs.enterToSend` is `false`, and Shift+Enter adds a line.
+- **While a turn runs.** A message sent then waits in the queue. The queue dock
+  (`queue-dock.js`) lists what `session/state` reports and edits, removes or steers a
+  row with `session/updateQueue`. Enter on an empty composer steers the queued
+  messages (`enter-steer.js`). Stop calls `stop-chat`, or `stop-room-work` in a group.
+- **Live view.** `stream` frames draw the reply as it is written. The streamed text
+  stays until a `chat` read holds the reply. `chat-timeline`, `revision` and `live`
+  read the chat tail and the queue again. The shell's session status follows
+  `work.turns`, so the shared activity row shows the Bot at work during a turn.
+  After the turn it shows only background work.
+- **Cards.** Approval cards in `work.approvals` for the conversation sit above the
+  composer and answer with `approval-answer`, using the shared `ApprovalCard` with
+  `answerHere`. Question cards use the shared `QuestionDock` (`answer-question`,
+  `dismiss-question`).
+- **Menus.** `@` lists the other Bots, or a group's members and Everyone
+  (`at-menu.js`). A draft that is only `/word` lists Godbot's own commands: `/side` in
+  a Bot's chat, `/scheduled-task`, and `/goal` in a group (`command-actions.js`,
+  `side-model.js`). The DSH shell's command rows and a CLI Bot's native commands are
+  not in this menu.
+
 ## Replaying frozen JS receipts
 
 `node scripts/go-rewrite/smoke-serve.mjs ./godbot` opens a fresh home and checks

@@ -18,20 +18,24 @@ function createObservable(initial) {
   }
 }
 
+// A selector is read again when the store changes and on every render: an inline
+// selector can close over other state (another store's value), and an answer cached
+// for the store's snapshot alone would keep that state from before.
 export function createStoreHook(store) {
   return function useStore(selector = value => value, equals = Object.is) {
-    const cache = useRef({ has: false, snap: undefined, out: undefined })
+    const cache = useRef({ has: false, snap: undefined, selector: undefined, out: undefined })
     const getSnapshot = () => {
       const snap = store.getSnapshot()
-      if (cache.current.has && Object.is(cache.current.snap, snap)) {
+      if (cache.current.has && Object.is(cache.current.snap, snap) && cache.current.selector === selector) {
         return cache.current.out
       }
       const nextOut = selector(snap)
       if (cache.current.has && equals(cache.current.out, nextOut)) {
         cache.current.snap = snap
+        cache.current.selector = selector
         return cache.current.out
       }
-      cache.current = { has: true, snap, out: nextOut }
+      cache.current = { has: true, snap, selector, out: nextOut }
       return nextOut
     }
     return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot)
@@ -417,6 +421,19 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       }
       sessionsState.set({ ...prev, ids, byId: nextById })
       sessionStatusState.set(new Map(statusMap))
+    },
+    // Whether a turn runs in each part, the shell's session status the activity row
+    // reads: the host's work.turns, as DSH's own status reports a running session.
+    syncRunning(turns = {}) {
+      let changed = false
+      for (const [sid, status] of statusMap) {
+        const running = turns?.[sid] !== undefined
+        if ((status?.running === true) !== running) {
+          statusMap.set(sid, { ...status, running })
+          changed = true
+        }
+      }
+      if (changed) sessionStatusState.set(new Map(statusMap))
     },
     updateSessionMeta(id, patch) {
       if (!id) return

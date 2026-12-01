@@ -56074,7 +56074,7 @@ var stateLine = (className, at4, ...what) => (0, import_react79.createElement)(
   (0, import_react79.createElement)("span", { className: "bt-member-what" }, ...what),
   typeof at4 === "number" ? (0, import_react79.createElement)(Elapsed, { at: at4, className: "bt-member-time" }) : null
 );
-function ApprovalCard({ approval, bot, actions }) {
+function ApprovalCard({ approval, bot, actions, answerHere = false }) {
   const [busy, setBusy] = (0, import_react79.useState)(false);
   const answer = (choice) => {
     setBusy(true);
@@ -56089,7 +56089,7 @@ function ApprovalCard({ approval, bot, actions }) {
     approval.detail?.code ? (0, import_react79.createElement)("code", { className: "bt-mw-code", title: approval.detail.code }, approval.detail.code) : null,
     // Own-chat approvals are answerable for IM and the phone app; here the Bot's
     // own DSH card stays the place to answer, so the row still opens that chat.
-    approval.answerable && approval.roomId !== void 0 ? (0, import_react79.createElement)(
+    approval.answerable && (answerHere || approval.roomId !== void 0) ? (0, import_react79.createElement)(
       "div",
       { className: "bt-mw-actions" },
       (0, import_react79.createElement)("button", { type: "button", className: "bt-q-btn", disabled: busy, onClick: () => answer("reject") }, t("Reject")),
