@@ -1,6 +1,7 @@
 package team
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,10 +50,8 @@ func (s *Service) schedules(v *readView) Reply {
 	for _, key := range keys {
 		entry := obj(table[key])
 		flat := clone(obj(entry["record"]))
-		for k, value := range entry {
-			if k != "record" {
-				flat[k] = value
-			}
+		for key, value := range selectKeys(entry, "target", "involvedSessionIds", "status", "createdAt", "updatedAt", "lastDelivery", "sessionId") {
+			flat[key] = value
 		}
 		session := str(flat["sessionId"])
 		if target := obj(flat["target"]); target != nil {
@@ -71,7 +70,9 @@ func (s *Service) schedules(v *readView) Reply {
 		if room == "" && bot == "" {
 			continue
 		}
-		delete(flat, "remaining")
+		if flat["involvedSessionIds"] == nil {
+			flat["involvedSessionIds"] = []string{session}
+		}
 		flat["sessionId"] = session
 		if room != "" {
 			flat["roomId"] = room
@@ -92,7 +93,23 @@ func (s *Service) schedules(v *readView) Reply {
 		}
 		tasks = append(tasks, flat)
 	}
-	sort.SliceStable(tasks, func(i, j int) bool { return str(tasks[i]["scheduledAt"]) < str(tasks[j]["scheduledAt"]) })
+	actualDate := func(task object) string {
+		return firstString(obj(task["lastDelivery"])["deliveredAt"], task["updatedAt"], task["createdAt"], task["scheduledAt"])
+	}
+	sort.SliceStable(tasks, func(i, j int) bool {
+		a, b := tasks[i], tasks[j]
+		active, other := str(a["status"]) == "active", str(b["status"]) == "active"
+		if active != other {
+			return active
+		}
+		if active && str(a["scheduledAt"]) != str(b["scheduledAt"]) {
+			return str(a["scheduledAt"]) < str(b["scheduledAt"])
+		}
+		if !active && actualDate(a) != actualDate(b) {
+			return actualDate(a) > actualDate(b)
+		}
+		return str(a["id"]) < str(b["id"])
+	})
 	return Success(object{"available": true, "tasks": tasks})
 }
 
@@ -156,29 +173,45 @@ func (s *Service) usage(v *readView, endpoint string, body object) Reply {
 	buckets := map[usageKey]usageCount{}
 	order := []usageKey{}
 	sessions := map[string]object{}
-	for _, row := range v.rowMap(v.db, `SELECT c.session, c.provider, c.model, c.kind, f.kind AS stored_kind,
-		c.time / 900000 AS slot, o.owner, o.name, SUM(c.input) AS input, SUM(c.cache_read) AS cache_read,
-		SUM(c.cache_write) AS cache_write, SUM(c.output) AS output, COUNT(*) AS calls
-		FROM calls c LEFT JOIN owners o ON o.session = c.session LEFT JOIN kinds f ON f.session = c.session
-		GROUP BY c.session, c.provider, c.model, c.kind, slot
-		ORDER BY c.session, c.provider, c.model, c.kind, slot`) {
+	parents := map[string]string{}
+	for _, row := range v.rowMap(v.db, "SELECT id,parent_id FROM sessions WHERE parent_id IS NOT NULL") {
+		parents[str(row["id"])] = str(row["parent_id"])
+	}
+	stored := map[string]object{}
+	for _, row := range v.rowMap(v.db, "SELECT session,owner,name FROM owners") {
+		stored[str(row["session"])] = row
+	}
+	for _, row := range v.meterGroups() {
 		session := str(row["session"])
 		owner, seen := sessions[session]
 		if !seen {
-			key := firstString(row["owner"], "other")
-			room, member := ws.roomMembership(session)
-			if room != "" && member == "" {
-				key = "room:" + room
-			} else if bot := firstString(member, ws.ownerOf(session)); bot != "" {
-				key = bot
+			root := session
+			for depth := 0; depth < 32 && parents[root] != ""; depth++ {
+				root = parents[root]
 			}
-			for _, agent := range ws.all("agents") {
-				if str(agent["sessionId"]) == session || str(agent["id"]) == session {
-					key = "agent:" + str(agent["id"])
+			key, label := firstString(row["owner"], "other"), str(row["name"])
+			for _, id := range []string{session, root} {
+				room, member := ws.roomMembership(id)
+				switch {
+				case room != "" && member == "":
+					key = "room:" + room
+				default:
+					key = firstString(member, ws.ownerOf(id), key)
+				}
+				for _, agent := range ws.all("agents") {
+					if str(agent["sessionId"]) == id || str(agent["id"]) == id || slices.Contains(stringsOf(agent["sessions"]), id) {
+						key = "agent:" + str(agent["id"])
+						break
+					}
+				}
+				if key != "other" {
 					break
 				}
 			}
-			owner = usageOwner(ws, key, str(row["name"]))
+			if key == "other" {
+				key, label = firstString(stored[root]["owner"], key), firstString(stored[root]["name"], label)
+			}
+			owner = usageOwner(ws, key, label)
 			sessions[session] = owner
 		}
 		ownerKey := str(owner["key"])
@@ -203,7 +236,7 @@ func (s *Service) usage(v *readView, endpoint string, body object) Reply {
 		kind := str(row["kind"])
 		if kind == "turn" {
 			kind = "chat"
-			if room, _ := ws.roomMembership(session); room != "" || str(row["stored_kind"]) == "group" {
+			if _, member := ws.roomMembership(session); member != "" || str(row["stored_kind"]) == "group" {
 				kind = "group"
 			}
 		}

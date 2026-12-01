@@ -94,9 +94,9 @@ func fileText(v *readView, file object) Reply {
 	if err != nil {
 		return Failure("bot/unavailable", "This file cannot be read here")
 	}
-	text := []rune(strings.ToValidUTF8(string(content), "�"))
-	size := min(len(text), 200_000)
-	return Success(object{"text": string(text[:size]), "whole": len(text) == size})
+	full := strings.ToValidUTF8(string(content), "�")
+	shown := head(full, 200_000)
+	return Success(object{"text": shown, "whole": shown == full})
 }
 
 // allowedParts gives attachment lookups the same conversation scope as the

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	_ "modernc.org/sqlite"
 )
@@ -49,12 +50,12 @@ func openWorkspace(ctx context.Context, home, version string) (*team.Service, fu
 	if err != nil {
 		return nil, nil, err
 	}
-	db, err := openReadDB(ctx, home, "godbot.db")
+	db, err := openReadDB(ctx, home, store.MainDB)
 	if err != nil {
 		dir.Close()
 		return nil, nil, err
 	}
-	history, err := openReadDB(ctx, home, "history.db")
+	history, err := openReadDB(ctx, home, store.HistoryDB)
 	if err != nil {
 		if db != nil {
 			db.Close()
@@ -77,7 +78,7 @@ func openWorkspace(ctx context.Context, home, version string) (*team.Service, fu
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))
 		config.ResolvePath = fixtureWorkspace(os.Getenv("GODBOT_TEST_WORKSPACE_FROM"), os.Getenv("GODBOT_TEST_WORKSPACE_TO"))
 	}
-	service := team.NewService(team.NewRepository(db, history, dir), config)
+	service := team.NewService(team.NewRepository(&store.Home{Dir: home, Main: db, History: history}, dir), config)
 	if _, err := service.FeedHello(ctx); err != nil {
 		closeWorkspace()
 		return nil, nil, err

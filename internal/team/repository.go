@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+
+	"github.com/renjiegod/godbot/internal/store"
 )
 
 type object map[string]any
@@ -17,22 +19,28 @@ type object map[string]any
 // Repository reads the Go migration's relational store. It opens no source
 // profile, and the app supplies SQLite connections opened read-only.
 type Repository struct {
-	db      *sql.DB
-	history *sql.DB
-	home    *os.Root
+	store *store.Home
+	home  *os.Root
 }
 
-func NewRepository(db, history *sql.DB, home *os.Root) *Repository {
-	return &Repository{db: db, history: history, home: home}
+func NewRepository(database *store.Home, home *os.Root) *Repository {
+	return &Repository{store: database, home: home}
 }
 
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
+type storeQuery struct{ tx *store.ReadTx }
+
+func (q storeQuery) QueryContext(_ context.Context, statement string, args ...any) (*sql.Rows, error) {
+	return q.tx.Query(statement, args...)
+}
+
 type readView struct {
 	ctx         context.Context
 	db          queryer
+	tx          *store.ReadTx
 	history     queryer
 	home        *os.Root
 	err         error
@@ -42,22 +50,30 @@ type readView struct {
 
 func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply {
 	v := &readView{ctx: ctx, home: r.home}
-	if r.history != nil {
-		v.history = r.history
+	if r.store == nil {
+		return read(v)
 	}
-	if r.db != nil {
-		tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if r.store.History != nil {
+		history, err := r.store.History.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
 			return unreadable()
 		}
-		defer tx.Rollback()
-		v.db = tx
+		defer history.Rollback()
+		v.history = history
 	}
-	reply := read(v)
-	if v.err != nil {
+	if r.store.Main == nil {
+		return read(v)
+	}
+	var result Reply
+	err := r.store.Read(ctx, func(tx *store.ReadTx) error {
+		v.db, v.tx = storeQuery{tx}, tx
+		result = read(v)
+		return v.err
+	})
+	if err != nil {
 		return unreadable()
 	}
-	return reply
+	return result
 }
 
 func unreadable() Reply { return Failure("bot/internal", "Could not read the Godbot data store.") }
@@ -185,15 +201,31 @@ func (w *workspace) all(kind string) []object {
 }
 
 func (v *readView) revision() int64 {
-	var revision int64
-	v.query(v.db, "SELECT value FROM meta WHERE key = 'revision'", nil, func(rows *sql.Rows) error {
-		return rows.Scan(&revision)
-	})
+	if v.tx == nil || v.err != nil {
+		return 0
+	}
+	revision, err := v.tx.Revision()
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		v.err = err
+	}
 	return revision
 }
 
 func (v *readView) setting(name string) object {
-	return first(v.jsonRows("SELECT data FROM settings WHERE name = ?", name))
+	if v.tx == nil || v.err != nil {
+		return nil
+	}
+	raw, err := v.tx.Settings(name)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		v.err = err
+		return nil
+	}
+	var data object
+	v.err = decodeStored(string(raw), &data)
+	return data
 }
 
 func (v *readView) storage(name string) any {
