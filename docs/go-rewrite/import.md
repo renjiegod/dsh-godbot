@@ -31,7 +31,9 @@ into the copy completely (no busy readers, every frame), is switched to a rollba
 journal (header bytes 18–19 = 1) and must pass `quick_check`; only then is its `-wal`
 removed. Any failed step fails the snapshot: a WAL holds committed rows. Imports and
 verify read snapshot databases with `immutable=1`, so they never create sidecars.
-Sidecars that appear anyway may be absent or empty; a `-wal` with content, or a
+Every run also checks the other direction: anything under `source/` that the manifest
+does not list (a file, link or other entry, wherever the import would walk) stops it as
+a changed snapshot. Sidecars that appear anyway may be absent or empty; a `-wal` with content, or a
 folded database still in WAL mode (a snapshot taken before this rule, which may have
 dropped its WAL commits), stops the import as a changed snapshot: take a new one. The team directory may be `team-workspace/` (0.2.71) or `ds-bot/` (0.1.0
 through 0.2.70).

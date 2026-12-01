@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -231,18 +232,40 @@ func snapshotChanges(migrationDir string, manifest *Manifest) ([]string, error) 
 	}()
 	var problems []string
 	var first error
-	// Every folded database's WAL, listed in the manifest or not: content there
-	// would change what SQLite reads.
+	// The other direction: everything under source/ must be in the manifest, since
+	// the import walks directories (attachments, ledgers, trees) and would take an
+	// added file along. The only extra entries allowed are a folded database's
+	// sidecars, absent or empty as above (SQLite may leave them when it opens it).
 	listed := map[string]bool{}
 	for _, file := range manifest.Files {
 		listed[file.Path] = true
 	}
-	for rel := range manifest.Folded {
-		if !listed[rel+"-wal"] {
-			if problem := sidecarProblem(filepath.Join(root, filepath.FromSlash(rel)) + "-wal"); problem != "" {
-				problems = append(problems, rel+"-wal: "+problem)
-			}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
+		if entry.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		if listed[rel] {
+			return nil
+		}
+		switch {
+		case !entry.Type().IsRegular():
+			problems = append(problems, rel+": not in the manifest (not a regular file)")
+		case foldedSidecar(manifest, rel):
+			if problem := sidecarProblem(path); problem != "" {
+				problems = append(problems, rel+": "+problem)
+			}
+		default:
+			problems = append(problems, rel+": not in the manifest")
+		}
+		return nil
+	})
+	if err != nil {
+		first = err
 	}
 	for r := range results {
 		if r.err != nil && first == nil {
