@@ -369,7 +369,9 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
     setViewedPart(ownerSessionId, partId) {
       activeTargetStore.set({ sessionId: ownerSessionId, partId: partId || null })
     },
-    syncFromSnapshot(bots = [], rooms = []) {
+    // `activity` is the host's `partActivity`: each part of a Bot's own chat by its
+    // last activity, the times DSH's session list gave the sidebar's order.
+    syncFromSnapshot(bots = [], rooms = [], activity = {}) {
       const prev = sessionsState.getSnapshot()
       const currentMain = Object.values(prev.byId).find(row => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? null
       const ids = []
@@ -387,7 +389,7 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
             id: sid,
             title: old.title ?? '',
             displayTitle: old.displayTitle ?? '',
-            updatedAt: old.updatedAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
+            updatedAt: Math.max(old.updatedAt || 0, Number(activity?.[sid]) || 0) || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
             createdAt: old.createdAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
             retainedBy: sid === currentMain ? { mainView: 1 } : {},
           }
@@ -570,7 +572,7 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
   }
 
   if (initialSnapshot?.bots || initialSnapshot?.rooms) {
-    sessions.syncFromSnapshot(initialSnapshot.bots, initialSnapshot.rooms)
+    sessions.syncFromSnapshot(initialSnapshot.bots, initialSnapshot.rooms, initialSnapshot.partActivity)
     const fallbackId = initialSnapshot.mainBotId
       ? (initialSnapshot.bots?.find(b => b.id === initialSnapshot.mainBotId)?.sessionId ?? initialSnapshot.mainBotId)
       : (initialSnapshot.bots?.[0]?.sessionId ?? initialSnapshot.bots?.[0]?.id ?? initialSnapshot.rooms?.[0]?.sessionId ?? initialSnapshot.rooms?.[0]?.id)

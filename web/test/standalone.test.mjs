@@ -286,6 +286,24 @@ test('createStandaloneContext separates activeTarget.partId from retained mainVi
   assert.deepEqual(ctx.sessions.activeTarget.getSnapshot(), { sessionId: 'room-1', partId: null })
 })
 
+test('createStandaloneContext orders Bot sessions by the host\'s part activity', () => {
+  const ctx = createStandaloneContext({ connection: { rpc: { call: async () => ({ ok: true, value: null }) } } })
+  const bots = [
+    { id: 'b1', sessionId: 's-1', createdAt: 100 },
+    { id: 'b2', sessionId: 's-2', createdAt: 200, parts: ['s-2-old'] },
+  ]
+  ctx.sessions.syncFromSnapshot(bots, [])
+  assert.equal(ctx.sessions.list.getSnapshot().byId['s-1'].updatedAt, 100, 'falls back to when the Bot was added')
+  ctx.sessions.syncFromSnapshot(bots, [], { 's-1': 5000, 's-2-old': 4000 })
+  const rows = ctx.sessions.list.getSnapshot().byId
+  assert.equal(rows['s-1'].updatedAt, 5000)
+  assert.equal(rows['s-2-old'].updatedAt, 4000)
+  assert.equal(rows['s-2'].updatedAt, 200)
+  ctx.sessions.updateSessionMeta('s-1', { updatedAt: 9000 })
+  ctx.sessions.syncFromSnapshot(bots, [], { 's-1': 5000 })
+  assert.equal(ctx.sessions.list.getSnapshot().byId['s-1'].updatedAt, 9000, 'a later message time is kept')
+})
+
 test('MarkdownText sanitizes dangerous links and primitive helpers format values', () => {
   const html = renderToStaticMarkup(h(MarkdownText, {
     text: 'Check [bad](javascript:alert(1)) and [good](https://example.com) and `code`',

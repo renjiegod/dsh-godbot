@@ -237,6 +237,9 @@ export function apply(ctx, godbot) {
     if (value.newSessions !== undefined && JSON.stringify(value.newSessions) !== JSON.stringify(current.newSessions ?? {})) live.newSessions = value.newSessions
     if (value.emptyParts !== undefined && JSON.stringify(value.emptyParts) !== JSON.stringify(current.emptyParts ?? {})) live.emptyParts = value.emptyParts
     if (value.partTitles !== undefined && JSON.stringify(value.partTitles) !== JSON.stringify(current.partTitles ?? {})) live.partTitles = value.partTitles
+    // Each part's last activity, read once the host has gone through the chats: a shell
+    // with no session list of its own orders the sidebar by it.
+    if (value.partActivity !== undefined && JSON.stringify(value.partActivity) !== JSON.stringify(current.partActivity ?? {})) live.partActivity = value.partActivity
     if (value.secretStore !== undefined && JSON.stringify(value.secretStore) !== JSON.stringify(current.secretStore ?? {})) live.secretStore = value.secretStore
     if (value.secrets !== undefined && JSON.stringify(value.secrets) !== JSON.stringify(current.secrets ?? [])) live.secrets = value.secrets
     if (value.connectors !== undefined && JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])) live.connectors = value.connectors

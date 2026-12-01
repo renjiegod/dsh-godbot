@@ -3,6 +3,7 @@ import { countCards, heldCardKey } from './sources.js'
 import { noteClientError } from './diagnostics.js'
 import { workAt } from './member-work-model.js'
 import { batchedGroupRows } from './group-rows.js'
+import { foldSection } from './section-view.js'
 
 // The actions every window that draws the Bot views shares: dialogs and panels (the `ui`
 // source), requests to the host, and the notes the transcript keeps. The shell around the
@@ -176,6 +177,18 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     closeSectionContext: () => ui.set(state => ({ ...state, sectionContext: null })),
     sectionMemory: (method, id, body = {}) => call(method, { ...body, sectionId: id, scope: 'section' }),
     saveSection: payload => after(call('section-save', payload)),
+    // A read-only host keeps its section settings: this window folds and opens the
+    // section on its own. A writable host saves the fold for every window.
+    toggleSection: (id, collapsed) => {
+      if (roster.getSnapshot().readOnly) {
+        ui.set(state => {
+          const sectionView = foldSection(state.sectionView, id, collapsed)
+          return sectionView === state.sectionView ? state : { ...state, sectionView }
+        })
+        return Promise.resolve()
+      }
+      return after(call('section-save', { id, collapsed }))
+    },
     reorderSections: ids => after(call('section-order', { ids })),
     deleteSection: id => after(call('section-delete', { id })),
     beginSectionRename: id => ui.set(state => ({ ...state, renameSection: id })),

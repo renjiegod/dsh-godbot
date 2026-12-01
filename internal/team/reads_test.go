@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -341,5 +342,45 @@ func TestWorkspaceChangesAreScopedToTheAnnouncingEvent(t *testing.T) {
 	payload["index"] = 0
 	if value(t, call(t, live, BrowserOwner, "changes-check", payload)) != false {
 		t.Fatal("a different Session cannot use those coordinates")
+	}
+}
+
+// partActivity carries DSH's session-list time: the later of the session's creation and
+// the user's last prompt. Bot replies, handoffs and titles do not move a part.
+func TestPartActivityFollowsTheSessionList(t *testing.T) {
+	home, root := storeFixture(t)
+	session := func(id string, created int) string {
+		return `INSERT INTO sessions(id,header,created_at,cwd,event_count,source_path,source_sha256,reason) VALUES ('` +
+			id + `','{}',` + strconv.Itoa(created) + `,'/',0,'x','x','ref')`
+	}
+	event := func(id string, seq, at int, kind, source string) string {
+		line := `{"seq":` + strconv.Itoa(seq) + `,"type":"` + kind + `","time":` + strconv.Itoa(at) + `,"data":{"source":{"kind":"` + source + `"},"content":[]}}`
+		return `INSERT INTO session_events(session_id,seq,type,time,line) VALUES ('` + id + `',` + strconv.Itoa(seq) + `,'` + kind + `',` + strconv.Itoa(at) + `,'` + line + `')`
+	}
+	seed(t, home,
+		`INSERT INTO entities(kind,id,position,data) VALUES
+			('bots','lead',0,'{"id":"lead","name":"Lead","sessionId":"now","segments":[{"sessionId":"missing"},{"sessionId":"old"}]}')`,
+		session("old", 100), session("now", 200),
+		event("old", 0, 500, "user/message", "user"),
+		event("old", 1, 900, "assistant/message", "bot"),
+		event("old", 2, 950, "user/message", "bot"),
+		event("old", 3, 960, "session/title", "user"),
+		event("now", 0, 1000, "user/message", "bot"),
+		event("now", 1, 1100, "turn/end", "bot"))
+	events := make(chan string, 4)
+	s := NewService(NewRepository(home, root), Config{Context: t.Context(), Version: "1.0.0-test", Publish: func(name string, _ any) error {
+		events <- name
+		return nil
+	}})
+	cold := obj(value(t, call(t, s, BrowserOwner, "state", object{"sessionOrder": true})))
+	select {
+	case <-events:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the historical view was not published")
+	}
+	warm := obj(value(t, call(t, s, BrowserOwner, "state", object{"since": cold["revision"], "live": cold["liveKey"], "sessionOrder": true})))
+	activity := obj(warm["partActivity"])
+	if len(activity) != 2 || number(activity["old"]) != 500 || number(activity["now"]) != 200 {
+		t.Fatalf("part activity should follow the session list: %+v", activity)
 	}
 }

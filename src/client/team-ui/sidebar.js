@@ -22,6 +22,7 @@ import { frameLayout, dragColumn, RAIL_WIDTH, FALLBACK_SIDEBAR_WIDTH, userSideba
 import { chatRoom, dshCollapsed } from './frame-watch.js'
 import { STORAGE } from './storage.js'
 import { useWrappedActions } from './wrapped-actions.js'
+import { viewedSections } from './section-view.js'
 
 // -------------------------------------------------------------------------
 // Sidebar
@@ -342,7 +343,7 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
     || entries.some(entry => markedUnread[entry.item.id] === true && entry !== activeEntry)
   const statusKind = hasAlert ? 'alert' : hasWorking ? 'working' : hasUnread ? 'unread' : null
   const toggle = () => {
-    void Promise.resolve(actions.saveSection({ id: section.id, collapsed: !section.collapsed })).catch(error => actions.reportError(error, 'section'))
+    void Promise.resolve(actions.toggleSection(section.id, !section.collapsed)).catch(error => actions.reportError(error, 'section'))
   }
   const openSecMenu = (kind, x, y) => actions.openMenu({ kind, id: section.id, x, y })
   if (!wide) {
@@ -560,7 +561,11 @@ export function TeamSidebar(props) {
     ]
     return entries.sort((a, b) => Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)) || b.at - a.at)
   }, [roster, updated])
-  const sections = roster.sections ?? []
+  const sectionView = useUi(value => value.sectionView)
+  const sections = useMemo(
+    () => viewedSections(roster.sections, roster.readOnly, sectionView),
+    [roster.sections, roster.readOnly, sectionView],
+  )
   const sectionSet = useMemo(() => new Set(sections.map(sec => sec.id)), [sections])
   const ungrouped = useMemo(
     () => order.filter(entry => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
@@ -594,7 +599,7 @@ export function TeamSidebar(props) {
     if (!id) return
     void Promise.resolve(actions.setFlags(id, { sectionId: secId })).catch(error => actions.reportError(error, 'section'))
     if (secId && sections.find(s => s.id === secId)?.collapsed) {
-      void Promise.resolve(actions.saveSection({ id: secId, collapsed: false })).catch(() => {})
+      void Promise.resolve(actions.toggleSection(secId, false)).catch(() => {})
     }
   }
   const createNewSection = () => {

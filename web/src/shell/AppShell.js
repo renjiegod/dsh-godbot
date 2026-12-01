@@ -90,7 +90,7 @@ function TeamSessionSync({ ctx, useRoster }) {
   const roster = useRoster(v => v)
   useEffect(() => {
     if (roster?.ready) {
-      ctx.sessions.syncFromSnapshot(roster.bots, roster.rooms)
+      ctx.sessions.syncFromSnapshot(roster.bots, roster.rooms, roster.partActivity)
     }
   }, [ctx, roster])
   return null
@@ -130,7 +130,7 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
 
   useEffect(() => {
     if (roster?.ready) {
-      ctx.sessions.syncFromSnapshot(roster.bots, roster.rooms)
+      ctx.sessions.syncFromSnapshot(roster.bots, roster.rooms, roster.partActivity)
       const list = ctx.sessions.list.getSnapshot()
       const currentMain = Object.values(list.byId).find(s => (s?.retainedBy?.mainView ?? 0) > 0)?.id
       if (!currentMain && roster.mainBotId) {

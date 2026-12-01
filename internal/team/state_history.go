@@ -139,8 +139,11 @@ func (v *readView) partFacts(id string, includeActivity bool) partFacts {
 		}
 	}
 	if includeActivity {
-		row := first(v.rowMap(v.db, `SELECT max(time) AS updated FROM session_events WHERE session_id=? AND type IN
-			('user/message','assistant/message','turn/end','session/title')`, id))
+		// DSH's session list orders by the later of when the session was created and
+		// when the user last prompted it; Bot replies and handoffs do not move it.
+		row := first(v.rowMap(v.db, `SELECT max(s.created_at, coalesce((SELECT max(e.time) FROM session_events e
+			WHERE e.session_id=s.id AND e.type='user/message' AND json_extract(e.line,'$.data.source.kind')='user'), 0)) AS updated
+			FROM sessions s WHERE s.id=?`, id))
 		result.updated = number(row["updated"])
 	}
 	return result
