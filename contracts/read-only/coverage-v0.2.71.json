@@ -1,0 +1,882 @@
+{
+  "readOnlyCount": 61,
+  "inRelease": 41,
+  "inReference": 20,
+  "missing": [],
+  "endpoints": [
+    {
+      "name": "approval-answer",
+      "release": [
+        "E2",
+        "E4",
+        "E4-FULL"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "avatar",
+      "release": [],
+      "reference": [
+        "avatar.unknown-bot",
+        "avatar.photo",
+        "avatar.none"
+      ],
+      "kinds": [
+        "data",
+        "empty",
+        "refused"
+      ]
+    },
+    {
+      "name": "avatar-library",
+      "release": [],
+      "reference": [
+        "avatar-library.empty",
+        "avatar-library.one",
+        "avatar-library.past-end"
+      ],
+      "kinds": [
+        "data",
+        "empty"
+      ]
+    },
+    {
+      "name": "background-output",
+      "release": [
+        "BACKGROUND-REPLY"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "board-artifacts",
+      "release": [
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD-MANAGEMENT"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "board-comment-file",
+      "release": [
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD-DISCUSSION"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "board-discussion",
+      "release": [
+        "E2",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "board-item",
+      "release": [
+        "BOT-FAILOVER-SECTIONS",
+        "E2",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "board-runs",
+      "release": [
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "board-view",
+      "release": [
+        "BOT-FAILOVER-SECTIONS",
+        "E2",
+        "WORK-BOARD",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "bot-deliveries",
+      "release": [
+        "BOT-DELIVERY-INBOX",
+        "BOT-USER-FOLLOWUP"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "bot-goal-get",
+      "release": [
+        "BOT-GOALS"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "bot-skills",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-SKILLS",
+        "COMMAND-QUIET",
+        "E0",
+        "E1",
+        "E13",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "browser-frame",
+      "release": [
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "browser-result",
+      "release": [],
+      "reference": [
+        "browser-result.off",
+        "browser-result.unknown-read"
+      ],
+      "kinds": [
+        "empty",
+        "refused"
+      ]
+    },
+    {
+      "name": "browser-wait",
+      "release": [],
+      "reference": [
+        "browser-wait.off",
+        "browser-wait.no-client",
+        "browser-wait.idle"
+      ],
+      "kinds": [
+        "empty",
+        "refused"
+      ]
+    },
+    {
+      "name": "changes-check",
+      "release": [],
+      "reference": [
+        "changes-check.unknown",
+        "changes-check.available"
+      ],
+      "kinds": [
+        "data",
+        "empty"
+      ]
+    },
+    {
+      "name": "changes-diff",
+      "release": [],
+      "reference": [
+        "changes-diff.unknown",
+        "changes-diff.file",
+        "changes-diff.no-such-file"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "changes-summary",
+      "release": [],
+      "reference": [
+        "changes-summary.unknown",
+        "changes-summary.turn"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "chat",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BACKGROUND-REPLY",
+        "BOT-CONVERSATION-REFERENCE",
+        "BOT-DELIVERY-INBOX",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-GOALS",
+        "BOT-HANDOFF-ROUTING",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-RESTART-RESUME",
+        "BOT-SKILLS",
+        "BOT-USER-FOLLOWUP",
+        "COMMAND-QUIET",
+        "CONVERSATION-TOOLS",
+        "DELEGATED-TOOL-DETAILS",
+        "DRAFT-ATTACHMENTS",
+        "E0",
+        "E1",
+        "E12",
+        "E15",
+        "E2",
+        "E4",
+        "E8",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "PHONE",
+        "SANDBOX-ACCOUNT-SWITCH",
+        "TURN-OUTCOMES",
+        "UPDATE",
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT",
+        "WORK-BOARD-TOOL-DETAILS"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "chat-tool",
+      "release": [
+        "BOT-USER-FOLLOWUP"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "computer-shot",
+      "release": [],
+      "reference": [
+        "computer-shot.off"
+      ],
+      "kinds": [
+        "empty"
+      ]
+    },
+    {
+      "name": "computer-system-status",
+      "release": [
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "diagnostics",
+      "release": [
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "diagnostics-clear",
+      "release": [
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "diagnostics-log",
+      "release": [
+        "NEW-SESSION-HANDOFF",
+        "PHONE-PAGES",
+        "SANDBOX-ACCOUNT-SWITCH",
+        "TURN-OUTCOMES",
+        "UPDATE"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "dsh-update-install",
+      "release": [],
+      "reference": [
+        "dsh-update-install.nothing-offered",
+        "dsh-update-install.installing"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "earlier",
+      "release": [
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "efforts",
+      "release": [
+        "E0",
+        "E1",
+        "E13",
+        "LOCAL-SIGNIN",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "exchange",
+      "release": [
+        "BOT-CONVERSATION-REFERENCE",
+        "BOT-DELIVERY-INBOX",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-USER-FOLLOWUP",
+        "E1"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "exchange-text",
+      "release": [],
+      "reference": [
+        "exchange-text.unknown",
+        "exchange-text.by-pair",
+        "exchange-text.reversed-pair",
+        "exchange-text.id-without-pair"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "file-download",
+      "release": [],
+      "reference": [
+        "file-download.no-file",
+        "file-download.bad-offset",
+        "file-download.unknown-session",
+        "file-download.presented",
+        "file-download.presented-chunk",
+        "file-download.presented-other-session"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "file-text",
+      "release": [],
+      "reference": [
+        "file-text.no-file",
+        "file-text.unreadable",
+        "file-text.long-message"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "group-rows",
+      "release": [
+        "WORK-BOARD"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "group-rows-many",
+      "release": [],
+      "reference": [
+        "group-rows-many.unknown-room",
+        "group-rows-many.no-ranges",
+        "group-rows-many.ranges"
+      ],
+      "kinds": [
+        "data",
+        "empty"
+      ]
+    },
+    {
+      "name": "hello",
+      "release": [
+        "BACKGROUND-REPLY",
+        "LOCAL-SIGNIN",
+        "PHONE",
+        "PHONE-PAGES",
+        "UPDATE"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "image",
+      "release": [],
+      "reference": [
+        "image.unknown-session",
+        "image.full",
+        "image.preview",
+        "image.unknown-attachment"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "local-agent-models",
+      "release": [
+        "BOT-DELIVERY-INBOX",
+        "E13"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "local-agents",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BACKGROUND-REPLY",
+        "BOT-DELIVERY-INBOX",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-GOALS",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-RESTART-RESUME",
+        "BOT-SKILLS",
+        "BOT-USER-FOLLOWUP",
+        "BUNDLED-COMPUTER-HOST",
+        "COMMAND-QUIET",
+        "CONVERSATION-SCHEDULES",
+        "CONVERSATION-TOOLS",
+        "DELEGATED-TOOL-DETAILS",
+        "DRAFT-ATTACHMENTS",
+        "E0",
+        "E1",
+        "E13",
+        "E15",
+        "E16",
+        "E17",
+        "E2",
+        "E4",
+        "E4-FULL",
+        "E5",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "REMOTE-COMPUTERS",
+        "SANDBOX-ACCOUNT-SWITCH",
+        "TURN-OUTCOMES",
+        "UPDATE",
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT",
+        "WORK-BOARD-TOOL-DETAILS",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "markdown-image",
+      "release": [],
+      "reference": [
+        "markdown-image.no-path",
+        "markdown-image.unknown-session",
+        "markdown-image.workspace",
+        "markdown-image.unchanged",
+        "markdown-image.missing",
+        "markdown-image.scheme",
+        "markdown-image.outside-workspace"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "memory-view",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-SKILLS",
+        "COMMAND-QUIET",
+        "E0",
+        "E1",
+        "E13",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "PHONE-PAGES",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "models",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BACKGROUND-REPLY",
+        "BOT-DELIVERY-INBOX",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-GOALS",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-RESTART-RESUME",
+        "BOT-SKILLS",
+        "BOT-USER-FOLLOWUP",
+        "BUNDLED-COMPUTER-HOST",
+        "COMMAND-QUIET",
+        "CONVERSATION-SCHEDULES",
+        "CONVERSATION-TOOLS",
+        "DELEGATED-TOOL-DETAILS",
+        "DRAFT-ATTACHMENTS",
+        "E0",
+        "E1",
+        "E13",
+        "E15",
+        "E16",
+        "E17",
+        "E2",
+        "E4",
+        "E4-FULL",
+        "E5",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "REMOTE-COMPUTERS",
+        "SANDBOX-ACCOUNT-SWITCH",
+        "TURN-OUTCOMES",
+        "UPDATE",
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT",
+        "WORK-BOARD-TOOL-DETAILS",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "notices",
+      "release": [
+        "BACKGROUND-REPLY"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "provider-models",
+      "release": [],
+      "reference": [
+        "provider-models.no-endpoint",
+        "provider-models.discovered"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "providers",
+      "release": [
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "repo-stars",
+      "release": [],
+      "reference": [
+        "repo-stars.count",
+        "repo-stars.github-unavailable"
+      ],
+      "kinds": [
+        "data",
+        "empty"
+      ]
+    },
+    {
+      "name": "room-chat",
+      "release": [
+        "BOT-FAILOVER-SECTIONS",
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "room-progress",
+      "release": [
+        "WORK-BOARD"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "run-stats",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-SKILLS",
+        "COMMAND-QUIET",
+        "E0",
+        "E1",
+        "E13",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "PHONE-PAGES",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "schedules",
+      "release": [
+        "CONVERSATION-SCHEDULES",
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "secret-store",
+      "release": [],
+      "reference": [
+        "secret-store.plaintext",
+        "secret-store.encrypted",
+        "secret-store.locked",
+        "secret-store.unlocked"
+      ],
+      "kinds": [
+        "data"
+      ]
+    },
+    {
+      "name": "secret-unlock",
+      "release": [],
+      "reference": [
+        "secret-unlock.short-passphrase",
+        "secret-unlock.wrong-passphrase",
+        "secret-unlock.passphrase"
+      ],
+      "kinds": [
+        "data",
+        "refused"
+      ]
+    },
+    {
+      "name": "state",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BACKGROUND-REPLY",
+        "BOT-CONVERSATION-REFERENCE",
+        "BOT-DELIVERY-INBOX",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-GOALS",
+        "BOT-HANDOFF-ROUTING",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-RESTART-RESUME",
+        "BOT-SKILLS",
+        "BOT-USER-FOLLOWUP",
+        "BUNDLED-COMPUTER-HOST",
+        "COMMAND-QUIET",
+        "CONVERSATION-SCHEDULES",
+        "CONVERSATION-TOOLS",
+        "DELEGATED-TOOL-DETAILS",
+        "DRAFT-ATTACHMENTS",
+        "E0",
+        "E1",
+        "E13",
+        "E15",
+        "E16",
+        "E17",
+        "E2",
+        "E4",
+        "E4-FULL",
+        "E5",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "PHONE",
+        "PHONE-PAGES",
+        "REMOTE-COMPUTERS",
+        "SANDBOX-ACCOUNT-SWITCH",
+        "TURN-OUTCOMES",
+        "UPDATE",
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT",
+        "WORK-BOARD-TOOL-DETAILS",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "thinking",
+      "release": [],
+      "reference": [
+        "thinking.unknown-session",
+        "thinking.no-turn",
+        "thinking.measured",
+        "thinking.no-reasoning"
+      ],
+      "kinds": [
+        "data",
+        "empty"
+      ]
+    },
+    {
+      "name": "turn-process",
+      "release": [
+        "DELEGATED-TOOL-DETAILS",
+        "WORK-BOARD-TOOL-DETAILS"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "turn-restart",
+      "release": [
+        "UPDATE",
+        "WORK-BOARD"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "update-check",
+      "release": [
+        "AGENT-MODEL-OPTIONS",
+        "BACKGROUND-REPLY",
+        "BOT-DELIVERY-INBOX",
+        "BOT-FAILOVER-SECTIONS",
+        "BOT-GOALS",
+        "BOT-MANAGEMENT",
+        "BOT-MESSAGE-ROUTING",
+        "BOT-RESTART-RESUME",
+        "BOT-SKILLS",
+        "BOT-USER-FOLLOWUP",
+        "BUNDLED-COMPUTER-HOST",
+        "COMMAND-QUIET",
+        "CONVERSATION-SCHEDULES",
+        "CONVERSATION-TOOLS",
+        "DELEGATED-TOOL-DETAILS",
+        "DRAFT-ATTACHMENTS",
+        "E0",
+        "E1",
+        "E13",
+        "E15",
+        "E16",
+        "E17",
+        "E2",
+        "E4",
+        "E4-FULL",
+        "E5",
+        "LOCAL-SIGNIN",
+        "NEW-SESSION",
+        "NEW-SESSION-HANDOFF",
+        "PHONE-PAGES",
+        "REMOTE-COMPUTERS",
+        "SANDBOX-ACCOUNT-SWITCH",
+        "TURN-OUTCOMES",
+        "UPDATE",
+        "UPGRADE-PREVIOUS",
+        "WORK-BOARD",
+        "WORK-BOARD-COMMENT-CONTROLS",
+        "WORK-BOARD-DISCUSSION",
+        "WORK-BOARD-LIFECYCLE",
+        "WORK-BOARD-MANAGEMENT",
+        "WORK-BOARD-TOOL-DETAILS",
+        "WORKSPACE-CAPABILITIES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "update-install",
+      "release": [
+        "UPDATE"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "update-settings",
+      "release": [
+        "PHONE-PAGES",
+        "UPDATE"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "usage",
+      "release": [
+        "BOT-MANAGEMENT",
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    },
+    {
+      "name": "usage-summary",
+      "release": [
+        "PHONE-PAGES"
+      ],
+      "reference": [],
+      "kinds": []
+    }
+  ]
+}
