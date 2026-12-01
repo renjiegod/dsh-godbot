@@ -30,7 +30,9 @@ Bot and room rosters, active conversation ownership, and persisted history text
 and its turn associations. Generated turn and tool identities are compared by
 their relationships within a history. Explicit reads keep their order within
 each host, transport and endpoint. Consecutive identical roster reads and
-startup snapshots can coalesce.
+startup snapshots can coalesce. The first embedded runtime probe directly
+before a settled roster read verifies readiness. Its paired state response
+supplies the roster values.
 The comparison retains refusal codes and the order of replies and tool calls
 within a conversation. Polling and background invalidation frames are kept in the
 tape. Revision and notice cursors are checked for monotonic order within a feed

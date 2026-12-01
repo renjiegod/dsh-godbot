@@ -140,6 +140,29 @@ function wire(row, { outcome, value }) {
   return comparable({ host: row.host, source: row.source, op, request, outcome, result })
 }
 
+// Before the roster is first available, openFullTeam pairs a runtime probe
+// with a state read. The latter establishes the business values for that pair.
+function readinessSnapshots(entries) {
+  const settled = new Set()
+  const preceding = new Map()
+  const probes = new Set()
+  for (const row of entries) {
+    if (row.source !== 'http' || !row.request || row.poll !== undefined || settled.has(row.host)) continue
+    const previous = preceding.get(row.host)
+    preceding.delete(row.host)
+    const { outcome, value } = resultOf(row)
+    if (outcome.ok !== true) continue
+    if (row.request.path === '/api/godbot/snapshot' && value?.workspaceRuntime?.mode === 'embedded') {
+      preceding.set(row.host, row)
+    } else if (teamRequest(row.request)?.endpoint === 'state' && value?.mainBotId &&
+        value.bots?.some(bot => bot.id === value.mainBotId)) {
+      settled.add(row.host)
+      if (previous) probes.add(previous)
+    }
+  }
+  return probes
+}
+
 function transactions(entries, chatTargets) {
   const issued = []
   const terminalWrites = new Map()
@@ -148,6 +171,7 @@ function transactions(entries, chatTargets) {
   const polled = []
   const negative = []
   const business = new Map()
+  const probes = readinessSnapshots(entries)
   for (const row of entries) {
     if (!row.request || !['http', 'browser', 'phone', 'cli', 'mcp'].includes(row.source)) continue
     if (row.poll === 'pending') continue
@@ -155,7 +179,7 @@ function transactions(entries, chatTargets) {
       row.response?.transportError === 'net::ERR_ABORTED' || !row.response)) continue
     const result = resultOf(row)
     const view = wire(row, result)
-    if (row.poll === undefined && ['http', 'phone'].includes(row.source) && view.outcome.ok === true) {
+    if (row.poll === undefined && ['http', 'phone'].includes(row.source) && view.outcome.ok === true && !probes.has(row)) {
       const request = teamRequest(row.request)
       const endpoint = request?.endpoint ?? (row.request.path === '/api/godbot/snapshot' ? 'snapshot' : null)
       const value = businessValue(endpoint, result.value)

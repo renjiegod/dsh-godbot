@@ -173,3 +173,16 @@ test('replay accepts a repacked update and an equivalent deferred install withou
   installed.restartReason = 'unexpected reason'
   assert.deepEqual(differences(baseline, actual), ['issued'])
 })
+
+test('replay tolerates an uninitialized runtime probe and still checks subsequent roster snapshots', async () => {
+  const baseline = await observed('UPDATE')
+  const actual = structuredClone(baseline)
+  const [probe, settled] = actual.entries
+    .filter(row => row.host === 1 && row.source === 'http' && !row.poll && row.request?.path === '/api/godbot/snapshot')
+    .map(row => row.response.body.result.value)
+  assert.ok(probe.bots.length > 0 && settled.bots.length > 0)
+  Object.assign(probe, { mainBotId: null, bots: [], rooms: [], tasks: [] })
+  assert.deepEqual(differences(baseline, actual), [])
+  settled.bots = []
+  assert.deepEqual(differences(baseline, actual), ['business'])
+})
