@@ -8,7 +8,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
+	"strings"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/team"
@@ -73,6 +75,7 @@ func openWorkspace(ctx context.Context, home, version string) (*team.Service, fu
 	if os.Getenv("GODBOT_TEST") == "1" {
 		config.BrowserViews = os.Getenv("GODBOT_TEST_BROWSER") == "1"
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))
+		config.ResolvePath = fixtureWorkspace(os.Getenv("GODBOT_TEST_WORKSPACE_FROM"), os.Getenv("GODBOT_TEST_WORKSPACE_TO"))
 	}
 	service := team.NewService(team.NewRepository(db, history, dir), config)
 	if _, err := service.FeedHello(ctx); err != nil {
@@ -93,7 +96,37 @@ func loopbackFixtureURL(raw string) string {
 	return u.String()
 }
 
+func fixtureWorkspace(original, mirror string) func(string) string {
+	if !filepath.IsAbs(original) || !filepath.IsAbs(mirror) {
+		return nil
+	}
+	// On macOS the captured Session may call a temp directory /private/var
+	// while the launcher records /var. The rest of the stored path stays exact.
+	withoutAlias := func(path string) string {
+		if runtime.GOOS == "darwin" && strings.HasPrefix(path, "/private/var/") {
+			return strings.TrimPrefix(path, "/private")
+		}
+		return path
+	}
+	origin := withoutAlias(filepath.Clean(original))
+	return func(location string) string {
+		if !filepath.IsAbs(location) {
+			return location
+		}
+		rel, err := filepath.Rel(origin, withoutAlias(filepath.Clean(location)))
+		if err != nil || !filepath.IsLocal(rel) {
+			return location
+		}
+		return filepath.Join(mirror, rel)
+	}
+}
+
+var revision string
+
 func buildID(fallback string) string {
+	if revision != "" {
+		return revision
+	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, setting := range info.Settings {
 			if setting.Key == "vcs.revision" && setting.Value != "" {

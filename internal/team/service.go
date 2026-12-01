@@ -21,6 +21,7 @@ type Config struct {
 	BrowserViews bool
 	External     ExternalReads
 	Changes      WorkspaceChanges
+	ResolvePath  func(path string) string
 }
 
 type Service struct {
@@ -87,6 +88,7 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		}
 	}
 	return s.repo.read(ctx, func(v *readView) Reply {
+		v.resolvePath = s.config.ResolvePath
 		return s.endpoint(v, caller, request.Endpoint, body)
 	})
 }

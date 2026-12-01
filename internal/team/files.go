@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -251,10 +252,11 @@ func download(v *readView, body object) Reply {
 }
 
 func fileVersion(info fs.FileInfo) string {
+	ms := strconv.FormatFloat(float64(info.ModTime().UnixNano())/1e6, 'f', -1, 64)
 	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return fmt.Sprintf("%d:%d:%d:%v", stat.Dev, stat.Ino, info.Size(), float64(info.ModTime().UnixNano())/1e6)
+		return fmt.Sprintf("%d:%d:%d:%s", stat.Dev, stat.Ino, info.Size(), ms)
 	}
-	return fmt.Sprintf("0:0:%d:%v", info.Size(), float64(info.ModTime().UnixNano())/1e6)
+	return fmt.Sprintf("0:0:%d:%s", info.Size(), ms)
 }
 
 func fileReply(f *os.File, size, offset int64, chunked bool, expected any, version, name, mime string) Reply {
@@ -288,10 +290,20 @@ func fileReply(f *os.File, size, offset int64, chunked bool, expected any, versi
 func missingDownload() Reply { return Failure("bot/not-found", "This file is no longer available") }
 
 func (v *readView) workspaceFolders(sessionID string) []string {
-	db := first(v.rowMap(v.db, "SELECT cwd FROM sessions WHERE id=?", sessionID))
 	ws := v.workspace()
 	bot := ws.entity("bots", firstString(ws.ownerOf(sessionID), sessionID))
 	room := ws.roomOf(sessionID)
+	if room == nil {
+		id, _ := ws.roomMembership(sessionID)
+		room = ws.entity("rooms", id)
+	}
+	primary := sessionID
+	if sessionID == str(room["id"]) {
+		primary = roomPart(room)
+	} else if sessionID == str(bot["id"]) && !slices.Contains(allPartIDs(bot), sessionID) {
+		primary = currentPart(bot)
+	}
+	db := first(v.rowMap(v.db, "SELECT cwd FROM sessions WHERE id=?", primary))
 	return []string{str(db["cwd"]), str(bot["workDir"]), str(room["workDir"]),
 		str(obj(ws.fields["prefs"])["workDir"]), str(v.record("teams", str(ws.fields["workspaceId"]))["workspace"])}
 }
@@ -301,7 +313,14 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 		return nil, fs.ErrNotExist
 	}
 	isAbsolute := filepath.IsAbs(path)
+	if isAbsolute && v.resolvePath != nil {
+		path = v.resolvePath(path)
+	}
+	var foundFolder bool
 	for _, folder := range v.workspaceFolders(sessionID) {
+		if v.resolvePath != nil {
+			folder = v.resolvePath(folder)
+		}
 		if !filepath.IsAbs(folder) {
 			continue
 		}
@@ -309,6 +328,7 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 		if err != nil {
 			continue
 		}
+		foundFolder = true
 		candidate := path
 		if !isAbsolute {
 			candidate = filepath.Join(folder, path)
@@ -359,6 +379,9 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 			return nil, fs.ErrNotExist
 		}
 		return f, nil
+	}
+	if !foundFolder {
+		return nil, fs.ErrNotExist
 	}
 	return nil, fs.ErrPermission
 }

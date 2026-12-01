@@ -105,14 +105,6 @@ func (v *readView) boardRows(a boardAccess) []boardRow {
 		id := boardName(n)
 		delete(card, "refs")
 		card["id"], card["number"], card["priority"] = id, n, number(meta["priority"])
-		for _, k := range []string{"startDate", "dueDate", "statusId", "parent", "labels", "customValues"} {
-			if card[k] == nil {
-				card[k] = nonNull(meta[k], boardPlanningDefaults()[k])
-			}
-		}
-		if card["assignee"] == nil {
-			card["assignee"] = boardAssignee(meta, card)
-		}
 		rows = append(rows, boardRow{n, id, str(row["kind"]), str(row["scope"]), str(row["source_id"]), meta, card})
 	}
 	return rows
