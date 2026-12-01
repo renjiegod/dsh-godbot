@@ -53,11 +53,25 @@ The team's work folder and Bot work folders keep their absolute paths
 
 A home is the import of one snapshot. Before the first step the import stores the
 SHA-256 of the snapshot's `manifest.json` in `meta.sourceManifest`, so every checkpoint
-in the home is about that snapshot. An import or resume with another snapshot, or into
-a home that holds import data but names no snapshot, stops before writing anything
-(`ErrOtherSource`, exit 2: use a new `--home`). Every run also rehashes the snapshot's
-files against the manifest and stops when one changed or went missing
-(`ErrSnapshotChanged`).
+in the home is about that snapshot. Before anything is written (the home, a schema
+migration or backup, the vault), in this order:
+
+1. The snapshot's files are rehashed against the manifest; a changed or missing file
+   stops the run (`ErrSnapshotChanged`) before the home is even created.
+2. An existing home is checked read-only: it must be bound to this snapshot, or be an
+   empty directory, or hold only an unbound database the import created and left
+   empty. Anything else (another snapshot, data that names no snapshot, a directory
+   with other content) stops the run (`ErrOtherSource`). The check reads the main
+   file with `immutable=1`; when a killed run left a `-wal`, it reads a clone of the
+   database and its WAL, so not even the `-shm` index is touched.
+3. The run takes `import.lock` in the home (`flock`, dropped by the kernel when the
+   process ends, killed or not). A second import of the same home stops with
+   `ErrHomeBusy`. Under the lock the binding is checked again.
+
+All three exit 2 with a message naming both snapshots' digests; use a new `--home`.
+`verify` runs the same read-only binding check before it opens the home and reports
+a mismatch as blocking without opening it. A resumed import must use the vault of the
+first run: verify reports credentials missing from another vault as blocking.
 
 Every step records itself in `import_steps` when it finishes. A rerun skips the finished
 steps. Sessions are written one transaction each, and a session's `sessions` row (with

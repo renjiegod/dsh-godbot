@@ -99,20 +99,21 @@ func Import(ctx context.Context, migrationDir, homeDir string, opt Options) (*Re
 	if err != nil {
 		return nil, err
 	}
+	// The checkpoints in a home vouch for one snapshot. Before anything is written
+	// (home, schema migration, backup, vault): the snapshot is unchanged, this run
+	// holds the home's lock, and an existing home belongs to this snapshot.
+	release, err := preflight(ctx, migrationDir, homeDir, manifest, digest)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	home, err := store.OpenHome(ctx, homeDir)
 	if err != nil {
 		return nil, err
 	}
 	defer home.Close()
-	// The checkpoints in a home vouch for one snapshot: refuse another one, and a
-	// snapshot whose files no longer match what its manifest recorded.
 	if err := bindSource(ctx, home, digest); err != nil {
 		return nil, err
-	}
-	if problems, err := snapshotChanges(migrationDir, manifest); err != nil {
-		return nil, err
-	} else if len(problems) > 0 {
-		return nil, fmt.Errorf("%w: %d files differ from the manifest (first: %s)", ErrSnapshotChanged, len(problems), problems[0])
 	}
 	snap := filepath.Join(migrationDir, "source")
 	im := &importer{ctx: ctx, snap: snap, manifest: manifest, home: home, homeDir: homeDir, opt: opt,
