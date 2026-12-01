@@ -9,6 +9,7 @@ import { saveEvidence } from '../artifacts.mjs'
 import { prepareProviderAccounts } from '../fixtures/provider-account-setup.mjs'
 import { until } from '../host.mjs'
 import { startRelay } from '../phone-relay.mjs'
+import { tracePhone } from '../trace-phone.mjs'
 import {
   PUSH_KEY_METHOD, RelayTransport, RpcClient, SecureTransport,
   decryptPush, deviceIdFor, generateKeyPair, generatePushKey, parsePairingUri, randomToken,
@@ -17,9 +18,7 @@ import {
 const FCM_TOKEN = 'e2e-fcm-registration-token'
 
 async function channel(host, endpoint, payload = null) {
-  const res = await host.page.context().request.post(host.url + '/api/godbot/team', {
-    data: { endpoint, payload }, headers: { Origin: host.url }, timeout: 15_000,
-  })
+  const res = await host.post('/api/godbot/team', { endpoint, payload }, { timeout: 15_000 })
   assert.ok(res.ok(), 'team channel ' + endpoint + ' returned HTTP ' + res.status())
   const result = await res.json()
   if (!result.ok) throw Object.assign(new Error(endpoint + ': ' + result.error?.message), { code: result.error?.code })
@@ -31,7 +30,7 @@ function phoneIdentity() {
   return { deviceId: deviceIdFor(keys.publicKey), ...keys, accessToken: randomToken() }
 }
 
-async function openLink(offer, phone, pairingCode) {
+async function openLink(host, offer, phone, pairingCode) {
   const relay = new RelayTransport(offer.server, {
     deviceId: phone.deviceId, identityKey: phone.publicKey, accessToken: phone.accessToken,
     targetDeviceId: offer.hostDeviceId, push: true,
@@ -39,7 +38,7 @@ async function openLink(offer, phone, pairingCode) {
   const secure = new SecureTransport(relay, phone, { deviceId: offer.hostDeviceId, identityKey: offer.hostKey }, {
     hello: { name: 'E2E Pixel', ...(pairingCode === undefined ? {} : { pairingCode }) },
   })
-  const client = new RpcClient(secure)
+  const client = tracePhone(new RpcClient(secure), host.trace, pairingCode !== undefined)
   await client.connect()
   const bot = async (endpoint, payload = {}) => {
     const result = await client.rpc('bot', { endpoint, payload })
@@ -75,7 +74,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     const offer = parsePairingUri(pairing.uri)
     assert.equal(offer.server, relay.url)
     const phone = phoneIdentity()
-    const first = await openLink(offer, phone, offer.code)
+    const first = await openLink(host, offer, phone, offer.code)
     const hello = await first.bot('hello', { api: [1] })
     assert.equal(hello.api, 1)
     assert.equal(hello.plugin.name, 'dsh-godbot')
@@ -86,7 +85,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     note('paired', { phone: phone.deviceId })
 
     // Later connections need no code. Calls reach the same team endpoints as the window.
-    const link = await openLink(offer, phone)
+    const link = await openLink(host, offer, phone)
     const state = await link.bot('state', {})
     const lead = state.bots.find(bot => bot.id === state.mainBotId)
     assert.ok(lead, 'the team has a Main Bot')
@@ -185,6 +184,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     assert.equal(opened.title, lead.name)
     const status = (await channel(host, 'phone-set', {})).phones.find(row => row.id === phone.deviceId)
     assert.equal(status.lastPush?.ok, true)
+    host.trace?.event('push', 'notification', opened)
     note('pushed', { kind: opened.kind, fcmMessages: relay.google.messages.length })
 
     // The relay restarts on the same port with the same database: the computer reconnects by
@@ -194,22 +194,24 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
       const view = await channel(host, 'phone-set', {})
       return view.status === 'online' && view.pushAvailable
     }, 'Godbot back online after the relay restart', 90_000)
-    const again = await openLink(offer, phone)
+    const again = await openLink(host, offer, phone)
     assert.equal((await again.bot('hello', { api: [1] })).api, 1)
     await again.close()
     await until(async () => !(await channel(host, 'phone-set', {})).phones.find(row => row.id === phone.deviceId)?.connected, 'the phone offline again')
     const afterRestart = 'PHONE-restart-' + Date.now()
     host.model.reply = () => 'Reply for ' + afterRestart
     await host.bot('send', { sessionId: lead.sessionId ?? lead.id, text: 'ping ' + afterRestart })
-    await until(() => relay.google.messages.find(entry => {
+    const recoveredPush = await until(() => relay.google.messages.find(entry => {
       const data = entry.body?.message?.data
       try { return data?.h === offer.hostDeviceId && decryptPush(pushKey, data.h, data.c).body.includes(afterRestart) } catch { return false }
     }), 'a push after the restart, with the stored token', 60_000)
+    const recoveredData = recoveredPush.body.message.data
+    host.trace?.event('push', 'notification', decryptPush(pushKey, recoveredData.h, recoveredData.c))
     note('restart-recovered', { fcmMessages: relay.google.messages.length })
 
     // Removing the phone on the computer locks it out and forgets its push key.
     await channel(host, 'phone-remove', { id: phone.deviceId })
-    await assert.rejects(openLink(offer, phone), error => error.code === 'NOT_PAIRED' || /not paired/i.test(error.message))
+    await assert.rejects(openLink(host, offer, phone), error => error.code === 'NOT_PAIRED' || /not paired/i.test(error.message))
     note('revoked', { phone: phone.deviceId })
     await saveEvidence(reportDir, 'phone.json', { relay: relay.url, pairingScheme: 'godbot', pushes: relay.google.messages.length })
   } finally {

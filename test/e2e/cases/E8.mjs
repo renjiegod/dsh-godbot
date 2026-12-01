@@ -21,8 +21,16 @@ export default async function E8({ makeHost, candidate, scratch, note }) {
   await Promise.all([a.stop(), b.stop()])
   const pass = join(scratch, 'password'), archive = join(scratch, 'team.godbot')
   await writeFile(pass, randomUUID(), { mode: 0o600 })
-  const cli = (host, command, extra = []) => run(process.execPath, [join(host.home, 'profiles/web/node_modules/dsh-godbot/bin/godbot.mjs'),
-    'workspace', command, '--home', host.home, '--file', archive, '--password-file', pass, ...extra], { timeout: 30000 })
+  const cli = (host, command, extra = []) => {
+    const bin = join(host.home, 'profiles/web/node_modules/dsh-godbot/bin/godbot.mjs')
+    const args = ['workspace', command, '--home', host.home, '--file', archive, '--password-file', pass, ...extra]
+    const execute = () => run(process.execPath, [bin, ...args], { timeout: 30_000 })
+    if (!host.trace) return execute()
+    return host.trace.exchange('cli', { args }, async () => {
+      const { stdout } = await execute()
+      return { code: 0, data: { output: stdout } }
+    })
+  }
   await cli(a, 'backup')
   await cli(b, 'restore', ['--map', a.workspace + '=' + b.workspace])
   await b.start()

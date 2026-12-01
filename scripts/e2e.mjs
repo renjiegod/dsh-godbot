@@ -6,22 +6,26 @@ import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '../test/e2e/artifacts.mjs'
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
-import { all, androidCases, connectorCases, live, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
+import { all, androidCases, connectorCases, live, release, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
 
+import { compareGolden } from '../test/e2e/compare-golden.mjs'
+import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
 import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
 const usage = 'node scripts/e2e.mjs [--case E0|--suite release|all|live-connectors|live-routines] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
-  '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>]\n\n' +
+  '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir>]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
   '--jobs n      run up to n cases side by side, each in its own Host (release and all suites only; the release\n' +
-  '              suite runs 4 unless --jobs or GODBOT_E2E_JOBS says otherwise, every other run one at a time)'
+  '              suite runs 4 unless --jobs or GODBOT_E2E_JOBS says otherwise, every other run one at a time)\n' +
+  '--record-golden dir  save normalized traces from fresh release cases to dir\n' +
+  '--replay-golden dir  rerun fresh release cases and compare observations against dir'
 
 const { values } = parseArgs({ options: {
   case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' },
   previous: { type: 'string' }, 'resume-from': { type: 'string' }, 'report-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' },
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
-  jobs: { type: 'string' },
+  jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' },
 } })
 if (values.help) {
   console.log(usage)
@@ -58,6 +62,22 @@ if (values.help) {
   if (allowSkip.length && !waiverReason) throw new Error('--allow-skip needs --waiver-reason saying why the case may be skipped')
   for (const id of allowSkip) if (!cases.includes(id)) throw new Error('--allow-skip names a case this run does not include: ' + id)
   const reportDir = values['report-dir'] ? resolve(values['report-dir']) : await mkdtemp(join(tmpdir(), 'godbot-e2e-report-'))
+  const recordGoldenDir = values['record-golden'] && resolve(values['record-golden'])
+  const replayGoldenDir = values['replay-golden'] && resolve(values['replay-golden'])
+  if (recordGoldenDir && replayGoldenDir) throw new Error('Select golden record or replay')
+  const tracing = Boolean(recordGoldenDir || replayGoldenDir)
+  if (tracing) {
+    if (cases.some(id => !release.includes(id)) || values['resume-from']) {
+      throw new Error('Golden capture needs fresh release cases')
+    }
+    if (existsSync(join(reportDir, 'report.json'))) throw new Error('Use a new report directory to preserve the earlier evidence')
+  }
+  if (recordGoldenDir) {
+    await mkdir(recordGoldenDir, { recursive: true, mode: 0o700 })
+    for (const id of cases) {
+      if (existsSync(join(recordGoldenDir, id + '.json.gz'))) throw new Error('Golden trace already exists for ' + id)
+    }
+  }
   await mkdir(reportDir, { recursive: true, mode: 0o700 })
   const strictRelease = suite === 'release' && values.strict === true
   const sourceReport = values['resume-from'] && resolve(values['resume-from'])
@@ -65,10 +85,11 @@ if (values.help) {
     throw new Error('--resume-from needs a strict release suite, an archive, a previous archive and a new report directory')
   }
   if (sourceReport && existsSync(join(reportDir, 'report.json'))) throw new Error('Use a new report directory to preserve the earlier evidence')
+  const expected = replayGoldenDir ? new Map(await Promise.all(cases.map(async id => [id, await readGolden(replayGoldenDir, id)]))) : null
   const scratch = await mkdtemp(join(tmpdir(), 'godbot-e2e-'))
   const report = { startedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     platform: process.platform + '-' + process.arch, versions: installedVersions(), cases: cases.map(id => ({ id, status: 'not-run', evidence: [] })),
-    suite, ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
+    suite, ...(tracing ? { golden: { mode: expected ? 'replay' : 'record' } } : {}), ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
     level: values.case === 'SANDBOX-SETUP' ? 'packaged DSH Web / browser / disposable Lima guest and provider CLI'
       : androidCases.includes(values.case) ? 'packaged Android app / emulator / relay / packaged DSH Web / fixture agents'
       : cases.some(id => live.includes(id)) ? 'packaged DSH Web / browser / authenticated native CLI / local test application' : 'packaged DSH Web / browser / fixture models' }
@@ -136,6 +157,7 @@ if (values.help) {
       row.evidence = evidence
       const note = (event, detail) => evidence.push({ event, time: new Date().toISOString(), ...detail })
       const hosts = []
+      const trace = tracing ? createTrace(id, scratch) : undefined
       try {
         console.log('Running ' + id + (number > 1 ? ' (attempt ' + number + ')' : ''))
         const check = (await import(file)).default
@@ -146,7 +168,7 @@ if (values.help) {
         // the suite scratch, where installs are cloned between siblings.
         const own = await mkdtemp(join(scratch, 'case-' + id + '-'))
         const makeHost = async (options = {}) => {
-          const host = await createHost({ scratch, browser, reportDir: dir, note }, options)
+          const host = await createHost({ scratch, browser, reportDir: dir, note, trace: trace?.host() }, options)
           hosts.push(host)
           return host
         }
@@ -164,12 +186,36 @@ if (values.help) {
         for (const host of hosts.reverse()) {
           try { await host.close() } catch (error) { record.status = interrupted ? 'interrupted' : 'environment-failure'; record.cleanupError = redact(error.message) }
         }
+        if (trace) {
+          try {
+            const tape = await trace.finish()
+            await writeGolden(dir, 'trace', tape)
+            record.golden = { observations: tape.entries.length, file: relative(reportDir, join(dir, 'trace.json.gz')) }
+            if (record.status === 'passed') {
+              assertTrace(tape)
+              if (recordGoldenDir) await writeGolden(recordGoldenDir, id, tape)
+              if (expected) {
+                const differences = compareGolden(expected.get(id), tape)
+                record.golden.matched = differences.length === 0
+                if (differences.length) {
+                  await saveEvidence(dir, 'golden-diff.json', differences)
+                  throw new Error('Mismatch in ' + differences.map(diff => diff.section).join(', '))
+                }
+              }
+            }
+          } catch (error) {
+            if (record.status === 'passed') record.status = 'failed'
+            record.goldenError = redact(error.message)
+            console.error(id + ' golden: ' + record.goldenError)
+          }
+        }
         record.endedAt = new Date().toISOString()
         row.status = record.status
         delete row.reason
         delete row.cleanupError
         if (record.reason) row.reason = record.reason
         if (record.cleanupError) row.cleanupError = record.cleanupError
+        if (record.goldenError && !row.reason) row.reason = record.goldenError
         // Passed only after an earlier attempt failed: the report says so.
         if (row.attempts.length > 1) row.flaky = row.status === 'passed'
         console.log(id + ' ' + row.status + (number > 1 ? ' (attempt ' + number + ')' : ''))

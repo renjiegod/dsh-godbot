@@ -7,12 +7,11 @@ import { saveEvidence } from '../artifacts.mjs'
 import { until } from '../host.mjs'
 import { checkPages } from '../phone-pages.mjs'
 import { startRelay } from '../phone-relay.mjs'
+import { tracePhone } from '../trace-phone.mjs'
 import { RelayTransport, RpcClient, SecureTransport, deviceIdFor, generateKeyPair, parsePairingUri, randomToken } from '../../../src/host/team-runtime/mobile-link.js'
 
 async function channel(host, endpoint, payload = null) {
-  const res = await host.page.context().request.post(host.url + '/api/godbot/team', {
-    data: { endpoint, payload }, headers: { Origin: host.url }, timeout: 30_000,
-  })
+  const res = await host.post('/api/godbot/team', { endpoint, payload }, { timeout: 30_000 })
   assert.ok(res.ok(), 'team channel ' + endpoint + ' returned HTTP ' + res.status())
   const result = await res.json()
   if (!result.ok) throw Object.assign(new Error(endpoint + ': ' + result.error?.message), { code: result.error?.code })
@@ -33,7 +32,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     const open = async code => {
       const transport = new RelayTransport(offer.server, { deviceId: phone.deviceId, identityKey: phone.publicKey, accessToken: phone.accessToken, targetDeviceId: offer.hostDeviceId })
       const secure = new SecureTransport(transport, phone, { deviceId: offer.hostDeviceId, identityKey: offer.hostKey }, { hello: { name: 'Pages phone', ...(code ? { pairingCode: code } : {}) } })
-      const client = new RpcClient(secure)
+      const client = tracePhone(new RpcClient(secure), host.trace, Boolean(code))
       await client.connect()
       return client
     }

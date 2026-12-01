@@ -43,7 +43,7 @@ export default async function bundledComputerHost({ makeHost, candidate, scratch
     assert.equal(status.enabled, false)
     assert.equal(status.running, false)
     assert.ok(!existsSync(launcher), 'installing the plugin does not enable incoming access')
-    const anonymous = await fetch(target.url + '/api/godbot/machineHost', {
+    const anonymous = await target.fetch(target.url + '/api/godbot/machineHost', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Origin: target.url },
       body: JSON.stringify({ type: 'client-request', method: 'godbot/machineHost',
         rpcId: randomUUID(), payload: { args: { request: { action: 'enable', relay: relay.url } } } }),

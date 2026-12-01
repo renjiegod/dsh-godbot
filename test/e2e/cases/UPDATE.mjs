@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
@@ -170,30 +171,33 @@ export default async function UPDATE(suite) {
   let pendingPolls = 0
   const resumeFeed = Promise.withResolvers()
   let base
+  let trace
   const server = createServer(async (req, res) => {
     asked.push(req.url)
+    const finish = trace?.begin('update-source', { method: req.method, path: req.url })
+    const send = (status, type, body, evidence = body) => {
+      finish?.({ status, body: evidence })
+      res.writeHead(status, { 'content-type': type, ...(Buffer.isBuffer(body) ? { 'content-length': body.length } : {}) })
+      return res.end(Buffer.isBuffer(body) || body === undefined ? body : JSON.stringify(body))
+    }
     if (req.url.startsWith('/repos/renjiegod/godbot/releases?')) {
       if (heldAfterRestart) {
         pendingPolls++
         await resumeFeed.promise
       }
-      res.writeHead(200, { 'content-type': 'application/json' })
-      return res.end(JSON.stringify(published ? [{
+      return send(200, 'application/json', published ? [{
         tag_name: 'v' + version, html_url: base + '/releases/tag/v' + version, draft: false, prerelease: false,
         body: releaseBody,
         assets: [{ name, size: data.length, digest: 'sha256:' + sha256(data), browser_download_url: base + '/download/' + name }],
-      }] : []))
+      }] : [])
     }
     if (req.url === '/repos/renjiegod/godbot/contents/package.json?ref=v' + version) {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      return res.end(JSON.stringify(next.pkg))
+      return send(200, 'application/json', next.pkg)
     }
     if (req.url === '/download/' + name) {
-      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': data.length })
-      return res.end(data)
+      return send(200, 'application/octet-stream', data, { name, size: data.length, sha256: sha256(data) })
     }
-    res.writeHead(404)
-    res.end()
+    return send(404, 'text/plain')
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   base = 'http://127.0.0.1:' + server.address().port
@@ -201,13 +205,19 @@ export default async function UPDATE(suite) {
   const feedPatch = [{ id: 'godbot', config: { teamWorkspace: { updateApi: base } } }]
   try {
     // DSH's plugin manager installs with pnpm, which a real Host finds on its PATH,
-    // using the store the first install linked the profile from (the same user's).
+    // using the store the first install linked the profile from. Reuse its registry
+    // metadata cache as well so an isolated HOME does not force registry round trips.
     const pnpm = findExecutable('pnpm')
     if (!pnpm) throw new EnvironmentError('pnpm is required for the DSH plugin manager to install the update')
     const store = execFileSync(pnpm, ['store', 'path'], { encoding: 'utf8' }).trim()
+    const configuredCache = execFileSync(pnpm, ['config', 'get', 'cache-dir'], { encoding: 'utf8' }).trim()
+    const cache = configuredCache && configuredCache !== 'undefined' ? configuredCache : join(process.env.XDG_CACHE_HOME ??
+      (process.platform === 'darwin' ? join(homedir(), 'Library', 'Caches') : join(homedir(), '.cache')), 'pnpm')
     const host = await makeHost({ linkHostPeers: false, patch: feedPatch,
-      env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: base, pnpm_config_store_dir: store, GODBOT_E2E_RELOAD_TRAP: trap },
+      env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: base, pnpm_config_store_dir: store,
+        pnpm_config_cache_dir: cache, pnpm_config_prefer_offline: 'true', GODBOT_E2E_RELOAD_TRAP: trap },
     })
+    trace = host.trace
     await symlink(realpathSync(pnpm), join(host.bin, 'pnpm'))
     await host.install(candidate)
     await host.start()
