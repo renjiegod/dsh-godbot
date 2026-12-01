@@ -756,3 +756,129 @@ func TestImportsArePhysicallyIdentical(t *testing.T) {
 		}
 	}
 }
+
+// homeState is every file of a home with its bytes, mode and modification time,
+// plus the directories: a refused run must leave all of it as it was.
+func homeState(t *testing.T, paths ...string) string {
+	t.Helper()
+	hash := sha256.New()
+	for _, root := range paths {
+		filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				fmt.Fprintf(hash, "%s missing\n", path)
+				return nil
+			}
+			info, _ := entry.Info()
+			fmt.Fprintf(hash, "%s %v %d %d\n", path, info.Mode(), info.Size(), info.ModTime().UnixNano())
+			if entry.Type().IsRegular() {
+				data, _ := os.ReadFile(path)
+				hash.Write(data)
+			}
+			return nil
+		})
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// The reported case: a home imported from the 0.1.0 fixture, then an import of a
+// 0.2.71 snapshot into it. It is refused before anything is written, to the home
+// (no schema migration, backup or lock file) or to the vault, and verify against
+// the other snapshot reports it without opening the home for writing.
+func TestForeignHomeIsNotTouched(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	old, _ := fixture(t, "v0.1.0")
+	newer, _ := fixture(t, "v0.2.71")
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if _, err := Snapshot(old, a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Snapshot(newer, b); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+	if _, err := Import(ctx, a, home, Options{Vault: vault}); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := store.OpenHome(ctx, home)
+	h.Main.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+	h.Close()
+	before := homeState(t, home, vault.Path)
+	if _, err := Import(ctx, b, home, Options{Vault: vault}); !errors.Is(err, ErrOtherSource) {
+		t.Fatalf("import: %v", err)
+	}
+	if homeState(t, home, vault.Path) != before {
+		t.Fatal("the refused import changed the home or the vault")
+	}
+	v, err := Verify(ctx, b, home, vault, 1)
+	if err != nil || len(v.Blocking) == 0 {
+		t.Fatalf("verify: %v %v", err, v)
+	}
+	if homeState(t, home, vault.Path) != before {
+		t.Fatal("verify against another snapshot changed the home")
+	}
+	if _, err := Import(ctx, a, home, Options{Vault: vault}); err != nil {
+		t.Fatalf("the same snapshot still resumes: %v", err)
+	}
+
+	// A directory with other content is not adopted as a new home.
+	other := filepath.Join(dir, "other")
+	os.MkdirAll(other, 0o700)
+	os.WriteFile(filepath.Join(other, "notes.txt"), []byte("x"), 0o600)
+	before = homeState(t, other)
+	if _, err := Import(ctx, a, other, Options{Vault: vault}); !errors.Is(err, ErrOtherSource) {
+		t.Fatalf("non-empty directory: %v", err)
+	}
+	if homeState(t, other) != before {
+		t.Fatal("the refused import wrote into the directory")
+	}
+	// A changed snapshot is refused before the home is even created.
+	fresh := filepath.Join(dir, "fresh")
+	manifest, _ := ReadManifest(b)
+	os.WriteFile(filepath.Join(b, "source", filepath.FromSlash(manifest.Files[0].Path)), []byte("changed"), 0o600)
+	if _, err := Import(ctx, b, fresh, Options{Vault: vault}); !errors.Is(err, ErrSnapshotChanged) {
+		t.Fatalf("changed snapshot: %v", err)
+	}
+	if _, err := os.Stat(fresh); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the refused import created the home")
+	}
+}
+
+// While one import runs on a home, a second one is refused (same or other
+// snapshot) and the first finishes as if alone.
+func TestConcurrentImportsOfOneHome(t *testing.T) {
+	ctx := context.Background()
+	src, _ := fixture(t, "v0.2.71")
+	old, _ := fixture(t, "v0.1.0")
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	Snapshot(src, a)
+	Snapshot(old, b)
+	home := filepath.Join(dir, "home")
+	vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+	var during []error
+	_, err := Import(ctx, a, home, Options{Vault: vault, Interrupt: func(step string, n int) bool {
+		if step == "team" || (step == "session" && n == 3) {
+			_, e1 := Import(ctx, a, home, Options{Vault: vault})
+			_, e2 := Import(ctx, b, home, Options{Vault: vault})
+			during = append(during, e1, e2)
+		}
+		return false
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(during) != 4 {
+		t.Fatalf("expected two rounds of concurrent attempts: %v", during)
+	}
+	// Before the first step the home is locked but not yet bound; later it is bound.
+	for i, e := range during {
+		if !errors.Is(e, ErrHomeBusy) && !(i%2 == 1 && errors.Is(e, ErrOtherSource)) {
+			t.Fatalf("concurrent attempt %d: %v", i, e)
+		}
+	}
+	if v, err := Verify(ctx, a, home, vault, 1); err != nil || len(v.Blocking) != 0 {
+		t.Fatalf("verify: %v %v", err, v.Blocking)
+	}
+}

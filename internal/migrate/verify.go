@@ -47,6 +47,18 @@ func Verify(ctx context.Context, migrationDir, homeDir string, vault Vault, seed
 	if err != nil {
 		return nil, err
 	}
+	// Read-only first: a home of another snapshot is reported, not opened (opening
+	// would migrate its schema).
+	digest, err := manifestDigest(migrationDir)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(homeDir, store.MainDB)); err != nil {
+		return &Verification{Checks: map[string]int{}, Blocking: []string{"the home holds no import"}, Warnings: []string{}}, nil
+	}
+	if err := existingBinding(ctx, homeDir, digest); err != nil {
+		return &Verification{Checks: map[string]int{}, Blocking: []string{err.Error()}, Warnings: []string{}}, nil
+	}
 	home, err := store.OpenHome(ctx, homeDir)
 	if err != nil {
 		return nil, err
@@ -58,10 +70,6 @@ func Verify(ctx context.Context, migrationDir, homeDir string, vault Vault, seed
 	v := &Verification{Checks: map[string]int{}, Blocking: []string{}, Warnings: []string{}}
 
 	// The home must be the import of this very snapshot, and the snapshot unchanged.
-	digest, err := manifestDigest(migrationDir)
-	if err != nil {
-		return nil, err
-	}
 	bound, _, err := homeSource(ctx, home)
 	if err != nil {
 		return nil, err

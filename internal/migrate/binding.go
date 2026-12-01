@@ -25,6 +25,104 @@ const metaSourceManifest = "sourceManifest"
 // data whose snapshot it cannot name.
 var ErrOtherSource = errors.New("the home belongs to another snapshot")
 
+// ErrHomeBusy: another import holds the home.
+var ErrHomeBusy = errors.New("another import is running on this home")
+
+const lockFile = "import.lock"
+
+// preflight runs before an import writes anything, to the home or to the vault:
+// the snapshot must still match its manifest, no other import may hold the home,
+// and a home that already has a database must belong to this snapshot (read
+// without opening it for writing, so no schema migration or backup runs first).
+// It returns the lock's release.
+func preflight(ctx context.Context, migrationDir, homeDir string, manifest *Manifest, digest string) (func(), error) {
+	if problems, err := snapshotChanges(migrationDir, manifest); err != nil {
+		return nil, err
+	} else if len(problems) > 0 {
+		return nil, fmt.Errorf("%w: %d files differ from the manifest (first: %s)", ErrSnapshotChanged, len(problems), problems[0])
+	}
+	// Refuse a foreign home before touching it, not even with a lock file.
+	if err := existingBinding(ctx, homeDir, digest); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(homeDir, 0o700); err != nil {
+		return nil, err
+	}
+	release, err := lockHome(filepath.Join(homeDir, lockFile))
+	if err != nil {
+		return nil, err
+	}
+	// Again under the lock: another import may have bound the home in between.
+	if err := existingBinding(ctx, homeDir, digest); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+// existingBinding checks the binding of an existing home read-only.
+func existingBinding(ctx context.Context, homeDir, digest string) error {
+	path := filepath.Join(homeDir, store.MainDB)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		// No database yet: a new home, or one whose import stopped before creating
+		// it (only the lock file). Any other content is not ours to write into.
+		entries, err := os.ReadDir(homeDir)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.Name() != lockFile {
+				return fmt.Errorf("%w: the directory is not empty and holds no Godbot import; import into a new --home", ErrOtherSource)
+			}
+		}
+		return nil
+	} else if err != nil {
+		return err
+	}
+	// Without a -wal file the main file holds every commit and immutable=1 reads it
+	// without touching anything. With one (a killed run), reading through it would
+	// still update the -shm index, so read a clone of the database and its WAL.
+	mode := "immutable=1"
+	if _, err := os.Stat(path + "-wal"); err == nil {
+		tmp, err := os.MkdirTemp("", "godbot-binding-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		for _, suffix := range []string{"", "-wal"} {
+			if _, err := copyFile(path+suffix, filepath.Join(tmp, store.MainDB+suffix)); err != nil {
+				return err
+			}
+		}
+		path, mode = filepath.Join(tmp, store.MainDB), "mode=ro"
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?"+mode)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var bound string
+	err = db.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", metaSourceManifest).Scan(&bound)
+	switch {
+	case err == nil && bound == digest:
+		return nil
+	case err == nil:
+		return fmt.Errorf("%w: it was imported from snapshot %s, this one is %s; import into a new --home", ErrOtherSource, short(bound), short(digest))
+	case errors.Is(err, sql.ErrNoRows):
+		// A database the import created but had not bound yet is empty; anything
+		// else is data of unknown origin.
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM import_steps) + (SELECT count(*) FROM sessions) + (SELECT count(*) FROM entities) + (SELECT count(*) FROM team_fields)").Scan(&n); err != nil || n > 0 {
+			return fmt.Errorf("%w: it already holds data but names no snapshot; import into a new --home", ErrOtherSource)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: its database is not a Godbot import (%v); import into a new --home", ErrOtherSource, err)
+	}
+}
+
 // ErrSnapshotChanged: the snapshot's files no longer match its manifest.
 var ErrSnapshotChanged = errors.New("the snapshot changed after it was taken")
 
@@ -64,7 +162,7 @@ func bindSource(ctx context.Context, home *store.Home, digest string) error {
 		return fmt.Errorf("%w: it already holds import data but names no snapshot; import into a new --home", ErrOtherSource)
 	}
 	_, err = home.Main.ExecContext(ctx, "INSERT INTO meta(key, value) VALUES (?, ?)", metaSourceManifest, digest)
-	return err
+	return err // a concurrent binder (impossible under the lock) fails on the key
 }
 
 func short(digest string) string {
