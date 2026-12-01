@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "on": true,
+  "server": "wss://relay.example.invalid/v1/link",
+  "identity": {
+    "deviceId": "d-7mIfSzfjjESXUGNu926GJg",
+    "publicKey": "3Y9FoOKctHt5BfCUn75kpSARgvyc9K0ubuk2XvLC2QM",
+    "privateKey": "jGUEynZ1bYBIZB4DNrvOxL_L0EPI2NhWrWymqnWIrrQ"
+  },
+  "accessToken": "wJ56Sdo68mEMonV1JEge-JMO0lmf5zpn_beeqlnQv18",
+  "devices": [
+    {
+      "deviceId": "d-bpfkhz5JfQjYmBMQyiwTgw",
+      "identityKey": "rNiqvjOTSl77KYPy8dQTotw-ZwzKqS9xXYuYO1sCQhk",
+      "name": "Fixture Android 0271",
+      "pairedAt": 1764576066000
+    }
+  ],
+  "pushKeys": {
+    "d-bpfkhz5JfQjYmBMQyiwTgw": {
+      "key": "hQ2RCQZ5fHOslnl5-PKU9K0qlZ5yEqTbzDne-fslkkM",
+      "at": 1764576067000
+    }
+  }
+}

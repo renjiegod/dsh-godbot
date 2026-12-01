@@ -1,0 +1,68 @@
+{
+  "unit": {
+    "name": "schedule",
+    "version": 2
+  },
+  "global": {},
+  "tables": {
+    "tasks": {
+      "sched-0271-active": {
+        "record": {
+          "id": "sched-0271-active",
+          "kind": "cron",
+          "title": "Hourly drift check",
+          "prompt": "Check contract drift",
+          "scheduledAt": "2025-12-01T09:01:31.000Z"
+        },
+        "involvedSessionIds": [
+          "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+        ],
+        "status": "active",
+        "createdAt": "2025-12-01T08:00:41.000Z",
+        "updatedAt": "2025-12-01T08:01:26.000Z",
+        "target": {
+          "kind": "session",
+          "sessionId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+        }
+      },
+      "sched-0271-paused": {
+        "record": {
+          "id": "sched-0271-paused",
+          "kind": "cron",
+          "title": "Weekly audit",
+          "prompt": "Audit",
+          "scheduledAt": "2025-12-02T08:01:31.000Z"
+        },
+        "involvedSessionIds": [
+          "session-9daeaa15-084b-44cf-b163-68824eae6be7"
+        ],
+        "status": "paused",
+        "createdAt": "2025-12-01T08:00:51.000Z",
+        "updatedAt": "2025-12-01T08:01:27.000Z",
+        "target": {
+          "kind": "session",
+          "sessionId": "session-9daeaa15-084b-44cf-b163-68824eae6be7"
+        }
+      },
+      "sched-0271-ended": {
+        "record": {
+          "id": "sched-0271-ended",
+          "kind": "once",
+          "title": "One-shot check",
+          "prompt": "Ping",
+          "scheduledAt": "2025-12-01T08:01:11.000Z"
+        },
+        "involvedSessionIds": [
+          "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+        ],
+        "status": "ended",
+        "createdAt": "2025-12-01T08:01:01.000Z",
+        "updatedAt": "2025-12-01T08:01:12.000Z",
+        "target": {
+          "kind": "session",
+          "sessionId": "session-6a8cd05f-57bd-43b0-8a4e-d7653cbb93b6"
+        }
+      }
+    }
+  }
+}

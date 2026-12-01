@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "identity": {
+    "privateKey": "ajhkE_VnlPcZfHI3fCZYGX6dlW0xGEvEVFjHJRa9HEk",
+    "publicKey": "dWB654H42nvE1cMZnwDLbdwugvS0xmIzwX8nR2bBImc",
+    "deviceId": "d-HNvqbdfNgKyDmVYlsvsWMg",
+    "accessToken": "dtSyhHf6qOcDGe68g8mrwLiIvfrMtPZRK6T16cLJvXc"
+  },
+  "machines": [
+    {
+      "hostDeviceId": "d-tW52AhybjMi6i7jazbR7OQ",
+      "hostKey": "ognzEeu7pJ7obQyrurYo4moJ0haC4FI8aJsJK91wOH8",
+      "name": "Fixture Linux Box",
+      "os": "linux",
+      "account": "fixture",
+      "desktop": true,
+      "terminal": true,
+      "server": "wss://relay.example.invalid/v1/link",
+      "lastSeen": 1764563524000
+    }
+  ]
+}

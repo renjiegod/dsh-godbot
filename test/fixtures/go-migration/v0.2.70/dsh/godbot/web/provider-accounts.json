@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "providers": {
+    "antigravity": {
+      "accounts": {
+        "sandbox-fixture-a": {
+          "customName": "Fixture Sandbox A",
+          "managed": true
+        }
+      },
+      "defaultAccountId": "sandbox-fixture-a"
+    },
+    "codex": {
+      "accounts": {
+        "@local": {
+          "customName": "Local Default",
+          "managed": true
+        }
+      },
+      "defaultAccountId": null
+    }
+  }
+}

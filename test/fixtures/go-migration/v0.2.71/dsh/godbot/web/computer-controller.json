@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "identity": {
+    "privateKey": "QeCqDeaxMj_2zKQnok-jVYLwaVEqPS7kJEtVMpxGQ6c",
+    "publicKey": "rMu93n-QdRVwa17G2uxLsS-a3rCRoPvTE5F_z8elTkg",
+    "deviceId": "d-BepB8FEI_vzwhwK1Dr9lnA",
+    "accessToken": "oSNo10ThpOkREhzDraP43WAf9lVFNHA5k-jUAXIyNL4"
+  },
+  "machines": [
+    {
+      "hostDeviceId": "d-vnFSdKe2u1W_XGq1PUCZzw",
+      "hostKey": "WVb1PBYS3oGdAQ74ok6Zm5d7SCOP37Q8lvAC-cPkXlU",
+      "name": "Fixture Workstation",
+      "os": "darwin",
+      "account": "fixture",
+      "desktop": true,
+      "terminal": true,
+      "server": "wss://relay.example.invalid/v1/link",
+      "lastSeen": 1764576089000
+    }
+  ]
+}

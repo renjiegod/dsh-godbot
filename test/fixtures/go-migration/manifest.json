@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "version": "0.2.71",
+    "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d",
+    "buildId": "ced9b6230e717053"
+  },
+  "generator": "test/fixtures/go-migration/generate.mjs",
+  "versions": {
+    "v0.1.0": {
+      "version": "0.1.0",
+      "commit": "71e8cac48c52095dedb8564032b879061bc9ee81",
+      "buildId": "49cfc194aa042ce4",
+      "repo": "https://github.com/renjiegod/dsh-godbot",
+      "teamDirectory": "ds-bot",
+      "metaFile": "v0.1.0/fixture-meta.json",
+      "metaSha256": "443b839a45fbbcef309728b5d030a967894c0b68ec216a1a8182bd180449a824",
+      "fileCount": 28,
+      "totalBytes": 92600,
+      "expectedCounts": {
+        "bots": 3,
+        "rooms": 1,
+        "legacyTeams": 1,
+        "legacyMembers": 2,
+        "godbotSessions": 8,
+        "nonGodbotSessions": 1,
+        "boardTables": 0,
+        "usageUserVersion": 2
+      }
+    },
+    "v0.2.70": {
+      "version": "0.2.70",
+      "commit": "4b753ce34356311dd3f53cbf898d92abc34f45fd",
+      "buildId": "f4d765c07809a84b",
+      "repo": "https://github.com/renjiegod/dsh-godbot",
+      "teamDirectory": "ds-bot",
+      "metaFile": "v0.2.70/fixture-meta.json",
+      "metaSha256": "5a87510e4c6a31a0b9cc06a743ff4daa4497c35fb50c7cf3cd05b09a40615f36",
+      "fileCount": 37,
+      "totalBytes": 376547,
+      "expectedCounts": {
+        "bots": 3,
+        "rooms": 1,
+        "legacyTeams": 0,
+        "legacyMembers": 0,
+        "godbotSessions": 6,
+        "nonGodbotSessions": 1,
+        "boardTables": 16,
+        "usageUserVersion": 3
+      }
+    },
+    "v0.2.71": {
+      "version": "0.2.71",
+      "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d",
+      "buildId": "ced9b6230e717053",
+      "repo": "https://github.com/renjiegod/godbot",
+      "teamDirectory": "team-workspace",
+      "metaFile": "v0.2.71/fixture-meta.json",
+      "metaSha256": "ed4beeb0b9f53f839a477c7b8028239747cc00006977be8408bdfb2b2d86017c",
+      "fileCount": 61,
+      "totalBytes": 407101,
+      "expectedCounts": {
+        "bots": 3,
+        "rooms": 1,
+        "privateArchives": 1,
+        "dshAgents": 1,
+        "legacyTeams": 0,
+        "legacyMembers": 0,
+        "godbotSessions": 13,
+        "nonGodbotSessions": 1,
+        "boardTables": 16,
+        "usageUserVersion": 3
+      }
+    }
+  },
+  "localScaleFile": "local-scale.json",
+  "localScaleSha256": "ef63505e028e0ed119e3449dcfc66354a0f5a54e656b08aad56302e2632f19e9"
+}

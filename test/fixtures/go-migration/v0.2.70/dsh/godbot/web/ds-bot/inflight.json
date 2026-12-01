@@ -1,0 +1,32 @@
+{
+  "turns": {
+    "session-3e4509ea-0168-414b-8454-cd3e43ba725a": {
+      "botId": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+      "turn": 2,
+      "since": 1764563525000,
+      "trigger": {
+        "role": "request",
+        "exchangeId": "ex-0270-1"
+      },
+      "initiator": {
+        "kind": "bot",
+        "actor": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+        "unattended": false
+      }
+    }
+  },
+  "queued": {
+    "session-3e4509ea-0168-414b-8454-cd3e43ba725a": [
+      {
+        "args": {
+          "exchangeId": "ex-0270-2",
+          "fromId": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+          "toId": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+          "text": "Follow-up after restart",
+          "role": "request"
+        }
+      }
+    ]
+  },
+  "inputs": {}
+}

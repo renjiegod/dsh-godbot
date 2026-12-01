@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "workspaceId": "d7c659a2-45c5-4931-85e8-002b45feea46",
+  "mainBotIds": [
+    "session-110cafab-93e2-4507-862e-de6e754b21e5"
+  ],
+  "whaleStored": true,
+  "revision": 1204,
+  "prefs": {
+    "theme": "system"
+  },
+  "computer": {
+    "enabled": true
+  },
+  "sections": [
+    {
+      "id": "sec-0270",
+      "name": "Core Team",
+      "description": "Upgraded 0.2.70 section"
+    }
+  ],
+  "capabilities": {
+    "items": {}
+  },
+  "privateArchives": [],
+  "agents": {},
+  "bots": {
+    "session-110cafab-93e2-4507-862e-de6e754b21e5": {
+      "id": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+      "name": "Lead",
+      "role": "Main coordinator",
+      "color": "cyan",
+      "avatar": {
+        "shape": "godbot"
+      },
+      "model": "deepseek-official/deepseek-chat",
+      "appliedModel": "deepseek-official/deepseek-chat",
+      "effort": "medium",
+      "sessionId": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+      "openParts": [],
+      "segments": [],
+      "createdAt": 1764563429000
+    },
+    "session-3e4509ea-0168-414b-8454-cd3e43ba725a": {
+      "id": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+      "name": "CodexWorker",
+      "role": "Engineering bot",
+      "color": "blue",
+      "model": "local-codex-cli/default",
+      "appliedModel": "local-codex-cli/default",
+      "effort": "high",
+      "permission": "workspace-write",
+      "sectionId": "sec-0270",
+      "workDir": "/fixtures/godbot-migration/v0.2.70/workspaces/coder",
+      "sessionId": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+      "openParts": [],
+      "segments": [],
+      "createdAt": 1764563439000
+    },
+    "session-ffb9a207-4dbd-443e-afde-a099dfa137d9": {
+      "id": "session-ffb9a207-4dbd-443e-afde-a099dfa137d9",
+      "name": "SandboxBot",
+      "role": "Isolated runner",
+      "color": "green",
+      "model": "local-sandbox-antigravity-sandbox-fixture-a/default",
+      "accountProfileId": "sandbox-fixture-a",
+      "sandboxKind": "antigravity",
+      "sandboxBinding": {
+        "bindingId": "bind-0270",
+        "hostCwd": "/fixtures/godbot-migration/v0.2.70/workspaces/coder",
+        "guestCwd": "/workspace/coder"
+      },
+      "sectionId": "sec-0270",
+      "workDir": "/fixtures/godbot-migration/v0.2.70/workspaces/coder",
+      "sessionId": "session-ffb9a207-4dbd-443e-afde-a099dfa137d9",
+      "openParts": [],
+      "segments": [],
+      "createdAt": 1764563449000
+    }
+  },
+  "rooms": {
+    "session-beb45bee-2458-4d6e-a909-8b6a85bf0aea": {
+      "id": "session-beb45bee-2458-4d6e-a909-8b6a85bf0aea",
+      "name": "Release Sync",
+      "members": [
+        "session-110cafab-93e2-4507-862e-de6e754b21e5",
+        "session-3e4509ea-0168-414b-8454-cd3e43ba725a"
+      ],
+      "admin": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+      "mode": "admin",
+      "notice": "Stay on 0.2.70 baseline.",
+      "sectionId": "sec-0270",
+      "named": true,
+      "seq": 1,
+      "seen": {
+        "session-110cafab-93e2-4507-862e-de6e754b21e5": 1,
+        "session-3e4509ea-0168-414b-8454-cd3e43ba725a": 1
+      },
+      "log": [
+        {
+          "who": "Lead",
+          "botId": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+          "text": "Ready in 0.2.70.",
+          "seq": 1,
+          "time": 1764563514000
+        }
+      ],
+      "sessions": {
+        "session-110cafab-93e2-4507-862e-de6e754b21e5": "session-e997c416-a1d8-4324-9af8-abe75b0eba87",
+        "session-3e4509ea-0168-414b-8454-cd3e43ba725a": "session-7b857422-dfba-4dd3-a6f1-a33a526b9f71"
+      },
+      "segments": {},
+      "parts": [],
+      "tasks": {},
+      "createdAt": 1764563459000
+    }
+  },
+  "exchanges": [],
+  "exchangeTurns": {
+    "session-3e4509ea-0168-414b-8454-cd3e43ba725a": [
+      1
+    ]
+  },
+  "works": {},
+  "requests": {
+    "req-0270-1": {
+      "fingerprint": "6a590c317c41f952702f9dfea69e5ad4440385142af5037d3c374e73968a2a86",
+      "outcome": "done",
+      "at": 1764563517000,
+      "receipt": "ok"
+    }
+  },
+  "botInbox": {
+    "inbox-0270-1": {
+      "id": "inbox-0270-1",
+      "conversation": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+      "sequence": 1,
+      "at": 1764563519000,
+      "args": {
+        "fromId": "session-110cafab-93e2-4507-862e-de6e754b21e5",
+        "toId": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+        "sessionId": "session-3e4509ea-0168-414b-8454-cd3e43ba725a",
+        "text": "Verify 0.2.70 build",
+        "files": [],
+        "role": "request",
+        "exchangeId": "ex-0270-1"
+      },
+      "state": "queued"
+    }
+  },
+  "questions": {},
+  "views": {},
+  "botGoals": {},
+  "closedCards": {},
+  "roomBatches": {},
+  "switching": {},
+  "localAgents": {
+    "custom": [],
+    "sessions": {
+      "session-3e4509ea-0168-414b-8454-cd3e43ba725a": {
+        "route": "local-codex-cli",
+        "cliSessionId": "cli-0270-codex",
+        "cwd": "/fixtures/godbot-migration/v0.2.70/workspaces/coder",
+        "model": "default",
+        "effort": "high"
+      }
+    }
+  },
+  "im": {
+    "connections": {}
+  }
+}

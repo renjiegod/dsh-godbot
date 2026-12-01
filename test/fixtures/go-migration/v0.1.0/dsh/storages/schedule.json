@@ -1,0 +1,30 @@
+{
+  "unit": {
+    "name": "schedule",
+    "version": 2
+  },
+  "global": {},
+  "tables": {
+    "tasks": {
+      "sched-010-ended": {
+        "record": {
+          "id": "sched-010-ended",
+          "kind": "once",
+          "title": "0.1.0 check",
+          "prompt": "Check status",
+          "scheduledAt": "2025-11-20T04:31:12.000Z"
+        },
+        "involvedSessionIds": [
+          "session-421ef483-f097-460d-ac15-819a67d6acda"
+        ],
+        "status": "ended",
+        "createdAt": "2025-11-20T04:31:02.000Z",
+        "updatedAt": "2025-11-20T04:31:13.000Z",
+        "target": {
+          "kind": "session",
+          "sessionId": "session-421ef483-f097-460d-ac15-819a67d6acda"
+        }
+      }
+    }
+  }
+}
