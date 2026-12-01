@@ -34,10 +34,12 @@ jobs:
         working-directory: host
         run: |
           readers="$RUNNER_TEMP/credential-readers"
-          npm install --prefix "$readers" --no-save --ignore-scripts \
-            dsh-reader-rc1@npm:@deepseek-ai/dsh-credentials-local@0.2.2-rc.1 \
-            dsh-reader-rc5@npm:@deepseek-ai/dsh-credentials-local@0.2.2-rc.5
-          export GODBOT_DSH_CREDENTIALS_LIBS="$readers/node_modules/dsh-reader-rc1:$readers/node_modules/dsh-reader-rc5"
+          for rc in 1 5; do
+            npm install --prefix "$readers/rc$rc" --no-save --ignore-scripts \
+              "@deepseek-ai/dsh-credentials-local@0.2.2-rc.$rc"
+          done
+          package=node_modules/@deepseek-ai/dsh-credentials-local
+          export GODBOT_DSH_CREDENTIALS_LIBS="$readers/rc1/$package:$readers/rc5/$package"
           node --input-type=module -e '
             import assert from "node:assert/strict"
             import { originalCredentialParsers } from "./test/fixtures/go-migration/credentials.mjs"

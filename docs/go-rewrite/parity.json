@@ -45,6 +45,13 @@
       "behavior": "The development checker excludes observation-only recorder modules from scenario caller marks.",
       "dataFormat": "The published wire and stored-data formats are preserved.",
       "goTask": "P0 integration reconciles the contract scanner with the release recorder."
+    },
+    {
+      "delta": "131b85d66c83a365eeaee7d37c303abb131f5462d9a093115f85e816b3a87a0a",
+      "contract": "The build identifier reported by a package reflects the updated package inputs.",
+      "behavior": "The JS build regenerates its identity; the frozen release package in the comparison suite retains its original identity.",
+      "dataFormat": "Stored team and session data formats are unchanged.",
+      "goTask": "P0.1 records the JS package identity after integrating the validation tooling."
     }
   ]
 }
