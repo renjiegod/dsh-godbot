@@ -30,6 +30,10 @@ for (const name of Object.keys(fixtureEnv)) {
     assert.equal(fixtureEnv[name], 'local-fixture-key', 'the frozen JS driver uses a synthetic model key')
     continue
   }
+  if (name === 'GODBOT_UPDATE_CHECK') {
+    assert.equal(fixtureEnv[name], '0', 'replay fixtures disable the update source')
+    continue
+  }
   assert.match(name, /^GODBOT_TEST_(?:BROWSER|REPO_STARS_URL|WORKSPACE_FROM|WORKSPACE_TO|CLOCK_MS)$/u)
 }
 const scratch = await mkdtemp(join(tmpdir(), 'godbot-g1-reads-'))

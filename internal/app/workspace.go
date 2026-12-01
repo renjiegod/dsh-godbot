@@ -75,9 +75,10 @@ func openWorkspace(ctx context.Context, home, version string, diagnostics *team.
 		dir.Close()
 	}
 	config := team.Config{Context: ctx, Version: version, BuildID: buildID(version), ClientSHA256: httpapi.AssetsHash(), Publish: publish,
-		External:    team.ExternalReads{RepoStarsURL: "https://api.github.com/repos/renjiegod/godbot"},
-		KeyPresent:  func(ref string) bool { return ref == "DEEPSEEK_API_KEY" && os.Getenv(ref) != "" },
-		Diagnostics: diagnostics, OS: team.NodeOS(runtime.GOOS, runtime.GOARCH, team.KernelRelease())}
+		External:           team.ExternalReads{RepoStarsURL: "https://api.github.com/repos/renjiegod/godbot"},
+		DisableUpdateCheck: os.Getenv("GODBOT_UPDATE_CHECK") == "0",
+		KeyPresent:         func(ref string) bool { return ref == "DEEPSEEK_API_KEY" && os.Getenv(ref) != "" },
+		Diagnostics:        diagnostics, OS: team.NodeOS(runtime.GOOS, runtime.GOARCH, team.KernelRelease())}
 	if os.Getenv("GODBOT_TEST") == "1" {
 		config.BrowserViews = os.Getenv("GODBOT_TEST_BROWSER") == "1"
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))

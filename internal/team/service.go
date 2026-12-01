@@ -15,17 +15,18 @@ const readOnlyReason = "This Godbot workspace is open read-only."
 const apiVersion = 1
 
 type Config struct {
-	Context      context.Context
-	Version      string
-	BuildID      string
-	ClientSHA256 string
-	Now          func() time.Time
-	BrowserViews bool
-	External     ExternalReads
-	Changes      WorkspaceChanges
-	ResolvePath  func(path string) string
-	KeyPresent   func(ref string) bool
-	Publish      func(event string, value any) error
+	Context            context.Context
+	Version            string
+	BuildID            string
+	ClientSHA256       string
+	Now                func() time.Time
+	BrowserViews       bool
+	External           ExternalReads
+	DisableUpdateCheck bool
+	Changes            WorkspaceChanges
+	ResolvePath        func(path string) string
+	KeyPresent         func(ref string) bool
+	Publish            func(event string, value any) error
 	// Diagnostics keeps this host's warnings (nil: in memory only); OS is the os fact
 	// as Node spells it; IssuesURL is offered in the report (empty: null, as 0.2.71).
 	Diagnostics *Diagnostics
