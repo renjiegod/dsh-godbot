@@ -31,27 +31,21 @@ func (v *readView) secretsDocument() object {
 func isEncrypted(doc object) bool { return number(doc["version"]) == 2 && yes(doc["encrypted"]) }
 
 func (s *Service) secretStatus(v *readView) object {
-	doc := v.secretsDocument()
-	if !isEncrypted(doc) {
-		return object{"mode": "plaintext", "locked": false, "source": nil}
-	}
-	if s.opened.Load() {
-		return object{"mode": "encrypted", "locked": false, "source": "user"}
-	}
-	return object{"mode": "encrypted", "locked": true, "reason": "missing-passphrase", "source": nil}
+	status, _ := s.secretViews(v)
+	return status
 }
 
-func (s *Service) secretMetadata(v *readView) []object {
+func (s *Service) secretViews(v *readView) (object, []object) {
 	doc := v.secretsDocument()
 	if !isEncrypted(doc) {
-		return publicSecrets(doc)
+		return object{"mode": "plaintext", "locked": false, "source": nil}, publicSecrets(doc)
 	}
 	s.secrets.mu.Lock()
 	defer s.secrets.mu.Unlock()
-	if s.secrets.names == nil {
-		return []object{}
+	if s.secrets.names != nil {
+		return object{"mode": "encrypted", "locked": false, "source": "user"}, s.secrets.names
 	}
-	return s.secrets.names
+	return object{"mode": "encrypted", "locked": true, "reason": "missing-passphrase", "source": nil}, []object{}
 }
 
 func publicSecrets(doc object) []object {
@@ -77,15 +71,15 @@ func (s *Service) unlock(v *readView, passphrase string) Reply {
 	// Serialize expensive derivations and discard decrypted secrets after deriving
 	// the read-only metadata. The process doesn't need to retain credential values.
 	s.secrets.mu.Lock()
-	defer s.secrets.mu.Unlock()
 	names, ok := decryptSecretNames(doc, passphrase)
+	if ok {
+		s.secrets.names = names
+	}
+	s.secrets.mu.Unlock()
 	if !ok {
 		return Failure("bot/refused", "The passphrase did not unlock the secrets file, or the file is damaged.")
 	}
-	s.secrets.names = names
-	if !s.opened.Swap(true) {
-		s.liveSeq.Add(1)
-	}
+	s.publishLive()
 	return Success(object{"mode": "encrypted", "locked": false, "source": "user"})
 }
 

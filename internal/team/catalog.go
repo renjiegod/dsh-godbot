@@ -6,7 +6,25 @@ import (
 	"strings"
 )
 
-var protocols = []string{"openai-completions", "openai-responses", "anthropic-messages"}
+var protocols = []string{"openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"}
+
+var deepSeekDefaults = []any{
+	object{"id": "deepseek-flash", "name": "DeepSeek-V4.1-Flash", "inputModalities": []string{"text", "image"}},
+	object{"id": "deepseek-v4-pro", "name": "DeepSeek-V4-Pro", "inputModalities": []string{"text"},
+		"description": "Stronger agentic coding, knowledge, and difficult reasoning; suited to complex or quality-critical tasks at higher cost."},
+}
+
+var deepSeekEfforts = []object{
+	{"id": "off", "name": "Off", "description": "Use for simple tasks that do not need reasoning."},
+	{"id": "low", "name": "Low", "description": "Prefer for routine or latency-sensitive tasks."},
+	{"id": "high", "name": "High", "description": "The default balance for most tasks."},
+	{"id": "max", "name": "Max", "description": "Reserve for the hardest quality-first tasks."},
+}
+
+var builtinProviders = strings.Fields(`amazon-bedrock ant-ling anthropic azure baseten cerebras cloudflare-ai-gateway cloudflare-workers-ai
+deepseek fireworks github-copilot google google-vertex groq huggingface kimi-coding meta minimax minimax-cn mistral moonshotai moonshotai-cn
+nvidia openai openai-codex opencode opencode-go openrouter qwen-token-plan qwen-token-plan-cn qwen-token-plan-individual
+qwen-token-plan-individual-cn radius together vercel-ai-gateway xai xiaomi xiaomi-token-plan-ams xiaomi-token-plan-cn xiaomi-token-plan-sgp zai zai-coding-cn`)
 
 func (v *readView) modelConfig(id string) object {
 	row := first(v.jsonRows("SELECT data FROM model_config WHERE id = ?", id))
@@ -19,7 +37,7 @@ func (v *readView) modelConfig(id string) object {
 func (v *readView) catalog() ([]object, string) {
 	models := []object{}
 	seen := make(map[string]bool)
-	add := func(provider, name string, list []any) {
+	add := func(provider, name string, list []any, missingKey bool) {
 		for _, entry := range list {
 			row := obj(entry)
 			id := firstString(row["id"], entry)
@@ -28,19 +46,27 @@ func (v *readView) catalog() ([]object, string) {
 			}
 			ref := provider + "/" + id
 			seen[ref] = true
-			value := selectKeys(row, "description", "reasoning", "options", "contextWindow", "maxTokens")
+			value := selectKeys(row, "description", "reasoning", "options")
 			value["id"], value["ref"], value["name"] = id, ref, firstString(row["name"], id)
 			value["provider"], value["providerName"] = provider, name
-			value["input"] = nonNull(row["input"], nonNull(row["inputModalities"], []string{"text"}))
+			if input := nonNull(row["input"], row["inputModalities"]); input != nil {
+				value["input"] = input
+			}
+			if missingKey {
+				value["needsKey"] = true
+			}
 			if levels := obj(row["reasoningEfforts"]); value["reasoning"] == nil && len(levels) > 0 {
 				value["reasoning"] = reasoningLevels(levels, str(row["defaultEffort"]))
 			}
 			models = append(models, value)
 		}
 	}
-	if deepseek := v.modelConfig("llm-deepseek"); deepseek != nil {
-		add("deepseek-official", "DeepSeek", array(deepseek["models"]))
+	deepseek := v.modelConfig("llm-deepseek")
+	configured := array(deepseek["models"])
+	if configured == nil {
+		configured = deepSeekDefaults
 	}
+	add("deepseek-official", "DeepSeek", configured, !v.keyConfigured(providerKey("deepseek-official", deepseek)))
 	providers := obj(v.modelConfig("llm-pi-ai")["providers"])
 	names := make([]string, 0, len(providers))
 	for name := range providers {
@@ -49,7 +75,11 @@ func (v *readView) catalog() ([]object, string) {
 	slices.Sort(names)
 	for _, name := range names {
 		profile := obj(providers[name])
-		add(name, firstString(profile["displayName"], name), array(profile["models"]))
+		key := providerKey(name, profile)
+		add(name, firstString(profile["displayName"], name), array(profile["models"]), key != "" && !v.keyConfigured(key))
+	}
+	for _, route := range v.nativeCatalog() {
+		add(route.id, route.name, route.models, false)
 	}
 	stored := v.setting("model-catalog")
 	for _, model := range objects(stored["models"]) {
@@ -67,6 +97,9 @@ func (v *readView) catalog() ([]object, string) {
 		} else {
 			ref = str(preset["model"])
 		}
+	}
+	if ref == "" && len(models) > 0 {
+		ref = str(models[0]["ref"])
 	}
 	return models, ref
 }
@@ -104,6 +137,9 @@ func efforts(v *readView, ref string) Reply {
 		out := clone(obj(entry["reasoning"]))
 		if out["efforts"] == nil {
 			out["efforts"] = []any{}
+			if str(entry["provider"]) == "deepseek-official" {
+				out["efforts"], out["defaultEffort"] = deepSeekEfforts, "high"
+			}
 		}
 		if entry["options"] != nil {
 			out["options"] = entry["options"]
@@ -115,9 +151,6 @@ func efforts(v *readView, ref string) Reply {
 
 func permissionView(v *readView) any {
 	config := v.modelConfig("permission")
-	if config == nil {
-		return nil
-	}
 	presets := obj(config["presets"])
 	keys := []string{"read-only", "workspace-write", "danger-full-access"}
 	for key := range presets {
@@ -132,16 +165,30 @@ func permissionView(v *readView) any {
 		}
 		items = append(items, object{"name": firstString(obj(presets[key])["name"], key), "value": key})
 	}
-	return object{"defaultPreset": textOrNil(str(config["defaultPreset"])), "options": items}
+	return object{"defaultPreset": firstString(config["defaultPreset"], "workspace-write"), "options": items}
+}
+
+func providerKey(id string, config object) string {
+	ref := firstString(config["apiKeyRef"], config["apiKeyEnv"], config["keyRef"])
+	if id == "deepseek-official" && ref == "" {
+		return "DEEPSEEK_API_KEY"
+	}
+	return ref
+}
+
+func (v *readView) keyConfigured(ref string) bool {
+	if ref == "" {
+		return false
+	}
+	if v.keyPresent != nil && v.keyPresent(ref) {
+		return true
+	}
+	return len(v.rowMap(v.db, "SELECT 1 FROM credential_refs WHERE ref=?", ref)) != 0
 }
 
 func providersView(v *readView) object {
 	configs := obj(v.modelConfig("llm-pi-ai")["providers"])
 	models, _ := v.catalog()
-	refs := map[string]bool{}
-	for _, ref := range v.rowMap(v.db, "SELECT ref FROM credential_refs ORDER BY ref") {
-		refs[str(ref["ref"])] = true
-	}
 	providers := []object{}
 	byID := map[string]object{}
 	for _, model := range models {
@@ -149,23 +196,31 @@ func providersView(v *readView) object {
 		row := byID[id]
 		if row == nil {
 			config := obj(configs[id])
-			ref := firstString(config["apiKeyRef"], config["apiKeyEnv"], config["keyRef"])
-			if id == "deepseek-official" && ref == "" {
-				ref = "DEEPSEEK_API_KEY"
+			declared := array(config["models"])
+			custom := config != nil
+			switch {
+			case id == "deepseek-official":
+				config = v.modelConfig("llm-deepseek")
+				declared = array(config["models"])
+				if declared == nil {
+					declared = deepSeekDefaults
+				}
+			case config == nil:
+				// Native routes belong on the local agents page.
+				continue
 			}
+			ref := providerKey(id, config)
 			var key any
 			if ref != "" {
-				key = object{"configured": refs[ref], "writable": false}
+				key = object{"configured": v.keyConfigured(ref), "writable": true}
 			}
 			row = object{"id": id, "name": model["providerName"], "models": []object{}, "declaredModels": []object{},
-				"refreshable": false, "removable": false, "custom": config != nil, "key": key}
-			if config != nil {
-				for _, m := range array(config["models"]) {
-					modelID := firstString(obj(m)["id"], m)
-					if modelID != "" {
-						row["declaredModels"] = append(objects(row["declaredModels"]), object{"id": modelID,
-							"name": firstString(obj(m)["name"], modelID), "ref": id + "/" + modelID})
-					}
+				"refreshable": false, "removable": false, "custom": custom, "key": key}
+			for _, m := range declared {
+				modelID := firstString(obj(m)["id"], m)
+				if modelID != "" {
+					row["declaredModels"] = append(objects(row["declaredModels"]), object{"id": modelID,
+						"name": firstString(obj(m)["name"], modelID), "ref": id + "/" + modelID})
 				}
 			}
 			byID[id] = row
@@ -173,7 +228,13 @@ func providersView(v *readView) object {
 		}
 		row["models"] = append(objects(row["models"]), selectKeys(model, "id", "name", "ref"))
 	}
-	return object{"available": true, "providers": providers, "addable": []any{}, "protocols": protocols, "revision": number(v.modelConfig("llm-pi-ai")["revision"])}
+	addable := []object{}
+	for _, id := range builtinProviders {
+		if byID[id] == nil {
+			addable = append(addable, object{"id": id, "name": id})
+		}
+	}
+	return object{"available": true, "providers": providers, "addable": addable, "protocols": protocols, "revision": number(v.modelConfig("llm-pi-ai")["revision"])}
 }
 
 func localAgents(v *readView) object {
@@ -183,18 +244,17 @@ func localAgents(v *readView) object {
 }
 
 func localAgentModels(v *readView, route string) []object {
-	stored := obj(v.workspace().fields["localAgents"])
-	for _, group := range []string{"models", "catalogs"} {
-		if rows := obj(stored[group])[route]; rows != nil {
-			return objects(rows)
+	items := []object{}
+	for _, entry := range v.nativeCatalog() {
+		if entry.id != route {
+			continue
 		}
-	}
-	models, _ := v.catalog()
-	out := []object{}
-	for _, m := range models {
-		if strings.EqualFold(str(m["provider"]), route) {
-			out = append(out, selectKeys(m, "id", "name", "provider", "reasoning", "inputModalities"))
+		for _, model := range objects(entry.models) {
+			row := clone(model)
+			row["provider"] = route
+			items = append(items, row)
 		}
+		break
 	}
-	return out
+	return items
 }

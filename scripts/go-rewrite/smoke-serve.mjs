@@ -12,7 +12,8 @@ if (!binary) throw new Error('Usage: node scripts/go-rewrite/smoke-serve.mjs /pa
 
 const home = await mkdtemp(join(tmpdir(), 'godbot-p1-serve-'))
 const children = new Set()
-const args = ['serve', '--listen', '127.0.0.1:0', '--no-open', '--read-only']
+const args = ['serve', '--listen', '127.0.0.1:0', '--no-open', '--read-only',
+  '--automation-listen', '127.0.0.1:0', '--share-listen', '127.0.0.1:0']
 const deadline = (promise, message, ms = 6000) => Promise.race([
   promise,
   delay(ms, null, { ref: false }).then(() => { throw new Error(message) }),
@@ -40,7 +41,7 @@ function launch() {
     }),
     done.then(() => null),
   ])
-  return { child, done, ready }
+  return { child, done, ready, logs: () => stderr }
 }
 
 try {
@@ -82,8 +83,33 @@ try {
   const state = await query('state', { cookie }).then(res => res.json())
   assert.deepEqual(state.value.bots, [])
   assert.equal(state.ok, true)
+  const board = await query('board-view', { cookie }).then(res => res.json())
+  assert.equal(board.ok, true)
+  assert.ok(board.value.columns.length > 0)
+  assert.ok(board.value.columns.every(column => column.items.length === 0))
   const write = await query('create-bot', { cookie }).then(res => res.json())
   assert.equal(write.error.code, 'bot/read-only')
+  let auxiliary = []
+  for (let wait = 0; wait < 50 && auxiliary.length < 2; wait++) {
+    auxiliary = p.logs().split('\n').slice(0, -1).map(line => JSON.parse(line)).filter(row => row.service)
+    if (auxiliary.length < 2) await delay(20)
+  }
+  const aux = Object.fromEntries(auxiliary.map(row => [row.service, 'http://' + row.address]))
+  assert.match(aux.automation, /^http:\/\/127\.0\.0\.1:\d+$/u)
+  assert.match(aux.share, /^http:\/\/127\.0\.0\.1:\d+$/u)
+  assert.equal(new Set([origin, aux.automation, aux.share]).size, 3)
+  for (const [address, path, other] of [[aux.automation, '/runs', '/share'], [aux.share, '/share', '/runs']]) {
+    const unavailable = await fetch(address + path, { headers: { cookie } })
+    assert.equal(unavailable.status, 503)
+    const denied = await unavailable.json()
+    assert.equal(denied.error.code, 'bot/unavailable')
+    const unmapped = await fetch(address + other, { headers: { cookie } })
+    await unmapped.body.cancel()
+    assert.equal(unmapped.status, 404)
+    const ownerOnly = await fetch(address + '/api/godbot/session', { headers: { cookie } })
+    await ownerOnly.body.cancel()
+    assert.equal(ownerOnly.status, 404)
+  }
   const rpc = await fetch(origin + '/api/godbot/rpc/godbot/snapshot', {
     method: 'POST', headers: { 'content-type': 'application/json', origin, cookie }, body: '{}',
   }).then(res => res.json())
@@ -114,7 +140,7 @@ try {
   recovered.child.kill('SIGTERM')
   assert.equal((await deadline(recovered.done, 'restarted process did not stop')).code, 0)
 
-  console.log('serve smoke: loopback, one-time login, HttpOnly Cookie, Origin, team read-only, RPC, embedded UI, SSE, single instance, SIGTERM and SIGKILL recovery passed')
+  console.log('serve smoke: loopback, one-time login, HttpOnly Cookie, Origin, team and empty board, RPC, UI, SSE, independent API listeners, single instance, SIGTERM and SIGKILL recovery passed')
 } finally {
   for (const child of children) {
     const exited = once(child, 'exit').catch(() => {})

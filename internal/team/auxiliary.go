@@ -3,7 +3,6 @@ package team
 import (
 	"runtime"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -93,13 +92,14 @@ func (s *Service) update(v *readView, caller Caller, endpoint string, body objec
 		return Failure("bot/read-only", readOnlyReason)
 	}
 	result := object{
-		"name": "dsh-godbot", "current": s.config.Version, "enabled": effective != "off", "mode": effective,
+		"name": "dsh-godbot", "current": s.config.Version, "enabled": false, "mode": effective,
 		"repoUrl": "https://github.com/renjiegod/godbot", "source": "unknown", "phase": "idle", "available": false,
 		"checkedAt": 0, "checking": false, "checkFailed": false, "error": nil, "installed": nil,
 		"latest": nil, "notes": "", "notesUrl": "https://github.com/renjiegod/godbot/releases",
 	}
 	if endpoint == "update-check" {
-		result["dsh"] = nil
+		result["dsh"] = object{"current": nil, "verified": nil, "kind": "npm", "blockedBy": nil,
+			"checkedAt": 0, "checking": false, "phase": "idle", "installed": nil, "error": nil, "available": false}
 		if caller == BrowserOwner {
 			result["canRestartDsh"] = false
 			result["restart"] = object{"boot": s.boot, "work": []any{}}
@@ -116,9 +116,6 @@ func computerView(ws *workspace) object {
 			"level": firstString(settings["level"], "background"), "apps": nonNull(settings["apps"], object{}),
 		}
 	}
-	out := object{"enabled": false, "macos": runtime.GOOS == "darwin", "provider": object{"state": "off"}, "bots": bots}
-	if provider := obj(obj(ws.fields["computer"])["provider"]); len(provider) > 0 {
-		out["configuredProvider"] = strings.TrimSpace(str(provider["kind"]))
-	}
-	return out
+	return object{"enabled": yes(obj(ws.fields["computer"])["enabled"]), "macos": runtime.GOOS == "darwin",
+		"provider": object{"state": "off"}, "bots": bots}
 }

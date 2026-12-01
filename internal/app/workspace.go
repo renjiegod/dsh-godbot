@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/store"
@@ -45,7 +47,7 @@ func openReadDB(ctx context.Context, home, name string) (*sql.DB, error) {
 	return db, nil
 }
 
-func openWorkspace(ctx context.Context, home, version string) (*team.Service, func(), error) {
+func openWorkspace(ctx context.Context, home, version string, publish func(string, any) error) (*team.Service, func(), error) {
 	dir, err := os.OpenRoot(home)
 	if err != nil {
 		return nil, nil, err
@@ -72,11 +74,16 @@ func openWorkspace(ctx context.Context, home, version string) (*team.Service, fu
 		}
 		dir.Close()
 	}
-	config := team.Config{Version: version, BuildID: buildID(version), ClientSHA256: httpapi.AssetsHash()}
+	config := team.Config{Context: ctx, Version: version, BuildID: buildID(version), ClientSHA256: httpapi.AssetsHash(), Publish: publish,
+		External:   team.ExternalReads{RepoStarsURL: "https://api.github.com/repos/renjiegod/godbot"},
+		KeyPresent: func(ref string) bool { return ref == "DEEPSEEK_API_KEY" && os.Getenv(ref) != "" }}
 	if os.Getenv("GODBOT_TEST") == "1" {
 		config.BrowserViews = os.Getenv("GODBOT_TEST_BROWSER") == "1"
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))
 		config.ResolvePath = fixtureWorkspace(os.Getenv("GODBOT_TEST_WORKSPACE_FROM"), os.Getenv("GODBOT_TEST_WORKSPACE_TO"))
+		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_CLOCK_MS"), 10, 64); err == nil && ms > 0 {
+			config.Now = func() time.Time { return time.UnixMilli(ms) }
+		}
 	}
 	service := team.NewService(team.NewRepository(&store.Home{Dir: home, Main: db, History: history}, dir), config)
 	if _, err := service.FeedHello(ctx); err != nil {

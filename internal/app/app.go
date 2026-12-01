@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/migrate"
 )
 
@@ -62,10 +63,11 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	}
 	defer lock.Close()
 
-	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version)
+	events := httpapi.NewHub()
+	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, events.Publish)
 	if err != nil {
 		return err
 	}
 	defer closeWorkspace()
-	return runHTTP(ctx, cfg, service, stdout, logger)
+	return runHTTP(ctx, cfg, service, events, stdout, logger)
 }

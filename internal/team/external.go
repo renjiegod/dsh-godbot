@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,6 +36,7 @@ func (s *Service) externalJSON(ctx context.Context, address, key string, dest an
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
+	req.Header.Set("User-Agent", "Godbot/"+s.config.Version)
 	client := s.config.External.Client
 	if client == nil {
 		client = readClient
@@ -101,14 +103,31 @@ func (s *Service) discoverModels(v *readView, body object) Reply {
 	return Success(out)
 }
 
+type starReceipt struct {
+	mu    sync.Mutex
+	count *int64
+	at    time.Time
+}
+
 func (s *Service) repoStars(v *readView) Reply {
-	if endpoint := s.config.External.RepoStarsURL; endpoint != "" {
-		var result struct {
-			Count *int64 `json:"stargazers_count"`
-		}
-		if s.externalJSON(v.ctx, endpoint, "", &result) == nil && result.Count != nil {
-			return Success(*result.Count)
-		}
+	endpoint := s.config.External.RepoStarsURL
+	if endpoint == "" {
+		return Success(nil)
+	}
+	stars := &s.stars
+	stars.mu.Lock()
+	defer stars.mu.Unlock()
+	if stars.count != nil && s.config.Now().Sub(stars.at) < time.Hour {
+		return Success(*stars.count)
+	}
+	var result struct {
+		Count *int64 `json:"stargazers_count"`
+	}
+	if s.externalJSON(v.ctx, endpoint, "", &result) == nil && result.Count != nil && *result.Count >= 0 {
+		stars.count, stars.at = result.Count, s.config.Now()
+	}
+	if stars.count != nil {
+		return Success(*stars.count)
 	}
 	return Success(nil)
 }

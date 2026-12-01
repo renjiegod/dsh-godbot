@@ -12,10 +12,10 @@ import { parseArgs } from 'node:util'
 const { values } = parseArgs({ options: {
   binary: { type: 'string' }, home: { type: 'string' }, samples: { type: 'string' },
   report: { type: 'string' }, only: { type: 'string', multiple: true },
-  'test-env': { type: 'string' },
+  'test-env': { type: 'string' }, 'process-identities': { type: 'boolean' },
 } })
 for (const key of ['binary', 'home', 'samples', 'report']) {
-  assert.ok(values[key], 'Usage: node scripts/go-rewrite/replay-read-cases.mjs --binary PATH --home STAGED_HOME --samples RAW_CAPTURE.json --report PATH [--only CASE ...] [--test-env FIXTURE.json]')
+  assert.ok(values[key], 'Usage: node scripts/go-rewrite/replay-read-cases.mjs --binary PATH --home STAGED_HOME --samples RAW_CAPTURE.json --report PATH [--only CASE ...] [--test-env FIXTURE.json] [--process-identities]')
 }
 
 const keep = new Set(values.only)
@@ -26,7 +26,11 @@ assert.ok(cases.length > 0 && (keep.size === 0 || cases.length === keep.size), '
 assert.equal(new Set(cases.map(row => row.id)).size, cases.length, 'duplicate sample IDs')
 const fixtureEnv = values['test-env'] ? JSON.parse(await readFile(values['test-env'], 'utf8')) : {}
 for (const name of Object.keys(fixtureEnv)) {
-  assert.match(name, /^GODBOT_TEST_(?:BROWSER|REPO_STARS_URL|WORKSPACE_FROM|WORKSPACE_TO)$/u)
+  if (name === 'DEEPSEEK_API_KEY') {
+    assert.equal(fixtureEnv[name], 'local-fixture-key', 'the frozen JS driver uses a synthetic model key')
+    continue
+  }
+  assert.match(name, /^GODBOT_TEST_(?:BROWSER|REPO_STARS_URL|WORKSPACE_FROM|WORKSPACE_TO|CLOCK_MS)$/u)
 }
 const scratch = await mkdtemp(join(tmpdir(), 'godbot-g1-reads-'))
 const child = spawn(resolve(values.binary), ['serve', '--read-only', '--no-open', '--listen', '127.0.0.1:0'], {
@@ -43,13 +47,42 @@ const bounded = (promise, ms) => Promise.race([
   promise, delay(ms, null, { ref: false }).then(() => { throw new Error('timed out') }),
 ])
 
-// Compare every body value except the JS prose for errors, which is removed by
-// the frozen normalizer, and the machine coordinates of an open file version.
-function comparable(endpoint, response) {
+const uuid4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u
+const identities = { javascript: {}, go: {} }
+const readOnlyOwner = /^The Bot team in .+ is open in another dsh \(Web or Desktop, pid [1-9]\d* on .+\)\. This window shows the team but cannot change it; close the other one and reload\.$/u
+function processIdentity(side, domain, val) {
+  assert.match(val, uuid4)
+  const own = identities[side]
+  own[domain] ??= val
+  assert.equal(own[domain], val, 'one process must keep its identity')
+  assert.notEqual(own.boot, own.live, 'boot and live are separate generation domains')
+  return '<' + domain + ' uuid>'
+}
+
+// Compare whole bodies. Error codes and version sizes survive the general
+// normalization. The optional mode additionally binds each process identity
+// across endpoints and validates the two read-only notices before comparison.
+function comparable(endpoint, response, side) {
   const copy = structuredClone(response)
   if (copy.body?.error) delete copy.body.error.message
   if (endpoint === 'file-download' && typeof copy.body?.value?.version === 'string') {
     copy.body.value.version = copy.body.value.version.replace(/^\d+:\d+:(\d+):\d+(?:\.\d+)?$/u, '<device>:<inode>:$1:<mtime>')
+  }
+  const value = copy.body?.value
+  if (values['process-identities'] && value && typeof value === 'object') {
+    if (endpoint === 'hello' || endpoint === 'notices') value.boot = processIdentity(side, 'boot', value.boot)
+    if (endpoint === 'update-check' && value.restart) value.restart.boot = processIdentity(side, 'boot', value.restart.boot)
+    if (endpoint === 'state') {
+      const [prefix, counter, extra] = String(value.liveKey).split(':')
+      assert.match(counter, /^[1-9]\d*$/u)
+      assert.equal(extra, undefined)
+      value.liveKey = processIdentity(side, 'live', prefix) + ':' + counter
+    }
+    if ((endpoint === 'state' || endpoint === 'hello') && Object.hasOwn(value, 'readOnly')) {
+      if (side === 'javascript') assert.match(value.readOnly, readOnlyOwner)
+      else assert.equal(value.readOnly, 'This Godbot workspace is open read-only.')
+      value.readOnly = '<workspace read-only>'
+    }
   }
   return copy
 }
@@ -95,7 +128,7 @@ try {
       row.expected = { status: expected.status, ok: expected.body?.ok, code: expected.body?.error?.code }
       row.actual = { status: actual.status, ok: actual.body?.ok, code: actual.body?.error?.code }
       row.differences = []
-      differences(comparable(source.endpoint, expected), comparable(source.endpoint, actual), '$', row.differences)
+      differences(comparable(source.endpoint, expected, 'javascript'), comparable(source.endpoint, actual, 'go'), '$', row.differences)
       row.match = row.differences.length === 0
       // Keep byte-level receipts for audit without copying provider keys or content.
       row.goSHA256 = createHash('sha256').update(JSON.stringify(actual)).digest('hex')
@@ -115,6 +148,7 @@ const matched = reports.filter(row => row.match).length
 const endpoints = new Set(reports.map(row => row.endpoint))
 const allMatched = [...endpoints].filter(key => reports.filter(row => row.endpoint === key).every(row => row.match)).length
 await writeFile(values.report, JSON.stringify({ cases: reports.length, matched, failed: reports.length - matched,
-  endpoints: endpoints.size, allSamplesMatched: allMatched, samples: reports }, null, 2) + '\n', { mode: 0o600 })
+  endpoints: endpoints.size, allSamplesMatched: allMatched, processIdentities: values['process-identities'] === true,
+  samples: reports }, null, 2) + '\n', { mode: 0o600 })
 console.log(`Team HTTP JSON: ${matched}/${reports.length} samples, ${allMatched}/${endpoints.size} endpoints with all samples matching`)
 if (matched !== reports.length) process.exitCode = 1
