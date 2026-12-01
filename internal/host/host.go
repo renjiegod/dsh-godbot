@@ -27,6 +27,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/schedule"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/tools"
@@ -65,6 +66,16 @@ type Config struct {
 	ResumeDelay time.Duration
 	// HeldBackDelay is the custodian's delay for kept input (3 s).
 	HeldBackDelay time.Duration
+
+	// Runs starts the Bot task and workflow runs routines, webhooks, GitHub events
+	// and the automation API ask for; nil answers that they are not available yet.
+	Runs schedule.Runs
+	// GitHubAPI is the GitHub REST root GitHub event sources poll (tests point it
+	// at a loopback fake); empty uses https://api.github.com.
+	GitHubAPI string
+	// AutomationListen is a fixed loopback address for the automation API;
+	// empty starts it on first use, on the port it used before.
+	AutomationListen string
 }
 
 // Runtime is a writable team host.
@@ -86,6 +97,10 @@ type Runtime struct {
 	local   *localAgents
 	history *execHistory
 	natives nativeCache
+	// sched is the one scheduler: conversation schedules, routines, GitHub polls
+	// and the automation API (P4.4).
+	sched   *schedule.Scheduler
+	creates setupCreates
 
 	mu      sync.Mutex
 	st      *teamState
@@ -182,8 +197,10 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		NewID:       cfg.NewID,
 		ResumeDelay: cfg.ResumeDelay,
 		Home:        cfg.UserHome,
+		CheckOnly:   r.checkIn,
 	})
 	r.loop.Attach(r.engine)
+	r.sched = r.newScheduler()
 	return r, nil
 }
 
@@ -197,6 +214,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		return err
 	}
 	r.loop.Start()
+	if err := r.sched.Start(ctx); err != nil {
+		return err
+	}
 	go r.local.scan()
 	return nil
 }
@@ -211,6 +231,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.sched.Close()
 	r.engine.Close()
 	r.local.close()
 	if r.set != nil {

@@ -81,6 +81,9 @@ func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) 
 		}
 		value, handled, err := r.local.dispatch(ctx, request)
 		if !handled {
+			value, handled, err = r.automationDispatch(ctx, request)
+		}
+		if !handled {
 			return team.Reply{}, false
 		}
 		return reply(value, err), true
