@@ -94,6 +94,13 @@
       "behavior": "The comparator allows an initializing workspace to appear empty and checks each subsequent materialized roster.",
       "dataFormat": "The recorder retains the initial probe alongside subsequent reads.",
       "goTask": "P0.3 supplies reproducible startup and roster checks for G1."
+    },
+    {
+      "delta": "f92e1f2b088de03d3ff4fe6e4778280bcd2e34d7cbeaace0bbf308667654168c",
+      "contract": "The additional reference covers twenty public read-only policy entries absent from the release scenarios.",
+      "behavior": "The JS harness captures and replays their real data, empty and refused responses against isolated dependencies.",
+      "dataFormat": "The checked-in reference records JSON request and response samples with case coverage.",
+      "goTask": "G1 compares the Go read handlers with the combined 61-endpoint JS reference."
     }
   ]
 }
