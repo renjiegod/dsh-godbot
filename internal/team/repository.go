@@ -31,12 +31,13 @@ type queryer interface {
 }
 
 type readView struct {
-	ctx     context.Context
-	db      queryer
-	history queryer
-	home    *os.Root
-	err     error
-	cached  *workspace
+	ctx         context.Context
+	db          queryer
+	history     queryer
+	home        *os.Root
+	err         error
+	cached      *workspace
+	resolvePath func(string) string
 }
 
 func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply {

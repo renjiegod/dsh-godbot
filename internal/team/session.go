@@ -13,13 +13,14 @@ import (
 const messagesPerPage = 60
 
 func (v *readView) eventPage(sessionID string, before int64) ([]object, bool, int64) {
-	var boundary int64 = -1
-	v.query(v.db, `SELECT seq FROM session_events WHERE session_id = ? AND seq < ?
-		AND type IN ('user/message','assistant/message','tool/result')
-		ORDER BY seq DESC LIMIT 1 OFFSET ?`, []any{sessionID, before, messagesPerPage}, func(rows *sql.Rows) error {
+	var boundary int64
+	v.query(v.db, `SELECT min(seq, COALESCE((SELECT min(value) FROM json_each(line, '$.sourceEventSeqs')), seq))
+		FROM session_events WHERE session_id = ? AND seq < ?
+		AND type IN ('user/message','assistant/message') AND json_extract(line, '$.surfaceOp')='append'
+		ORDER BY seq DESC LIMIT 1 OFFSET ?`, []any{sessionID, before, messagesPerPage - 1}, func(rows *sql.Rows) error {
 		return rows.Scan(&boundary)
 	})
-	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND seq > ? AND seq < ? ORDER BY seq`,
+	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND seq >= ? AND seq < ? ORDER BY seq`,
 		sessionID, boundary, before)
 	var seed int64
 	if len(events) != 0 && number(events[0]["seq"]) > 0 {
@@ -28,7 +29,7 @@ func (v *readView) eventPage(sessionID string, before int64) ([]object, bool, in
 			AND json_type(line,'$.data.turn')='integer' ORDER BY seq DESC LIMIT 1`,
 			[]any{sessionID, number(events[0]["seq"])}, func(rows *sql.Rows) error { return rows.Scan(&seed) })
 	}
-	return events, boundary >= 0, seed
+	return events, boundary > 0, seed
 }
 
 func threadAt(threads [][]chatPart, id string) []chatPart {
@@ -94,12 +95,17 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 		before = seq
 	}
 	events, more, seed := v.eventPage(part.id, before)
-	items := v.chatItems(events, part.id, owner, seed, inline, statuses, room)
-	if room || index < len(parts)-1 {
-		for _, item := range items {
-			kind := str(item["kind"])
-			if item["sessionId"] == nil && (kind == "post" || kind == "bot" || room && kind == "user") {
-				item["sessionId"] = part.id
+	var items []object
+	if room {
+		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id)
+	} else {
+		items = v.chatItems(events, part.id, owner, seed, inline, statuses, false)
+		if index < len(parts)-1 {
+			for _, item := range items {
+				kind := str(item["kind"])
+				if item["sessionId"] == nil && (kind == "post" || kind == "bot") {
+					item["sessionId"] = part.id
+				}
 			}
 		}
 	}
