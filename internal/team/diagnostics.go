@@ -254,19 +254,21 @@ func jsText(value any) string {
 	}
 }
 
-func entryTime(entry DiagnosticEntry) int64 {
-	switch t := entry["time"].(type) {
+// Diagnostic timestamps are JSON numbers. Like JavaScript Date, fractional
+// milliseconds are truncated toward zero.
+func diagnosticMillis(value any) (int64, bool) {
+	switch t := value.(type) {
 	case float64:
-		return int64(t)
+		return int64(t), true
 	case int64:
-		return t
+		return t, true
 	case int:
-		return int64(t)
+		return int64(t), true
 	case json.Number:
-		n, _ := t.Int64()
-		return n
+		n, err := t.Float64()
+		return int64(n), err == nil
 	}
-	return 0
+	return 0, false
 }
 
 // entryLine is one log line, as the downloaded log and the report show it.
@@ -291,7 +293,8 @@ func entryLine(entry DiagnosticEntry) string {
 			facts = append(facts, key+"="+jsonText(value))
 		}
 	}
-	line := time.UnixMilli(entryTime(entry)).UTC().Format("2006-01-02T15:04:05.000Z") + " " + strings.ToUpper(str(entry["level"])) + " " + jsText(entry["source"])
+	millis, _ := diagnosticMillis(entry["time"])
+	line := time.UnixMilli(millis).UTC().Format("2006-01-02T15:04:05.000Z") + " " + strings.ToUpper(str(entry["level"])) + " " + jsText(entry["source"])
 	if len(where) > 0 {
 		line += " (" + strings.Join(where, " · ") + ")"
 	}
@@ -537,7 +540,7 @@ func (d *Diagnostics) Entries() []DiagnosticEntry {
 	defer d.mu.Unlock()
 	var list []DiagnosticEntry
 	for _, entry := range d.earlier {
-		if entryTime(entry) > d.cleared {
+		if millis, _ := diagnosticMillis(entry["time"]); millis > d.cleared {
 			list = append(list, entry)
 		}
 	}
@@ -610,7 +613,7 @@ func (d *Diagnostics) Report(facts DiagnosticFacts, body object, issuesURL strin
 	for _, item := range errorsList[max(0, len(errorsList)-20):] {
 		e := obj(item)
 		text, ok := e["text"].(string)
-		t, tok := e["time"].(float64)
+		t, tok := diagnosticMillis(e["time"])
 		if !ok || !tok {
 			continue
 		}
