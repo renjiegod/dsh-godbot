@@ -1,5 +1,7 @@
-// Event vocabulary and surface rules adapted from @deepseek-ai/dsh-session
-// 0.2.2-rc.5 (MIT). See THIRD_PARTY_NOTICES.
+// Event vocabulary, surface rules, crash repair, the v4 line format and the image
+// offload projection adapted from @deepseek-ai/dsh-session,
+// @deepseek-ai/dsh-session-format-v1-to-v2 and -v3-to-v4, and
+// @deepseek-ai/dsh-compaction-image-offload 0.2.2-rc.5 (MIT). See THIRD_PARTY_NOTICES.
 
 // Package session is Godbot's session event store: the write path that appends
 // events, the crash repair that closes an interrupted turn when a session opens,
@@ -8,10 +10,9 @@
 //
 // The rules are contracts/semantics/session-log.md (cases SEM-LOG-*). Events keep
 // dsh v4's line format, so a session Go writes reads exactly like one P1 imported
-// (internal/session/v4log, internal/store session_events).
-//
-// P2 step 1 implements Store, Repair and the two projections; until then they
-// return ErrNotImplemented naming the case that specifies them.
+// (internal/session/v4log, internal/store session_events): the store appends to
+// the same table, continues an imported session at its last seq + 1, and creates
+// new sessions marked origin 'go' (store schema 0003).
 package session
 
 import (
@@ -19,8 +20,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/renjiegod/godbot/internal/llm"
 )
 
 // Event types Godbot reads or writes (dsh-session types.ts SessionEventMap).
@@ -37,6 +36,7 @@ const (
 	TypeToolCall         = "tool/call"
 	TypeToolResult       = "tool/result"
 	TypeRequestHeader    = "request/header"
+	TypeImageOffload     = "image/offload"
 	TypeInboxSpliced     = "agent/inbox/spliced"
 	TypeJobRegistered    = "job/registered"
 	TypeJobSettled       = "job/settled"
@@ -51,8 +51,13 @@ var SurfaceTypes = map[string]bool{
 
 // KnownTypes is the event vocabulary of dsh 0.2.2-rc.5
 // (dsh-session known-event-types.ts). A log holding any other type without the
-// ignorable marker cannot be interpreted (SEM-LOG-006).
+// ignorable marker cannot be interpreted (SEM-LOG-006). Godbot writes no type of
+// its own yet; one it adds must be registered here or written ignorable.
 var KnownTypes = map[string]bool{}
+
+// projectionTypes change existing model-visible messages and need an interpreter
+// (known-event-types.ts MESSAGE_PROJECTION_EVENT_TYPES); image/offload is the only one.
+var projectionTypes = map[string]bool{TypeImageOffload: true}
 
 func init() {
 	for _, name := range []string{
@@ -85,15 +90,16 @@ type SurfaceOp struct {
 // Append is the marker of an event that joins the surface tail.
 var Append = &SurfaceOp{}
 
+// Replace returns the marker of an event that replaces the surface range [start, end].
+func Replace(start, end int64) *SurfaceOp {
+	return &SurfaceOp{Replace: true, StartSeq: start, EndSeq: end}
+}
+
 func (op SurfaceOp) MarshalJSON() ([]byte, error) {
 	if !op.Replace {
 		return []byte(`"append"`), nil
 	}
-	return json.Marshal(struct {
-		Op       string `json:"op"`
-		StartSeq int64  `json:"startSeq"`
-		EndSeq   int64  `json:"endSeq"`
-	}{"replace", op.StartSeq, op.EndSeq})
+	return fmt.Appendf(nil, `{"op":"replace","startSeq":%d,"endSeq":%d}`, op.StartSeq, op.EndSeq), nil
 }
 
 func (op *SurfaceOp) UnmarshalJSON(raw []byte) error {
@@ -109,47 +115,63 @@ func (op *SurfaceOp) UnmarshalJSON(raw []byte) error {
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return fmt.Errorf("invalid surfaceOp: %w", err)
 	}
-	var replace struct {
-		Op       string `json:"op"`
-		StartSeq *int64 `json:"startSeq"`
-		EndSeq   *int64 `json:"endSeq"`
-	}
-	if err := json.Unmarshal(raw, &replace); err != nil || len(fields) != 3 || replace.Op != "replace" ||
-		replace.StartSeq == nil || replace.EndSeq == nil || *replace.StartSeq < 0 || *replace.EndSeq < 0 {
+	var kind string
+	start, okStart := count(fields["startSeq"])
+	end, okEnd := count(fields["endSeq"])
+	if len(fields) != 3 || json.Unmarshal(fields["op"], &kind) != nil || kind != "replace" || !okStart || !okEnd {
 		return fmt.Errorf("invalid replace surfaceOp %s", raw)
 	}
-	*op = SurfaceOp{Replace: true, StartSeq: *replace.StartSeq, EndSeq: *replace.EndSeq}
+	*op = SurfaceOp{Replace: true, StartSeq: start, EndSeq: end}
 	return nil
 }
 
-// Event is one committed event, in dsh v4's line shape.
+// Event is one committed event, in dsh v4's line shape. Raw is the line as stored;
+// MarshalJSON writes the line format (sourceEventSeqs as dsh's seq ranges).
 type Event struct {
-	Type            string          `json:"type"`
-	Seq             int64           `json:"seq"`
-	Time            int64           `json:"time"`
-	Data            json.RawMessage `json:"data"`
-	Ignorable       bool            `json:"ignorable,omitempty"`
-	SourceEventSeqs []int64         `json:"sourceEventSeqs,omitempty"`
-	SurfaceOp       *SurfaceOp      `json:"surfaceOp,omitempty"`
+	Type            string
+	Seq             int64
+	Time            int64
+	Data            json.RawMessage
+	Ignorable       bool
+	SourceEventSeqs []int64 // non-nil and empty only in a rejected draft
+	SurfaceOp       *SurfaceOp
+	Raw             json.RawMessage
 }
 
-// Draft is an event before the store assigns its seq and time.
+func (e Event) MarshalJSON() ([]byte, error) { return encodeLine(e) }
+
+func (e *Event) UnmarshalJSON(raw []byte) error {
+	event, err := decodeLine(raw)
+	if err != nil {
+		return err
+	}
+	*e = event
+	return nil
+}
+
+// Draft is an event before the store assigns its seq and time. Data is any JSON
+// value; a json.RawMessage is stored as given (compacted).
 type Draft struct {
 	Type            string
 	Data            any
 	SurfaceOp       *SurfaceOp
 	SourceEventSeqs []int64
 	Ignorable       bool
+
+	// time, when set, replaces the append time: crash-repair closers reuse the
+	// last real event's time, as dsh's do (repair.ts openTurnClosers).
+	time int64
 }
 
-// Header describes a session (the v4 header line).
+// Header describes a session (the v4 header line, format.ts HeaderLine).
 type Header struct {
-	ID              string `json:"id"`
-	CreatedAt       int64  `json:"createdAt"`
-	Cwd             string `json:"cwd"`
-	ParentSession   string `json:"parentSession,omitempty"`
-	DelegationDepth int    `json:"delegationDepth"`
-	Origin          string `json:"origin,omitempty"` // "subagent" for a subagent's session
+	ID              string
+	CreatedAt       int64 // epoch milliseconds; zero means now
+	Cwd             string
+	ParentSession   string
+	DelegationDepth int
+	Origin          string // "subagent" for a subagent's session
+	AgentPreset     string
 }
 
 // Store is the session event store. Implementations serialize appends per session.
@@ -172,60 +194,68 @@ type TurnState struct {
 	Open     bool  // the last turn has no turn/end
 }
 
-// ErrNotImplemented marks the parts P2 step 1 has not written yet.
-var ErrNotImplemented = errors.New("not implemented")
+var (
+	// ErrNotFound reports a session the store does not hold.
+	ErrNotFound = errors.New("session not found")
+	// ErrExists reports a Create for an ID the store already holds.
+	ErrExists = errors.New("session already exists")
+	// ErrInvalid marks an event the log rules refuse (SEM-LOG-002, 003); the log
+	// is unchanged.
+	ErrInvalid = errors.New("invalid session event")
+	// ErrUninterpretable marks a log holding an event type this build does not know
+	// and that is not marked ignorable (SEM-LOG-006).
+	ErrUninterpretable = errors.New("session log cannot be interpreted")
+)
 
-type pendingError struct{ what, cases string }
-
-func (e pendingError) Error() string {
-	return fmt.Sprintf("session: %s is not implemented yet (P2 step 1, %s in contracts/semantics/test-cases.md)", e.what, e.cases)
-}
-func (e pendingError) Unwrap() error { return ErrNotImplemented }
-
-// NewStore returns the store over Godbot's main database. Until P2 step 1 every
-// method fails with ErrNotImplemented.
-func NewStore() Store { return pendingStore{} }
-
-type pendingStore struct{}
-
-func (pendingStore) Create(context.Context, Header) error {
-	return pendingError{"Store.Create", "SEM-LOG-001, SEM-LOG-008"}
-}
-func (pendingStore) Append(context.Context, string, ...Draft) ([]Event, error) {
-	return nil, pendingError{"Store.Append", "SEM-LOG-001, 002, 003, 006"}
-}
-func (pendingStore) Read(context.Context, string, int64) ([]Event, error) {
-	return nil, pendingError{"Store.Read", "SEM-LOG-008"}
-}
-func (pendingStore) Open(context.Context, string) ([]Event, error) {
-	return nil, pendingError{"Store.Open", "SEM-LOG-007"}
+func invalid(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// Validate checks a draft against the log it would follow (SEM-LOG-002, 003, 006).
+// Validate checks a draft against the log it would follow (SEM-LOG-002, 003, 006):
+// the draft would get seq last+1. log must be a complete log from seq 0.
 func Validate(log []Event, draft Draft) error {
-	return pendingError{"Validate", "SEM-LOG-002, 003, 006"}
+	f, read, err := foldLog(log)
+	if err != nil {
+		return err
+	}
+	event, err := draftEvent(draft, f.next(), 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.plan(event, read, true)
+	return err
 }
 
-// Repair returns the events that close an interrupted last turn: missing tool
-// results, step/end and turn/end{interrupted} (SEM-LOG-007). A log whose last turn
-// ended needs none.
-func Repair(log []Event) ([]Draft, error) {
-	return nil, pendingError{"Repair", "SEM-LOG-007"}
-}
-
-// State reads the turn state at the end of a log (SEM-TURN-018).
+// State reads the turn state at the end of a log (SEM-TURN-018, dsh-agent
+// projection.ts turnBoundary): the turn number of the last turn/start, and whether
+// a turn/end followed it. log may be any suffix that starts before the last turn/start.
 func State(log []Event) (TurnState, error) {
-	return TurnState{}, pendingError{"State", "SEM-TURN-018"}
+	var state TurnState
+	for _, event := range log {
+		switch event.Type {
+		case TypeTurnStart:
+			turn, err := turnOf(event)
+			if err != nil {
+				return TurnState{}, err
+			}
+			state = TurnState{LastTurn: turn, Open: true}
+		case TypeTurnEnd:
+			state.Open = false
+		}
+	}
+	return state, nil
 }
 
-// ModelView projects the model-visible messages in surface order, honoring
-// replacements (SEM-LOG-004).
-func ModelView(log []Event) ([]llm.Message, error) {
-	return nil, pendingError{"ModelView", "SEM-LOG-004"}
-}
-
-// Transcript returns the events people see: append-origin surface events and the
-// turn records around them, never a replacement copy (SEM-LOG-005).
-func Transcript(log []Event) ([]Event, error) {
-	return nil, pendingError{"Transcript", "SEM-LOG-005"}
+func turnOf(event Event) (int64, error) {
+	var data struct {
+		Turn json.RawMessage `json:"turn"`
+	}
+	if err := json.Unmarshal(event.Data, &data); err != nil {
+		return 0, fmt.Errorf("%w: %s at seq %d: %v", ErrUninterpretable, event.Type, event.Seq, err)
+	}
+	turn, ok := count(data.Turn)
+	if !ok {
+		return 0, fmt.Errorf("%w: %s at seq %d has no turn number", ErrUninterpretable, event.Type, event.Seq)
+	}
+	return turn, nil
 }

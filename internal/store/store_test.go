@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,5 +69,75 @@ func TestNewerSchemaRefused(t *testing.T) {
 	db.Close()
 	if _, err := OpenHome(ctx, dir); err == nil {
 		t.Fatal("a newer schema must be refused")
+	}
+}
+
+// Schema 0003 keeps every imported session as it was, marked origin 'import' with
+// its import extent, and lets a created session exist without a source.
+func TestSessionOriginMigration(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, MainDB)
+	steps, _ := MainMigrations()
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Migrate(ctx, db, path, steps[:2], ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, source_path, source_sha256, torn_frame, torn_tail_bytes, suppressed_lines, reason, archived)
+		VALUES ('a', NULL, '{"id":"a"}', 5, '/w', 3, 2, 'sessions/a/session.v4.jsonl', 'abc', 1, 7, 2, 'ref', 1),
+		       ('b', 'a', '{"id":"b"}', 6, '/w', 0, NULL, 'sessions/b/session.v4.jsonl', 'def', 0, 0, 0, 'descendant', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	home, err := OpenHome(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer home.Close()
+	rows, err := home.Main.Query(`SELECT id, coalesce(parent_id, ''), header, created_at, cwd, event_count, coalesce(last_seq, -1), origin, source_path,
+		source_sha256, source_events, coalesce(source_last_seq, -1), torn_frame, torn_tail_bytes, suppressed_lines, reason, archived FROM sessions ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var id, parent, header, cwd, origin, sourcePath, sum, reason string
+		var created, count, last, events, sourceLast, torn, tail, suppressed, archived int64
+		if err := rows.Scan(&id, &parent, &header, &created, &cwd, &count, &last, &origin, &sourcePath, &sum, &events, &sourceLast, &torn, &tail, &suppressed, &reason, &archived); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprint(id, parent, header, created, cwd, count, last, origin, sourcePath, sum, events, sourceLast, torn, tail, suppressed, reason, archived))
+	}
+	rows.Close()
+	want := []string{
+		fmt.Sprint("a", "", `{"id":"a"}`, 5, "/w", 3, 2, "import", "sessions/a/session.v4.jsonl", "abc", 3, 2, 1, 7, 2, "ref", 1),
+		fmt.Sprint("b", "a", `{"id":"b"}`, 6, "/w", 0, -1, "import", "sessions/b/session.v4.jsonl", "def", 0, -1, 0, 0, 0, "descendant", 0),
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("migrated rows\n got %v\nwant %v", got, want)
+	}
+	var indexes int
+	home.Main.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'sessions_parent'").Scan(&indexes)
+	if indexes != 1 {
+		t.Fatal("sessions_parent index missing")
+	}
+	// A created session has no source; an imported one must have one.
+	for _, test := range []struct {
+		sql string
+		ok  bool
+	}{
+		{`INSERT INTO sessions(id, header, created_at, cwd, event_count, origin, reason) VALUES ('g', '{}', 1, '/', 0, 'go', 'created')`, true},
+		{`INSERT INTO sessions(id, header, created_at, cwd, event_count, origin, reason) VALUES ('g2', '{}', 1, '/', 0, 'go', 'ref')`, false},
+		{`INSERT INTO sessions(id, header, created_at, cwd, event_count, origin, source_path, source_sha256, source_events, reason) VALUES ('g3', '{}', 1, '/', 0, 'go', 'x', 'x', 0, 'created')`, false},
+		{`INSERT INTO sessions(id, header, created_at, cwd, event_count, reason) VALUES ('i', '{}', 1, '/', 0, 'ref')`, false},
+		{`INSERT INTO sessions(id, header, created_at, cwd, event_count, source_path, source_sha256, source_events, source_last_seq, reason) VALUES ('i2', '{}', 1, '/', 1, 'x', 'x', 1, 0, 'ref')`, true},
+		{`INSERT INTO sessions(id, header, created_at, cwd, event_count, origin, reason) VALUES ('o', '{}', 1, '/', 0, 'other', 'created')`, false},
+	} {
+		if _, err := home.Main.Exec(test.sql); (err == nil) != test.ok {
+			t.Errorf("%s: %v", test.sql, err)
+		}
 	}
 }

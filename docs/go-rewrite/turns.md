@@ -42,7 +42,7 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 
 | 包 | 负责 | 现状 |
 |---|---|---|
-| `internal/session` | 会话事件库：追加（编号、校验、批量原子）、打开时补齐被打断的回合、模型视图与对话视图的投影、回合号 | 类型、事件词表、`SurfaceOp` 编解码已实现；`Store`、`Validate`、`Repair`、`State`、`ModelView`、`Transcript` 返回 `ErrNotImplemented` |
+| `internal/session` | 会话事件库：追加（编号、校验、批量原子）、打开时补齐被打断的回合、模型视图与对话视图的投影、回合号；附件存放 | P2.1 已实现：`DB`（主库 `session_events`，`Create`/`Append`/`Read`/`Open`/`LastTurn`）、`Validate`、`Repair`、`State`、`ModelView`、`Transcript`、`Attachments`；过 SEM-LOG-001 至 008、SEM-TURN-018 |
 | `internal/turns` | 回合引擎：每个会话的收件箱（排队、引导、追加）、回合生命周期与取消、结束路由、故障切换、请求去重、`inflight` 恢复。模型 Bot 与 CLI Bot 共用 | `FailoverTrigger`（五类触发）已实现并通过 SEM-FAIL-001、008 至 013；`Engine`、`OutcomeOf`、`RestartInterrupted` 返回 `ErrNotImplemented` |
 | `internal/agent` | 内置 Agent 循环：一步之内的请求装配、模型调用、工具执行与结果提交；系统提示词；压缩与换段 | 未建（P2.3） |
 | `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量 | Anthropic Messages 客户端可用（对 `test/e2e/model.mjs` 验证）；OpenAI Chat、OpenAI Responses、DeepSeek 返回 `ErrNotImplemented` |
@@ -57,7 +57,7 @@ P1 的 `internal/team` 有一份读路径用的 `turnOutcome`（`session.go`）�
 ## 4. 用例登记与测试约定
 
 - 每条 SEM 用例在 `internal/semspec/cases.go` 登记归属包和步骤：P2.1–P2.7 是 P2 的七步，P3 是 CLI 驱动，P4 是团队协作。
-  当前分布：`internal/session` 8（P2.1）；`internal/turns` 66（P2.2）+ 33（P4）；`internal/agent` 27（P2.3）；`internal/tools` 12（P2.5）+ 1（P4）；
+  当前分布：`internal/session` 9（P2.1，含 SEM-TURN-018：回合号由会话库从日志读出）；`internal/turns` 65（P2.2）+ 33（P4）；`internal/agent` 27（P2.3）；`internal/tools` 12（P2.5）+ 1（P4）；
   `internal/team` 1（P2.6）+ 7（P4）；`internal/cli` 8（P3）。
 - 归属包的测试调用 `semspec.Run(t, "<包>", impl)`：`impl` 里有的用例运行，其余跳过并写明“pending <步骤>: <编号> <标题>”。
   归属包还没建时，由 `internal/semspec` 的 `TestOwnersRunTheirCases` 代为列出并跳过。所以 `go test -v ./...` 能看到全部 163 条。
@@ -73,5 +73,8 @@ P1 的 `internal/team` 有一份读路径用的 `turnOutcome`（`session.go`）�
 ```sh
 go test -race -count=1 ./internal/llm ./internal/turns ./internal/session ./internal/semspec ./internal/app
 GODBOT_SEM_PENDING=1 go test ./internal/turns     # 列出回合引擎还缺的用例
+GODBOT_SEM_PENDING=1 go test ./internal/session   # P2.1 的 9 条用例全部实现
 go test -run TestProtocolConformanceWithFixtureModel -v ./internal/llm   # 需要 Node 24
+# 用导入的真实数据副本（会被迁移，务必用 APFS 克隆）检查折叠、投影、补齐与逐字节重编码，只输出汇总：
+GODBOT_SESSION_HOME=<副本> go test -run TestImportedCorpus -v ./internal/session
 ```

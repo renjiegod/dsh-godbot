@@ -1032,7 +1032,7 @@ func (im *importer) importSessions() error {
 		n++
 		sum := sums[entry.path]
 		var existing string
-		err := im.home.Main.QueryRowContext(im.ctx, "SELECT source_sha256 FROM sessions WHERE id = ?", id).Scan(&existing)
+		err := im.home.Main.QueryRowContext(im.ctx, "SELECT source_sha256 FROM sessions WHERE id = ? AND origin = 'import'", id).Scan(&existing)
 		if err == nil && existing == sum {
 			im.report.SessionsSkipped++
 			im.report.Events += entry.events
@@ -1066,7 +1066,8 @@ func (im *importer) writeSession(log *v4log.Log, rel, sum, reason string, archiv
 	if _, err := tx.Exec("DELETE FROM session_events WHERE session_id = ?", id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("DELETE FROM sessions WHERE id = ?", id); err != nil {
+	// A session this host created is never replaced: its ID then collides below.
+	if _, err := tx.Exec("DELETE FROM sessions WHERE id = ? AND origin = 'import'", id); err != nil {
 		return err
 	}
 	stmt, err := tx.Prepare("INSERT INTO session_events(session_id, seq, type, time, line) VALUES (?, ?, ?, ?, ?)")
@@ -1086,9 +1087,12 @@ func (im *importer) writeSession(log *v4log.Log, rel, sum, reason string, archiv
 	if n := len(log.Events); n > 0 {
 		last = log.Events[n-1].Seq
 	}
-	if _, err := tx.Exec(`INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, source_path, source_sha256, torn_frame, torn_tail_bytes, suppressed_lines, reason, archived)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, parent, string(log.Header.Raw), log.Header.CreatedAt, log.Header.Cwd,
-		len(log.Events), last, rel, sum, boolInt(log.TornFrame), log.TornTail, log.Suppressed, reason, boolInt(archived)); err != nil {
+	// source_events and source_last_seq keep what the import wrote apart from the
+	// events Godbot appends later (store schema 0003).
+	if _, err := tx.Exec(`INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, origin, source_path, source_sha256,
+		source_events, source_last_seq, torn_frame, torn_tail_bytes, suppressed_lines, reason, archived)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, parent, string(log.Header.Raw), log.Header.CreatedAt, log.Header.Cwd,
+		len(log.Events), last, rel, sum, len(log.Events), last, boolInt(log.TornFrame), log.TornTail, log.Suppressed, reason, boolInt(archived)); err != nil {
 		return err
 	}
 	return tx.Commit()

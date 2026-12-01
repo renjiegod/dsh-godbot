@@ -10,10 +10,14 @@ dsh 是日志唯一写入者时，这些规则由 `@deepseek-ai/dsh-session` 保
 
 - P1 已把 dsh v4 日志逐行导入主库 `session_events(session_id, seq, type, time, line)`，`line` 是事件原文
   （`internal/store/schema/0001_core.sql`；读取见 `internal/store/read.go` 的 `Events`，解码见 `internal/session/v4log`）。
-- Go 写路径 MUST 写同样的行：`{"type","seq","time","data"}`，外加只在有值时出现的 `surfaceOp`、`sourceEventSeqs`、`ignorable`
-  （`dsh/dsh-session/src/index.ts:521-546`）。P1 的读路径（`chat`、`earlier`、`turn-process`、`chat-tool`）因此无需区分事件是导入的还是 Go 写的（SEM-LOG-008）。
-- Go 新建的会话还没有 `sessions` 表要求的 `source_path`、`source_sha256`（它们描述导入来源）。P2 第 1 步要加一个迁移，
-  给 Go 新建的会话一个明确的来源标记，而不是填假值。
+- Go 写路径 MUST 写同样的行：`{"type","seq","time","data"}`，外加只在有值时出现的 `ignorable`、`sourceEventSeqs`、`surfaceOp`，按这个顺序
+  （`dsh/dsh-session/src/index.ts:521-546`；`dsh/dsh-session-format-v1-to-v2/src/codec.ts:21-22`）。`sourceEventSeqs` 在行里是 dsh 的
+  区间写法：严格递增时，连续三个以上的 seq 折成 `[start, end]`（`codec.ts:178-232`，读取时展开并校验）。字符串按 `JSON.stringify` 的方式写
+  （不转义 `<`、`>`、`&`、U+2028、U+2029），所以同一事件 Go 写出的行与 dsh 写出的逐字节相同（seq、time 除外）。P1 的读路径（`chat`、`earlier`、`turn-process`、`chat-tool`）因此无需区分事件是导入的还是 Go 写的（SEM-LOG-008）。
+- 来源标记（主库迁移 `0003_session_origin.sql`）：`sessions.origin` 为 `import`（导入器从 dsh 日志复制）或 `go`（Go 宿主新建）。
+  `source_path`、`source_sha256` 只描述导入来源，`go` 会话为空；导入会话另记 `source_events`、`source_last_seq`，即导入写入的那一段，
+  之后 Go 续写的事件排在它后面。`event_count`、`last_seq` 跟随实际日志。`go` 会话的 `reason` 为 `created`。`godbot migrate verify`
+  只比对导入写入的部分：`go` 会话不参与来源比对，导入会话被续写后仍能通过校验，导入部分被改动仍会被发现。
 
 ## 2. 事件编号（SEM-LOG-001）
 
@@ -64,5 +68,13 @@ Go 版 MUST 同样处理导入的日志。Go 版自己新增的事件类型（�
 ## 7. 歧义与风险
 
 1. **批量原子性**：dsh 的批量追加在同一次发布里提交；Go 版用一个数据库事务实现。批量里任一事件校验失败，整批都不写。
-2. **导入会话的来源列**：见 §1 最后一条，P2 第 1 步决定迁移方案。
+2. **导入会话的来源列**：已由 P2 第 1 步的迁移 `0003` 解决，见 §1 最后一条。
 3. **`time` 的单调性**：dsh 不保证 `time` 单调（系统时钟可回拨）；读者只能按 seq 排序，Go 版不要依赖 `time` 排序。
+4. **补齐事件的键顺序**：dsh 的崩溃补齐（`repair.ts`）构造的 `tool/result` 先放 `surfaceOp` 再放 `sourceEventSeqs`，经 v4 编码器原样写出；
+   普通追加是先 `sourceEventSeqs` 后 `surfaceOp`。Go 版所有事件都按编码器的键顺序写（§1）。读者按 JSON 解析，读法不受影响。
+5. **校验范围**：Go 版追加时执行 dsh 的 surface 规则、`validateSessionEventData` 与 v4 行准入里关于消息角色与来源、`tool/result`、
+   `system/message`、废弃的 tool-result 包装块的检查；回放已提交的日志时只执行 dsh 回放时执行的检查，所以 dsh 接受的日志 Go 也能读。
+   v4 迁移器的跨事件关系检查（`relationships.ts`）未搬过来：Go 写入的事件由 Go 代码按 dsh 的形状构造。
+6. **附件**：文件逐字节存放，路径与 dsh 的 `attachments/v1` 相同（`files/file-objects`、`files/files/<2>/<sha256>/<名字>`）；图片
+   校验类型、字节与像素上限后原样存放在 `files/objects`。dsh 存图前还会用 sharp 归一化（方向、去元数据、缩放、重新编码），Go 版
+   暂不做；按模型尺寸生成请求用的图片由请求装配负责（P2.3）。

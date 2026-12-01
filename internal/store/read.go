@@ -33,7 +33,8 @@ type SessionHeader struct {
 	Cwd        string
 	EventCount int
 	LastSeq    *int64
-	Reason     string // ref, archivedCLI or descendant
+	Origin     string // import (copied from a dsh log) or go (created by this host)
+	Reason     string // ref, archivedCLI, exchangeTurns or descendant; created for origin go
 	Archived   bool   // in dsh's archived list
 	Header     json.RawMessage
 }
@@ -248,8 +249,8 @@ func (r *ReadTx) Session(id string) (SessionHeader, error) {
 	var last sql.NullInt64
 	var raw string
 	var archived int
-	err := r.tx.QueryRow(`SELECT id, parent_id, created_at, cwd, event_count, last_seq, reason, archived, header
-		FROM sessions WHERE id = ?`, id).Scan(&header.ID, &parent, &header.CreatedAt, &header.Cwd, &header.EventCount, &last, &header.Reason, &archived, &raw)
+	err := r.tx.QueryRow(`SELECT id, parent_id, created_at, cwd, event_count, last_seq, origin, reason, archived, header
+		FROM sessions WHERE id = ?`, id).Scan(&header.ID, &parent, &header.CreatedAt, &header.Cwd, &header.EventCount, &last, &header.Origin, &header.Reason, &archived, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return header, ErrNotFound
 	}
@@ -265,7 +266,7 @@ func (r *ReadTx) Session(id string) (SessionHeader, error) {
 	return header, nil
 }
 
-// SessionIDs lists every imported session, sorted.
+// SessionIDs lists every session, imported or created, sorted.
 func (r *ReadTx) SessionIDs() ([]string, error) {
 	rows, err := r.tx.Query("SELECT id FROM sessions ORDER BY id")
 	if err != nil {

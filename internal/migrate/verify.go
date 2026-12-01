@@ -405,27 +405,40 @@ func checkSessions(ctx context.Context, v *Verification, home *store.Home, snap 
 			logs[file.Path] = file.SHA256
 		}
 	}
+	// Only what the import wrote is compared: a session Godbot created (origin 'go')
+	// has no source, and events Godbot appended to an imported session follow its
+	// source_last_seq (store schema 0003).
 	type stored struct {
 		path, sum, header string
 		count             int
+		last              sql.NullInt64
 		parent            sql.NullString
 	}
 	imported := map[string]stored{}
-	rows, err := home.Main.QueryContext(ctx, "SELECT id, source_path, source_sha256, header, event_count, parent_id FROM sessions")
+	created := map[string]bool{}
+	rows, err := home.Main.QueryContext(ctx, `SELECT id, origin, coalesce(source_path, ''), coalesce(source_sha256, ''), header,
+		coalesce(source_events, 0), source_last_seq, parent_id FROM sessions`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var id string
+		var id, origin string
 		var s stored
-		if err := rows.Scan(&id, &s.path, &s.sum, &s.header, &s.count, &s.parent); err != nil {
+		if err := rows.Scan(&id, &origin, &s.path, &s.sum, &s.header, &s.count, &s.last, &s.parent); err != nil {
 			rows.Close()
 			return err
 		}
-		imported[id] = s
+		if origin == "import" {
+			imported[id] = s
+		} else {
+			created[id] = true
+		}
 	}
 	rows.Close()
 	v.Checks["sessionsImported"] = len(imported)
+	if len(created) > 0 {
+		v.Checks["sessionsCreated"] = len(created)
+	}
 	ids := make([]string, 0, len(imported))
 	for id, s := range imported {
 		ids = append(ids, id)
@@ -433,14 +446,14 @@ func checkSessions(ctx context.Context, v *Verification, home *store.Home, snap 
 			v.block("session %s was imported from other bytes than the snapshot holds", id)
 		}
 		var events int
-		if err := home.Main.QueryRowContext(ctx, "SELECT count(*) FROM session_events WHERE session_id = ?", id).Scan(&events); err != nil {
+		if err := home.Main.QueryRowContext(ctx, "SELECT count(*) FROM session_events WHERE session_id = ? AND seq <= ?", id, importedThrough(s.last)).Scan(&events); err != nil {
 			return err
 		}
 		if events != s.count {
 			v.block("session %s: %d events recorded, %d stored", id, s.count, events)
 		}
 		if s.parent.Valid {
-			if _, ok := imported[s.parent.String]; !ok {
+			if _, ok := imported[s.parent.String]; !ok && !created[s.parent.String] {
 				v.warn("session %s names parent %s, which is not imported", id, s.parent.String)
 			}
 		}
@@ -463,7 +476,7 @@ func checkSessions(ctx context.Context, v *Verification, home *store.Home, snap 
 		if !jsonEqual(log.Header.Raw, []byte(s.header)) {
 			v.block("session %s: header differs", id)
 		}
-		rows, err := home.Main.QueryContext(ctx, "SELECT seq, line FROM session_events WHERE session_id = ? ORDER BY seq", id)
+		rows, err := home.Main.QueryContext(ctx, "SELECT seq, line FROM session_events WHERE session_id = ? AND seq <= ? ORDER BY seq", id, importedThrough(s.last))
 		if err != nil {
 			return err
 		}
@@ -486,6 +499,14 @@ func checkSessions(ctx context.Context, v *Verification, home *store.Home, snap 
 		v.Checks["sampledEvents"] += i
 	}
 	return nil
+}
+
+// importedThrough is the last seq an import wrote; -1 when it wrote no events.
+func importedThrough(last sql.NullInt64) int64 {
+	if !last.Valid {
+		return -1
+	}
+	return last.Int64
 }
 
 // checkSessionSet recomputes which sessions belong to the team from the snapshot and
@@ -514,7 +535,7 @@ func checkSessionSet(ctx context.Context, v *Verification, home *store.Home, sna
 	if err != nil {
 		return err
 	}
-	rows, err := home.Main.QueryContext(ctx, "SELECT id, reason, archived FROM sessions")
+	rows, err := home.Main.QueryContext(ctx, "SELECT id, reason, archived FROM sessions WHERE origin = 'import'")
 	if err != nil {
 		return err
 	}

@@ -23,7 +23,7 @@ var Cases = []Case{
 	{"SEM-TURN-015", "`turnOutcome` 映射", "internal/turns", "P2.2"},
 	{"SEM-TURN-016", "`restartInterrupted` 判定", "internal/turns", "P2.2"},
 	{"SEM-TURN-017", "追加（inject）不唤醒", "internal/turns", "P2.2"},
-	{"SEM-TURN-018", "回合号从日志延续", "internal/turns", "P2.2"},
+	{"SEM-TURN-018", "回合号从日志延续", "internal/session", "P2.1"},
 	{"SEM-CANCEL-001", "dsh Stop 保留收件箱但不续跑", "internal/turns", "P2.2"},
 	{"SEM-CANCEL-002", "`stop-chat` 丢弃排队输入并停止", "internal/turns", "P2.2"},
 	{"SEM-CANCEL-003", "`stop-chat` 的返回值", "internal/turns", "P2.2"},

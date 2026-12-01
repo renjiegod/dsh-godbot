@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/session/v4log"
 	"github.com/renjiegod/godbot/internal/store"
 )
@@ -509,7 +510,7 @@ func TestVerifyChecksTheSessionSet(t *testing.T) {
 	ctx := context.Background()
 	damage := map[string]string{
 		"a team session left out": "DELETE FROM sessions WHERE reason = 'ref' AND id IN (SELECT id FROM sessions WHERE reason = 'ref' LIMIT 1)",
-		"a dsh session taken in":  "INSERT INTO sessions(id, header, created_at, cwd, event_count, source_path, source_sha256, reason, archived) VALUES ('" + unrelated0271 + "', '{}', 0, '/', 0, 'x', 'x', 'ref', 1)",
+		"a dsh session taken in":  "INSERT INTO sessions(id, header, created_at, cwd, event_count, source_path, source_sha256, source_events, reason, archived) VALUES ('" + unrelated0271 + "', '{}', 0, '/', 0, 'x', 'x', 0, 'ref', 1)",
 		"an archived flag lost":   "UPDATE sessions SET archived = 0 WHERE archived = 1",
 		"a wrong reason":          "UPDATE sessions SET reason = 'archivedCLI' WHERE id IN (SELECT id FROM sessions WHERE reason = 'ref' LIMIT 1)",
 	}
@@ -1201,4 +1202,90 @@ func TestUnlistedSnapshotFilesAreRefused(t *testing.T) {
 			t.Fatalf("verify: %v %v", err, v)
 		}
 	})
+}
+
+// A home keeps verifying after Godbot writes to it: a session it created has no
+// source to compare, events appended to an imported session follow the imported
+// ones, and a change to what the import wrote is still caught (store schema 0003).
+func TestVerifyAfterSessionWrites(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	dir, home, vault, _ := run(t, src)
+	migration := filepath.Join(dir, "migration")
+	before, err := Verify(ctx, migration, home, vault, 1)
+	if err != nil || len(before.Blocking) != 0 {
+		t.Fatalf("verify before: %v %v", err, before.Blocking)
+	}
+	h, err := store.OpenHome(ctx, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The largest imported session the session rules accept. (A hand-written
+	// fixture log carries a developer/message headerSeq without tool additions,
+	// which dsh's replay refuses too.)
+	db := session.NewStore(h)
+	rows, err := h.Main.Query("SELECT id FROM sessions WHERE event_count > 0 ORDER BY event_count DESC, id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for rows.Next() {
+		var candidate string
+		rows.Scan(&candidate)
+		ids = append(ids, candidate)
+	}
+	rows.Close()
+	var id string
+	for _, candidate := range ids {
+		if log, err := db.Read(ctx, candidate, 0); err == nil {
+			if _, err := session.ModelView(log); err == nil {
+				id = candidate
+				break
+			}
+		}
+	}
+	if id == "" {
+		t.Fatal("no imported session folds")
+	}
+	if _, err := db.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	state, err := db.LastTurn(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Append(ctx, id, session.Draft{Type: session.TypeTurnStart, Data: map[string]int64{"turn": state.LastTurn + 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(ctx, session.Header{ID: "go-created", Cwd: "/work"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Append(ctx, "go-created", session.Draft{Type: session.TypeTurnStart, Data: map[string]int{"turn": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	var origin, reason string
+	var sourcePath sql.NullString
+	h.Main.QueryRow("SELECT origin, reason, source_path FROM sessions WHERE id = 'go-created'").Scan(&origin, &reason, &sourcePath)
+	if origin != "go" || reason != "created" || sourcePath.Valid {
+		t.Fatalf("created session row: %s %s %v", origin, reason, sourcePath)
+	}
+	h.Close()
+	after, err := Verify(ctx, migration, home, vault, 1)
+	if err != nil || len(after.Blocking) != 0 {
+		t.Fatalf("verify after Go writes: %v %v", err, after.Blocking)
+	}
+	if after.Checks["sessionsCreated"] != 1 || after.Checks["sessionsImported"] != before.Checks["sessionsImported"] ||
+		after.Checks["sessionEvents"] != before.Checks["sessionEvents"] || after.Checks["sampledEvents"] != before.Checks["sampledEvents"] {
+		t.Fatalf("checks before %v, after %v", before.Checks, after.Checks)
+	}
+	// What the import wrote is still compared.
+	h, _ = store.OpenHome(ctx, home)
+	if _, err := h.Main.Exec("UPDATE session_events SET line = json_set(line, '$.time', 1) WHERE session_id = ? AND seq = 0", id); err != nil {
+		t.Fatal(err)
+	}
+	h.Close()
+	damaged, _ := Verify(ctx, migration, home, vault, 1)
+	if len(damaged.Blocking) == 0 {
+		t.Fatal("verify missed an edited imported event after Go appended to its session")
+	}
 }

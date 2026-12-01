@@ -350,8 +350,8 @@ func TestWorkspaceChangesAreScopedToTheAnnouncingEvent(t *testing.T) {
 func TestPartActivityFollowsTheSessionList(t *testing.T) {
 	home, root := storeFixture(t)
 	session := func(id string, created int) string {
-		return `INSERT INTO sessions(id,header,created_at,cwd,event_count,source_path,source_sha256,reason) VALUES ('` +
-			id + `','{}',` + strconv.Itoa(created) + `,'/',0,'x','x','ref')`
+		return `INSERT INTO sessions(id,header,created_at,cwd,event_count,source_path,source_sha256,source_events,reason) VALUES ('` +
+			id + `','{}',` + strconv.Itoa(created) + `,'/',0,'x','x',0,'ref')`
 	}
 	event := func(id string, seq, at int, kind, source string) string {
 		line := `{"seq":` + strconv.Itoa(seq) + `,"type":"` + kind + `","time":` + strconv.Itoa(at) + `,"data":{"source":{"kind":"` + source + `"},"content":[]}}`

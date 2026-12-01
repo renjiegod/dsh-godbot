@@ -73,6 +73,9 @@ Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
 DeepSeek Harness model gateway and session log
 The standalone Go host adapts the model request and stream types of
 @deepseek-ai/dsh-llm, the Messages-wire stream translation and provider error
-classification of @deepseek-ai/dsh-llm-deepseek, and the session event vocabulary
-and surface rules of @deepseek-ai/dsh-session, all 0.2.2-rc.5.
+classification of @deepseek-ai/dsh-llm-deepseek, the session event vocabulary,
+surface rules and crash repair of @deepseek-ai/dsh-session, the v4 event line codec
+of @deepseek-ai/dsh-session-format-v1-to-v2 and -v3-to-v4, the image offload
+projection of @deepseek-ai/dsh-compaction-image-offload, and the attachment layout
+and name rules of @deepseek-ai/dsh-attachment-local, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
