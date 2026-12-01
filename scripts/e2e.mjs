@@ -8,13 +8,15 @@ import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
 import { all, androidCases, connectorCases, live, release, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
 import { buildGoHost, goHostDriver } from '../test/e2e/go-host.mjs'
-import { goCases, goSuite } from '../test/e2e/go-g2.mjs'
+import { goCases as g2Cases, goSuite } from '../test/e2e/go-g2.mjs'
+import { g3Cases, g3Suite } from '../test/e2e/go-g3.mjs'
 
 import { compareGolden, compareModelRequests } from '../test/e2e/compare-golden.mjs'
 import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
 import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
-const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
+const goSuites = { g2: goSuite, g3: g3Suite }
+const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|g3] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
   '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir>]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
@@ -24,7 +26,8 @@ const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|al
   '--replay-golden dir  rerun fresh release cases and compare observations against dir\n' +
   '--host go     run the cases on the Go host (godbot serve --writable, test/e2e/go-host.mjs) built from this\n' +
   '              checkout: the G2 suite (test/e2e/go-g2.mjs) runs each frozen case whole or its G2 part, and\n' +
-  '              --replay-golden compares the model requests against the JS traces\n' +
+  '              --replay-golden compares the model requests against the JS traces; --suite g3 runs the G3\n' +
+  '              cases (test/e2e/go-g3.mjs), Bots on the fake local agent CLIs, from their frozen files\n' +
   '--go-frozen   with --host go, run the unchanged frozen files of the G2 parts, to show where each stops'
 
 const { values } = parseArgs({ options: {
@@ -33,6 +36,9 @@ const { values } = parseArgs({ options: {
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
   jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
 } })
+// The G2 suite runs its cases' G2 parts; a G3 run, or a single case, runs a case's
+// frozen file where G3 lists it (test/e2e/go-g3.mjs).
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...g3Cases }
 if (values.help) {
   console.log(usage)
 } else {
@@ -43,10 +49,10 @@ if (values.help) {
     if (values.artifact || values.previous || values['resume-from'] || values['record-golden']) {
       throw new Error('--host go builds the Go host from this checkout: no --artifact, --previous, --resume-from or --record-golden (goldens are the JS host\'s)')
     }
-    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && values.suite !== 'g2')) {
-      throw new Error('--host go runs the G2 cases: ' + Object.keys(goCases).join(', '))
+    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !Object.hasOwn(goSuites, values.suite))) {
+      throw new Error('--host go runs the G2 and G3 cases: ' + Object.keys(goCases).join(', '))
     }
-  } else if (values.suite === 'g2' || values['go-frozen']) throw new Error('--suite g2 and --go-frozen run on --host go')
+  } else if (values.suite === 'g2' || values.suite === 'g3' || values['go-frozen']) throw new Error('--suite g2, --suite g3 and --go-frozen run on --host go')
   // E12 upgrades from the 0.1.0 build committed at this revision (the two-roster
   // cutover); clones without that commit, such as the public history, skip it.
   // UPGRADE-PREVIOUS upgrades from --previous: the release tool passes the newest
@@ -61,13 +67,13 @@ if (values.help) {
     }
   }
   if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
-  const cases = values.case ? [values.case] : goHost ? goSuite : suites[values.suite ?? 'release']
+  const cases = values.case ? [values.case] : goHost ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
   const suite = values.case ? null : values.suite ?? (goHost ? 'g2' : 'release')
   // Side by side only where every case is its own Host; GODBOT_E2E_JOBS changes the
   // release suite's default (1 runs it one case at a time again).
-  const parallel = suite !== null && (sideBySide.has(suite) || suite === 'g2')
+  const parallel = suite !== null && (sideBySide.has(suite) || suite === 'g2' || suite === 'g3')
   const jobsText = values.jobs ?? (suite === 'release' ? process.env.GODBOT_E2E_JOBS || undefined : undefined)
   const jobs = jobsText === undefined ? (suite === 'release' ? 4 : 1) : Number(jobsText)
   if (!Number.isInteger(jobs) || jobs < 1 || jobs > 8) throw new Error('--jobs takes a whole number from 1 to 8')

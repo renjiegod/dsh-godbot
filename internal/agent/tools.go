@@ -150,6 +150,8 @@ type batch struct {
 	calls  []llm.Block
 	limit  int
 	others []llm.Message // additional contexts, in model order
+	// results keeps each committed result by call id when not nil (ExternalStep).
+	results map[string]ToolResult
 }
 
 // result data of a tool/result event (dsh BatchSettlement.commit).
@@ -207,6 +209,9 @@ func (b *batch) start(ctx context.Context, block llm.Block) (int64, error) {
 func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, callSeq int64) error {
 	_, err := b.step.Append(ctx, toolResultDraft(b.step, b.x.cfg.NewID, block.ID, result, callSeq))
 	b.others = append(b.others, result.AdditionalContexts...)
+	if b.results != nil {
+		b.results[block.ID] = result
+	}
 	return err
 }
 

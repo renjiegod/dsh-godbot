@@ -136,6 +136,13 @@
       "behavior": "Unchanged in the DSH shell: without answerHere a Bot's own-chat approval still opens that chat and a group approval is answered in the details panel. The standalone Web shell passes answerHere to answer own-chat approvals above its composer with approval-answer.",
       "dataFormat": "None; approval cards, team state and stored data are unchanged.",
       "goTask": "P2.7 writable Web shell: the standalone composer answers the Go host's work.approvals cards in place, beside send, stage-image, stop-chat, answer-question and the session/state and session/updateQueue queue methods."
+    },
+    {
+      "delta": "fff0b1aab8fa552ddd7e0e2a4404f8aab56455e5507d665e20741340da40d972",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner accepts --suite g3 and the G3 case ids on --host go (test/e2e/go-g3.mjs).",
+      "behavior": "JS runs are unchanged. On --host go, --suite g2 still runs the G2 parts; --suite g3, or a single --case, runs the frozen files of E1, AGENT-MODEL-OPTIONS, LOCAL-SIGNIN, BOT-RESTART-RESUME, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP, Bots on the fake local agent CLIs; L-CLAUDE and L-CODEX can run there by --case and stay out of the suite.",
+      "dataFormat": "None; no stored data or golden traces change.",
+      "goTask": "Gate G3 (P3 host wiring): CLI Bots as turn executors on the writable Go host; AGENT-MODEL-OPTIONS, LOCAL-SIGNIN and BOT-RESTART-RESUME pass unchanged, and the cases that need P4 (MCP connectors, message_bot) report the line they stop at."
     }
   ]
 }

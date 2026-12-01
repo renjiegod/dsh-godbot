@@ -377,5 +377,8 @@ func knowsEffort(info llm.ModelInfo, effort string) bool {
 }
 
 func (rt routes) Resolve(ctx context.Context, provider, model string) (agent.Route, error) {
+	if isLocalRef(provider + "/" + model) {
+		return rt.r.local.route(provider, model), nil
+	}
 	return agent.CatalogRoutes{Catalog: rt.r.currentCatalog()}.Resolve(ctx, provider, model)
 }

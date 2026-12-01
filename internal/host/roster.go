@@ -177,6 +177,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	}
 	r.seedPermission(ctx, id, teamView{r}.PermissionPreset(id))
 	if model != "" {
+		r.local.sentKickoff(id, greeting)
 		if _, err := r.engine.Deliver(ctx, turns.Delivery{To: id, Text: text, Role: "kickoff"}); err != nil {
 			r.warn("godbot: kickoff for %s failed: %s", name, err)
 		}

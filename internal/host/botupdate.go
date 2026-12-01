@@ -1,0 +1,259 @@
+// update-bot adapted from Godbot 0.2.71 src/host/team-runtime/roster.js
+// (updateBot) and core/models.js (resolveEffort, resolveModelOptions). See
+// THIRD_PARTY_NOTICES.
+
+package host
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+// engineOf is what a model ref runs on: the local agent's route, or "model" for
+// Godbot's own models (local-agents.js engineOf).
+func engineOf(ref string) string {
+	if ref == "" {
+		return ""
+	}
+	if isLocalRef(ref) {
+		provider, _ := splitRef(ref)
+		return provider
+	}
+	return "model"
+}
+
+// updateBot is roster.js updateBot for the fields a Bot's settings and the model
+// menu change: its name, role, instructions and color, its model, thinking level
+// and model options. A model or level that does not pass leaves the rest unchanged.
+func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, error) {
+	id := str(body["id"])
+	var bot object
+	r.read(func(st *teamState) {
+		if b := st.bot(id); b != nil {
+			bot = object{}
+			for key, value := range b {
+				bot[key] = value
+			}
+		}
+	})
+	if bot == nil {
+		return nil, refused("Unknown Bot")
+	}
+	current := firstString(bot["model"], bot["appliedModel"])
+	var modelRef *string
+	if value, ok := body["model"]; ok {
+		ref := ""
+		if value != nil && value != "" {
+			resolved, err := r.resolveModel(ctx, fmt.Sprint(value))
+			if err != nil {
+				return nil, err
+			}
+			ref = resolved
+		}
+		before := engineOf(current)
+		if before == "" {
+			before = "model"
+		}
+		if ref == "" && before != "model" {
+			return nil, refused(str(bot["name"]) + " runs on a local agent and keeps a model of it")
+		}
+		if ref != "" && engineOf(ref) != before && body["changeEngine"] != true {
+			return nil, refused("Changing what " + str(bot["name"]) + " runs on needs a confirmation in the Bot's settings")
+		}
+		modelRef = &ref
+	}
+	effortRef := current
+	if modelRef != nil {
+		effortRef = *modelRef
+		if effortRef == "" {
+			effortRef = str(bot["appliedModel"])
+		}
+	}
+	var effort *string
+	if value, ok := body["effort"]; ok {
+		level := ""
+		if value != nil && value != "" {
+			if effortRef == "" {
+				return nil, refused("Pick a model before choosing a thinking level")
+			}
+			resolved, err := r.resolveEffort(ctx, effortRef, fmt.Sprint(value))
+			if err != nil {
+				return nil, err
+			}
+			level = resolved
+		}
+		effort = &level
+	}
+	var options map[string]any
+	clearOptions := false
+	if value, ok := body["modelOptions"]; ok {
+		switch patch := value.(type) {
+		case nil:
+			clearOptions = true
+		case map[string]any:
+			clearing := true
+			for _, pick := range patch {
+				clearing = clearing && (pick == nil || pick == "")
+			}
+			if effortRef == "" && !clearing {
+				return nil, refused("Pick a model before choosing its options")
+			}
+			var offered []cli.ModelOption
+			if isLocalRef(effortRef) {
+				route, model := splitRef(effortRef)
+				r.local.probeModels(ctx, route)
+				offered = r.local.offered(route, model)
+			}
+			next, err := cli.PatchModelOptions(obj(bot["modelOptions"]), patch, offered)
+			if err != nil {
+				return nil, refused(err.Error())
+			}
+			options = next
+			clearOptions = next == nil
+		default:
+			return nil, invalid("Model options must be an object")
+		}
+	}
+	var name string
+	if value, ok := body["name"]; ok {
+		name = strings.TrimSpace(fmt.Sprint(value))
+		if utf8.RuneCountInString(name) > 40 {
+			name = string([]rune(name)[:40])
+		}
+	}
+	modelChanged := false
+	var out object
+	err := r.change(ctx, func(st *teamState) error {
+		live := st.bot(id)
+		if live == nil {
+			return refused("Unknown Bot")
+		}
+		if _, ok := body["name"]; ok {
+			for _, other := range st.all("bots") {
+				if str(other["id"]) != id && strings.EqualFold(str(other["name"]), name) {
+					return refused("Name " + name + " is not available")
+				}
+			}
+			if name == "" {
+				return refused("Name " + name + " is not available")
+			}
+			if name != str(live["name"]) {
+				if problem := nameProblem(name); problem != "" {
+					return refused(problem)
+				}
+			}
+			live["name"] = name
+		}
+		if value, ok := body["role"]; ok {
+			live["role"] = clip(strings.TrimSpace(fmt.Sprint(value)), 24)
+		}
+		if value, ok := body["instructions"]; ok {
+			live["instructions"] = strings.TrimSpace(fmt.Sprint(value))
+		}
+		if value, ok := body["color"]; ok {
+			if value == nil {
+				delete(live, "color")
+			} else if color := str(value); color != "" {
+				live["color"] = color
+			}
+		}
+		if modelRef != nil {
+			if *modelRef != str(live["model"]) {
+				delete(live, "blocked")
+			}
+			if *modelRef == "" {
+				delete(live, "model")
+			} else {
+				live["model"] = *modelRef
+				live["appliedModel"] = *modelRef
+			}
+			modelChanged = true
+		}
+		if effort != nil {
+			if *effort == "" {
+				delete(live, "effort")
+			} else {
+				live["effort"] = *effort
+			}
+			modelChanged = true
+		}
+		if clearOptions {
+			delete(live, "modelOptions")
+		} else if options != nil {
+			live["modelOptions"] = options
+		}
+		if modelChanged || options != nil || clearOptions {
+			if model := str(live["model"]); model != "" && str(live["appliedModel"]) == "" {
+				live["appliedModel"] = model
+			}
+		}
+		st.touchEntity("bots", id)
+		st.reindex()
+		out = object{}
+		for key, value := range live {
+			if key != "kickoff" {
+				out[key] = value
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if modelChanged {
+		// A new model lifted what blocked the Bot; a held greeting goes out on it.
+		var blocked bool
+		r.read(func(st *teamState) { blocked = st.bot(id)["blocked"] != nil })
+		if !blocked {
+			hooks{r: r}.ReleaseKickoff(id)
+		}
+	}
+	return out, nil
+}
+
+// resolveEffort is core/models.js resolveEffort: a level id, or a name only one
+// level of the model has.
+func (r *Runtime) resolveEffort(ctx context.Context, ref, wanted string) (string, error) {
+	provider, model := splitRef(ref)
+	route, err := routes{r}.Resolve(ctx, provider, model)
+	if err != nil {
+		return "", err
+	}
+	efforts := route.Info.Efforts
+	if len(efforts) == 0 {
+		return "", refused("Model " + ref + " has no thinking levels")
+	}
+	key := normalize(wanted)
+	var named []string
+	var names []string
+	for _, level := range efforts {
+		label := firstString(level.Name, level.ID)
+		names = append(names, label)
+		if normalize(level.ID) == key || normalize(label) == key {
+			named = append(named, level.ID)
+		}
+	}
+	if len(named) == 1 {
+		return named[0], nil
+	}
+	return "", refused(fmt.Sprintf("Thinking level %s is not available for %s. Available: %s", wanted, ref, strings.Join(names, ", ")))
+}
+
+// resumeBot is the repair card's Retry (core/turns.js resumeBot).
+func (r *Runtime) resumeBot(botID string) error {
+	var known bool
+	r.read(func(st *teamState) { known = st.bot(botID) != nil })
+	if !known {
+		return refused("Unknown Bot")
+	}
+	err := r.engine.ResumeBot(botID)
+	if err == turns.ErrBackupActive {
+		return refused(err.Error())
+	}
+	return err
+}

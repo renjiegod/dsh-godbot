@@ -35,6 +35,7 @@ P3 的目标是让 Claude Code、Codex、Antigravity 等本机 CLI 作为一等�
 | 会话 | `session.go`、`events.go` | 一个 CLI 会话，一次一个回合：开始、引导、中断、应答请求、关闭；事件归一化为回合事件，结束原因用 `turns.EndReason` |
 | 运行器 | `runner.go`、`replay.go` | 每个 Godbot 会话一个活会话：已读标记与回放、预设先答、空闲回收、停滞与超时、权限收紧、后台任务与 CLI 自发回复 |
 | 外围 | `definitions.go`、`env.go`、`process.go`、`history.go`、`signin.go`、`clock.go` | 24 个内置定义（22 个 ACP）与自定义、最小环境与私有 HOME、进程组、执行历史、管道登录、可注入时钟 |
+| 接入（G3） | `executor.go`、`mcp.go`、`models.go`、`terminal.go`（`pty_*.go`） | 回合执行者与故障切换的流、回环团队 MCP、模型目录与模型选项、登录用伪终端 |
 
 从 LoopForge（`d458451`）借鉴的是进程组清理与停滞/超时（`process.go`、`runner.go`）、按账号的私有 HOME（`env.go`）和
 Codex/ACP 客户端的结构；代码按 Godbot 的 JS 行为重写，文件头写明来源，`THIRD_PARTY_NOTICES` 与 `licenses/LoopForge-MIT.txt`
@@ -101,7 +102,7 @@ Claude Code 读账号配置目录下与工作目录对应的那一个转录文�
 
 ## 8. 语义用例
 
-`go test -v -run TestSemantics ./internal/cli` 经 `semspec.Run` 跑归属本包的 8 条：
+`go test -v -run TestSemantics ./internal/cli` 经 `semspec.Run` 跑归属本包的 8 条，全部实现：
 
 | 用例 | 状态 |
 |---|---|
@@ -110,33 +111,34 @@ Claude Code 读账号配置目录下与工作目录对应的那一个转录文�
 | SEM-APR-008 本机 CLI 审批桥接 | 通过 |
 | SEM-APR-009 Codex 线程审批策略 | 通过 |
 | SEM-APR-010 权限收紧关闭原生会话 | 通过 |
-| SEM-RES-012 原生后台回合保留记录 | 待 P2.2：记录存在回合引擎的 inflight 里；驱动侧（`Runner.BackgroundTurn`）由 `TestRunnerBackgroundReplies` 覆盖 |
-| SEM-SUB-007 本机 CLI 自发回复单独成回合 | 待 P2.2：开 role=background 回合与排队属于引擎投递；驱动侧（`Runner.TakeBackground`、停止后丢弃）由 `TestRunnerBackgroundReplies` 覆盖 |
-| SEM-CMP-018 本机 CLI 自己压缩 | 待 P2.2/P2.3：不换段、`partBase` 与诊断属于压缩管家；驱动侧（`Runner.Context` 计数）由 `TestRunnerCountsTheCLIsOwnCompaction` 覆盖 |
+| SEM-RES-012 原生后台回合保留记录 | 通过（G3）：执行者在回合引擎里，后台回合运行时 `inflight` 有记录，结束或停止后没有，重启切断时保留（`engine_test.go`） |
+| SEM-SUB-007 本机 CLI 自发回复单独成回合 | 通过（G3）：CLI 自己开的回合以 role=background 的回合显示，不向 CLI 发提示；停止后 CLI 的话不再显示 |
+| SEM-CMP-018 本机 CLI 自己压缩 | 通过（G3）：CLI 在回合内自压缩、结束时低于检查线，不换段，`partBase` 移到 CLI 留下的位置，记诊断 |
 
-`GODBOT_SEM_PENDING=1` 时这三条失败并给出同样的原因。
+`GODBOT_SEM_PENDING=1 go test ./internal/cli` 通过。
 
-## 9. 与 P2.2 的接口
+## 9. 接入宿主（G3）
 
-回合引擎把 CLI Bot 的回合交给 `Runner`：`Start(Turn)`（会话 id、回合 id、路由、模型、推理强度、预设、工作目录、账号、团队指令、
-回环 MCP、对话消息、已存记录），事件经 `OnEvent` 按会话顺序送回；`Steer`、`Stop(cause)`、`Approve`/`Answer`、`SetPreset`、
-`Close`、`Shutdown(recover)`、`TakeBackground`、`BackgroundTasks`/`TaskOutput`/`StopTask`、`Context` 供引擎和写端点调用。
-事件写成会话日志（assistant/message、tool/call、tool/result、approval/asked 等）由引擎负责。
+`cli.Executor`（`executor.go`）是 CLI Bot 的 `turns.Executor`，宿主的 `routedExecutor` 按会话的 Bot 路由分派给它或 Agent 循环。一步就是
+CLI 回合的一段：CLI 的文字和思考经 `agent.Executor.ExternalStep` 写成 assistant/message（请求头、流记录、实时帧与模型 Bot 相同）；CLI
+经回环服务器（`mcp.go` 的 `TeamServer`，每会话一个，`127.0.0.1` 随机端口加 Bearer 令牌）调用团队工具，或请求一个预设不能答的权限
+（`approve_agent_action`），这一步就以这次调用结束，Godbot 用会话的工具集跑它（审批卡片照常），结果交回 CLI，下一步接着读 CLI。下一步
+认领的引导输入经 `Runner.Steer` 送进 CLI 的回合；CLI 的回合已结束时，在它结束后作为下一回合发出。停止的步骤会停掉 CLI 的回合并撤回
+等待中的调用。故障切换到本机 CLI 时，`Executor.Stream` 把模型请求交给 CLI，提示词改写为只有 Bot 身份。
+
+其余接线（模型目录、运行中切换、登录与伪终端、执行历史、原生记录回读、设置页的账号）在宿主，见 [g3-e2e-map.md](g3-e2e-map.md)。
 
 ## 10. 还没做
 
-- 用真实 CLI 跑 L-CLAUDE、L-CODEX（需要本机已登录的 Claude Code 2.1.328、Codex 0.166/0.172）。
-- 宿主级用例 E1、AGENT-MODEL-OPTIONS、LOCAL-SIGNIN、BOT-RESTART-RESUME：等 P2 回合引擎与写端点。
-- 每个 CLI 会话的回环团队 MCP 服务（提供团队工具，依赖 P2.5/P4 的工具清单）；ACP 的 stdio MCP 桥（`MCP.StdioCommand`
-  已留口，需要 `godbot mcp` 子命令）。
-- 模型目录与推理强度的 describe/configure（Claude `initialize`/`set_model`/`get_settings`，Codex `model/list` 与
-  `thread/settings/update`，ACP 配置项）；启动时的模型、模式、推理强度已经接上。
-- Codex 只读工作区的 MCP 隔离校验、页面内登录的 PTY 终端、接管原生会话（终端与对话切换）、Codex `/review` 与 `/compact` 命令。
+- 用真实 CLI 跑 L-CLAUDE、L-CODEX（需要本机已登录的 Claude Code 与 Codex，由用户运行；两者还依赖 P4 的 MCP 连接器）。
+- ACP 的 stdio MCP 桥（`MCP.StdioCommand` 已留口，需要 `godbot mcp` 子命令）、Codex 只读工作区的 MCP 隔离校验、接管原生会话
+  （终端与对话切换）、Codex `/review` 与 `/compact` 命令。
+- Claude Code 与 ACP 的模型目录（只问 Codex 的 `model/list`；其他 CLI 只列“CLI default”和 Bot 正在用的模型）。
 
 ## 11. 运行
 
 ```sh
 go test -race -count=1 ./internal/cli                   # 全部夹具，约 10 秒
 go test -v -run TestSemantics ./internal/cli            # 8 条语义用例
-GODBOT_SEM_PENDING=1 go test -run TestSemantics ./internal/cli   # 列出待 P2.2 的用例
+GODBOT_SEM_PENDING=1 go test -run TestSemantics ./internal/cli   # 待办用例失败而非跳过（现在没有待办）
 ```

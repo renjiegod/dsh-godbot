@@ -109,6 +109,18 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 		}
 		// The providers view is the read path's, over the new configuration.
 		return team.Reply{}, false
+	case "update-bot":
+		bot, err := r.updateBot(ctx, body)
+		return reply(bot, err), true
+	case "resume":
+		return reply(true, r.resumeBot(str(body["botId"]))), true
+	case "local-agents", "local-agent-refresh", "local-agent-models":
+		value, err := r.local.endpoint(ctx, endpoint, body)
+		return reply(value, err), true
+	case "local-agent-login-start", "local-agent-login-wait", "local-agent-login-input", "local-agent-login-check",
+		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
+		value, err := r.local.login(ctx, endpoint, body)
+		return reply(value, err), true
 	case "models":
 		// A fresh catalog: the configuration may have changed under the host.
 		if err := r.reloadModels(ctx); err != nil {
@@ -567,6 +579,9 @@ func (r *Runtime) setPrefs(ctx context.Context, body map[string]any) (object, er
 // name only one provider serves.
 func (r *Runtime) resolveModel(ctx context.Context, wanted string) (string, error) {
 	wanted = strings.TrimSpace(wanted)
+	if isLocalRef(wanted) {
+		return r.local.resolveLocalModel(ctx, wanted)
+	}
 	catalog := r.currentCatalog()
 	type entry struct{ ref, id, name string }
 	var entries []entry

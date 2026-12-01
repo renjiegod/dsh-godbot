@@ -1,5 +1,6 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows } from '../../../src/client/team-ui/cells.js'
+import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess } from '../../../src/client/execution-history.js'
 import { ProcessIcon, processLabel } from '../../../src/client/team-ui/process-activity.js'
 import { toolKind } from '../../../src/host/team-runtime/shared/tool-kind.js'
@@ -452,6 +453,16 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
   }
 
   const segments = useMemo(() => splitRenderSegments(items), [items])
+  // The turns this chat holds, as the repair card's turn clock reads them: a card a
+  // later turn moved past settles.
+  const turnClock = useMemo(() => {
+    const turns = {}
+    for (const item of items) {
+      if (Number.isSafeInteger(item?.turn) && item.kind !== 'turn-status') turns[item.turn] = true
+    }
+    const state = target ? { [target.sessionId]: turns } : {}
+    return selector => selector(state)
+  }, [items, target?.sessionId])
   const lastTurnWithTools = useMemo(() => {
     const turns = new Set()
     for (const item of items) {
@@ -512,6 +523,14 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
           }
           if (seg.kind === 'turn-status') {
             const it = seg.item
+            // A failed turn of a Bot's chat shows what the user can do about it (the
+            // repair card the DSH shell draws, turn-error.js): sign a local agent in,
+            // set a key, retry.
+            if (it.status === 'failed' && it.code && target.kind === 'bot' && hooks.useRoster) {
+              return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
+                h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster: hooks.useRoster,
+                  useTurnClock: turnClock, actions }))
+            }
             return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnstatus', 'data-status': it.status },
               h('span', { className: 'gb-sv-turnstatus-label' }, statusLabel(it)),
               Number.isFinite(it.time) ? h('span', { className: 'gb-sv-turnstatus-time', title: clockLabel(it.time) }, messageClock(it.time)) : null)

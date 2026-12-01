@@ -94,7 +94,7 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		messages := x.project(view, acceptsImages(route.Info))
 		req := llm.Request{Provider: route.Provider, Model: route.Model, ReasoningEffort: route.ReasoningEffort,
 			Messages: messages, Tools: schemas, MaxTokens: route.reserve(), SessionID: sid, ResolveImage: x.resolveImage}
-		a, failure, err := x.attempt(ctx, step, req)
+		a, failure, err := x.attempt(ctx, step, req, nil)
 		if err != nil {
 			return 0, err
 		}
@@ -170,7 +170,8 @@ func (x *Executor) toolsFor(ctx context.Context, sessionID string) ([]Tool, erro
 // attempt runs one model call. A stopped turn records the visible prefix (or an
 // attempt) and returns ctx's cause; a failed request returns its failure with the
 // assembly for the attempt record.
-func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Request) (a *assembly, failure *llm.Failure, err error) {
+// open, when set, opens the response instead of the gateway (ExternalStep).
+func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Request, open func(context.Context) (llm.Stream, error)) (a *assembly, failure *llm.Failure, err error) {
 	a = newAssembly()
 	frame := Frame{SessionID: step.SessionID, AttemptID: fmt.Sprintf("%s:%d", step.SessionID, x.attempts.Add(1)), Turn: step.Turn, Step: step.Number}
 	live := func(kind string, chunk *llm.Chunk, outcome string) {
@@ -197,9 +198,12 @@ func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Reques
 		}
 	}()
 	var stream llm.Stream
-	if turns.BareHandoff(req.Messages) {
+	switch {
+	case open != nil:
+		stream, err = open(ctx)
+	case turns.BareHandoff(req.Messages):
 		stream = ackStream()
-	} else {
+	default:
 		stream, err = step.Stream(ctx, req)
 	}
 	if err != nil {

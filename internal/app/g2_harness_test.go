@@ -106,11 +106,15 @@ type g2Host struct {
 	tools func(r *host.Runtime) agent.Toolset
 
 	keyring *secrets.MemoryKeyring
-	cancel  context.CancelFunc
-	done    chan error
-	child   *exec.Cmd
-	base    string
-	client  *http.Client
+	// bin goes first on a child host's PATH and env joins its environment: the
+	// fake local agent CLIs and their controls (G3).
+	bin    string
+	env    []string
+	cancel context.CancelFunc
+	done   chan error
+	child  *exec.Cmd
+	base   string
+	client *http.Client
 }
 
 func newG2Host(t *testing.T, bots ...seedBot) *g2Host {
@@ -166,9 +170,14 @@ func (h *g2Host) start() {
 func (h *g2Host) startChild() {
 	h.t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + h.home, "TMPDIR=" + os.TempDir(),
+	path := os.Getenv("PATH")
+	if h.bin != "" {
+		path = h.bin + string(os.PathListSeparator) + path
+	}
+	cmd.Env = []string{"PATH=" + path, "HOME=" + h.home, "TMPDIR=" + os.TempDir(),
 		helperEnv + "=serve", "GODBOT_HOME=" + h.home, "GODBOT_TEST=1", "GODBOT_TEST_RESUME_DELAY_MS=300",
 		"GODBOT_UPDATE_CHECK=0", "DEEPSEEK_API_KEY=" + fixtureKey, VaultFileEnv + "=" + filepath.Join(h.home, "vault.json")}
+	cmd.Env = append(cmd.Env, h.env...)
 	cmd.Stderr = testLog{h.t}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

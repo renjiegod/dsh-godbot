@@ -568,3 +568,13 @@ func (s *Step) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) 
 	}
 	return s.e.stream(ctx, s.SessionID, req)
 }
+
+// CauseOf reads the abort cause a stopped turn's context carries (context.Cause of
+// a step's ctx), for an executor that tells its own runtime why it stops.
+func CauseOf(err error) (Cause, bool) {
+	var a abortError
+	if errors.As(err, &a) {
+		return a.cause, true
+	}
+	return Cause{}, false
+}

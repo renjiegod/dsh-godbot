@@ -254,6 +254,13 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			if !started {
 				status = toolStatusWithExitCode(firstNonEmpty(decode[string](item["status"]), "completed"), exitCode)
 			}
+			// Godbot's own team server sends its calls through the team tools; only a
+			// transport failure that never reached it is the CLI's to show.
+			present := func(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+			if kind == "mcpToolCall" && decode[string](item["server"]) == codexMCPServer &&
+				(started || !present(item["error"]) || present(item["result"])) {
+				break
+			}
 			input := item["arguments"]
 			if input == nil {
 				input = item["command"]
@@ -265,8 +272,20 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 				}
 				output, _ = json.Marshal(text)
 			}
-			push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: kind, Title: codexActivity(item), Status: status,
-				Input: input, Output: output, ExitCode: exitCode}}, turn: turn})
+			tool := &ToolEvent{ID: id, Name: kind, Title: codexActivity(item), Status: status, Input: input, Output: output, ExitCode: exitCode,
+				Cwd: decode[string](item["cwd"])}
+			if raw, ok := item["durationMs"]; ok {
+				var n int64
+				if json.Unmarshal(raw, &n) == nil {
+					tool.DurationMs = &n
+				}
+			}
+			tool.Kind, tool.Target = codexToolKind(item)
+			push(rawEvent{Event: Event{Type: EventTool, Tool: tool}, turn: turn})
+		}
+	case "item/commandExecution/outputDelta", "item/fileChange/outputDelta":
+		if params.ItemID != "" && params.Delta != "" {
+			push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: params.ItemID, Status: "updated", OutputDelta: params.Delta}}, turn: params.TurnID})
 		}
 	case "item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
 		thread.deltas[params.ItemID] = true
@@ -328,6 +347,60 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 	for _, e := range events {
 		thread.push(e)
 	}
+}
+
+// codexToolKind is the activity kind and target of a Codex item (local-agents.js
+// codexTool): a command's single read or search action, a file change's paths.
+func codexToolKind(item map[string]json.RawMessage) (kind, target string) {
+	type action struct {
+		Type    string `json:"type"`
+		Path    string `json:"path"`
+		Command string `json:"command"`
+	}
+	paths := func(list []action) string {
+		var out []string
+		for _, a := range list {
+			if a.Path != "" && len(out) < 3 {
+				out = append(out, a.Path)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	switch decode[string](item["type"]) {
+	case "commandExecution":
+		actions := decode[[]action](item["commandActions"])
+		if len(actions) == 1 {
+			switch actions[0].Type {
+			case "read", "listFiles":
+				kind = "read"
+			case "search":
+				kind = "search"
+			}
+		}
+		target = paths(actions)
+		if target == "" {
+			command := decode[string](item["command"])
+			for _, a := range actions {
+				if a.Command != "" {
+					command = a.Command
+					break
+				}
+			}
+			target, _, _ = strings.Cut(strings.TrimSpace(command), " ")
+		}
+	case "fileChange":
+		kind = "edit"
+		target = paths(decode[[]action](item["changes"]))
+	case "webSearch":
+		kind = "webSearch"
+	case "imageView":
+		kind, target = "read", decode[string](item["path"])
+	case "imageGeneration":
+		kind = "image"
+	case "collabAgentToolCall", "subAgentActivity":
+		kind = "agent"
+	}
+	return kind, target
 }
 
 func codexReasoning(item map[string]json.RawMessage) string {
@@ -503,6 +576,32 @@ type codexThread struct {
 	effort          string
 	mode            string
 	compactions     int
+	// options are the next turn's per-turn settings in the app-server's terms
+	// (serviceTier), set by the Runner before it writes the turn.
+	options map[string]any
+}
+
+// retune switches the live thread's model (thread/settings/update), keeping it.
+func (t *codexThread) retune(ctx context.Context, model string) error {
+	p := t.proto.currentPeer()
+	if p == nil {
+		return coded(CodeExit, t.proto.engine.Def.Name+" connection closed")
+	}
+	params := map[string]any{"threadId": t.nativeID()}
+	if model != "" && model != "default" {
+		params["model"] = model
+	}
+	_, err := p.request(ctx, "thread/settings/update", params, 15*time.Second)
+	return err
+}
+
+// setTurnOptions takes the model options of the next turn (model-options.js
+// nativeOptions): the Bot's speed as a service tier, null when it has none, so the
+// user's own Codex config applies (codexTurnOptions).
+func (t *codexThread) setTurnOptions(options map[string]any) {
+	t.proto.mu.Lock()
+	defer t.proto.mu.Unlock()
+	t.options = options
 }
 
 // withOwnInstructions puts the team's instructions first and the user's own from
@@ -717,6 +816,11 @@ func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, 
 	if effort != "" {
 		params["effort"] = effort
 	}
+	t.proto.mu.Lock()
+	if speed, ok := t.options["speed"]; ok {
+		params["serviceTier"] = speed
+	}
+	t.proto.mu.Unlock()
 	reply, err := p.request(ctx, "turn/start", params, 0)
 	if err != nil {
 		return err

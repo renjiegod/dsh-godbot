@@ -6,6 +6,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -378,7 +379,15 @@ func checkSignedIn(ctx context.Context, def Definition, launch Launch, check *Si
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, append(args, check.Args...)...)
 	cmd.Env = env
-	if err := cmd.Run(); err != nil {
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	// What the command says decides before its exit status (discover.js
+	// classifySignIn): `claude auth status` answers {"loggedIn": false} and exits 0.
+	if said, ok := classifySignIn(stdout.String(), stderr.String()); ok {
+		return said, true
+	}
+	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			if check.Fallback != nil {
@@ -391,4 +400,40 @@ func checkSignedIn(ctx context.Context, def Definition, launch Launch, check *Si
 		return false, false
 	}
 	return true, true
+}
+
+var (
+	signedOutText = regexp.MustCompile(`(?i)not (?:logged|signed) in|not authenticated|unauthenticated|no (?:active )?(?:account|credentials|token)|please (?:log ?in|sign ?in|authenticate)`)
+	signedInText  = regexp.MustCompile(`(?i)(?:logged|signed) in`)
+	authenticated = regexp.MustCompile(`(?im)^authenticated(?:\s|$|[:.,])`)
+	jsonTail      = regexp.MustCompile(`\{[\s\S]*\}$`)
+)
+
+// classifySignIn reads a sign-in check's output: a JSON answer, else the words
+// CLIs use (discover.js parseJsonSignIn and classifySignIn). ok false when it
+// says neither.
+func classifySignIn(stdout, stderr string) (signedIn, ok bool) {
+	trimmed := strings.TrimSpace(stdout)
+	candidate := trimmed
+	if !strings.HasPrefix(candidate, "{") {
+		candidate = jsonTail.FindString(trimmed)
+	}
+	if candidate != "" {
+		var parsed map[string]any
+		if json.Unmarshal([]byte(candidate), &parsed) == nil {
+			for _, key := range []string{"loggedIn", "logged_in", "authenticated", "signedIn", "signed_in"} {
+				if b, isBool := parsed[key].(bool); isBool {
+					return b, true
+				}
+			}
+		}
+	}
+	text := stdout + stderr
+	if signedOutText.MatchString(text) {
+		return false, true
+	}
+	if signedInText.MatchString(text) || authenticated.MatchString(text) {
+		return true, true
+	}
+	return false, false
 }

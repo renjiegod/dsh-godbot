@@ -174,6 +174,8 @@ type claudeSession struct {
 	controls         map[string]chan claudeControlReply
 	sent             map[string]bool
 	compactions      int
+	// effort is the thinking level the session runs at now, as Godbot last set it.
+	effort string
 }
 
 func (s *claudeSession) name() string { return s.proto.engine.Def.Name }
@@ -649,8 +651,34 @@ func (s *claudeSession) write(input []Input, steer bool, expected string, bind f
 	return nil
 }
 
-func (s *claudeSession) prompt(_ context.Context, input []Input, _ string, bind func(string)) error {
+func (s *claudeSession) prompt(ctx context.Context, input []Input, effort string, bind func(string)) error {
+	// A thinking level that changed applies to the live session as a flag setting
+	// (workspace-agent-controls.js), before the prompt it is for.
+	s.mu.Lock()
+	changed := effort != s.effort
+	s.mu.Unlock()
+	if changed {
+		var level any
+		if effort != "" {
+			level = effort
+		}
+		if _, err := s.control(ctx, map[string]any{"subtype": "apply_flag_settings", "settings": map[string]any{"effortLevel": level}}); err == nil {
+			s.mu.Lock()
+			s.effort = effort
+			s.mu.Unlock()
+		}
+	}
 	return s.write(input, false, "", bind)
+}
+
+// retune switches the live session's model (set_model), keeping its conversation.
+func (s *claudeSession) retune(ctx context.Context, model string) error {
+	request := map[string]any{"subtype": "set_model"}
+	if model != "" && model != "default" {
+		request["model"] = model
+	}
+	_, err := s.control(ctx, request)
+	return err
 }
 
 func (s *claudeSession) steer(_ context.Context, input []Input, expected string) error {

@@ -546,3 +546,60 @@ func TestRunnerRollsBackAnUnreadPrompt(t *testing.T) {
 	}
 	mustEqual(t, "handed", h.lastRecord("bot").Handed, "m1")
 }
+
+// A model or thinking level that changes between turns applies to the live
+// session: Claude Code takes set_model and the effort flag setting, Codex its
+// thread settings, and the conversation stays in the same process.
+func TestRunnerRetunesALiveSession(t *testing.T) {
+	h := newRunner(t, map[string]Launch{claudeRoute: fakeLaunch(t, "fake-claude.mjs"), codexRoute: fakeLaunch(t, "fake-codex.mjs")}, nil)
+	cwd := t.TempDir()
+	turn := Turn{SessionID: "claude", TurnID: "t1", Route: claudeRoute, Model: "sonnet", Effort: "low", Cwd: cwd, Messages: []llm.Message{msg("m1", llm.RoleUser, "first")}}
+	h.run(turn)
+	session := h.session("claude")
+	settings := func() string {
+		cs, ok := nativeOf[*claudeSession](h.session("claude"))
+		if !ok {
+			t.Fatal("no Claude session")
+		}
+		raw, err := cs.control(context.Background(), map[string]any{"subtype": "get_settings"})
+		must(t, err)
+		return string(raw)
+	}
+	if got := settings(); !strings.Contains(got, `"model":"sonnet"`) || !strings.Contains(got, `"effort":"low"`) {
+		t.Fatalf("settings after the first turn: %s", got)
+	}
+	turn.TurnID, turn.Model, turn.Effort = "t2", "unreasoned", "max"
+	turn.Messages = append(turn.Messages, msg("a1", llm.RoleAssistant, "ok"), msg("m2", llm.RoleUser, "second"))
+	h.run(turn)
+	if h.session("claude") != session {
+		t.Fatal("the model change reopened the session")
+	}
+	if got := settings(); !strings.Contains(got, `"model":"unreasoned"`) {
+		t.Fatalf("settings after the switch: %s", got)
+	}
+	mustEqual(t, "record model", h.lastRecord("claude").Model, "unreasoned")
+
+	codex := Turn{SessionID: "codex", TurnID: "c1", Route: codexRoute, Model: "gpt-5.1-codex", Cwd: cwd, Messages: []llm.Message{msg("n1", llm.RoleUser, "show-thread")}}
+	h.run(codex)
+	thread := h.session("codex")
+	codex.TurnID, codex.Model = "c2", "gpt-next"
+	codex.Messages = append(codex.Messages, msg("b1", llm.RoleAssistant, "ok"), msg("n2", llm.RoleUser, "next"))
+	h.run(codex)
+	if h.session("codex") != thread {
+		t.Fatal("the model change reopened the Codex thread")
+	}
+	ct, _ := nativeOf[*codexThread](thread)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		ct.proto.mu.Lock()
+		model := ct.model
+		ct.proto.mu.Unlock()
+		if model == "gpt-next" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the thread runs %q", model)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

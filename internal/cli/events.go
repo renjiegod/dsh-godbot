@@ -90,6 +90,14 @@ type ToolEvent struct {
 	ExitCode  *int            `json:"exitCode,omitempty"`
 	Locations json.RawMessage `json:"locations,omitempty"`
 	Content   json.RawMessage `json:"content,omitempty"`
+	// Kind is the activity kind a CLI reports for the call (read, search, edit, …),
+	// Target what it works on, Cwd where a command ran, DurationMs how long it took.
+	Kind       string `json:"activityKind,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Cwd        string `json:"cwd,omitempty"`
+	DurationMs *int64 `json:"durationMs,omitempty"`
+	// OutputDelta is more output of a running call (Codex outputDelta).
+	OutputDelta string `json:"outputDelta,omitempty"`
 }
 
 // RequestKind says what a Request asks.

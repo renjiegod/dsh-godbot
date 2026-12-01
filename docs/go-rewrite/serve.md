@@ -65,6 +65,16 @@ Write endpoints (frozen shapes, `contracts/team-channel.json`): `send`,
 the live configuration. Other write endpoints answer `bot/unavailable` until the
 step that owns them lands. Group chats (`send` to a group) are P4.
 
+Bots on local agent CLIs (G3, [g3-e2e-map.md](g3-e2e-map.md)): the host finds the
+CLIs on its PATH and runs a Bot whose model is `local-…/…` through `internal/cli`.
+`update-bot` (name, role, instructions, color, model, effort, `modelOptions`),
+`resume`, `local-agents`, `local-agent-refresh`, `local-agent-models` and the
+`local-agent-login-*` endpoints (pipe sign-ins and a page terminal) answer, and
+`godbot/dispatch` serves the local agents page's account actions
+(`provider-accounts`, `provider-account-check`, `provider-usage`) and
+`automation.setup.view`. A CLI runs under the minimal environment; with
+`GODBOT_TEST=1` the host's `FAKE_*` variables reach it too, for the e2e fixtures.
+
 RPC methods of a running team, with dsh's `{request}` parameter:
 `session/prompt` (queue or steer), `session/updateQueue` (edit, remove, steer),
 `session/state` (whether a turn runs and what waits, a subset of dsh's) and

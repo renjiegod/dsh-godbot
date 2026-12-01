@@ -17,7 +17,8 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
 
 ## P3：本机 CLI 驱动
 
-- [cli.md](cli.md)：`internal/cli` 的 Claude Code、Codex、ACP 驱动与运行器——夹具覆盖、事件与回合结束的对应、审批、恢复与回放、空闲回收，以及与 P2.2 回合引擎的接口和还没做的部分。
+- [cli.md](cli.md)：`internal/cli` 的 Claude Code、Codex、ACP 驱动与运行器——夹具覆盖、事件与回合结束的对应、审批、恢复与回放、空闲回收，以及接入回合引擎的执行者和还没做的部分。
+- [g3-e2e-map.md](g3-e2e-map.md)：门槛 G3：CLI Bot 在可写 Go 宿主上的接线（回环团队 MCP、审批、恢复、模型目录与选项、登录终端、执行历史），以及冻结用例在 Go 上跑到哪里。
 
 ## 登记 JS 行为变化
 

@@ -50,9 +50,9 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 | `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | P2.5 已实现（见 [tools.md](tools.md)）：`Set`（`agent.Toolset`，按会话种类给出与 golden 一致的工具名：模型路由的 Bot 71 个、本机 CLI 72 个、带连接器 76 个），调用管线（`GODBOT_TEST=1` 审批策略文件、执行策略 `Governance`、参数校验、结果去密钥），dsh 内置工具（bash、文件、glob/grep、web_fetch、todo、作业等，宿主负责的经 `Service`），团队与浏览器工具经 `Team` 接口，`Approvals`（卡片、竞答、`never`、取消），`Presets`（三档），`SeatbeltArgs`/`BwrapArgs`/`DetectRunner` 与升级，`Jobs`，`RedactModels` 与 `$DSH_SECRET_<名称>`；过 12 条 P2.5 用例与 P4 的 SEM-APR-003 |
 | `internal/team` | 团队通道：P1 的读端点；写端点经 `Writer` 交给可写宿主，只读宿主照旧以 `bot/read-only` 拒绝；P4 起承担群聊 | P1 读路径；P2.6 加 `Writer`、`send` 的 requestId 校验（SEM-REQ-006） |
 | `internal/host` | 可写宿主（`godbot serve --writable`）：在主库会话库上组装回合引擎与 Agent 循环，按存储的团队状态实现 `turns.Team`/`Hooks` 与 `agent.Parts`/`Routes`/`Prompts`/`Attachments`；模型路由读导入的 `model_config`，密钥经 `internal/secrets`；审批卡片；写端点与 `session/*` RPC；SSE 实时事件 | P2.6 已实现；G2 收口接上 `internal/tools.Set`（`toolset.go`：`Sessions`、`Team` 中的 `ask_user`/`list_bots`/记忆工具、`tools.Approvals`、作业通知与引导转后台、审批策略文件、`RedactModels`），记忆段（`memory.go`），空 home 的首个 Main Bot、`create-bot`、`bot-new-part` |
-| `internal/cli` | 本机 CLI 驱动 | 协议层已实现（P3，[cli.md](cli.md)）：Claude Code、Codex、ACP 驱动与运行器，8 条用例中 5 条通过、3 条待引擎 |
+| `internal/cli` | 本机 CLI 驱动与 CLI Bot 的回合执行者 | P3 协议层与 G3 接入（[cli.md](cli.md)、[g3-e2e-map.md](g3-e2e-map.md)）：Claude Code、Codex、ACP 驱动与运行器，`Executor`（`turns.Executor`，经 `agent.Executor.ExternalStep` 写日志），回环团队 MCP；8 条用例全部通过 |
 
-依赖方向：`llm` ← `session` ← `turns` ← `agent`、`cli`；`tools` 由 `agent` 调用；`host` 组装 `turns`、`agent` 并实现 `team.Writer`；`httpapi` 调 `team`。
+依赖方向：`llm` ← `session` ← `turns` ← `agent` ← `cli`（CLI 的步骤经 Agent 循环的 `ExternalStep` 写日志）；`tools` 由 `agent` 调用；`host` 组装 `turns`、`agent` 并实现 `team.Writer`；`httpapi` 调 `team`。
 
 P1 的 `internal/team` 读路径的 `turnOutcome`（`session.go`）在 P2.2 改为调用 `turns.OutcomeOf`，只留一份。
 

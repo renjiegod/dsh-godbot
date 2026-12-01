@@ -131,6 +131,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		// A user steer wakes the session's foreground shell (core/steer.js).
 		r.set.Observe(sessionID, e)
 	}
+	if r.history != nil {
+		r.history.observe(sessionID, e)
+	}
 	switch e.Type {
 	case session.TypeToolCall:
 		var data struct {

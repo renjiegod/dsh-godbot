@@ -169,6 +169,10 @@ type Config struct {
 	TimeZone *time.Location
 	// Platform is the runtime fact "Platform" ("" leaves it out).
 	Platform string
+	// LocalContext reads the context of a part that runs on a local agent CLI
+	// (rt.localAgentContext): how full the CLI's own context is and how often it
+	// condensed it. ok false for a part a model runs.
+	LocalContext func(sessionID string) (LocalContext, bool)
 
 	Now    func() time.Time
 	NewID  func() string
@@ -181,6 +185,13 @@ type Config struct {
 	Sleep func(ctx context.Context, d time.Duration) bool
 	// AfterFunc schedules the custodian's timers; time.AfterFunc by default.
 	AfterFunc func(time.Duration, func()) turns.Timer
+}
+
+// LocalContext is a local agent CLI's context as the custodian reads it.
+type LocalContext struct {
+	Used        int // tokens in the CLI's context, 0 when it has not said
+	Size        int // its window, 0 when it has not said
+	Compactions int // how often it condensed the context on its own
 }
 
 // Frame is one live frame of a model attempt (dsh AssistantStreamFrame).

@@ -54,6 +54,21 @@ type Writer interface {
 	KeyPresent(ref string) bool
 }
 
+// NativeHistory is optional on a Writer: the turns a conversation's local agent
+// CLI recorded itself (Claude Code's transcript, Codex's thread/read), which the
+// work process of a turn missing from the execution history is read from, as the
+// JS host's ExecutionHistory.nativeTurns did.
+type NativeHistory interface {
+	NativeTurns(ctx context.Context, sessionID string) []NativeTurn
+}
+
+// NativeTurn is one turn a CLI recorded: when it started and its rows (input,
+// text and tool, the execution history's shape).
+type NativeTurn struct {
+	StartedAt time.Time
+	Events    []map[string]any
+}
+
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
@@ -182,6 +197,9 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	return s.repo.read(ctx, func(v *readView) Reply {
 		v.resolvePath = s.config.ResolvePath
 		v.keyPresent = s.keyPresent
+		if native, ok := s.config.Writer.(NativeHistory); ok {
+			v.nativeTurns = func(sessionID string) []NativeTurn { return native.NativeTurns(ctx, sessionID) }
+		}
 		return s.endpoint(v, caller, request.Endpoint, body)
 	})
 }

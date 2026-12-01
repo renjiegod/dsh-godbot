@@ -8,7 +8,11 @@ import (
 func (v *readView) executionEvents(part string, turn int64) []object {
 	saved := first(v.rowMap(v.history, "SELECT turn FROM execution_turns WHERE part=? AND turn=?", part, turn))
 	if saved == nil {
-		return v.loggedExecution(part, turn)
+		logged := v.loggedExecution(part, turn)
+		if native := v.matchNative(part, turn, logged); native != nil {
+			return native
+		}
+		return logged
 	}
 	events := v.jsonRowsOn(v.history, "SELECT data FROM execution_events WHERE part=? AND turn=? ORDER BY seq", part, turn)
 	for _, row := range events {
@@ -272,4 +276,72 @@ func receiptTarget(row object) string {
 		target = firstString(arg("name"), arg("skill"), name)
 	}
 	return head(strings.Join(strings.Fields(target), " "), 240)
+}
+
+// matchNative is the turn a local agent CLI recorded itself that is the same as a
+// logged turn the execution history does not hold (execution-history.js
+// matchNative): the one native turn, near the logged turn's start, whose text
+// holds the logged turn's last words.
+func (v *readView) matchNative(part string, turn int64, logged []object) []object {
+	if v.nativeTurns == nil {
+		return nil
+	}
+	last := ""
+	for _, row := range logged {
+		if str(row["type"]) != "text" {
+			continue
+		}
+		text := strings.TrimSpace(str(row["text"]))
+		if text == "" {
+			for _, piece := range objects(row["layout"]) {
+				if str(piece["type"]) == "text" && strings.TrimSpace(str(piece["text"])) != "" {
+					text = strings.TrimSpace(str(piece["text"]))
+				}
+			}
+		}
+		if text != "" {
+			last = text
+		}
+	}
+	if last == "" {
+		return nil
+	}
+	start := first(v.jsonRows(`SELECT line FROM session_events WHERE session_id=? AND type='turn/start'
+		AND json_extract(line,'$.data.turn')=? ORDER BY seq DESC LIMIT 1`, part, turn))
+	at, _ := integer(start["time"])
+	window := int64(20_000)
+	if len(last) >= 80 {
+		window = 5 * 60_000
+	}
+	var match *NativeTurn
+	natives := v.nativeTurns(part)
+	for i := range natives {
+		native := &natives[i]
+		if at > 0 && !native.StartedAt.IsZero() {
+			gap := native.StartedAt.UnixMilli() - at
+			if gap < 0 {
+				gap = -gap
+			}
+			if gap >= window {
+				continue
+			}
+		}
+		for _, event := range native.Events {
+			if str(event["type"]) == "text" && strings.TrimSpace(str(event["text"])) == last {
+				if match != nil {
+					return nil
+				}
+				match = native
+				break
+			}
+		}
+	}
+	if match == nil {
+		return nil
+	}
+	rows := make([]object, 0, len(match.Events))
+	for _, event := range match.Events {
+		rows = append(rows, object(event))
+	}
+	return rows
 }

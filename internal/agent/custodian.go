@@ -294,13 +294,15 @@ type custodian struct {
 	opening   map[string]bool // New sessions being made, by Bot
 	measured  map[string]bool // sizeOf warned
 	heldTimer turns.Timer
+	// cliCompactions are the CLI compactions of a local agent part seen so far.
+	cliCompactions map[string]int
 }
 
 func newCustodian(x *Executor) *custodian {
 	return &custodian{x: x, switches: map[string]*job{}, rescued: map[string]string{}, fresh: map[string]int{}, base: map[string]int{},
 		notes: map[string]failures{}, stewards: map[string]failures{}, checking: map[string]bool{}, cutOffs: map[string]int{},
 		folderAt: map[string]int64{}, engineAt: map[string]int64{}, wakes: map[string]bool{}, condenses: map[string]chan struct{}{},
-		opening: map[string]bool{}, measured: map[string]bool{}}
+		opening: map[string]bool{}, measured: map[string]bool{}, cliCompactions: map[string]int{}}
 }
 
 func (c *custodian) parts() Parts { return c.x.cfg.Parts }
@@ -698,6 +700,12 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 	}
 	cutOffs := c.cutOffs[id]
 	c.mu.Unlock()
+	if local := c.x.cfg.LocalContext; local != nil {
+		if state, ok := local(id); ok {
+			c.checkLocal(id, state)
+			return
+		}
+	}
 	tokens, lines, log, ok := c.size(ctx, id)
 	if end, found := lastTurnEnd(log); found && end.Kind == turns.EndError {
 		return
@@ -748,6 +756,27 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 	}
 	now, _, _, _ := c.size(ctx, id)
 	c.startSwitch(ctx, id, &job{hard: now >= lines.Hard})
+}
+
+// checkLocal is the end-of-turn check of a part on a local agent CLI (parts.js
+// checkLocal). The CLI holds the working context and condenses it on its own near
+// its window: a part it left below the check line has room, so it stays, with its
+// base moved to where the CLI left it. Past the line, the CLI keeps condensing on
+// its own; Godbot does not move a CLI's part (the steward's decision for a CLI part
+// is not ported).
+func (c *custodian) checkLocal(id string, state LocalContext) {
+	lines := LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens)
+	c.mu.Lock()
+	condensed := state.Compactions > c.cliCompactions[id]
+	c.cliCompactions[id] = state.Compactions
+	c.mu.Unlock()
+	if state.Used >= lines.Check && c.grown(id, state.Used, lines) {
+		return
+	}
+	if condensed {
+		c.setBase(id, state.Used)
+		c.noteContext(id, "The agent CLI condensed the conversation on its own; it goes on in the same part", lineFields(state.Used, lines))
+	}
 }
 
 // decide asks the steward (parts.js decide): switch, compact, or wait. A steward

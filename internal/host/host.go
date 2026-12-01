@@ -81,6 +81,11 @@ type Runtime struct {
 	set           *tools.Set
 	toolApprovals *tools.Approvals
 	memory        *memoryStore
+	// local runs the Bots on local agent CLIs (P3); history keeps their turns'
+	// execution events.
+	local   *localAgents
+	history *execHistory
+	natives nativeCache
 
 	mu      sync.Mutex
 	st      *teamState
@@ -140,6 +145,10 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		// Stored secret values leave every model request (secrets.js llm/stream).
 		models = tools.RedactModels{Models: r.models, Secrets: tools.EntrySecrets{Entries: r.secretEntries, BotOf: r.botOfSession}}
 	}
+	// A turn that fails over to a local agent route reaches its CLI through the
+	// local agents' executor; every other route goes to the model gateway.
+	viaLocal := &localModels{models: models}
+	models = viaLocal
 	r.loop = agent.New(agent.Config{
 		Log:           r.db,
 		Routes:        routes{r},
@@ -154,12 +163,16 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Live:          r.onFrame,
 		HeldBackDelay: cfg.HeldBackDelay,
 		Platform:      platformFact(),
+		LocalContext:  r.localContext,
 	})
+	r.history = newExecHistory(r)
+	r.local = newLocalAgents(r)
+	viaLocal.local = r.local
 	r.engine = turns.New(turns.Config{
 		Log:         r.db,
 		Journal:     turns.SettingsJournal{Home: cfg.Home},
 		Team:        teamView{r},
-		Executor:    r.loop,
+		Executor:    routedExecutor{r},
 		Models:      models,
 		Hooks:       hooks{r: r},
 		Diag:        cfg.Diag,
@@ -184,6 +197,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 		return err
 	}
 	r.loop.Start()
+	go r.local.scan()
 	return nil
 }
 
@@ -198,6 +212,7 @@ func (r *Runtime) Close() {
 	r.closed = true
 	r.mu.Unlock()
 	r.engine.Close()
+	r.local.close()
 	if r.set != nil {
 		r.set.Jobs().Close()
 	}

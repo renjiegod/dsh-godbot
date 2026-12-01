@@ -87,6 +87,10 @@ type Turn struct {
 	Messages []llm.Message
 	// Record is the saved binding; zero for a conversation the CLI never saw.
 	Record Record
+	// Options are the model's per-turn options in the CLI's own values
+	// (model-options.js nativeOptions): option id → native value, nil where the
+	// Bot has no pick and the CLI's own setting applies.
+	Options map[string]any
 }
 
 // ContextState is how full a conversation's CLI context is, and how often the CLI
@@ -219,9 +223,22 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		lv.record = turn.Record
 		lv.record.Route = turn.Route
 	}
-	// A different model or preset reopens the native session (resumed) while no
-	// turn runs in it.
-	reopen := lv.session != nil && (lv.session.Dead() || lv.model != turn.Model || lv.preset != turn.Preset || lv.cwd != turn.Cwd)
+	// A different preset or folder reopens the native session (resumed) while no
+	// turn runs in it; a different model switches the live session where the CLI
+	// can (Claude Code set_model, Codex thread/settings/update), else reopens it.
+	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd)
+	var retune interface {
+		retune(context.Context, string) error
+	}
+	if !reopen && lv.session != nil && lv.model != turn.Model {
+		if native, ok := lv.session.native.(interface {
+			retune(context.Context, string) error
+		}); ok {
+			retune = native
+		} else {
+			reopen = true
+		}
+	}
 	lv.turn = turn.TurnID
 	t := turn
 	lv.current = &t
@@ -229,6 +246,16 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	lv.muted = false
 	lv.stopTimer(&lv.idle)
 	lv.mu.Unlock()
+	if retune != nil {
+		if err := retune.retune(ctx, turn.Model); err == nil {
+			lv.mu.Lock()
+			lv.model = turn.Model
+			lv.record.Model = turn.Model
+			lv.mu.Unlock()
+		} else {
+			reopen = true
+		}
+	}
 	if reopen {
 		r.dropSession(lv)
 	}
@@ -359,6 +386,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		end := turns.EndReason{Kind: turns.EndCompleted}
 		r.handle(lv, r.genOf(lv), Event{Type: EventDone, TurnID: turn.TurnID, Status: "completed", End: &end})
 		return nil
+	}
+	if o, ok := session.native.(interface{ setTurnOptions(map[string]any) }); ok {
+		o.setTurnOptions(turn.Options)
 	}
 	if err := session.Start(ctx, turn.TurnID, blocks, turn.Effort); err != nil {
 		r.rollback(lv)
@@ -984,4 +1014,18 @@ func (r *Runner) Shutdown(ctx context.Context, recover bool) {
 	for _, e := range engines {
 		_ = e.proto.close(ctx, false)
 	}
+}
+
+// drainBackground takes what the CLI said in its own turns so far, also while that
+// turn still runs: the turn that shows it streams the rest live.
+func (r *Runner) drainBackground(sessionID string) string {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return ""
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	text := lv.unshown
+	lv.unshown = ""
+	return text
 }
