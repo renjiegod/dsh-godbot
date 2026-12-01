@@ -314,6 +314,24 @@ func (e *Engine) Queue(ctx context.Context, sessionID string, target Target, m M
 	return e.appendTo(a, target, m)
 }
 
+// Prepend puts a message at the front of a list without waking anything
+// (inbox.prepend): a part switch puts back the input it could not hand on.
+func (e *Engine) Prepend(ctx context.Context, sessionID string, target Target, m Message) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	a, err := e.agentLocked(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	return e.prependTo(a, target, m)
+}
+
+// Send queues a message on a list and, with wake, wakes the session
+// (ReactLoopAgent.send): a part switch re-sends kept input this way.
+func (e *Engine) Send(ctx context.Context, sessionID string, m Message, target Target, wake bool) error {
+	return e.send(ctx, sessionID, m, target, wake)
+}
+
 // Remove takes a waiting message out of a session's inbox.
 func (e *Engine) Remove(ctx context.Context, sessionID, messageID string) (bool, error) {
 	e.mu.Lock()

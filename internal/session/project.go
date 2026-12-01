@@ -34,6 +34,45 @@ func ModelView(log []Event) ([]llm.Message, error) {
 	return messages, nil
 }
 
+// Node is one surface node: the event that holds it and the message it projects.
+// Visible is false for a node that projects no message (an empty system,
+// developer or assistant message).
+type Node struct {
+	Seq     int64
+	Type    string
+	Message llm.Message
+	Visible bool
+}
+
+// Surface lists the surface nodes in model-visible order, the order ModelView
+// projects them in, with the seq that holds each. The agent loop reads it to place
+// system prompt updates and to pick compaction regions. log must be a complete log
+// from seq 0.
+func Surface(log []Event) ([]Node, error) {
+	f, read, err := foldLog(log)
+	if err != nil {
+		return nil, err
+	}
+	nodes := make([]Node, 0, len(f.nodes))
+	for _, seq := range f.nodes {
+		event, _, _ := read(seq)
+		node := Node{Seq: seq, Type: event.Type}
+		if message, ok := f.projected[seq]; ok {
+			node.Message, node.Visible = message, true
+		} else {
+			message, err := deriveMessage(event)
+			if err != nil {
+				return nil, err
+			}
+			if message != nil {
+				node.Message, node.Visible = *message, true
+			}
+		}
+		nodes = append(nodes, node)
+	}
+	return nodes, nil
+}
+
 // Transcript returns the events people see: append-origin surface events and the
 // turn records around them, never a replacement copy, so a compaction checkpoint
 // does not take away conversation the user already saw (SEM-LOG-005, surface.ts

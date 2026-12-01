@@ -535,3 +535,38 @@ func (e *Engine) MarkSwitched(sessionID string) {
 		entry.switched = true
 	}
 }
+
+// SwitchedTurn is what a part switch takes of the turn it stops: the message the
+// turn answers, the requests that joined it, and whether a steer cut carried it
+// (parts.js switchBeforeStep).
+type SwitchedTurn struct {
+	Info    *Source
+	Joined  []Joined
+	Carried bool
+}
+
+// TakeOverTurn marks a session's running turn as switched, like MarkSwitched,
+// and returns what the switch carries of it to the next part.
+func (e *Engine) TakeOverTurn(sessionID string) SwitchedTurn {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry := e.liveOf(sessionID)
+	entry.switched = true
+	var out SwitchedTurn
+	if entry.info != nil {
+		info := *entry.info
+		out.Info = &info
+	}
+	out.Joined = slices.Clone(entry.joined)
+	out.Carried = entry.carried
+	return out
+}
+
+// Carried reports whether a session's running turn was carried through a steer
+// cut, so its first step is already the middle of a turn (parts.js takeOverStep).
+func (e *Engine) Carried(sessionID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry := e.live[sessionID]
+	return entry != nil && entry.carried
+}

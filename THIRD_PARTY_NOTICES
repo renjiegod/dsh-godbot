@@ -31,6 +31,10 @@ The following parts of Godbot incorporate and adapt that work:
   Godbot adapts protocol handling, request correlation, team tools and
   native turn outcomes. src/team/mentions.js originates in
   ds-bot/src/shared/mentions.js.
+- internal/agent/{prompt,steward,custodian,switch}.go port the Bot prompt,
+  the context steward, the parts (checkpoints, handoffs, New session) and the
+  conversation threads of src/host/team-runtime/core/{prompt,steward,parts,
+  threads}.js to the Go agent loop.
 - test/external/local-agents-*.test.js, protocol fixtures, Windows shims,
   recorded upstream samples and test/team-runtime/fake-ctx.js incorporate
   tests and samples from ds-bot/test/. Godbot's native qualification
@@ -88,6 +92,18 @@ DeepSeek Harness turn loop
 The standalone Go turn engine adapts the inbox, turn driver and cancellation of
 @deepseek-ai/dsh-agent-loop and the prompt admission, request de-duplication and
 queue updates of @deepseek-ai/dsh-api-session-controller, both 0.2.2-rc.5.
+Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
+DeepSeek Harness agent loop
+The standalone Go agent loop adapts the step, request admission and stream
+settlement of @deepseek-ai/dsh-agent-loop; the tool batch scheduling and
+cancellation results of @deepseek-ai/dsh-tools; the retry records of
+@deepseek-ai/dsh-llm-retry; the subagent tool, activation and settlement
+notices of @deepseek-ai/dsh-tool-subagent and @deepseek-ai/dsh-subagent; the
+region selection, transaction and summarizer of @deepseek-ai/dsh-compaction-basic;
+the system prompt projection of @deepseek-ai/dsh-agent-loop runtime-context and
+the harness identity of @deepseek-ai/dsh-system-prompt; and the file and image
+handle texts of @deepseek-ai/dsh-llm, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
 
 pi-ai

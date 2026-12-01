@@ -41,8 +41,10 @@ G2 要求 Go 宿主发给假模型的请求与 golden 在语义上一致。比�
 - 用户消息里这些块不参与比较：`[Bot team setup]` 问候、空交接包、定时变更提示，以及 dsh 的驱动提示——
   `<system-reminder>` 开头的“The following information describes your current session”与技能目录、“Time sampled while preparing turn”、
   “You are an AI agent powered by DeepSeek Harness.”。
-- **待定（P2.3）**：Go 自己装配的运行时提示若也放进用户消息，比对会失败。两种做法：Go 把这些内容放进 system 提示（比对时整体忽略）；
-  或沿用上面几种前缀。推荐前者，并在本文登记 Go 的做法。
+- **运行时提示（P2.3 已定）**：Go 把 dsh 原先放在用户消息里的运行时提示（工作目录、平台、日期）放进 system 提示的 `<runtime>` 段，
+  比对时随 system 消息整体忽略；Go 不发 “The following information describes your current session” 与 “Time sampled while preparing turn”
+  这两种用户消息。为了不让 system 提示每步都变（会打断供应商的前缀缓存），运行时事实只精确到日。dsh 的 harness 身份句
+  “You are an AI agent powered by DeepSeek Harness.” 也在 system 提示里（`internal/agent/prompt.go`）。
 - **文案必须照搬**：BOT-RESTART-RESUME 用续跑正文里的 “DeepSeek Harness restarted while you were working on this” 识别续跑请求
   （`core/resume.js:41-46`），补投头 “DeepSeek Harness restarted before it could reach you”（`core/delivery.js:31-32`）也进 golden。
   Go 版 MUST 逐字保留这些发给模型的固定文案，不随品牌改名。
