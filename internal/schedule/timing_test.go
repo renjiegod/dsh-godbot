@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -212,6 +213,10 @@ func TestRoutineTiming(t *testing.T) {
 	weekly, err := NormalizeRoutineTiming(map[string]any{"kind": "weekly", "time": "09:00", "timeZone": "Asia/Taipei", "weekdays": []any{float64(5), float64(1), float64(5)}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A plan's normalized schedule reads again as it is (create checks it twice).
+	if again, err := NormalizeRoutineTiming(weekly); err != nil || fmt.Sprint(again) != fmt.Sprint(weekly) {
+		t.Fatalf("renormalized: %v %v", again, err)
 	}
 	next, _ = NextRoutineTime(weekly, ms(t, "2026-12-01T00:00:00.000Z"), 0)
 	if FormatInstant(next) != "2026-12-04T01:00:00.000Z" {

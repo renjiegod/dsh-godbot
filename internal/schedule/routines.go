@@ -153,7 +153,7 @@ func NormalizeRoutineTiming(input map[string]any) (map[string]any, error) {
 	}
 	timing := map[string]any{"kind": kind, "time": clockText, "timeZone": zone}
 	if kind == "weekly" {
-		raw, _ := input["weekdays"].([]any)
+		raw := listOf(input["weekdays"]) // JSON numbers, or a schedule this package normalized
 		seen := map[int64]bool{}
 		var days []int64
 		for _, value := range raw {
