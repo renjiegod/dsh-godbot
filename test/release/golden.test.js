@@ -85,10 +85,16 @@ test('credential arguments and runtime-only model prompts stay out of public fix
     request: { endpoint: 'secret-set', payload: { name: 'FIXTURE', value: 'fixture password' } },
     rpc: { method: 'push.key', args: { key } },
     event: { role: 'system', content: [{ type: 'text', text: 'private driver prompt' }] },
+    pasted: { endpoint: 'local-agent-login-input', payload: { loginId: id, text: 'fixture otp' } },
+    typed: { endpoint: 'local-agent-login-term-write', payload: { loginId: id, data: 'otp\r' } },
+    challenge: { loginId: id, method: 'device', code: 'FIXTURE-CODE' },
   }])
   assert.deepEqual(row.request.payload, { name: 'FIXTURE', value: '<secret>' })
   assert.equal(row.rpc.args.key, '<secret>')
   assert.deepEqual(row.event.content, [{ type: 'text' }])
+  assert.equal(row.pasted.payload.text, '<secret>')
+  assert.deepEqual(row.typed.payload.data, { bytes: 4, submit: true })
+  assert.equal(row.challenge.code, '<secret>')
   const user = { type: 'text', text: 'user input' }
   const tool = { name: 'fixture_tool', description: 'private tool instructions' }
   const call = modelInput({ sessionId: 'fixture', body: { model: 'fixture', tools: [tool], messages: [

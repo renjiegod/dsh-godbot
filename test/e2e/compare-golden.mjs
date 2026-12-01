@@ -132,6 +132,7 @@ function wire(row) {
 function transactions(entries) {
   const issued = []
   const terminalWrites = new Map()
+  const loginWrites = new Map()
   const idempotentReads = []
   const polled = []
   const negative = []
@@ -158,6 +159,13 @@ function transactions(entries) {
       const terminal = terminalWrites.get(key) ?? { host: row.host, source: row.source, op: view.op, input: '' }
       terminal.input += data
       terminalWrites.set(key, terminal)
+    } else if (view.op.endsWith(' local-agent-login-term-write') && view.outcome.ok && view.result === true) {
+      const { loginId, data } = row.request.body.payload
+      const key = row.host + ':' + loginId
+      const login = loginWrites.get(key) ?? { host: row.host, source: row.source, op: view.op, bytes: 0, submit: false }
+      login.bytes += data.bytes
+      login.submit ||= data.submit
+      loginWrites.set(key, login)
     } else if (view.op.endsWith(' bot-open-part') && view.outcome.ok === true) idempotentReads.push(view)
     else issued.push(view)
     if (view.outcome.ok === false || view.outcome.error || view.outcome.exit > 0 ||
@@ -167,7 +175,7 @@ function transactions(entries) {
   for (const terminal of terminalWrites.values()) {
     issued.push(comparable({ ...terminal, input: terminal.input.split(/\r+/u).filter(Boolean) }))
   }
-  return { issued: order([...issued, ...distinct(idempotentReads)]), polled: order(distinct(polled)), negative: order(negative), updateSource: order(distinct(updateSource)) }
+  return { issued: order([...issued, ...distinct(idempotentReads), ...loginWrites.values()]), polled: order(distinct(polled)), negative: order(negative), updateSource: order(distinct(updateSource)) }
 }
 
 function sessionSequences(rows, coalesce = false) {
@@ -249,6 +257,7 @@ const timingDependentReplies = new Map([
   ['WORKSPACE-CAPABILITIES', /^(?:REMOTE-ANSWER-4|REVIEW-RECORDED)$/u],
   ['CONVERSATION-SCHEDULES', /^Fixture response\.$/u],
   ['BOT-CONVERSATION-REFERENCE', /^Fixture acknowledged\.$/u],
+  ['E8', /^archive-<id:\d+>$/u],
   ['UPDATE', /^Resumed (?:the selected work without repeating its tool|work from the background task)\.$/u],
 ])
 

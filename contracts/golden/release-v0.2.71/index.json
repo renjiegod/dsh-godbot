@@ -338,11 +338,12 @@
     {
       "id": "E8",
       "file": "E8.json.gz",
-      "sha256": "dcede74db4947e11e33c06571b494bd2304e53694e7d3788e80ee4a1ce1e408b",
+      "sha256": "5ac38785b19259aca79d7ff6d907f9212706f6fccdd1bcb88e24acd28c02f8e6",
       "observations": {
         "http": 13,
-        "sse": 26,
-        "model": 2
+        "sse": 25,
+        "model": 2,
+        "cli": 3
       }
     },
     {
@@ -414,11 +415,11 @@
     {
       "id": "LOCAL-SIGNIN",
       "file": "LOCAL-SIGNIN.json.gz",
-      "sha256": "9f05066597f241b1ccd10f2a6c9cc80005c9e40cfdc2b0732bab8bcd28efb14d",
+      "sha256": "980aa4bd9a1d77680796063dc25285f1e968ee51dfc5659d6cc726b4f0d6e836",
       "observations": {
         "http": 28,
-        "sse": 69,
-        "browser": 88,
+        "sse": 68,
+        "browser": 89,
         "model": 2
       }
     },

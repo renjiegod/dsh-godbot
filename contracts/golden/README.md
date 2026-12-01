@@ -4,7 +4,7 @@ The reference is the published Godbot 0.2.71 archive built from
 29dc3ddbf1635870fd5a426392dc11914bc5f73d. The 47 scenarios come from
 `test/e2e/suites.mjs`. The corpus index records the archive and browser identities,
 the local relay build, and the digest and observation counts of each case.
-The release baseline files contain 12,200 observations.
+The release baseline files contain 12,202 observations.
 
 `test/e2e/host.mjs` defines the driver boundary. The JS adapter owns the isolated
 DSH profile, artifact installation, fixture workspace, browser session and process
@@ -38,7 +38,9 @@ disconnect or a scheduled notification. The comparison accounts for those
 specific replies in UPDATE, WORK-BOARD-LIFECYCLE, WORKSPACE-CAPABILITIES,
 CONVERSATION-SCHEDULES and BOT-CONVERSATION-REFERENCE. The settings-only E13
 case can produce identical greeting events from different disposable agents. Each tape retains the observed replies and their
-transport order.
+transport order. E8 records backup, restore and rollback CLI receipts, and
+compares the archive result in the restored workspace. Login input is masked.
+The terminal capture retains byte counts, submission and outcome.
 
 Run the same archived candidate and previous package through both passes on an
 Apple silicon Mac with the locked Node, pnpm and DSH versions, Chromium, a locally

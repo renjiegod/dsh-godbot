@@ -68,6 +68,13 @@ export function createNormalizer() {
         if (value[field] !== undefined) value[field] = '<secret>'
       }
     }
+    if (key === 'payload' && parent.endpoint === 'local-agent-login-input' && typeof value.text === 'string') {
+      value = { ...value, text: '<secret>' }
+    }
+    if (key === 'payload' && parent.endpoint === 'local-agent-login-term-write' && typeof value.data === 'string') {
+      value = { ...value, data: { bytes: Buffer.byteLength(value.data), submit: /[\r\n]/u.test(value.data) } }
+    }
+    if (key === 'code' && typeof parent.loginId === 'string' && parent.method && typeof value === 'string') return '<secret>'
     if (key === 'key' && (parent.method === 'push.key' || parent.method === 'push-key' || typeof value === 'string' && value.length >= 43)) return '<secret>'
     if (key === 'message' && (typeof parent.code === 'string' || parent.type === 'api_error')) return undefined
     if (key === 'boot' || key === 'liveKey') return '<boot>'
@@ -100,7 +107,14 @@ export function createNormalizer() {
       const paths = [...roots].sort(([a], [b]) => b.length - a.length)
       roots.clear()
       for (const [path, label] of paths) roots.set(path, label)
-      const normalized = entries.map(entry => visit(entry, '', entry.host))
+      const normalized = entries.map(entry => {
+        const result = visit(entry, '', entry.host)
+        if (entry.request?.body?.endpoint === 'local-agent-login-term-read') {
+          const login = result.response?.body?.value
+          if (typeof login?.data === 'string') login.data = '<login-terminal-output>'
+        }
+        return result
+      })
       const pointers = new Map()
       for (const values of ranks.values()) {
         Array.from(values.values()).sort((a, b) => a.value - b.value).forEach((value, index) => pointers.set(value, index + 1))
