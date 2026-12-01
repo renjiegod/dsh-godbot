@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -82,11 +83,15 @@ func (s *Service) execution(v *readView, endpoint string, body object) Reply {
 	}
 
 	delegated := str(body["scope"]) == "delegated"
-	if id == "" || !validTurn || ws.ownerOf(sessionID) != id || !delegated && v.hiddenTurn(sessionID, turn) {
+	if id == "" || !validTurn || ws.ownerOf(sessionID) != id ||
+		(!delegated && v.hiddenTurn(sessionID, turn)) {
 		if endpoint == "chat-tool" {
 			return Failure("bot/refused", "Tool call unavailable")
 		}
 		return Failure("bot/refused", "Work process unavailable")
+	}
+	if delegated && !v.privateDelegation(id, sessionID, turn) {
+		return Failure("bot/refused", "Tool details unavailable")
 	}
 	return executionProjection(v, endpoint, sessionID, turn, body, delegated)
 }
@@ -94,7 +99,15 @@ func (s *Service) execution(v *readView, endpoint string, body object) Reply {
 func executionProjection(v *readView, endpoint, sessionID string, turn int64, body object, delegated bool) Reply {
 	events := v.jsonRowsOn(v.history, `SELECT data FROM execution_events WHERE part = ? AND turn = ? ORDER BY seq`, sessionID, turn)
 	if delegated {
-		events = delegatedEvents(v, sessionID, events)
+		events = slices.DeleteFunc(events, func(event object) bool {
+			name := str(event["name"])
+			for _, excluded := range []string{"ask_user", "request_secret", "show_view", "show_component", "group_relay", "message_bot"} {
+				if name == excluded || name == "mcp_godbot_"+excluded || strings.HasSuffix(name, "__"+excluded) {
+					return true
+				}
+			}
+			return str(event["type"]) != "tool"
+		})
 	}
 	if endpoint == "chat-tool" {
 		wanted := str(body["toolId"])
@@ -144,22 +157,50 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 	return Success(value)
 }
 
-func delegatedEvents(v *readView, owner string, events []object) []object {
-	result := []object{}
-	for _, evt := range events {
-		if str(evt["parentId"]) != "" || yes(evt["delegated"]) {
-			result = append(result, evt)
+func (v *readView) privateDelegation(botID, sessionID string, turn int64) bool {
+	if !v.hiddenTurn(sessionID, turn) || conversationID(v.workspace().entity("bots", botID), sessionID) == "" {
+		return false
+	}
+	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id=? AND type IN
+		('turn/start','turn/end','user/message','assistant/message','assistant/attempt') ORDER BY seq`, sessionID)
+	var current int64
+	var pending object
+	waiting := false
+	private := func(source object) bool {
+		return str(source["kind"]) == "bot" && str(source["role"]) == "request" && !yes(source["handoff"]) &&
+			str(source["roomId"]) == "" && str(source["senderRoomId"]) == "" && str(source["audience"]) != "user" &&
+			(strings.HasPrefix(str(source["exchangeId"]), "board-comment/") || str(source["senderSessionId"]) != "")
+	}
+	for _, event := range events {
+		data := obj(event["data"])
+		switch str(event["type"]) {
+		case "turn/start":
+			current = number(data["turn"])
+			waiting = pending == nil
+			if current == turn && private(pending) {
+				return true
+			}
+			pending = nil
+		case "turn/end":
+			current, pending, waiting = 0, nil, false
+		case "user/message":
+			source := obj(data["source"])
+			if !slices.Contains([]string{"user", "schedule", "bot", "bot-reply"}, str(source["kind"])) {
+				continue
+			}
+			if current == 0 {
+				pending = source
+			} else if waiting {
+				waiting = false
+				if current == turn && private(source) {
+					return true
+				}
+			}
+		case "assistant/message", "assistant/attempt":
+			waiting, pending = false, nil
 		}
 	}
-	// Archived delegated children are reachable only through their parent's
-	// persisted session edge. No client-supplied child ID enters the query.
-	children := v.rowMap(v.db, "SELECT id FROM sessions WHERE parent_id = ? AND referenced = 1 ORDER BY id", owner)
-	for _, row := range children {
-		id := str(row["id"])
-		result = append(result, v.jsonRowsOn(v.history,
-			"SELECT data FROM execution_events WHERE part = ? ORDER BY seq", id)...)
-	}
-	return result
+	return false
 }
 
 func toolDetail(event object) object {

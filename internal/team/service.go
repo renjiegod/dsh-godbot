@@ -20,6 +20,7 @@ type Config struct {
 	Now          func() time.Time
 	BrowserViews bool
 	External     ExternalReads
+	Changes      WorkspaceChanges
 }
 
 type Service struct {
@@ -127,10 +128,40 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		return earlier(v, body)
 	case "room-chat":
 		return roomChat(v, body)
+	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file":
+		return board(v, endpoint, body)
+	case "group-rows", "group-rows-many", "room-progress":
+		return groupRows(v, endpoint, body)
+	case "bot-deliveries":
+		return botDeliveries(v.workspace(), body)
+	case "exchange", "exchange-text":
+		return exchange(v, endpoint, body)
+	case "bot-goal-get":
+		return botGoal(v, body)
+	case "bot-skills":
+		return botSkills(v, str(body["botId"]))
+	case "memory-view":
+		return s.memory(v, body)
+	case "schedules":
+		return s.schedules(v)
+	case "usage", "usage-summary":
+		return s.usage(v, endpoint, body)
+	case "changes-check", "changes-summary", "changes-diff":
+		return s.changes(v, endpoint, body)
 	case "thinking":
 		return thinking(v, body)
 	case "chat-tool", "turn-process", "turn-restart", "background-output", "run-stats":
 		return s.execution(v, endpoint, body)
+	case "file-text":
+		return fileText(v, obj(body["file"]))
+	case "file-download":
+		return download(v, body)
+	case "image":
+		return imageRead(v, body)
+	case "markdown-image":
+		return markdownImage(v, body)
+	case "avatar-library":
+		return avatarLibrary(v, body)
 	case "avatar":
 		return avatar(v.workspace(), str(body["botId"]))
 	case "models":

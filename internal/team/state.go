@@ -128,7 +128,7 @@ func projectBots(v *readView, ws *workspace, avatarRefs, sessionOrder bool) []ob
 	var started map[string]int64
 	if sessionOrder {
 		started = map[string]int64{}
-		for _, row := range v.rowMap(v.db, "SELECT id, created_at FROM sessions WHERE referenced = 1") {
+		for _, row := range v.rowMap(v.db, "SELECT id, created_at FROM sessions") {
 			started[str(row["id"])] = number(row["created_at"])
 		}
 	}
