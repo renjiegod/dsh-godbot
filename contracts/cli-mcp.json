@@ -17,14 +17,27 @@
     "godbot workspace backup|restore|recover|rollback --home PATH [--file ARCHIVE --password-file FILE --map FROM=TO]"
   ],
   "exitCodes": {
-    "success": 0,
+    "help": 0,
+    "done": 0,
+    "failed": 1,
+    "stopped": 1,
+    "needs_input": 3,
+    "unknown": 5,
+    "timeout": 4,
+    "requestError": 2,
+    "unknownCommand": 2,
+    "missingToken": 2
+  },
+  "stateCodes": {
     "failed": 1,
     "stopped": 1,
     "needs_input": 3,
     "timeout": 4,
-    "unknown": 5,
-    "requestError": 2
+    "unknown": 5
   },
+  "exitAssignments": [
+    2
+  ],
   "env": [
     "GODBOT_TOKEN",
     "GODBOT_TOKEN_FILE",

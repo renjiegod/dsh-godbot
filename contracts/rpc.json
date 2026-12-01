@@ -10,20 +10,21 @@
       "source": "src/host/dsh-remote.js#createGodbotRemote",
       "access": "profile owner only (requireOwner)",
       "methods": [
-        "snapshot",
-        "slashCommands",
         "claudeReportSession",
         "claudeStats",
+        "dispatch",
         "machine",
         "machineHost",
-        "terminalStatus",
+        "slashCommands",
+        "snapshot",
+        "terminalClose",
         "terminalOpen",
         "terminalRead",
-        "terminalWrite",
         "terminalResize",
-        "terminalClose",
-        "dispatch"
-      ]
+        "terminalStatus",
+        "terminalWrite"
+      ],
+      "unregistered": []
     },
     {
       "name": "godbotTeam",
@@ -32,11 +33,34 @@
       "methods": [
         "godbotTeam/call",
         "godbotTeam/feed"
-      ]
+      ],
+      "unregistered": []
     }
   ],
   "dispatch": {
     "source": "src/host/plugin.js#dispatch → src/host/service.js#dispatch",
+    "exactRoutes": [
+      "budget.configure",
+      "budget.view",
+      "connector.tools",
+      "execution.history",
+      "local-provider-usage",
+      "provider-accounts",
+      "provider-usage",
+      "provider-usage-refresh",
+      "sandbox-bot-bind",
+      "sandbox-create",
+      "sandbox-manage",
+      "sandbox-settings",
+      "sandbox-settings-set",
+      "sandbox-setup",
+      "slash.run",
+      "team-workspace.management",
+      "terminal.history",
+      "workflow.list",
+      "workflow.run",
+      "workflow.save"
+    ],
     "prefixRoutes": [
       "automation.",
       "automation.routine.",
@@ -72,6 +96,7 @@
       "team-workspace.templatePreview",
       "workflow.list"
     ],
+    "readOnlyUnhandled": [],
     "actions": [
       {
         "name": "automation.fullReview",
@@ -81,16 +106,8 @@
         "readOnly": false
       },
       {
-        "name": "automation.github",
-        "sources": [
-          "src/host/automation-api.js"
-        ],
-        "readOnly": false
-      },
-      {
         "name": "automation.githubCreate",
         "sources": [
-          "src/host/automation-setup.js",
           "src/host/github-events.js"
         ],
         "readOnly": false
@@ -98,7 +115,6 @@
       {
         "name": "automation.githubPause",
         "sources": [
-          "src/host/automation-setup.js",
           "src/host/github-events.js"
         ],
         "readOnly": false
@@ -106,7 +122,6 @@
       {
         "name": "automation.githubPoll",
         "sources": [
-          "src/host/automation-setup.js",
           "src/host/github-events.js"
         ],
         "readOnly": false
@@ -121,25 +136,21 @@
       {
         "name": "automation.hook",
         "sources": [
-          "src/host/automation-api.js",
-          "src/host/automation-setup.js"
+          "src/host/automation-api.js"
         ],
         "readOnly": false
       },
       {
         "name": "automation.list",
         "sources": [
-          "src/host/automation-api.js",
-          "src/host/automation-setup.js",
-          "src/host/service.js"
+          "src/host/automation-api.js"
         ],
         "readOnly": true
       },
       {
         "name": "automation.pauseHook",
         "sources": [
-          "src/host/automation-api.js",
-          "src/host/automation-setup.js"
+          "src/host/automation-api.js"
         ],
         "readOnly": false
       },
@@ -153,7 +164,6 @@
       {
         "name": "automation.people.list",
         "sources": [
-          "src/host/service.js",
           "src/host/shared-workspace.js"
         ],
         "readOnly": true
@@ -182,58 +192,85 @@
       {
         "name": "automation.routine.create",
         "sources": [
-          "src/host/automation-setup.js"
+          "src/host/automation-setup.js",
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.delete",
+        "sources": [
+          "src/host/native-routines.js"
         ],
         "readOnly": false
       },
       {
         "name": "automation.routine.history",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/native-routines.js",
-          "src/host/service.js"
+          "src/host/native-routines.js"
         ],
         "readOnly": true
       },
       {
         "name": "automation.routine.list",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/native-routines.js",
-          "src/host/service.js"
+          "src/host/native-routines.js"
         ],
         "readOnly": true
       },
       {
+        "name": "automation.routine.pause",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.resume",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.run",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
+        "name": "automation.routine.update",
+        "sources": [
+          "src/host/native-routines.js"
+        ],
+        "readOnly": false
+      },
+      {
         "name": "automation.setup.change",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/team-runtime/core/schedules.js"
+          "src/host/automation-setup.js"
         ],
         "readOnly": false
       },
       {
         "name": "automation.setup.create",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/team-runtime/core/schedules.js"
+          "src/host/automation-setup.js"
         ],
         "readOnly": false
       },
       {
         "name": "automation.setup.history",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/service.js"
+          "src/host/automation-setup.js"
         ],
         "readOnly": true
       },
       {
         "name": "automation.setup.view",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/service.js",
-          "src/host/team-runtime/core/schedules.js"
+          "src/host/automation-setup.js"
         ],
         "readOnly": true
       },
@@ -465,8 +502,7 @@
       {
         "name": "provider-account-save",
         "sources": [
-          "src/host/provider-accounts.js",
-          "src/host/service.js"
+          "src/host/provider-accounts.js"
         ],
         "readOnly": false
       },
@@ -481,7 +517,6 @@
       {
         "name": "provider-usage",
         "sources": [
-          "src/host/local-provider-usage.js",
           "src/host/provider-usage.js",
           "src/host/service.js"
         ],
@@ -575,8 +610,7 @@
       {
         "name": "task.create",
         "sources": [
-          "src/host/bot-task-workspace.js",
-          "src/host/work-board.js"
+          "src/host/bot-task-workspace.js"
         ],
         "readOnly": false
       },
@@ -597,26 +631,21 @@
       {
         "name": "task.retry",
         "sources": [
-          "src/host/bot-task-workspace.js",
-          "src/host/work-board-runs.js",
-          "src/host/work-board.js"
+          "src/host/bot-task-workspace.js"
         ],
         "readOnly": false
       },
       {
         "name": "task.review",
         "sources": [
-          "src/host/bot-task-workspace.js",
-          "src/host/shared-workspace.js",
-          "src/host/work-board.js"
+          "src/host/bot-task-workspace.js"
         ],
         "readOnly": false
       },
       {
         "name": "task.transfer",
         "sources": [
-          "src/host/bot-task-workspace.js",
-          "src/host/work-board.js"
+          "src/host/bot-task-workspace.js"
         ],
         "readOnly": false
       },
@@ -630,7 +659,6 @@
       {
         "name": "team-workspace.inbox",
         "sources": [
-          "src/host/service.js",
           "src/host/team-workspace.js"
         ],
         "readOnly": true
@@ -646,14 +674,6 @@
       {
         "name": "team-workspace.routing",
         "sources": [
-          "src/host/team-workspace.js"
-        ],
-        "readOnly": false
-      },
-      {
-        "name": "team-workspace.schedule",
-        "sources": [
-          "src/host/automation-setup.js",
           "src/host/team-workspace.js"
         ],
         "readOnly": false
@@ -683,8 +703,6 @@
       {
         "name": "team-workspace.scheduleHistory",
         "sources": [
-          "src/host/automation-setup.js",
-          "src/host/service.js",
           "src/host/team-schedules.js"
         ],
         "readOnly": true
@@ -692,7 +710,6 @@
       {
         "name": "team-workspace.scheduleList",
         "sources": [
-          "src/host/service.js",
           "src/host/team-schedules.js"
         ],
         "readOnly": true
@@ -719,13 +736,6 @@
         "readOnly": false
       },
       {
-        "name": "team-workspace.template",
-        "sources": [
-          "src/host/team-workspace.js"
-        ],
-        "readOnly": false
-      },
-      {
         "name": "team-workspace.templateEnable",
         "sources": [
           "src/host/team-templates.js"
@@ -735,7 +745,6 @@
       {
         "name": "team-workspace.templateExport",
         "sources": [
-          "src/host/service.js",
           "src/host/team-templates.js"
         ],
         "readOnly": true
@@ -750,7 +759,6 @@
       {
         "name": "team-workspace.templatePlans",
         "sources": [
-          "src/host/service.js",
           "src/host/team-templates.js"
         ],
         "readOnly": true
@@ -758,7 +766,6 @@
       {
         "name": "team-workspace.templatePreview",
         "sources": [
-          "src/host/service.js",
           "src/host/team-templates.js"
         ],
         "readOnly": true
@@ -796,18 +803,19 @@
     ]
   },
   "machine": {
-    "source": "src/host/remote-computers.js#handle",
+    "source": "src/host/remote-computers.js",
     "actions": [
       "connect",
       "forget",
       "inspect",
       "leave",
       "list",
-      "pair"
+      "pair",
+      "rpc"
     ]
   },
   "machineHost": {
-    "source": "src/host/bundled-computer-host.js#handle",
+    "source": "src/host/bundled-computer-host.js",
     "actions": [
       "disable",
       "enable",

@@ -288,8 +288,8 @@
     "usage-summary"
   ],
   "linkRpcMethods": [
-    "PUSH_KEY_METHOD (src/link)",
-    "bot"
+    "bot",
+    "push.key"
   ],
   "phoneFile": "phone.json"
 }

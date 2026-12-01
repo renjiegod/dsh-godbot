@@ -1,9 +1,11 @@
 // Reads Godbot's public interfaces out of the JS host source, so the frozen
 // contract in contracts/ can be compared with what the code actually serves.
 // Everything here is static analysis: no module under src/ is imported or run.
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 // ---------------------------------------------------------------------------
@@ -15,7 +17,8 @@ export function createSource(root) {
     if (!cache.has(file)) {
       const path = join(root, file)
       if (!existsSync(path)) throw new Error(`contract source missing: ${file}`)
-      cache.set(file, ts.createSourceFile(file, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS))
+      const kind = file.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS
+      cache.set(file, ts.createSourceFile(file, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, kind))
     }
     return cache.get(file)
   }
@@ -124,6 +127,15 @@ export function literalValue(sf, node) {
   if (node.kind === ts.SyntaxKind.FalseKeyword) return false
   if (node.kind === ts.SyntaxKind.NullKeyword) return null
   if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) return -literalValue(sf, node.operand)
+  if (ts.isBinaryExpression(node)) {
+    const [a, b] = [literalValue(sf, node.left), literalValue(sf, node.right)]
+    switch (node.operatorToken.kind) {
+      case ts.SyntaxKind.AsteriskToken: return a * b
+      case ts.SyntaxKind.PlusToken: return a + b
+      case ts.SyntaxKind.MinusToken: return a - b
+      case ts.SyntaxKind.SlashToken: return a / b
+    }
+  }
   if (ts.isIdentifier(node)) return literalValue(sf, constInitializer(sf, node.text))
   if (ts.isArrayLiteralExpression(node)) return node.elements.map(element => literalValue(sf, element))
   if (ts.isObjectLiteralExpression(node)) {
@@ -351,68 +363,176 @@ function feedEvents(src) {
   }
 }
 
-// The `dispatch` action grammar: every family the plugin and service dispatchers
-// route (exact names and the prefixes in service.js#dispatch). Sub-dispatchers pass
-// actions on to further files (team-workspace.js → team-schedules.js, automation-api.js
-// → github-events.js, …), so every host file is scanned for names of these families.
-const DISPATCH_ACTION = new RegExp('^(?:' + [
-  '(?:terminal|execution)\\.history',
-  'team-workspace\\.[A-Za-z]+',
-  'local-provider-usage', 'provider-usage(?:-refresh)?', 'provider-accounts', 'provider-account-[a-z]+',
-  'sandbox-(?:settings|setup|create|manage|settings-set|bot-bind)',
-  'connector\\.tools', 'slash\\.run', 'budget\\.(?:view|configure)',
-  'governance\\.[a-z]+', 'components\\.[a-z]+', 'remote-agents\\.[a-z]+',
-  'automation\\.(?:setup|routine|people)\\.[a-z]+', 'automation\\.[A-Za-z]+',
-  'task\\.[a-z]+', 'workflow\\.(?:list|save|run)',
-  'browser\\.(?:teaching\\.)?[a-z]+',
-].join('|') + ')$')
-
 const hostFiles = src => filesUnder(join(src.root, 'src/host'), ['.js', '.mjs'])
   .map(path => relative(src.root, path))
   .filter(file => !file.endsWith('mobile-link.js') && !file.includes('/assets/'))
 
-function rpc(src) {
-  const dshRemote = src.parse(DSH_REMOTE)
-  const godbotMethods = []
-  walk(findFunction(dshRemote, 'createGodbotRemote'), (node) => {
-    if (ts.isMethodDeclaration(node) && nameOf(node) !== 'constructor') godbotMethods.push(nameOf(node))
-  })
-  const remote = src.parse(REMOTE)
-  const namespace = literalValue(remote, constInitializer(remote, 'RPC_NAMESPACE'))
-  const teamMethods = []
-  walk(remote, (node) => {
-    if (ts.isClassDeclaration(node) && nameOf(node) === 'TeamRemote') {
-      for (const member of node.members) if (ts.isMethodDeclaration(member) && ['call', 'feed'].includes(nameOf(member))) teamMethods.push(nameOf(member))
+// `action`, `req.action`, `request.action`, … — what a dispatcher branches on.
+const ACTION_SUBJECT = /^(?:[\w$]+\.)?action$/
+const isEquality = kind => kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.ExclamationEqualsEqualsToken
+
+// The action names a file branches on: `===`/`!==` comparisons, `case` labels of a
+// switch on the action, and `[…].includes(<action>)`. A local bound to
+// `<x>.action.slice('<prefix>'.length)` stands for the rest of the name, so its
+// comparisons count as `<prefix><literal>`. Strings anywhere else — labels, payloads
+// sent to another dispatcher, log text — are not actions.
+export function branchedActions(sf) {
+  const aliases = []
+  walk(sf, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return
+    const init = node.initializer
+    if (ts.isCallExpression(init) && ts.isPropertyAccessExpression(init.expression) && init.expression.name.text === 'slice'
+      && ACTION_SUBJECT.test(exprText(init.expression.expression)) && init.arguments[0]
+      && ts.isPropertyAccessExpression(init.arguments[0]) && init.arguments[0].name.text === 'length'
+      && ts.isStringLiteralLike(init.arguments[0].expression)) {
+      let scope = node.parent
+      while (scope && !ts.isFunctionLike(scope)) scope = scope.parent
+      aliases.push({ name: node.name.text, prefix: init.arguments[0].expression.text, scope })
     }
   })
+  // The prefix an expression's value lacks: '' for the action itself, the alias
+  // prefix for a sliced local, undefined for anything else.
+  const prefixOf = (expr) => {
+    if (ts.isIdentifier(expr)) {
+      for (let up = expr.parent; up; up = up.parent) {
+        const alias = aliases.find(entry => entry.scope === up && entry.name === expr.text)
+        if (alias) return alias.prefix
+      }
+    }
+    return ACTION_SUBJECT.test(exprText(expr)) ? '' : undefined
+  }
+  const out = []
+  walk(sf, (node) => {
+    if (ts.isBinaryExpression(node) && isEquality(node.operatorToken.kind)) {
+      for (const [subject, value] of [[node.left, node.right], [node.right, node.left]]) {
+        const prefix = ts.isStringLiteralLike(value) ? prefixOf(subject) : undefined
+        if (prefix !== undefined) out.push(prefix + value.text)
+      }
+    } else if (ts.isSwitchStatement(node)) {
+      const prefix = prefixOf(node.expression)
+      if (prefix !== undefined) {
+        for (const clause of node.caseBlock.clauses) if (ts.isCaseClause(clause) && ts.isStringLiteralLike(clause.expression)) out.push(prefix + clause.expression.text)
+      }
+    } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'includes'
+      && ts.isArrayLiteralExpression(node.expression.expression) && node.arguments[0]) {
+      const prefix = prefixOf(node.arguments[0])
+      if (prefix !== undefined) for (const element of node.expression.expression.elements) if (ts.isStringLiteralLike(element)) out.push(prefix + element.text)
+    }
+  })
+  return out
+}
+
+// Methods a hand-applied `Remote` decorator registers: `decorate(Class, 'name', …)`
+// calls, or a `for (const name of [...])` loop that calls `Remote(Class.prototype[name], …)`.
+// Each must exist on the class; a method that is defined but not registered is not exposed.
+function registeredMethods(scope, className) {
+  const registered = []
+  walk(scope, (node) => {
+    if (ts.isCallExpression(node) && exprText(node.expression) === 'decorate' && node.arguments[0]?.getText() === className
+      && ts.isStringLiteralLike(node.arguments[1])) registered.push(node.arguments[1].text)
+    if (ts.isForOfStatement(node) && ts.isArrayLiteralExpression(node.expression)
+      && node.statement.getText().includes(`Remote(${className}.prototype[`)) {
+      for (const element of node.expression.elements) if (ts.isStringLiteralLike(element)) registered.push(element.text)
+    }
+  })
+  const defined = []
+  walk(scope, (node) => {
+    if (ts.isClassLike(node) && nameOf(node) === className) {
+      for (const member of node.members) if (ts.isMethodDeclaration(member) && nameOf(member) !== 'constructor') defined.push(nameOf(member))
+    }
+  })
+  const missing = registered.filter(name => !defined.includes(name))
+  if (missing.length) throw new Error(`${className} registers methods it does not define: ${missing.join(', ')}`)
+  return { registered, unregistered: defined.filter(name => !registered.includes(name)) }
+}
+
+function rpc(src) {
+  const dshRemote = src.parse(DSH_REMOTE)
+  const godbot = registeredMethods(findFunction(dshRemote, 'createGodbotRemote'), 'GodbotRemote')
+  const remote = src.parse(REMOTE)
+  const namespace = literalValue(remote, constInitializer(remote, 'RPC_NAMESPACE'))
+  const team = registeredMethods(findFunction(remote, 'createRemoteService'), 'TeamRemote')
+
+  // The routes: what the plugin and service dispatchers match exactly or by prefix.
   const plugin = src.parse(PLUGIN)
   const service = src.parse(SERVICE)
+  const pluginDispatch = findFunction(plugin, 'dispatch')
+  const dispatch = findFunction(service, 'dispatch')
+  const exact = new Set([...comparedLiterals(pluginDispatch, ['request.action']), ...comparedLiterals(dispatch, ['action'])])
+  const prefixes = sorted([...startsWithPrefixes(pluginDispatch, ['request.action']), ...startsWithPrefixes(dispatch, ['action'])])
+  const routed = name => exact.has(name) || prefixes.some(prefix => name.startsWith(prefix) && name.length > prefix.length)
+  // The actions: names some host file branches on that a route reaches.
   const actions = new Map()
   for (const file of hostFiles(src)) {
-    for (const name of literalsMatching(src.parse(file), DISPATCH_ACTION)) actions.set(name, sorted([...(actions.get(name) ?? []), file]))
+    for (const name of branchedActions(src.parse(file))) {
+      if (routed(name) && !prefixes.includes(name)) actions.set(name, sorted([...(actions.get(name) ?? []), file]))
+    }
   }
-  const dispatch = findFunction(service, 'dispatch')
-  const pluginDispatch = findFunction(plugin, 'dispatch')
   const readActions = readSet(service, 'readActions')
   return {
     namespaces: [
-      { name: 'godbot', source: `${DSH_REMOTE}#createGodbotRemote`, access: 'profile owner only (requireOwner)', methods: godbotMethods },
-      { name: namespace, source: `${REMOTE}#TeamRemote`, access: 'any gateway peer; profileOwner decides owner-only endpoints', methods: teamMethods.map(method => `${namespace}/${method}`) },
+      { name: 'godbot', source: `${DSH_REMOTE}#createGodbotRemote`, access: 'profile owner only (requireOwner)', methods: sorted(godbot.registered), unregistered: godbot.unregistered },
+      { name: namespace, source: `${REMOTE}#TeamRemote`, access: 'any gateway peer; profileOwner decides owner-only endpoints', methods: sorted(team.registered.map(method => `${namespace}/${method}`)), unregistered: team.unregistered },
     ],
     dispatch: {
       source: `${PLUGIN}#dispatch → ${SERVICE}#dispatch`,
-      prefixRoutes: sorted([...startsWithPrefixes(pluginDispatch, ['request.action']), ...startsWithPrefixes(dispatch, ['action'])]),
+      exactRoutes: sorted([...exact]),
+      prefixRoutes: prefixes,
       readOnlyAllowed: sorted(readActions),
+      readOnlyUnhandled: sorted(readActions.filter(name => !actions.has(name))),
       actions: [...actions].map(([name, sources]) => ({ name, sources, readOnly: readActions.includes(name) })).sort((a, b) => a.name.localeCompare(b.name)),
     },
     machine: {
-      source: 'src/host/remote-computers.js#handle',
-      actions: sorted(comparedLiterals(src.parse('src/host/remote-computers.js'), ['action', 'request.action', 'req.action'])),
+      source: 'src/host/remote-computers.js',
+      actions: sorted(branchedActions(src.parse('src/host/remote-computers.js'))),
     },
     machineHost: {
-      source: 'src/host/bundled-computer-host.js#handle',
-      actions: sorted(comparedLiterals(src.parse('src/host/bundled-computer-host.js'), ['action', 'request.action', 'req.action'])),
+      source: 'src/host/bundled-computer-host.js',
+      actions: sorted(branchedActions(src.parse('src/host/bundled-computer-host.js'))),
     },
+  }
+}
+
+// The phone link: wire names and limits from src/link (the one source the host
+// bundle, the App copy and the relay tests are built from), and a fingerprint of
+// each module, since the Go host must stay byte-compatible with all of it.
+const LINK_DIR = 'src/link'
+function linkFiles(src) {
+  return readdirSync(join(src.root, LINK_DIR)).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts')).sort().map(file => `${LINK_DIR}/${file}`)
+}
+
+export function linkExports(src) {
+  const constants = {}
+  for (const file of linkFiles(src)) {
+    const sf = src.parse(file)
+    for (const statement of sf.statements) {
+      if (!ts.isVariableStatement(statement) || !statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) continue
+      for (const declaration of statement.declarationList.declarations) {
+        if (!declaration.initializer || !ts.isIdentifier(declaration.name)) continue
+        try { constants[declaration.name.text] = literalValue(sf, declaration.initializer) } catch { /* not a literal: covered by the fingerprint */ }
+      }
+    }
+  }
+  return constants
+}
+
+function link(src) {
+  const constants = linkExports(src)
+  const errorCodes = []
+  const controlSent = []
+  for (const file of linkFiles(src)) {
+    const sf = src.parse(file)
+    walk(sf, (node) => {
+      if (ts.isPropertyAssignment(node) && nameOf(node) === 'code' && ts.isStringLiteralLike(node.initializer) && /^[A-Z][A-Z_]+$/.test(node.initializer.text)) errorCodes.push(node.initializer.text)
+      if (ts.isCallExpression(node) && /(^|\.)sendControl$/.test(exprText(node.expression)) && ts.isStringLiteralLike(node.arguments[0])) controlSent.push(node.arguments[0].text)
+    })
+  }
+  return {
+    source: LINK_DIR,
+    constants,
+    controlFramesSent: sorted(controlSent),
+    errorCodes: sorted(errorCodes),
+    fingerprints: Object.fromEntries(linkFiles(src).map(file => [file, fingerprint(src.parse(file))])),
   }
 }
 
@@ -424,7 +544,17 @@ function mobileApi(src, scans) {
   const conditional = literalsMatching(hello, /^rpc$/)
   const phone = src.parse(PHONE)
   const phoneHandle = findFunction(phone, 'handle')
-  const methods = comparedLiterals(phoneHandle, ['method'])
+  // `method === 'bot'` or `method === PUSH_KEY_METHOD`, the constant read from src/link.
+  const wire = linkExports(src)
+  const methods = []
+  walk(phoneHandle, (node) => {
+    if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken || exprText(node.left) !== 'method') return
+    if (ts.isStringLiteralLike(node.right)) methods.push(node.right.text)
+    else if (ts.isIdentifier(node.right)) {
+      if (typeof wire[node.right.text] !== 'string') throw new Error(`phone link method ${node.right.text} is not a string constant in src/link`)
+      methods.push(wire[node.right.text])
+    }
+  })
   return {
     apiVersion: literalValue(mobile, constInitializer(mobile, 'API_VERSION')),
     apiMin: literalValue(mobile, constInitializer(mobile, 'API_MIN')),
@@ -438,7 +568,7 @@ function mobileApi(src, scans) {
     pushKinds: literalValue(phone, constInitializer(phone, 'PUSH_KINDS').arguments[0]),
     helloFields: returnedKeys(hello),
     mobileEndpoints: sorted(switchCases(findFunction(mobile, 'mobileEndpoint'), ['endpoint'])),
-    linkRpcMethods: sorted([...methods, 'PUSH_KEY_METHOD (src/link)']),
+    linkRpcMethods: sorted(methods),
     phoneFile: literalValue(phone, constInitializer(phone, 'FILE')),
   }
 }
@@ -447,7 +577,16 @@ function cliMcp(src) {
   const cli = src.parse(CLI)
   const help = literalValue(cli, constInitializer(cli, 'help'))
   const commands = help.split('\n').filter(line => line.startsWith('godbot ')).map(line => line.trim())
-  const exitCodes = { success: 0, ...literalValue(cli, constInitializer(cli, 'codes')), requestError: 2 }
+  // Exit statuses as the CLI really produces them (scripts/contracts/cli-probe.mjs runs
+  // it against a fake automation API), beside the source's own map and literals.
+  const probe = spawnSync(process.execPath, [fileURLToPath(new URL('./cli-probe.mjs', import.meta.url)), join(src.root, CLI)], { encoding: 'utf8', timeout: 120_000 })
+  if (probe.status !== 0) throw new Error(`CLI exit probe failed: ${probe.stderr || probe.error?.message || probe.status}`)
+  const exitCodes = JSON.parse(probe.stdout)
+  const exitAssignments = []
+  walk(cli, (node) => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && exprText(node.left) === 'process.exitCode'
+      && ts.isNumericLiteral(node.right)) exitAssignments.push(Number(node.right.text))
+  })
   const definitions = literalValue(cli, constInitializer(cli, 'definitions'))
   const serve = findFunction(cli, 'serveMcp')
   const mcpMethods = comparedLiterals(serve, ['msg.method'])
@@ -460,6 +599,8 @@ function cliMcp(src) {
     source: CLI,
     commands,
     exitCodes,
+    stateCodes: literalValue(cli, constInitializer(cli, 'codes')),
+    exitAssignments: sorted(exitAssignments),
     env,
     mcp: {
       protocolVersion,
@@ -527,7 +668,7 @@ function updateSource(src) {
 
 // ---------------------------------------------------------------------------
 
-export const AREAS = ['team-channel', 'feed-events', 'rpc', 'mobile-api', 'cli-mcp', 'automation-http', 'update-source']
+export const AREAS = ['team-channel', 'feed-events', 'rpc', 'mobile-api', 'link', 'cli-mcp', 'automation-http', 'update-source']
 
 export function extract(root, { app } = {}) {
   const src = createSource(root)
@@ -543,6 +684,7 @@ export function extract(root, { app } = {}) {
     'feed-events': feedEvents(src),
     rpc: rpc(src),
     'mobile-api': mobileApi(src, scans),
+    link: link(src),
     'cli-mcp': cliMcp(src),
     'automation-http': automationHttp(src),
     'update-source': updateSource(src),
