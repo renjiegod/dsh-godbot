@@ -10,6 +10,7 @@ import { all, androidCases, connectorCases, live, release, longestFirst, needsRe
 import { buildGoHost, goHostDriver } from '../test/e2e/go-host.mjs'
 import { goCases as g2Cases, goSuite } from '../test/e2e/go-g2.mjs'
 import { g3Cases, g3Suite } from '../test/e2e/go-g3.mjs'
+import { p45Cases } from '../test/e2e/go-p45.mjs'
 
 import { compareGolden, compareModelRequests } from '../test/e2e/compare-golden.mjs'
 import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
@@ -37,8 +38,8 @@ const { values } = parseArgs({ options: {
   jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
 } })
 // The G2 suite runs its cases' G2 parts; a G3 run, or a single case, runs a case's
-// frozen file where G3 lists it (test/e2e/go-g3.mjs).
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...g3Cases }
+// frozen file where G3 or P4.5 lists it (test/e2e/go-g3.mjs, test/e2e/go-p45.mjs).
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...g3Cases, ...p45Cases }
 if (values.help) {
   console.log(usage)
 } else {

@@ -46,7 +46,8 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	hc := host.Config{
 		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},
 		Keys: host.VaultKeys{Home: home, Vault: vault}, UserHome: userHome,
-		WorkDir: filepath.Join(cfg.home, "workspace"),
+		WorkDir:   filepath.Join(cfg.home, "workspace"),
+		MCPBridge: bridgeCommand(),
 		// Bots' shell commands run in the OS sandbox when one is usable
 		// (sandbox-exec or bwrap), as dsh-bash-sandbox ran them.
 		Sandbox: tools.DetectRunner(),
@@ -106,3 +107,13 @@ func (t turnDiagnostics) Note(entry turns.Diagnostic) {
 }
 
 func (t turnDiagnostics) Clean(text string) string { return t.d.Clean(text) }
+
+// bridgeCommand starts this program as the stdio MCP bridge of an ACP agent
+// (godbot mcp --bridge); none when the program cannot find itself.
+func bridgeCommand() []string {
+	self, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	return []string{self, "mcp", "--bridge"}
+}

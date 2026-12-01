@@ -143,6 +143,13 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 still runs the G2 parts; --suite g3, or a single --case, runs the frozen files of E1, AGENT-MODEL-OPTIONS, LOCAL-SIGNIN, BOT-RESTART-RESUME, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP, Bots on the fake local agent CLIs; L-CLAUDE and L-CODEX can run there by --case and stay out of the suite.",
       "dataFormat": "None; no stored data or golden traces change.",
       "goTask": "Gate G3 (P3 host wiring): CLI Bots as turn executors on the writable Go host; AGENT-MODEL-OPTIONS, LOCAL-SIGNIN and BOT-RESTART-RESUME pass unchanged, and the cases that need P4 (MCP connectors, message_bot) report the line they stop at."
+    },
+    {
+      "delta": "6d77e9702f112c151ea286f388bd18df3e583a62654c9f402d534ac23c503d25",
+      "contract": "No frozen case, endpoint, golden or CLI contract changes. The e2e runner accepts the P4.5 case ids on --host go (test/e2e/go-p45.mjs); the Go host driver puts a launcher of the Go build's godbot command where the JS install kept bin/godbot.mjs.",
+      "behavior": "JS runs are unchanged. On --host go, a single --case runs the frozen files of E4, E4-FULL, E5, E6, E8, E10, E11, E17 and WORKSPACE-CAPABILITIES (--suite g2 still runs the G2 parts of E4, E5 and WORKSPACE-CAPABILITIES), and E8-WORKSPACE runs E8 without its task assignment (test/e2e/go/E8.mjs). The frozen cases' ci.cli, ci.mcp and workspace calls run the Go command.",
+      "dataFormat": "None; no stored data or golden traces change. The Go workspace backup writes the JS dsh-godbot-workspace/v2 bundle.",
+      "goTask": "P4.5 command line and backup: godbot run/wait/inspect/export/mcp match bin/godbot.mjs, godbot mcp --bridge is the ACP stdio MCP bridge, godbot workspace backup/restore/recover/rollback reads and writes v2 bundles (docs/go-rewrite/commands.md)."
     }
   ]
 }

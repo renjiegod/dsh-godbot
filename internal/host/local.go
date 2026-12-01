@@ -90,7 +90,8 @@ func newLocalAgents(r *Runtime) *localAgents {
 				r.liveChanged()
 			}
 		},
-		NewID: r.cfg.NewID,
+		NewID:  r.cfg.NewID,
+		Bridge: r.cfg.MCPBridge,
 	})
 	return l
 }

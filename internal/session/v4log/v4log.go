@@ -101,6 +101,15 @@ func ReadFile(path string) (*Log, error) {
 	return log, nil
 }
 
+// Decode reads a log held in memory; name says which form it is
+// (session.v4.jsonl.zstd or session.v4.jsonl).
+func Decode(name string, data []byte) (*Log, error) {
+	if strings.HasSuffix(name, ".zstd") {
+		return decodeZstd(data)
+	}
+	return decodePlain(data)
+}
+
 // frame is a structurally complete Zstandard frame [start, end).
 type frame struct{ start, end int }
 

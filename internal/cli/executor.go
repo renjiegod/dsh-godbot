@@ -75,6 +75,10 @@ type ExecutorConfig struct {
 	// Ended is called after a turn the CLI ran ended (the context check).
 	Ended func(sessionID string)
 	NewID func() string
+	// Bridge starts the stdio MCP bridge (`godbot mcp --bridge`) for an ACP agent
+	// that cannot reach the team server over Streamable HTTP; empty leaves such an
+	// agent without team tools.
+	Bridge []string
 }
 
 // Executor runs the turns of Bots routed to a local agent CLI (plan decision 4):
@@ -291,7 +295,7 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.turns[sessionID] = lt
 	x.mu.Unlock()
 	t := Turn{SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
-		Account: b.Account, Instructions: b.Instructions, MCP: server.MCP(), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
+		Account: b.Account, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
 	if err := x.runner.Start(ctx, t); err != nil {
 		x.drop(lt)
 		if errors.Is(err, ErrBusy) {
@@ -514,6 +518,14 @@ func (x *Executor) server(sessionID string) (*TeamServer, error) {
 	}
 	x.servers[sessionID] = s
 	return s, nil
+}
+
+// mcpOf is how a CLI session reaches its team server: over HTTP, or through the
+// stdio bridge.
+func (x *Executor) mcpOf(server *TeamServer) *MCP {
+	m := server.MCP()
+	m.StdioCommand = x.cfg.Bridge
+	return m
 }
 
 func (x *Executor) teamTools(sessionID string) []llm.ToolSchema {
@@ -751,7 +763,7 @@ func (s *turnStream) read(it item) {
 				Preset: binding.Preset, Cwd: binding.Cwd, Account: binding.Account, Instructions: binding.Instructions,
 				Messages: conversationOf(messages), Record: binding.Record, Options: binding.Options}
 			if server, err := x.server(lt.sessionID); err == nil {
-				next.MCP = server.MCP()
+				next.MCP = x.mcpOf(server)
 			}
 			lt.mu.Lock()
 			lt.id = next.TurnID

@@ -185,4 +185,5 @@ GODBOT_SMOKE_ANTHROPIC_KEY=… go test -run TestRealProviderSmoke/anthropic -v .
 node scripts/e2e.mjs --host go --suite g2 --jobs 4 --replay-golden contracts/golden/release-v0.2.71
 node scripts/e2e.mjs --host go --case BOT-RESTART-RESUME --replay-golden contracts/golden/release-v0.2.71
 node scripts/e2e.mjs --host go --suite g2 --go-frozen     # 原样跑冻结文件，看每条在 Go 上停在哪里
+# 单独 --case 时，G3 与 P4.5 登记的用例（E4、E5、WORKSPACE-CAPABILITIES 等）跑冻结文件，见 g3-e2e-map.md、commands.md
 ```

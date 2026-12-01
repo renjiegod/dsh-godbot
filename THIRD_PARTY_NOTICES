@@ -43,7 +43,8 @@ The following parts of Godbot incorporate and adapt that work:
 - internal/cli/ (the standalone Go host's local agent drivers) ports that
   protocol handling, the Claude Code turn attribution and task book, the
   agent definitions and the local agent adapter's replay, so it remains an
-  adaptation of ds-bot/src/host/local-agents/.
+  adaptation of ds-bot/src/host/local-agents/. internal/cli/bridge.go ports
+  the stdio MCP bridge of src/drivers/external/mcp-stdio.js.
 - test/external/local-agents-*.test.js, protocol fixtures, Windows shims,
   recorded upstream samples and test/team-runtime/fake-ctx.js incorporate
   tests and samples from ds-bot/test/. Godbot's native qualification

@@ -130,8 +130,11 @@ CLI 回合的一段：CLI 的文字和思考经 `agent.Executor.ExternalStep` �
 
 ## 10. 还没做
 
+ACP 的 stdio MCP 桥已做（P4.5）：`bridge.go` 是 `godbot mcp --bridge`，宿主经 `ExecutorConfig.Bridge` 填进 `MCP.StdioCommand`，见 [commands.md](commands.md)。
+
+
 - 用真实 CLI 跑 L-CLAUDE、L-CODEX（需要本机已登录的 Claude Code 与 Codex，由用户运行；两者还依赖 P4 的 MCP 连接器）。
-- ACP 的 stdio MCP 桥（`MCP.StdioCommand` 已留口，需要 `godbot mcp` 子命令）、Codex 只读工作区的 MCP 隔离校验、接管原生会话
+- Codex 只读工作区的 MCP 隔离校验、接管原生会话
   （终端与对话切换）、Codex `/review` 与 `/compact` 命令。
 - Claude Code 与 ACP 的模型目录（只问 Codex 的 `model/list`；其他 CLI 只列“CLI default”和 Bot 正在用的模型）。
 

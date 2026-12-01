@@ -49,11 +49,14 @@ node scripts/e2e.mjs --host go --suite g3 --jobs 4
 
 ## 4. 还没做
 
+ACP 的 stdio MCP 桥（`godbot mcp --bridge`）已在 P4.5 接上，见 [commands.md](commands.md) §2。
+
+
 - 真实 CLI 冒烟 L-CLAUDE、L-CODEX（需要本机已登录的 Claude Code 与 Codex，由用户运行）：
   `node scripts/e2e.mjs --case L-CLAUDE` 与 `node scripts/e2e.mjs --case L-CODEX`（JS 宿主的 live 用例）；Go 宿主上用
   `go test -race -run 'TestExecutor|TestG3' ./internal/cli ./internal/app` 加真实 CLI 尚无入口。
 - P4：`message_bot` 与持久收件箱、`exchange`、`bot-deliveries`、`work.delegated`、MCP 连接器（`connector-add`、`connector.tools`）。
-- ACP 的 stdio MCP 桥（`godbot mcp`）、接管原生会话（终端与对话切换）、Codex `/review` 与 `/compact` 命令、自定义 Agent 的增删改、
+- 接管原生会话（终端与对话切换）、Codex `/review` 与 `/compact` 命令、自定义 Agent 的增删改、
   `local-agent-usage`、沙箱账号（P6）。
 - 记忆以运行时上下文送给 CLI（JS 在记忆变化时随下一条输入附上）尚未做：CLI 读的指令只有 Bot 身份与本机 Agent 段。
 - 上下文过检查线后 CLI 部分的换段决策（steward 对 CLI 部分的判定）未移植：CLI 自己压缩。

@@ -58,6 +58,10 @@ type Config struct {
 	WorkDir string
 	// UserHome is the user's home folder, hidden in diagnostics.
 	UserHome string
+	// MCPBridge is the command that starts the stdio MCP bridge (`godbot mcp
+	// --bridge`), through which an ACP agent without Streamable HTTP MCP reaches
+	// its team tools; empty leaves such an agent without them.
+	MCPBridge []string
 
 	Now   func() time.Time
 	NewID func() string
