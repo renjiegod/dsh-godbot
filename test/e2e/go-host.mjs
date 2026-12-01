@@ -34,6 +34,12 @@ import { workspaceHome } from '../../src/host/workspace-home.js'
 //   driver keeps that file as a view of the row while the host runs, and a file a
 //   case wrote while the host was stopped goes into the row before the next start.
 //
+// - <home>/profiles/web/node_modules/dsh-godbot/bin/godbot.mjs: the frozen cases run
+//   the installed `godbot` command from the JS install (automation-client.mjs, E8).
+//   install() puts a launcher there that runs the Go build's own command with the
+//   same arguments, stdin, output and exit code; `workspace … --home <home>` names
+//   the Go home, which this driver keeps where JS kept the team directory.
+//
 // The Go host has no dsh plugins. A case's dsh patch (host.patch) that installs
 // the ticket approval policy (tickets.mjs installTicketPolicy,
 // fixtures/ticket-policy.mjs) becomes the same rules in the GODBOT_TEST
@@ -187,6 +193,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       if (child) throw new Error('Stop Host before replacing its binary')
       if (artifact?.kind !== 'go') throw new EnvironmentError('The Go host driver runs a Go host build (scripts/e2e.mjs --host go)')
       host.artifact = artifact
+      await installCommand(home, godbotHome, artifact.path)
       note('installed', { binary: artifact.sha256, expectedBuild: artifact.buildId, via: 'go-build' })
     },
     async start() {
@@ -307,5 +314,24 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
 }
 
 const basenameOf = path => path.split(/[\\/]/u).at(-1)
+
+// installCommand writes the launcher of the Go build's command at the path the
+// frozen cases run the installed JS command from.
+async function installCommand(home, godbotHome, binary) {
+  const dir = join(home, 'profiles', 'web', 'node_modules', 'dsh-godbot', 'bin')
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  await writeFile(join(dir, 'godbot.mjs'), `#!/usr/bin/env node
+// The Go host's godbot command, launched where the JS install kept bin/godbot.mjs
+// (written by test/e2e/go-host.mjs).
+import { spawnSync } from 'node:child_process'
+const args = process.argv.slice(2)
+if (args[0] === 'workspace') {
+  for (let i = 1; i + 1 < args.length; i++) if (args[i] === '--home' && args[i + 1] === ${JSON.stringify(home)}) args[i + 1] = ${JSON.stringify(godbotHome)}
+}
+const result = spawnSync(${JSON.stringify(binary)}, args, { stdio: 'inherit' })
+if (result.error) throw result.error
+process.exitCode = result.status ?? 1
+`, { mode: 0o700 })
+}
 
 export const goHostDriver = { createHost: createGoHost }

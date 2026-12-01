@@ -13,15 +13,23 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/migrate"
+	"github.com/renjiegod/godbot/internal/runs"
 	"github.com/renjiegod/godbot/internal/team"
 )
+
+// hostCommands are the help lines of the host's own commands, after the
+// automation and workspace commands of bin/godbot.mjs.
+const hostCommands = `godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
+godbot migrate discover|snapshot|import|verify|check
+godbot --version`
 
 // Run returns the exit code for a Godbot command.
 func Run(args []string, version string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
-		fmt.Fprintln(stdout, "Usage: godbot <serve|migrate|--version>")
+		fmt.Fprintln(stdout, runs.Help(hostCommands))
 		return 0
 	}
 	if args[0] == "migrate" {
@@ -30,6 +38,15 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Fprintln(stdout, "godbot", version)
 		return 0
+	}
+	if args[0] == "mcp" && len(args) > 1 && args[1] == "--bridge" {
+		// The stdio MCP bridge an ACP agent starts for its team tools.
+		return cli.BridgeMain(args[2:], os.Getenv, os.Stdin, stdout)
+	}
+	if args[0] != "serve" {
+		// The commands bin/godbot.mjs had keep its flags, JSON output and exit codes;
+		// an unknown command fails there as it did.
+		return runs.Main(args, runs.Env{Stdout: stdout, Stderr: stderr, Workspace: migrate.WorkspaceCommand, HelpExtra: hostCommands})
 	}
 
 	// Avoid logging arguments: future commands can carry private inputs.
@@ -51,7 +68,6 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	logger.Error("invalid command", "error", "Run godbot --help for usage.")
 	return 2
 }
 

@@ -68,6 +68,10 @@ type Config struct {
 	// ConnectorHTTP sends the connectors' requests (MCP servers, OAuth); nil
 	// uses connectors.NewHTTPClient (tests reach loopback fakes).
 	ConnectorHTTP *http.Client
+	// MCPBridge is the command that starts the stdio MCP bridge (`godbot mcp
+	// --bridge`), through which an ACP agent without Streamable HTTP MCP reaches
+	// its team tools; empty leaves such an agent without them.
+	MCPBridge []string
 
 	Now   func() time.Time
 	NewID func() string
