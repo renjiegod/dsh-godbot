@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows } from '../../../src/client/team-ui/cells.js'
 import { ExecutionProcess } from '../../../src/client/execution-history.js'
 import { ProcessIcon, processLabel } from '../../../src/client/team-ui/process-activity.js'
@@ -13,10 +13,16 @@ import {
   resolveSessionTarget,
   splitRenderSegments,
 } from './session-helpers.js'
+import { ComposerSeat, ReadOnlyComposer, WritableComposer } from './Composer.js'
+import { composerMode, composerTarget, createDraftStore, isRunning } from './composer-model.js'
+import { createLiveSession } from './live-session.js'
 
 export { paginateRequestFor, resolveSessionTarget, splitRenderSegments }
 
 const STICK_PX = 64
+// Drafts live as long as the window: switching chats keeps each one's words and photos.
+const drafts = createDraftStore()
+const NO_WORK = Object.freeze({ bots: {}, rooms: {}, approvals: [], turns: {} })
 
 function statusLabel(item) {
   switch (item.status) {
@@ -148,27 +154,76 @@ function TurnProcessViewer({ client, botId, sessionId, turn }) {
       h(ExecutionProcess, { client, botId, sessionId, turn, running: false })) : null)
 }
 
-export function SessionView({ roster, activeTarget, client, actions, useUi, feed, onResetPart }) {
+// Messages this window sent that the chat does not show yet; a queued one sits in the
+// queue dock instead.
+function PendingRows({ pending, sessionId, roster, actions, useUi }) {
+  const rows = pending.filter(entry => entry.placement === 'transcript')
+  if (rows.length === 0) return null
+  return h('div', { className: 'gb-sv-pending', 'data-pending-sends': rows.length },
+    h(ChatRows, {
+      items: rows.map(entry => ({ kind: 'user', text: entry.text, time: entry.at, pending: true })),
+      sessionId,
+      roster,
+      actions,
+      useUi,
+    }))
+}
+
+export function SessionView({ roster, activeTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {} }) {
   const target = useMemo(() => resolveSessionTarget(roster, activeTarget), [roster, activeTarget])
   const [items, setItems] = useState([])
   const [cursor, setCursor] = useState(null)
   const [loadingInitial, setLoadingInitial] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const [streamText, setStreamText] = useState('')
+  // The reply a Bot is writing, from the feed's stream frames: kept after its end until
+  // the chat read that holds it lands, so the words never blink out between the two.
+  const [stream, setStream] = useState(null)
+  const streamText = stream?.text ?? ''
   const [unpinned, setUnpinned] = useState(false)
+  const workStore = hooks.workStore
+  const work = useSyncExternalStore(
+    workStore?.subscribe ?? noSubscribe,
+    () => workStore?.getSnapshot() ?? NO_WORK,
+    () => workStore?.getSnapshot() ?? NO_WORK,
+  )
+  const mode = composerMode(roster, target)
+  const writable = mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
+  const writeTarget = useMemo(() => (writable ? composerTarget(target) : null), [writable, target?.kind, target?.sessionId, target?.botId, target?.roomId])
 
   const scrollerRef = useRef(null)
   const topSentinelRef = useRef(null)
   const generationRef = useRef(0)
   const targetRef = useRef(target)
   targetRef.current = target
+  const liveRef = useRef(null)
   const pinnedRef = useRef(true)
   const restoreScrollRef = useRef(null)
 
   const targetKey = target
     ? `${target.kind}:${target.botId ?? target.roomId ?? target.agentId}:${target.sessionId}`
     : ''
+  const live = useMemo(() => (writeTarget ? createLiveSession(writeTarget.sessionId) : null), [writeTarget?.sessionId, writable])
+  const pending = useSyncExternalStore(
+    live?.store.subscribe ?? noSubscribe,
+    () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
+    () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
+  )
+  const running = writeTarget ? isRunning(roster, work, writeTarget) : false
+  liveRef.current = live
+  useEffect(() => { live?.setRunning(running) }, [live, running])
+  useEffect(() => {
+    if (!live) return undefined
+    void live.refresh()
+    return () => live.close()
+  }, [live])
+  useEffect(() => { if (live && items.length > 0) live.settle(items) }, [live, items])
+  // A reply the chat never shows (stopped before it was saved) does not stay on screen.
+  useEffect(() => {
+    if (!stream?.ended) return undefined
+    const timer = setTimeout(() => setStream(prev => (prev?.ended ? null : prev)), 5000)
+    return () => clearTimeout(timer)
+  }, [stream?.ended, stream?.attempt])
 
   const loadInitial = useCallback(async (silent = false) => {
     const cur = targetRef.current
@@ -217,6 +272,8 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         : (res?.cursor ?? null)
       setCursor(nextCursor)
       setError('')
+      // A finished reply's streamed words give way to the chat once it holds them.
+      setStream(prev => (prev?.ended && streamLanded(incoming, prev.text) ? null : prev))
       // A Bot's parts sort by the host's partActivity, the DSH session-list time a reply
       // does not move; only a group chat takes its last message's time from here.
       const stamped = [...incoming].reverse().find(it => typeof it?.time === 'number' && it.time > 0)?.time
@@ -239,7 +296,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     generationRef.current += 1
     setItems([])
     setCursor(null)
-    setStreamText('')
+    setStream(null)
     setError('')
     if (target) void loadInitial(false)
     return () => { generationRef.current += 1 }
@@ -283,7 +340,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     if (pinnedRef.current && scrollerRef.current && items.length > 0 && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, streamText])
+  }, [items, streamText, pending.length])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -306,24 +363,36 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       clearTimeout(refreshTimer)
       refreshTimer = setTimeout(() => { void loadInitial(true) }, 120)
     }
+    let queueTimer = null
+    const scheduleQueueRefresh = () => {
+      clearTimeout(queueTimer)
+      queueTimer = setTimeout(() => { void liveRef.current?.refresh() }, 150)
+    }
     let seenHello = false
-    const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision'], (payload, topic) => {
+    const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision', 'live'], (payload, topic) => {
       const cur = targetRef.current
       if (!cur) return
+      if (topic === 'live') {
+        scheduleQueueRefresh()
+        return
+      }
       if (topic === 'hello') {
         if (!seenHello) {
           seenHello = true
           return
         }
         scheduleTailRefresh()
+        scheduleQueueRefresh()
         return
       }
       if (topic === 'revision') {
         scheduleTailRefresh()
+        scheduleQueueRefresh()
         return
       }
       if (topic === 'chat-timeline' && payload?.sessionId === cur.sessionId) {
         scheduleTailRefresh()
+        scheduleQueueRefresh()
         return
       }
       if (topic === 'room' && (payload?.roomId === cur.roomId || payload?.sessionId === cur.sessionId)) {
@@ -332,7 +401,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       }
       if (topic === 'message' && (payload?.sessionId === cur.sessionId || payload?.botId === cur.botId)) {
         if (payload?.item) {
-          setStreamText('')
+          setStream(null)
           setItems(prev => {
             const item = payload.item
             if (item.seq != null && prev.some(existing => existing.seq === item.seq && existing.kind === item.kind)) {
@@ -346,16 +415,21 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         return
       }
       if (topic === 'stream' && payload?.sessionId === cur.sessionId) {
-        if (payload.phase === 'start') setStreamText('')
-        else if (typeof payload.text === 'string') setStreamText(prev => prev + payload.text)
-        else if (payload.phase === 'end') {
-          setStreamText('')
+        const attempt = payload.attemptId ?? null
+        if (payload.phase === 'start') setStream({ attempt, text: '', ended: false })
+        else if (typeof payload.text === 'string') {
+          setStream(prev => (prev && prev.attempt === attempt && !prev.ended
+            ? { ...prev, text: prev.text + payload.text }
+            : { attempt, text: payload.text, ended: false }))
+        } else if (payload.phase === 'end') {
+          setStream(prev => (prev && prev.text !== '' ? { ...prev, ended: true, endedAt: Date.now() } : null))
           scheduleTailRefresh()
         }
       }
     })
     return () => {
       clearTimeout(refreshTimer)
+      clearTimeout(queueTimer)
       unsub()
     }
   }, [feed, loadInitial])
@@ -393,7 +467,16 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     return h('div', { className: 'gb-sv-empty' }, '请从左侧选择 Bot 或群聊以查看会话历史。')
   }
 
-  const displayItemsCount = items.length + (streamText ? 1 : 0)
+  const displayItemsCount = items.length + (streamText ? 1 : 0) + pending.length
+
+  // After a send: the roster poll wakes for the running state and the chat reads its tail.
+  const onSent = () => {
+    if (typeof document !== 'undefined') document.dispatchEvent(new Event('visibilitychange'))
+    void live?.refresh()
+    void loadInitial(true)
+    pinnedRef.current = true
+    setUnpinned(false)
+  }
 
   return h('div', { className: 'gb-sv-root', 'data-session-id': target.sessionId, 'data-session-kind': target.kind },
     target.isArchivedPart ? h('div', { className: 'gb-sv-archive-banner', role: 'status' },
@@ -447,20 +530,42 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
               ? h(TurnProcessViewer, { client, botId: target.botId, sessionId: target.sessionId, turn: rowsTurn })
               : null)
         }),
-        streamText ? h('div', { className: 'bt-astack gb-sv-streaming' },
+        writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
+        streamText ? h('div', { className: 'bt-astack gb-sv-streaming', 'data-streaming': stream?.ended ? 'ended' : 'live' },
           h('div', { className: 'bt-msg' },
             h('div', { className: 'bt-msg-line' },
               h('div', { className: 'bt-bubble' },
-                h(MarkdownText, { text: streamText, streaming: true, labels: mdLabels(), variant: 'compact' }))))) : null)),
+                h(MarkdownText, { text: streamText, streaming: !stream?.ended, labels: mdLabels(), variant: 'compact' }))))) : null)),
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
-    h('div', { className: 'gb_root gb-sv-composer-wrap', 'data-composer-seat': '' },
-      h('div', { className: 'gb_card gb-sv-composer-card', 'data-composer-card': '' },
-        h('div', { className: 'gb-sv-readonly-row' },
-          h('span', { className: 'gb-sv-readonly-badge' }, '只读模式'),
-          h('span', { className: 'gb-sv-readonly-note' },
-            roster.readOnly ? hostText(roster.readOnly) : '当前工作台为只读预览模式，P2 阶段接入对话写入能力。')))))
+    h(ComposerSeat, { mode },
+      writeTarget && live
+        ? h(WritableComposer, {
+          key: writeTarget.sessionId,
+          target: writeTarget,
+          roster,
+          rosterStore,
+          actions,
+          useRoster: hooks.useRoster,
+          useWork: hooks.useWork,
+          useCards: hooks.useCards,
+          useHeldCards: hooks.useHeldCards,
+          drafts,
+          live,
+          onSent,
+        })
+        : h(ReadOnlyComposer, { mode, roster })))
 }
+
+// Whether the chat now holds a streamed reply: a Bot row with the same opening words.
+export function streamLanded(items, text) {
+  const head = String(text ?? '').trim().slice(0, 120)
+  if (head === '') return true
+  return (items ?? []).some(item => item?.kind === 'bot' && typeof item.text === 'string' && item.text.trim().slice(0, 120) === head)
+}
+
+const NO_PENDING = Object.freeze([])
+function noSubscribe() { return () => {} }
 
 function curRetryButton(target, onRetry) {
   if (!target || target.kind === 'agent') return null

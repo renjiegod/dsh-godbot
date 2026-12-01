@@ -1,0 +1,545 @@
+import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { call } from '../../../src/client/team-ui/api.js'
+import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
+import { QuestionDock } from '../../../src/client/team-ui/questions.js'
+import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
+import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
+import { ArrowUpIcon, CloseIcon, PaperclipIcon } from '../../../src/client/team-ui/icons.js'
+import { BotMark } from '../../../src/client/team-ui/mark.js'
+import { hostText, t } from '../../../src/client/team-ui/i18n.js'
+import { submitSide } from '../../../src/client/team-ui/side-model.js'
+import {
+  acceptsImage,
+  approvalsFor,
+  bytesToBase64,
+  draftEmpty,
+  enterSends,
+  MAX_DRAFT_IMAGES,
+  MAX_STAGE_BYTES,
+  mentionMenu,
+  menuKey,
+  newRequestId,
+  scaledSize,
+  sendPayload,
+  STAGED_TYPES,
+  slashMenu,
+  submission,
+  triggerAt,
+} from './composer-model.js'
+
+const keepFocus = event => event.preventDefault()
+
+function StopIcon() {
+  return h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true },
+    h('rect', { x: 2, y: 2, width: 10, height: 10, rx: 2, fill: 'currentColor' }))
+}
+
+// --- the editable box ----------------------------------------------------------------------
+
+// The box's text as the user sees it: line breaks from <br> and from the blocks a
+// browser makes on Enter.
+function nodeText(node) {
+  let out = ''
+  const walk = (current) => {
+    for (const child of current.childNodes) {
+      if (child.nodeType === 3) out += child.nodeValue
+      else if (child.nodeName === 'BR') out += '\n'
+      else if (child.nodeType === 1) {
+        const block = child.nodeName === 'DIV' || child.nodeName === 'P'
+        if (block && out !== '' && !out.endsWith('\n')) out += '\n'
+        walk(child)
+      }
+    }
+  }
+  walk(node)
+  return out
+}
+
+function readBox(box) {
+  if (!box) return ''
+  const text = nodeText(box)
+  // A lone trailing <br> is the browser's placeholder for an empty last line.
+  return box.lastChild?.nodeName === 'BR' && text.endsWith('\n') ? text.slice(0, -1) : text
+}
+
+function writeBox(box, text) {
+  if (!box) return
+  box.textContent = ''
+  const lines = String(text ?? '').split('\n')
+  lines.forEach((line, index) => {
+    if (index > 0) box.appendChild(document.createElement('br'))
+    if (line !== '') box.appendChild(document.createTextNode(line))
+  })
+  if (text && text.endsWith('\n')) box.appendChild(document.createElement('br'))
+}
+
+function textBeforeCaret(box) {
+  const selection = window.getSelection?.()
+  if (!box || !selection || selection.rangeCount === 0) return null
+  const range = selection.getRangeAt(0)
+  if (!box.contains(range.endContainer)) return null
+  const before = document.createRange()
+  before.selectNodeContents(box)
+  before.setEnd(range.endContainer, range.endOffset)
+  const holder = document.createElement('div')
+  holder.appendChild(before.cloneContents())
+  return nodeText(holder)
+}
+
+function placeCaretAtEnd(box) {
+  const selection = window.getSelection?.()
+  if (!box || !selection) return
+  const range = document.createRange()
+  range.selectNodeContents(box)
+  range.collapse(false)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+// Replace the `length` characters before the caret (the "@query" being typed) with
+// `text`, as typing would, so undo and the input event behave.
+function replaceBeforeCaret(box, length, text) {
+  const selection = window.getSelection?.()
+  if (selection && selection.rangeCount > 0) {
+    const range = selection.getRangeAt(0)
+    const node = range.endContainer
+    if (box.contains(node) && node.nodeType === 3 && range.endOffset >= length) {
+      const replace = document.createRange()
+      replace.setStart(node, range.endOffset - length)
+      replace.setEnd(node, range.endOffset)
+      selection.removeAllRanges()
+      selection.addRange(replace)
+    }
+  }
+  if (!document.execCommand?.('insertText', false, text)) {
+    writeBox(box, readBox(box) + text)
+    placeCaretAtEnd(box)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+function replaceAll(box, text) {
+  box.focus()
+  const selection = window.getSelection?.()
+  if (selection) {
+    const range = document.createRange()
+    range.selectNodeContents(box)
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
+  if (!document.execCommand?.('insertText', false, text)) {
+    writeBox(box, text)
+    placeCaretAtEnd(box)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+// --- photos ---------------------------------------------------------------------------------
+
+function blobOf(canvas, type, quality) {
+  return new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('encode'))), type, quality))
+}
+
+// A photo the host can stage: under the request limit, scaled down as JPEG when it is not.
+async function preparePhoto(file) {
+  if (!acceptsImage(file)) throw new Error('只能发送 JPEG、PNG、WebP 或 GIF 照片。')
+  let blob = file
+  let mediaType = file.type
+  if (file.size > MAX_STAGE_BYTES) {
+    if (file.type === 'image/gif') throw new Error('这张照片太大，无法发送。')
+    const bitmap = await createImageBitmap(file)
+    let { width, height } = scaledSize(bitmap.width, bitmap.height, file.size)
+    let quality = 0.86
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, width, height)
+      blob = await blobOf(canvas, 'image/jpeg', quality)
+      if (blob.size <= MAX_STAGE_BYTES) break
+      width = Math.max(1, Math.round(width * 0.8))
+      height = Math.max(1, Math.round(height * 0.8))
+      quality = Math.max(0.6, quality - 0.08)
+    }
+    bitmap.close?.()
+    mediaType = 'image/jpeg'
+    if (blob.size > MAX_STAGE_BYTES) throw new Error('这张照片太大，无法发送。')
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  return {
+    key: newRequestId(),
+    name: file.name || 'image',
+    mediaType,
+    data: bytesToBase64(bytes),
+    bytes: bytes.length,
+    previewUrl: URL.createObjectURL(blob),
+  }
+}
+
+// --- docks above the card ------------------------------------------------------------------
+
+function ApprovalDock({ approvals, roster, actions }) {
+  if (approvals.length === 0) return null
+  return h('div', { className: 'gb-cmp-approvals', 'data-approval-dock': '' },
+    approvals.map(approval => h(ApprovalCard, {
+      key: approval.id,
+      approval,
+      bot: roster.byId?.[approval.botId] ?? { id: approval.botId, name: t('A Bot') },
+      actions,
+      answerHere: true,
+    })))
+}
+
+function MenuRow({ row, active, onPick, onHover, roster }) {
+  return h('div', {
+    role: 'option',
+    className: 'gb-cmp-option',
+    'aria-selected': active,
+    'data-active': active || undefined,
+    onMouseDown: keepFocus,
+    onMouseEnter: onHover,
+    onClick: onPick,
+  },
+  row.bot ? h('span', { className: 'gb-cmp-option-mark', 'aria-hidden': true }, h(BotMark, { bot: roster.byId?.[row.bot.id] ?? row.bot, size: 18 })) : null,
+  h('span', { className: 'gb-cmp-option-label' }, row.label),
+  row.description ? h('span', { className: 'gb-cmp-option-desc' }, row.description) : null)
+}
+
+// --- the composer ---------------------------------------------------------------------------
+
+export function WritableComposer({ target, roster, rosterStore, actions, useRoster, useWork, useCards, useHeldCards, drafts, live, onSent }) {
+  const sessionId = target.sessionId
+  const boxRef = useRef(null)
+  const fileRef = useRef(null)
+  const composingRef = useRef(false)
+  const [menu, setMenu] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [note, setNote] = useState('')
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(sessionId), () => drafts.get(sessionId))
+  const running = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().running, () => live.store.getSnapshot().running)
+  const queue = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().inbox, () => live.store.getSnapshot().inbox)
+  const work = useWork(value => value)
+  const approvals = useMemo(() => approvalsFor(work, target), [work, target])
+  const owner = target.kind === 'room' ? roster.roomsById?.[target.roomId] : roster.byId?.[target.botId]
+
+  // Each conversation keeps its own draft in the box.
+  useLayoutEffect(() => {
+    writeBox(boxRef.current, drafts.get(sessionId).text)
+    setMenu(null)
+    setNote('')
+  }, [sessionId])
+
+  useEffect(() => {
+    if (!note) return undefined
+    const timer = setTimeout(() => setNote(''), 4000)
+    return () => clearTimeout(timer)
+  }, [note])
+
+  const closeMenu = () => setMenu(null)
+
+  const refreshMenu = useCallback(() => {
+    const box = boxRef.current
+    if (!box || composingRef.current) return
+    const text = readBox(box)
+    const before = textBeforeCaret(box)
+    const hit = before === null ? null : triggerAt(before, text)
+    if (!hit) { setMenu(null); return }
+    const rows = hit.trigger === '@'
+      ? mentionMenu(rosterStore.getSnapshot(), sessionId, hit.query)
+      : slashMenu({ roster: rosterStore, actions, sessionId, query: hit.query })
+    if (rows.length === 0) { setMenu(null); return }
+    setMenu(prev => ({ ...hit, rows, index: prev && prev.trigger === hit.trigger && prev.query === hit.query ? Math.min(prev.index, rows.length - 1) : 0 }))
+  }, [rosterStore, actions, sessionId])
+
+  const onInput = () => {
+    drafts.set(sessionId, { text: readBox(boxRef.current) })
+    refreshMenu()
+  }
+
+  const pick = (row) => {
+    const box = boxRef.current
+    if (!box || !menu) return
+    if (menu.trigger === '@') {
+      replaceBeforeCaret(box, menu.length, row.insert)
+    } else if (row.run) {
+      replaceAll(box, '')
+      drafts.set(sessionId, { text: '' })
+      row.run()
+    } else if (row.insert) {
+      replaceAll(box, row.insert)
+    }
+    setMenu(null)
+  }
+
+  const addPhotos = async (files) => {
+    const list = [...(files ?? [])]
+    if (list.length === 0) return
+    const room = MAX_DRAFT_IMAGES - drafts.get(sessionId).images.length
+    if (room <= 0) { setNote(`一条消息最多附 ${MAX_DRAFT_IMAGES} 张照片。`); return }
+    for (const file of list.slice(0, room)) {
+      try {
+        const photo = await preparePhoto(file)
+        drafts.set(sessionId, prev => ({ images: [...prev.images, photo] }))
+      } catch (error) {
+        setNote(hostText(error?.message ?? 'This is not a photo Godbot can send'))
+      }
+    }
+  }
+
+  const removePhoto = (key) => {
+    drafts.set(sessionId, prev => {
+      const gone = prev.images.find(image => image.key === key)
+      if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
+      return { images: prev.images.filter(image => image.key !== key) }
+    })
+  }
+
+  const steerSession = useMemo(() => ({
+    projections: { faceOf: () => ({ getSnapshot: () => live.store.getSnapshot().inbox }) },
+    updateQueue: live.updateQueue,
+  }), [live])
+
+  const steer = async () => {
+    if (await steerQueued(steerSession) === 'failed') {
+      actions.reportError(new Error(t('Couldn’t steer the queued messages. Try again.')), 'steer-queue')
+    }
+    live.refresh()
+  }
+
+  const submit = async () => {
+    if (busy) return
+    const current = drafts.get(sessionId)
+    const plan = submission(current, { sessionId, running: live.store.getSnapshot().running })
+    if (plan.kind === 'empty') return
+    if (plan.kind === 'side') {
+      setBusy(true)
+      try {
+        await submitSide({
+          call, roster: rosterStore.getSnapshot(), sessionId, args: plan.args, attachments: plan.attachments,
+          open: chatId => actions.openSideChat?.(sessionId, chatId),
+        })
+        drafts.clear(sessionId)
+        writeBox(boxRef.current, '')
+      } catch (error) {
+        actions.reportError(error, 'side')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    const requestId = newRequestId()
+    const entry = {
+      requestId,
+      text: plan.text,
+      placement: plan.placement,
+      at: Date.now(),
+      sent: false,
+      attachments: plan.images.map(image => ({ type: 'image', value: { previewUrl: image.previewUrl } })),
+    }
+    live.addPending(entry)
+    drafts.clear(sessionId)
+    writeBox(boxRef.current, '')
+    setMenu(null)
+    setBusy(true)
+    try {
+      const ids = []
+      for (const image of plan.images) {
+        const staged = await call('stage-image', { mediaType: image.mediaType, data: image.data })
+        ids.push(staged.id)
+      }
+      await call('send', sendPayload({ sessionId, text: plan.text, requestId }, ids))
+      live.markSent(requestId)
+      onSent?.()
+    } catch (error) {
+      live.dropPending(requestId)
+      // The words and photos come back unless the user already started another draft.
+      if (draftEmpty(drafts.get(sessionId))) {
+        drafts.set(sessionId, { text: current.text, images: current.images })
+        writeBox(boxRef.current, current.text)
+      }
+      actions.reportError(error, 'send')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const stop = async () => {
+    if (stopping) return
+    setStopping(true)
+    try {
+      if (target.kind === 'room') await actions.stopRoomWork(target.roomId)
+      else await actions.stopChat(target.botId, sessionId)
+    } catch (error) {
+      actions.reportError(error, 'stop')
+    } finally {
+      setStopping(false)
+      live.refresh()
+    }
+  }
+
+  const onKeyDown = (event) => {
+    if (menu) {
+      const intent = menuKey(event, menu.rows.length)
+      if (intent === 'dismiss') { event.preventDefault(); closeMenu(); return }
+      if (intent === 'next' || intent === 'previous') {
+        event.preventDefault()
+        const step = intent === 'next' ? 1 : -1
+        setMenu(prev => prev && ({ ...prev, index: (prev.index + step + prev.rows.length) % prev.rows.length }))
+        return
+      }
+      if (intent === 'pick') {
+        event.preventDefault()
+        pick(menu.rows[menu.index])
+        return
+      }
+    }
+    if (event.key !== 'Enter') return
+    if (event.isComposing || event.keyCode === 229) return
+    if (!enterSends(event, roster.prefs)) {
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        document.execCommand?.('insertLineBreak')
+      }
+      return
+    }
+    event.preventDefault()
+    const current = drafts.get(sessionId)
+    const input = { phase: 'plain', draft: current.text, attachmentIds: current.images.map(image => image.key), queue: queue?.['next-turn'] ?? [] }
+    if (running && enterSteers(event, input)) {
+      void steer()
+      return
+    }
+    void submit()
+  }
+
+  const onPaste = (event) => {
+    const files = [...(event.clipboardData?.files ?? [])].filter(acceptsImage)
+    if (files.length > 0) {
+      event.preventDefault()
+      void addPhotos(files)
+      return
+    }
+    const text = event.clipboardData?.getData('text/plain')
+    if (typeof text === 'string') {
+      event.preventDefault()
+      if (!document.execCommand?.('insertText', false, text)) {
+        writeBox(boxRef.current, readBox(boxRef.current) + text)
+        onInput()
+      }
+    }
+  }
+
+  const onDrop = (event) => {
+    const files = [...(event.dataTransfer?.files ?? [])]
+    if (files.length === 0) return
+    event.preventDefault()
+    void addPhotos(files)
+  }
+
+  const empty = draftEmpty(draft)
+  const name = owner?.name ?? ''
+  const placeholder = name ? t('Message {name}', { name }) : t('Send message')
+  const steerReady = running && empty && (queue?.['next-turn'] ?? []).some(row => row?.source?.kind === 'user')
+
+  return h('div', { className: 'gb-cmp-stack' },
+    h(ApprovalDock, { approvals, roster, actions }),
+    h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    h(QueueDock, {
+      useSession: live.useSession,
+      useProjection: live.useProjection,
+      updateQueue: live.updateQueue,
+      loadImage: () => Promise.reject(new Error('unavailable')),
+      actions,
+    }),
+    h('div', {
+      className: 'gb_card gb-sv-composer-card gb-cmp-card',
+      'data-composer-card': '',
+      'data-writable': '',
+      'data-running': running || undefined,
+      onDragOver: (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault() },
+      onDrop,
+    },
+    menu ? h('div', {
+      className: 'gb-cmp-menu',
+      role: 'listbox',
+      'aria-label': menu.trigger === '@' ? t('Bots') : '命令',
+      'data-trigger': menu.trigger,
+    }, menu.rows.map((row, index) => h(MenuRow, {
+      key: row.key,
+      row,
+      roster,
+      active: index === menu.index,
+      onHover: () => setMenu(prev => prev && ({ ...prev, index })),
+      onPick: () => pick(row),
+    }))) : null,
+    draft.images.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
+      h('div', { role: 'group', 'aria-label': t('Add files'), className: 'gb-cmp-tiles' },
+        draft.images.map(image => h('div', { key: image.key, className: 'gb-cmp-tile', title: image.name },
+          h('img', { src: image.previewUrl, alt: image.name }),
+          h('button', {
+            type: 'button', className: 'gb-cmp-tile-x', 'aria-label': t('Remove photo'), title: t('Remove photo'),
+            onMouseDown: keepFocus, onClick: () => removePhoto(image.key),
+          }, h(CloseIcon)))))) : null,
+    h('div', {
+      ref: boxRef,
+      className: 'gb-cmp-box',
+      contentEditable: true,
+      suppressContentEditableWarning: true,
+      role: 'textbox',
+      'aria-multiline': true,
+      'aria-label': placeholder,
+      'aria-autocomplete': 'list',
+      'aria-expanded': Boolean(menu),
+      spellCheck: true,
+      'data-placeholder': steerReady ? t('Press Enter to steer queued messages') : placeholder,
+      'data-empty': draft.text === '' ? '' : undefined,
+      onInput,
+      onKeyDown,
+      onKeyUp: (event) => { if (event.key.startsWith('Arrow') && !menu) refreshMenu() },
+      onClick: refreshMenu,
+      onBlur: () => setTimeout(() => setMenu(null), 120),
+      onPaste,
+      onCompositionStart: (event) => { composingRef.current = true; event.currentTarget.setAttribute('data-composer-composing', '') },
+      onCompositionEnd: (event) => { composingRef.current = false; event.currentTarget.removeAttribute('data-composer-composing'); onInput() },
+    }),
+    h('div', { className: 'gb-cmp-row' },
+      h('div', { className: 'gb-cmp-left' },
+        h('button', {
+          type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),
+          onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),
+        }, h(PaperclipIcon)),
+        h('input', {
+          ref: fileRef, type: 'file', accept: [...STAGED_TYPES].join(','), multiple: true, hidden: true,
+          onChange: (event) => { void addPhotos(event.target.files); event.target.value = '' },
+        }),
+        note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note) : null),
+      h('div', { className: 'gb-cmp-right' },
+        running ? h('button', {
+          type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: stopping,
+          'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
+        }, h(StopIcon)) : null,
+        !running || !empty ? h('button', {
+          type: 'button', className: 'gb-cmp-send', 'aria-label': t('Send message'), title: t('Send message'),
+          disabled: empty || busy, onMouseDown: keepFocus, onClick: () => { void submit() },
+        }, h(ArrowUpIcon)) : null))))
+}
+
+// The read-only seat: a read-only host, an earlier part (its banner leads back to the
+// current one), or an imported DSH Agent session.
+export function ReadOnlyComposer({ mode, roster }) {
+  const note = mode === 'read-only'
+    ? (roster.readOnly ? hostText(roster.readOnly) : '当前工作台为只读预览模式，P2 阶段接入对话写入能力。')
+    : mode === 'archived'
+      ? '这是较早的会话片段，回到当前会话后可以继续发送消息。'
+      : '导入的 DSH Agent 会话只能查看。'
+  return h('div', { className: 'gb_card gb-sv-composer-card', 'data-composer-card': '', 'data-readonly': mode },
+    h('div', { className: 'gb-sv-readonly-row' },
+      h('span', { className: 'gb-sv-readonly-badge' }, '只读模式'),
+      h('span', { className: 'gb-sv-readonly-note' }, note)))
+}
+
+export function ComposerSeat({ mode, children }) {
+  return h('div', { className: 'gb_root gb-sv-composer-wrap', 'data-composer-seat': '', 'data-composer-mode': mode }, children)
+}
+

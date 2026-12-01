@@ -141,7 +141,9 @@ const stateLine = (className, at, ...what) => h('span', { className },
   h('span', { className: 'bt-member-what' }, ...what),
   typeof at === 'number' ? h(Elapsed, { at, className: 'bt-member-time' }) : null)
 
-function ApprovalCard({ approval, bot, actions }) {
+// `answerHere` answers a Bot's own-chat approval in place: a shell without DSH's own
+// approval card (the standalone Web shell) draws this card above the composer.
+export function ApprovalCard({ approval, bot, actions, answerHere = false }) {
   const [busy, setBusy] = useState(false)
   const answer = (choice) => {
     setBusy(true)
@@ -156,7 +158,7 @@ function ApprovalCard({ approval, bot, actions }) {
     approval.detail?.code ? h('code', { className: 'bt-mw-code', title: approval.detail.code }, approval.detail.code) : null,
     // Own-chat approvals are answerable for IM and the phone app; here the Bot's
     // own DSH card stays the place to answer, so the row still opens that chat.
-    approval.answerable && approval.roomId !== undefined
+    approval.answerable && (answerHere || approval.roomId !== undefined)
       ? h('div', { className: 'bt-mw-actions' },
         h('button', { type: 'button', className: 'bt-q-btn', disabled: busy, onClick: () => answer('reject') }, t('Reject')),
         h('button', { type: 'button', className: 'bt-q-submit', disabled: busy, onClick: () => answer('allow') }, t('Allow once')))

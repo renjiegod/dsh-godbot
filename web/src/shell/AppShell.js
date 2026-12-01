@@ -6,6 +6,7 @@ import { installLocale, t } from '../../../src/client/team-ui/i18n.js'
 import {
   buildStandaloneBaseHooks,
   createSlotRenderer,
+  createStoreHook,
   SlotOutlet,
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
@@ -104,7 +105,17 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
     const rosterStore = injected?.hooks?.roster
     const uiStore = injected?.hooks?.ui
     const actions = injected?.actions
-    return { rosterStore, uiStore, actions }
+    // The team's live stores, as hooks: the composer's approval, question and queue
+    // docks read them the way the DSH shell's slots do.
+    const hook = name => (injected?.hooks?.[name] ? createStoreHook(injected.hooks[name]) : undefined)
+    const hooks = {
+      useRoster: hook('roster'),
+      useWork: hook('work'),
+      useCards: hook('cards'),
+      useHeldCards: hook('heldCards'),
+      workStore: injected?.hooks?.work,
+    }
+    return { rosterStore, uiStore, actions, hooks }
   }, [ctx, ctx.slots.getVersion('sidebar.workspaces')])
 
   const roster = useSyncExternalStore(
@@ -140,6 +151,16 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
     }
   }, [ctx, roster])
 
+  // The shell's running status follows the host's turns, so the shared activity row
+  // shows the Bot at work while a turn runs and only background work after it.
+  const workStore = useRosterHook.hooks.workStore
+  useEffect(() => {
+    if (!workStore) return undefined
+    const sync = () => ctx.sessions.syncRunning(workStore.getSnapshot()?.turns)
+    sync()
+    return workStore.subscribe(sync)
+  }, [ctx, workStore, roster?.ready])
+
   useEffect(() => {
     if (!feed || !roster?.ready) return undefined
     let seenHello = false
@@ -167,6 +188,8 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
 
   return h(SessionView, {
     roster,
+    rosterStore: useRosterHook.rosterStore,
+    hooks: useRosterHook.hooks,
     activeTarget,
     client,
     actions,
