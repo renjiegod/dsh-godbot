@@ -1,6 +1,6 @@
 # Standalone read-only host
 
-Build with `go build -o ./godbot ./cmd/godbot`. After importing a snapshot,
+With Go 1.26.11 or later, build with `go build -o ./godbot ./cmd/godbot`. After importing a snapshot,
 start the local host with `GODBOT_HOME=/path/to/imported-home ./godbot serve --no-open`.
 The default home is `~/.godbot`. The default address is `127.0.0.1:0`, which
 lets the kernel assign a free port. Use `--listen` to choose a loopback port.
