@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -187,6 +187,13 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       if (child) throw new Error('Stop Host before replacing its binary')
       if (artifact?.kind !== 'go') throw new EnvironmentError('The Go host driver runs a Go host build (scripts/e2e.mjs --host go)')
       host.artifact = artifact
+      // The automation cases call the CLI where the JS package installed it
+      // (automation-client.mjs). Until `godbot run` (plan P4.5) takes its place, that
+      // is this checkout's bin/godbot.mjs: it speaks only to GODBOT_URL, the Go
+      // host's automation API.
+      const cli = join(home, 'profiles', 'web', 'node_modules', 'dsh-godbot', 'bin')
+      await mkdir(cli, { recursive: true })
+      await copyFile(new URL('../../bin/godbot.mjs', import.meta.url), join(cli, 'godbot.mjs'))
       note('installed', { binary: artifact.sha256, expectedBuild: artifact.buildId, via: 'go-build' })
     },
     async start() {
