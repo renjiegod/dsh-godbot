@@ -337,6 +337,7 @@ func TestCorruptSessionLogStopsTheImport(t *testing.T) {
 			break
 		}
 	}
+	reseal(t, migration) // as if the source log itself were corrupt
 	report, err := Import(context.Background(), migration, filepath.Join(dir, "home"), Options{Vault: &FileVault{Path: filepath.Join(dir, "v.json")}})
 	if err == nil || len(report.ParseFailures) != 1 {
 		t.Fatalf("a corrupt log must stop the import: %v %v", err, report.ParseFailures)
@@ -357,6 +358,34 @@ func editJSON(t *testing.T, path string, edit func(map[string]any)) {
 	edit(doc)
 	data, _ = json.Marshal(doc)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reseal rewrites a snapshot's manifest after a test edited its files, as if the
+// source had held the edited files when the snapshot was taken.
+func reseal(t *testing.T, migration string) {
+	t.Helper()
+	manifest, err := ReadManifest(migration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, file := range manifest.Files {
+		sum, size, err := hashFile(filepath.Join(migration, "source", filepath.FromSlash(file.Path)))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, folded := manifest.Folded[file.Path]; folded {
+			manifest.Folded[file.Path] = sum
+		} else {
+			manifest.Files[i].SHA256, manifest.Files[i].Bytes = sum, size
+		}
+	}
+	data, _ := json.MarshalIndent(manifest, "", "  ")
+	if err := os.WriteFile(filepath.Join(migration, manifestF), append(data, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -418,6 +447,7 @@ func TestArchivedCLISessionsBelongToTheTeam(t *testing.T) {
 				}
 				global["archivedSessionIds"] = kept
 			})
+			reseal(t, migration)
 			vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
 			home := filepath.Join(dir, "home")
 			report, err := Import(ctx, migration, home, Options{Vault: vault})
@@ -476,5 +506,253 @@ func TestVerifyChecksTheSessionSet(t *testing.T) {
 				t.Fatalf("verify missed %s", name)
 			}
 		})
+	}
+}
+
+// Ownership comes from structured fields only: a key of state.exchangeTurns names a
+// session of the team; the same ID inside a text value of state.json or of a stored
+// record is a mention.
+func TestStructuredReferencesOnly(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	cases := []struct {
+		name     string
+		edit     func(t *testing.T, snap string)
+		imported bool
+		reason   string
+	}{
+		{"keyed in exchangeTurns", func(t *testing.T, snap string) {
+			editJSON(t, filepath.Join(snap, "godbot", "web", "team-workspace", "state.json"), func(state map[string]any) {
+				state["exchangeTurns"].(map[string]any)[unrelated0271] = []any{1, 3}
+			})
+		}, true, "exchangeTurns"},
+		{"mentioned in state text and a record", func(t *testing.T, snap string) {
+			editJSON(t, filepath.Join(snap, "godbot", "web", "team-workspace", "state.json"), func(state map[string]any) {
+				state["prefs"].(map[string]any)["note"] = "see " + unrelated0271 + " for the earlier run"
+			})
+			db, err := sql.Open("sqlite", filepath.Join(snap, "godbot", "web", "godbot.sqlite3"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec("INSERT INTO records(collection, id, data) VALUES ('messages', 'fixture-mention', ?)",
+				`{"text":"tool output: opened `+unrelated0271+`"}`); err != nil {
+				t.Fatal(err)
+			}
+		}, false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			migration := filepath.Join(dir, "migration")
+			if _, err := Snapshot(src, migration); err != nil {
+				t.Fatal(err)
+			}
+			c.edit(t, filepath.Join(migration, "source", "dsh"))
+			reseal(t, migration)
+			vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+			home := filepath.Join(dir, "home")
+			report, err := Import(ctx, migration, home, Options{Vault: vault})
+			if err != nil {
+				t.Fatal(err)
+			}
+			header, found := importedSession(t, home, unrelated0271)
+			if found != c.imported || (found && header.Reason != c.reason) {
+				t.Fatalf("imported %v reason %q, want %v %q", found, header.Reason, c.imported, c.reason)
+			}
+			if !c.imported && report.SessionsMentionedOnly != 1 {
+				t.Fatalf("the mention should be reported: %d", report.SessionsMentionedOnly)
+			}
+			v, err := Verify(ctx, migration, home, vault, 1)
+			if err != nil || len(v.Blocking) != 0 {
+				t.Fatalf("verify: %v %v", err, v.Blocking)
+			}
+		})
+	}
+}
+
+// A home holds the import of one snapshot. Resuming or re-running it from another
+// snapshot is refused and leaves the home as it was; verify against another
+// snapshot blocks.
+func TestHomeIsBoundToItsSnapshot(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	for _, m := range []string{a, b} {
+		if _, err := Snapshot(src, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// b is a later copy of the source: one more revision.
+	editJSON(t, filepath.Join(b, "source", "dsh", "godbot", "web", "team-workspace", "state.json"), func(state map[string]any) {
+		state["revision"] = state["revision"].(float64) + 1
+	})
+	reseal(t, b)
+	vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+	home := filepath.Join(dir, "home")
+	_, err := Import(ctx, a, home, Options{Vault: vault, Interrupt: func(step string, n int) bool { return step == "session" && n == 2 }})
+	if !errors.Is(err, ErrInterrupted) {
+		t.Fatalf("expected an interruption: %v", err)
+	}
+	before := logicalDump(t, home)
+	for _, name := range []string{"resume from another snapshot", "repeat from another snapshot"} {
+		if _, err := Import(ctx, b, home, Options{Vault: vault}); !errors.Is(err, ErrOtherSource) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if logicalDump(t, home) != before {
+			t.Fatalf("%s changed the home", name)
+		}
+		if name == "resume from another snapshot" {
+			if _, err := Import(ctx, a, home, Options{Vault: vault}); err != nil {
+				t.Fatal(err)
+			}
+			before = logicalDump(t, home)
+		}
+	}
+	if v, err := Verify(ctx, a, home, vault, 1); err != nil || len(v.Blocking) != 0 {
+		t.Fatalf("verify against its own snapshot: %v %v", err, v.Blocking)
+	}
+	if v, err := Verify(ctx, b, home, vault, 1); err != nil || len(v.Blocking) == 0 {
+		t.Fatalf("verify against another snapshot must block: %v", err)
+	}
+	// Data that names no snapshot is not adopted either.
+	h, _ := store.OpenHome(ctx, home)
+	h.Main.Exec("DELETE FROM meta WHERE key = ?", metaSourceManifest)
+	h.Close()
+	if _, err := Import(ctx, a, home, Options{Vault: vault}); !errors.Is(err, ErrOtherSource) {
+		t.Fatalf("an unbound home with data: %v", err)
+	}
+}
+
+// A snapshot edited after it was taken is refused before any step, also when
+// resuming, and verify blocks on it.
+func TestChangedSnapshotIsRefused(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	tamper := func(t *testing.T, migration string) {
+		manifest, _ := ReadManifest(migration)
+		for _, file := range manifest.Files {
+			if strings.HasSuffix(file.Path, ".zstd") {
+				f, err := os.OpenFile(filepath.Join(migration, "source", filepath.FromSlash(file.Path)), os.O_APPEND|os.O_WRONLY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.Write([]byte{0})
+				f.Close()
+				return
+			}
+		}
+		t.Fatal("no session log")
+	}
+	t.Run("before the first step", func(t *testing.T) {
+		dir := t.TempDir()
+		migration := filepath.Join(dir, "migration")
+		Snapshot(src, migration)
+		tamper(t, migration)
+		_, err := Import(ctx, migration, filepath.Join(dir, "home"), Options{Vault: &FileVault{Path: filepath.Join(dir, "v.json")}})
+		if !errors.Is(err, ErrSnapshotChanged) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("on resume", func(t *testing.T) {
+		dir := t.TempDir()
+		migration := filepath.Join(dir, "migration")
+		Snapshot(src, migration)
+		vault := &FileVault{Path: filepath.Join(dir, "v.json")}
+		home := filepath.Join(dir, "home")
+		Import(ctx, migration, home, Options{Vault: vault, Interrupt: func(step string, n int) bool { return step == "session" && n == 2 }})
+		tamper(t, migration)
+		if _, err := Import(ctx, migration, home, Options{Vault: vault}); !errors.Is(err, ErrSnapshotChanged) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("at verify", func(t *testing.T) {
+		dir, home, vault, _ := run(t, src)
+		tamper(t, filepath.Join(dir, "migration"))
+		if v, err := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1); err != nil || len(v.Blocking) == 0 {
+			t.Fatalf("verify must block: %v", err)
+		}
+	})
+}
+
+// physicalDump is what sqlite3 .dump shows: the schema and every row in storage
+// (rowid) order, so it also catches order that depends on Go map iteration.
+func physicalDump(t *testing.T, path string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hash := sha256.New()
+	rows, err := db.Query("SELECT type, name, coalesce(sql, ''), (sql LIKE '%WITHOUT ROWID%') FROM sqlite_master ORDER BY rowid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type table struct {
+		name  string
+		rowid bool
+	}
+	var tables []table
+	for rows.Next() {
+		var kind, name, text string
+		var noRowid bool
+		rows.Scan(&kind, &name, &text, &noRowid)
+		fmt.Fprintf(hash, "%s %s %s\n", kind, name, text)
+		if kind == "table" && !strings.HasPrefix(name, "sqlite_") {
+			tables = append(tables, table{name, !noRowid})
+		}
+	}
+	rows.Close()
+	for _, tb := range tables {
+		query := fmt.Sprintf("SELECT * FROM %q", tb.name)
+		if tb.rowid {
+			query += " ORDER BY rowid"
+		}
+		r, err := db.Query(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols, _ := r.Columns()
+		values := make([]any, len(cols))
+		pointers := make([]any, len(cols))
+		for i := range values {
+			pointers[i] = &values[i]
+		}
+		for r.Next() {
+			r.Scan(pointers...)
+			fmt.Fprintf(hash, "%s %v\n", tb.name, values)
+		}
+		r.Close()
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// Independent imports of one snapshot store the same bytes in the same order,
+// apart from the vault-independent binding row, which is the same too.
+func TestImportsArePhysicallyIdentical(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	dir := t.TempDir()
+	migration := filepath.Join(dir, "migration")
+	if _, err := Snapshot(src, migration); err != nil {
+		t.Fatal(err)
+	}
+	var first string
+	for i := range 4 {
+		home := filepath.Join(dir, fmt.Sprint("home", i))
+		if _, err := Import(context.Background(), migration, home, Options{Vault: &FileVault{Path: filepath.Join(dir, fmt.Sprint("v", i))}}); err != nil {
+			t.Fatal(err)
+		}
+		h, _ := store.OpenHome(context.Background(), home)
+		h.Main.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+		h.Main.Exec("DELETE FROM meta WHERE key = 'importedAt'")
+		h.Close()
+		dump := physicalDump(t, filepath.Join(home, "godbot.db"))
+		if i == 0 {
+			first = dump
+		} else if dump != first {
+			t.Fatalf("import %d stored a different database", i)
+		}
 	}
 }

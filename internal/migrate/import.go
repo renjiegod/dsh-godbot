@@ -95,11 +95,25 @@ func Import(ctx context.Context, migrationDir, homeDir string, opt Options) (*Re
 	if opt.Vault == nil {
 		return nil, errors.New("an import needs a vault for credential values")
 	}
+	digest, err := manifestDigest(migrationDir)
+	if err != nil {
+		return nil, err
+	}
 	home, err := store.OpenHome(ctx, homeDir)
 	if err != nil {
 		return nil, err
 	}
 	defer home.Close()
+	// The checkpoints in a home vouch for one snapshot: refuse another one, and a
+	// snapshot whose files no longer match what its manifest recorded.
+	if err := bindSource(ctx, home, digest); err != nil {
+		return nil, err
+	}
+	if problems, err := snapshotChanges(migrationDir, manifest); err != nil {
+		return nil, err
+	} else if len(problems) > 0 {
+		return nil, fmt.Errorf("%w: %d files differ from the manifest (first: %s)", ErrSnapshotChanged, len(problems), problems[0])
+	}
 	snap := filepath.Join(migrationDir, "source")
 	im := &importer{ctx: ctx, snap: snap, manifest: manifest, home: home, homeDir: homeDir, opt: opt,
 		godbot: filepath.Join(snap, snapDsh, "godbot", manifest.Profile), mentionedOnly: map[string]bool{},
@@ -411,8 +425,10 @@ func copyTables(ctx context.Context, db *sql.DB, attached string, tables []strin
 		return nil, err
 	}
 	defer tx.Rollback()
-	triggers := map[string]string{}
-	rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT name, sql FROM %s.sqlite_master WHERE type = 'trigger'", into))
+	// Recreated in their original order, so the schema reads the same every run.
+	type trigger struct{ name, text string }
+	var triggers []trigger
+	rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT name, sql FROM %s.sqlite_master WHERE type = 'trigger' ORDER BY rowid", into))
 	if err != nil {
 		return nil, err
 	}
@@ -422,11 +438,11 @@ func copyTables(ctx context.Context, db *sql.DB, attached string, tables []strin
 			rows.Close()
 			return nil, err
 		}
-		triggers[name] = text
+		triggers = append(triggers, trigger{name, text})
 	}
 	rows.Close()
-	for name := range triggers {
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DROP TRIGGER %s.%q", into, name)); err != nil {
+	for _, t := range triggers {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DROP TRIGGER %s.%q", into, t.name)); err != nil {
 			return nil, err
 		}
 	}
@@ -465,8 +481,8 @@ func copyTables(ctx context.Context, db *sql.DB, attached string, tables []strin
 		n, _ := result.RowsAffected()
 		counts[table] = int(n)
 	}
-	for _, text := range triggers {
-		if _, err := tx.ExecContext(ctx, text); err != nil {
+	for _, t := range triggers {
+		if _, err := tx.ExecContext(ctx, t.text); err != nil {
 			return nil, err
 		}
 	}
@@ -623,7 +639,8 @@ func (im *importer) importModel() error {
 			// The parser's message can quote the offending line, which holds a secret.
 			return errors.New(".credentials.yaml is not a credentials document")
 		}
-		for ref, value := range doc.Refs {
+		for _, ref := range sortedKeys(doc.Refs) {
+			value := doc.Refs[ref]
 			item := "godbot-credential:" + ref
 			if err := im.opt.Vault.Put(item, value); err != nil {
 				return err
@@ -633,7 +650,13 @@ func (im *importer) importModel() error {
 				return err
 			}
 		}
-		for key, record := range doc.Records {
+		keys := make([]string, 0, len(doc.Records))
+		for key := range doc.Records {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			record := doc.Records[key]
 			value, err := json.Marshal(record)
 			if err != nil {
 				return fmt.Errorf("credential record %s does not convert to JSON", key)
@@ -767,6 +790,9 @@ type teamState struct {
 	LocalAgents struct {
 		Sessions map[string]json.RawMessage `json:"sessions"`
 	} `json:"localAgents"`
+	// Turns of a session that were Bot-to-Bot exchanges, keyed by session ID
+	// (core/turns.js); the session views hide them.
+	ExchangeTurns map[string]json.RawMessage `json:"exchangeTurns"`
 }
 
 type part struct {
@@ -831,9 +857,10 @@ func sessionRefs(state teamState) map[string]bool {
 
 // Why a session belongs to the team.
 const (
-	reasonRef        = "ref"         // sessionRefs
-	reasonArchivedCL = "archivedCLI" // archived in dsh and still bound to a native CLI session by Godbot
-	reasonDescendant = "descendant"  // a subagent or fork of one of these
+	reasonRef        = "ref"           // sessionRefs
+	reasonArchivedCL = "archivedCLI"   // archived in dsh and still bound to a native CLI session by Godbot
+	reasonExchange   = "exchangeTurns" // keyed in Godbot's exchange-turn index
+	reasonDescendant = "descendant"    // a subagent or fork of one of these
 )
 
 // referencedSessions is the set the import keeps, each with its reason:
@@ -842,7 +869,12 @@ const (
 //     that dsh lists as archived (storages/workspace.json global.archivedSessionIds):
 //     an archived local-agent conversation the roster no longer names. An archived
 //     session without such a binding is dsh's, not Godbot's;
+//   - a session keyed in state.exchangeTurns, Godbot's index of the Bot-to-Bot turns
+//     inside a session;
 //   - every descendant of those through the headers' parentSession.
+//
+// Only these structured fields count. A session ID that appears in message text,
+// tool output or any other value is a mention, not ownership.
 func (im *importer) referencedSessions(headers map[string]v4log.Header) (map[string]string, error) {
 	data, err := os.ReadFile(filepath.Join(im.team, "state.json"))
 	if err != nil {
@@ -865,6 +897,11 @@ func (im *importer) referencedSessions(headers map[string]v4log.Header) (map[str
 			reasons[id] = reasonArchivedCL
 		}
 	}
+	for id := range state.ExchangeTurns {
+		if _, ok := reasons[id]; !ok {
+			reasons[id] = reasonExchange
+		}
+	}
 	for changed := true; changed; {
 		changed = false
 		for id, header := range headers {
@@ -876,7 +913,8 @@ func (im *importer) referencedSessions(headers map[string]v4log.Header) (map[str
 			}
 		}
 	}
-	// For the report: IDs named elsewhere in state.json that the rule leaves out.
+	// Diagnostics only, never ownership: logged session IDs that appear anywhere else
+	// in state.json's text, which the rule above leaves out.
 	for _, id := range sessionID.FindAllString(string(data), -1) {
 		if _, ok := reasons[id]; !ok {
 			if _, logged := headers[id]; logged {
