@@ -25,10 +25,18 @@ credentials and normalizes clocks and revision/sequence values. Replay reruns
 the original scenarios on fresh hosts. It compares signed-in and refused
 transactions, stable request payloads and response types, per-session deliveries
 and complete streamed text, and primary model messages and tool inputs.
+Explicit reads also compare phone API negotiation and advertised capabilities,
+Bot and room rosters, active conversation ownership, and persisted history text
+and its turn associations. Generated turn and tool identities are compared by
+their relationships within a history. Explicit reads keep their order within
+each host, transport and endpoint. Identical startup snapshots can coalesce.
 The comparison retains refusal codes and the order of replies and tool calls
 within a conversation. Polling and background invalidation frames are kept in the
 tape. Revision and notice cursors are checked for monotonic order within a feed
-connection. Model comparison drops setup greetings, empty handoff notes,
+connection. Each host and transport must deliver observed chat-timeline
+invalidations, including an invalidation for each observed conversation whose
+nonempty history the scenario explicitly read. Several notifications for a
+conversation can coalesce, and extra notifications are allowed. Model comparison drops setup greetings, empty handoff notes,
 schedule edit advisories and auxiliary title, memory and skill prompts. The E5
 crash replay compares the marked idempotency turn, whose model call count is
 also asserted by the case.

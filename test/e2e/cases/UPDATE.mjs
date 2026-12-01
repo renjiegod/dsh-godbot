@@ -408,7 +408,9 @@ export default async function UPDATE(suite) {
     assert.equal(await completedNotice.count(), 0, 'the installed notice stays dismissed in the rail')
     note('update-running', { version: after.current, phase: after.phase, buildId: next.buildId, automaticBrowserReload: true, asked: [...new Set(asked)] })
 
-    const forcedHost = await makeHost({ linkHostPeers: false, patch: feedPatch, env: updateEnv })
+    const forcedHost = await makeHost({ linkHostPeers: false, patch: feedPatch,
+      env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: base, pnpm_config_store_dir: store, GODBOT_E2E_RELOAD_TRAP: trap },
+    })
     await symlink(realpathSync(pnpm), join(forcedHost.bin, 'pnpm'))
     await checkForcedRestart(context, forcedHost, next, async current => {
       await current.bot('update-settings', { mode: 'notify' })
@@ -426,7 +428,7 @@ export default async function UPDATE(suite) {
     // may already be the new one: only the restart settles it.
     const liveVersion = `${major}.${minor}.${patch + 2}`
     const live = await bumpedArchive(candidate, scratch, liveVersion)
-    const liveHost = await makeHost({ env: pnpmEnv })
+    const liveHost = await makeHost({ env: { pnpm_config_store_dir: store } })
     await symlink(realpathSync(pnpm), join(liveHost.bin, 'pnpm'))
     await liveHost.install(candidate)
     await liveHost.start()
