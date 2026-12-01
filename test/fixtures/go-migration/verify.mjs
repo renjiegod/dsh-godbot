@@ -10,12 +10,14 @@ import { decryptSecrets, isEncryptedSecretsFile } from '../../../src/host/team-r
 import { foldCalls } from '../../../src/host/team-runtime/core/usage.js'
 import { decryptPush, deviceIdFor, encryptPush, isPushKey } from '../../../src/host/team-runtime/mobile-link.js'
 import { readBoardOnly } from '../../../src/host/work-board.js'
+import { FIXTURE_PROVIDERS, fixtureBrowserSecret, fixtureKey, parseCredentialsDocument, providerRefs } from './credentials.mjs'
 import { FIXTURE_PASSPHRASE, VERSIONS, walkFiles } from './helpers.mjs'
 import { ALL_SESSION_EVENT_TYPES } from './sessions-builder.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FORBIDDEN_PATTERNS = [
-  /\/Users\/renjiegod\b/,
+  // Any home directory path: the fixtures only use /fixtures/godbot-migration/<tag>/….
+  /\/(?:Users|home)\/[A-Za-z0-9._-]+/,
   /\bsk-[A-Za-z0-9]{16,}\b/,
   /\bghp_[A-Za-z0-9]{20,}\b/,
   /\bAIza[A-Za-z0-9_-]{20,}\b/,
@@ -316,9 +318,22 @@ export function verifyVersionFixture(versionDir, expectedTag) {
   for (const reqPlugin of ['llm-deepseek', 'llm-pi-ai', 'agent-default-model', 'permission', 'approval', 'sandbox-policy']) {
     assert.ok(cordis.some(e => e.id === reqPlugin), `cordis.patch.yml missing ${reqPlugin}`)
   }
-  const creds = yaml.load(readFileSync(join(dshDir, '.credentials.yaml'), 'utf8'))
-  assert.equal(creds.version, 1)
-  assert.ok(creds.refs && Object.keys(creds.refs).length >= 1)
+  // The credentials document as dsh-credentials-local reads it, and each configured
+  // provider's ref resolving to that provider's synthetic key.
+  const credentialsPath = join(dshDir, '.credentials.yaml')
+  const creds = parseCredentialsDocument(readFileSync(credentialsPath, 'utf8'), credentialsPath)
+  assert.deepEqual(creds.ignoredKeys, [])
+  const providers = providerRefs(cordis)
+  assert.deepEqual(providers.map(({ provider, ref }) => [provider, ref]), FIXTURE_PROVIDERS.map(({ provider, ref }) => [provider, ref]), 'cordis.patch.yml providers and their credential refs')
+  for (const { provider, ref } of providers) {
+    assert.equal(creds.refs.get(ref), fixtureKey(provider, expectedTag), `credential ref ${ref} does not resolve to the ${provider} key`)
+  }
+  assert.deepEqual([...creds.refs.keys()].sort(), providers.map(({ ref }) => ref).sort(), 'credential refs no provider reads')
+  const session = creds.records.get('client-connection/browser-session')
+  assert.equal(session?.kind, 'grant')
+  assert.equal(session.payload.version, 1)
+  assert.equal(Buffer.from(session.payload.secret, 'base64url').length, 32, 'browser session secret is not 32 bytes')
+  assert.equal(session.payload.secret, fixtureBrowserSecret(expectedTag))
 
   const state = readJson(join(teamDir, 'state.json'))
   assert.equal(state.version, 1)

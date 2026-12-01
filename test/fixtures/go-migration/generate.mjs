@@ -18,6 +18,7 @@ import {
   writeJson,
   writeText,
 } from './helpers.mjs'
+import { credentialsDocumentText } from './credentials.mjs'
 import { buildBasicSession, buildFullCoverageSession, writeBuiltSession } from './sessions-builder.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -135,24 +136,8 @@ function writeSharedProfileFiles(dshDir, versionTag, spec) {
       '',
     ].join('\n'),
   )
-  writeText(
-    join(dshDir, '.credentials.yaml'),
-    [
-      'version: 1',
-      'records: {}',
-      'refs:',
-      '  DEEPSEEK_API_KEY:',
-      '    source: env',
-      '    env: FIXTURE_DEEPSEEK_KEY_SYNTHETIC',
-      '  FIXTURE_OPENAI_KEY:',
-      '    source: env',
-      '    env: FIXTURE_OPENAI_KEY_SYNTHETIC',
-      '  FIXTURE_RESPONSES_KEY:',
-      '    source: env',
-      '    env: FIXTURE_RESPONSES_KEY_SYNTHETIC',
-      '',
-    ].join('\n'),
-  )
+  // The layout dsh-credentials-local reads (credentials.mjs): refs hold the key itself.
+  writeText(join(dshDir, '.credentials.yaml'), credentialsDocumentText(versionTag))
 }
 
 function writeAttachmentFile(dshDir, { mediaType = null, name, bytes }) {
