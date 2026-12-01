@@ -12,9 +12,10 @@
 | --- | --- | --- |
 | `team-channel.json` | 团队通道 `POST /api/godbot/team` 的 212 个端点：只读宿主是否放行、可走的通道、调用方；错误码；各通道拒绝的端点 | `channel.js#handle`、`computer/index.js#computerEndpoint`、`remote.js#TeamRemote.call`、`phone.js#callBot` |
 | `feed-events.json` | 推送 `GET /api/godbot/team/feed`（SSE）的 10 种事件、`hello` 字段、保活和队列上限 | `feed.js`、各处 `publishFeed(…)` |
-| `rpc.json` | typert：`godbot` 命名空间 13 个方法、`godbotTeam/call` 与 `godbotTeam/feed`；`dispatch` 的 97 个动作及只读放行表；`machine` 与 `machineHost` 各 6 个动作 | `dsh-remote.js`、`remote.js`、`plugin.js#dispatch`、`service.js#dispatch` 及其下游 |
-| `mobile-api.json` | 移动 API：`api` 版本 1、41 项能力（另有按条件出现的 `rpc`）、通知类型、推送类型、`hello` 字段、手机专用端点、链路 RPC 方法、`plugin.name = dsh-godbot` | `mobile.js`、`phone.js` |
-| `cli-mcp.json` | `godbot` 命令行的命令、退出码 0–5、环境变量；`godbot mcp` 的协议版本、方法、JSON-RPC 错误码和 5 个工具的必填与可选参数 | `bin/godbot.mjs` |
+| `rpc.json` | typert：`godbot` 命名空间实际注册的 13 个方法、`godbotTeam/call` 与 `godbotTeam/feed`（只认 `Remote` 装饰器真正注册的方法，类里定义而未注册的单列为 `unregistered`）；`dispatch` 的 20 个精确路由、10 个前缀路由、99 个动作及只读放行表；`machine` 7 个、`machineHost` 6 个动作 | `dsh-remote.js`、`remote.js`、`plugin.js#dispatch`、`service.js#dispatch` 及其下游 |
+| `mobile-api.json` | 移动 API：`api` 版本 1、41 项能力（另有按条件出现的 `rpc`）、通知类型、推送类型、`hello` 字段、手机专用端点、链路 RPC 方法的线名（`bot`、`push.key`，常量从 `src/link` 解析）、`plugin.name = dsh-godbot` | `mobile.js`、`phone.js`、`src/link/push.ts` |
+| `link.json` | 手机链路：`src/link` 导出的全部线名与上限（协议版本、`/v1/link`、14 种控制帧、4 种消息、`push.fcm.v1`、`push.key`、Noise 协议名、配对 scheme、各帧和分片上限）、宿主发出的控制帧、RPC 错误码，以及每个模块去注释后的代码指纹 | `src/link/*.ts` |
+| `cli-mcp.json` | `godbot` 命令行的命令、**实际运行得到的**退出码（`scripts/contracts/cli-probe.mjs` 起一个假自动化 API，逐个结果跑真 CLI）、源码里的状态映射和 `process.exitCode` 字面量、环境变量；`godbot mcp` 的协议版本、方法、JSON-RPC 错误码和 5 个工具的必填与可选参数 | `bin/godbot.mjs` |
 | `automation-http.json` | 自动化监听端口：`/runs`、`/runs/<id>[/export]`、`/hooks/<id>`（Webhook 签名与请求头）、授权范围；成员共享 `/share/*` 路由与 OIDC 回调 | `automation-api.js`、`shared-workspace.js`、`shared-oidc.js` |
 | `update-source.json` | 自动更新源：GitHub API 地址、`GODBOT_UPDATE_API` 等环境变量、发布列表请求、资产命名 | `update-release.js`、`update.js` |
 | `callers.manual.json` | 扫描看不到的两处 App 调用（端点名放在常量或元组里），逐条人工核对 | — |
@@ -26,11 +27,13 @@
 ## 怎么用
 
 ```sh
-npm run contracts:check                                   # 对照源码；有漂移退出 1，源码读不出来退出 2
+npm run contracts:check                                   # 对照源码；有漂移退出 1，源码读不出来或 --root 不是 Godbot 检出退出 2
 node scripts/contracts/check.mjs --app ../godbot-app      # 同时核对 App 的调用方标记
 npm run contracts:write -- --app <godbot-app> --app-ref <提交>   # 有意改动后重写清单
 node --test test/contracts/contracts.test.js              # 正例 + 负例
 ```
+
+脚本用 `fileURLToPath`/`pathToFileURL` 处理自身位置，检出目录带空格、非 ASCII 字符或经软链调用都能正常运行。
 
 不带 `--app` 时，App 的调用方标记按清单里记录的值保留、不做核对（输出里会提示）。当前清单的 App 标记来自
 `renjiegod/godbot-app@eb0204c`（Android 0.1.53 的发布提交）的 `src/`、`App.tsx` 和同步来的 `godbot/`。
@@ -55,9 +58,10 @@ The public contract drifted. If the change is intended, record it in the parity 
 - 新增、删除、改名团队通道端点；端点进出只读放行表；通道（Web、手机链路、typert 远程）放行范围变化；新出现的
   `bot/*` 错误码。
 - 新增或去掉推送事件、`hello` 字段、保活间隔、队列上限。
-- typert 方法增减；`dispatch` 动作增减或只读放行表变化；`machine`、`machineHost` 动作增减。
-- 移动 API 版本、能力、通知类型、推送类型、`hello` 字段、手机专用端点、链路 RPC 方法、包名变化。
-- 命令行用法、退出码、环境变量、MCP 协议版本、方法、错误码、工具和参数变化。
+- typert 实际注册的方法增减；`dispatch` 路由和动作增减（包括 `workflow.*`、`task.*` 等新动作）、只读放行表变化；`machine`、`machineHost` 动作增减。没被分支比较、或没有路由能到达的字符串（标签、发给别的分发器的负载）不算动作。
+- 移动 API 版本、能力、通知类型、推送类型、`hello` 字段、手机专用端点、链路 RPC 方法线名、包名变化。
+- 链路线名、帧类型、上限、错误码变化，以及 `src/link` 任一模块的代码变化（代码指纹；改注释和排版不算）。
+- 命令行用法、实际退出码、环境变量、MCP 协议版本、方法、错误码、工具和参数变化。
 - 自动化 HTTP 路径、请求方法、授权范围、请求头变化；`AutomationApi.handle`、`SharedWorkspace.handle`、发布列表读取
   函数和资产命名函数的代码指纹变化（去掉注释后打印再取 SHA-256，改注释和排版不算）。
 - 调用方变化：Web 或 App 开始或停止调用某个端点。
@@ -87,10 +91,10 @@ The public contract drifted. If the change is intended, record it in the parity 
 | Web 用到的端点 | — | 186 | 其中 89 个只有 Web 调，20 个只有 App 调 |
 | 没有调用方的端点 | — | 6 | `bot-goal-get`（只有 e2e 用）、`changes-summary`、`changes-diff`、`computer-open-settings`、`repo-stars`、`secret-store`。基线里没有 Web、App 或测试调用；Go 版仍按契约提供，是否下线另议 |
 | typert 方法 | 13 | **13**（+2） | `godbot` 命名空间 13 个；另有 `godbotTeam/call`、`godbotTeam/feed` 两个，是团队通道和推送在 typert 上的映射，计划没有单列 |
-| `dispatch` 动作 | 约 97 | **97** | 按动作族扫描整个 `src/host`（子分发器把动作转给 `team-schedules.js`、`team-templates.js`、`github-events.js` 等）。另有 10 个前缀路由 |
+| `dispatch` 动作 | 约 97 | **99** | 先从 `plugin.js#dispatch`、`service.js#dispatch` 读出 20 个精确路由和 10 个前缀路由，再在整个 `src/host` 里找对 `action` 做分支的字面量（`===`/`!==`、`switch` 的 `case`、`[…].includes(action)`，以及 `action.slice('<前缀>'.length)` 之后的比较），只收路由能到达的名字。比计划多出的是 `automation.routine.{update,delete,pause,resume,run}`：`native-routines.js` 截掉前缀再比较，旧的字面量扫描看不到 |
 | 移动 API 能力 | 41 | **41**（+1） | `CAPABILITIES` 静态 41 项；宿主挂着 typert 网关时 `hello` 再加 `rpc` |
 | 推送事件 | 未给数 | 10 | `hello`、`revision`、`live`、`message`、`stream`、`chat-timeline`、`notice`、`room`、`work-board`、`work-board-discussion`。计划「25 种事件」指的是 Godbot 监听的 dsh 会话事件，不是对外推送，见 `semantics/README.md` |
-| CLI 退出码 | 0–5 | 0–5 | 0 成功；1 失败或停止；2 请求出错；3 需要输入；4 等待超时；5 结果未知 |
+| CLI 退出码 | 0–5 | 0–5 | 实跑：`--help` 0；结果 done 0、failed 1、stopped 1、needs_input 3、超时 4、unknown 5；请求被拒、未知命令、缺令牌都是 2 |
 | MCP 工具 | 5 | **5** | `run`、`run_workflow`、`wait`、`inspect`、`export` |
 
 另外两点和计划的写法有出入，Go 版按实测：

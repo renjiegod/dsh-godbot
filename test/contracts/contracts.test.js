@@ -5,21 +5,23 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { after, describe, test } from 'node:test'
 import { check, diff } from '../../scripts/contracts/check.mjs'
 import { extract, names } from '../../scripts/contracts/extract.mjs'
 
-const root = new URL('../..', import.meta.url).pathname
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const script = join(root, 'scripts/contracts/check.mjs')
 const temps = []
 after(() => { for (const dir of temps) rmSync(dir, { recursive: true, force: true }) })
 
 // A copy of the sources the extractor reads; the client and test trees are linked,
 // since no case edits them.
-function sandbox() {
-  const dir = mkdtempSync(join(tmpdir(), 'godbot-contracts-'))
+function sandbox(prefix = 'godbot-contracts-') {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
   temps.push(dir)
   cpSync(join(root, 'src/host'), join(dir, 'src/host'), { recursive: true })
+  cpSync(join(root, 'src/link'), join(dir, 'src/link'), { recursive: true })
   cpSync(join(root, 'bin'), join(dir, 'bin'), { recursive: true })
   cpSync(join(root, 'contracts'), join(dir, 'contracts'), { recursive: true })
   cpSync(join(root, 'package.json'), join(dir, 'package.json'))
@@ -133,6 +135,7 @@ describe('drift check', () => {
   test('a new typert method or a moved update source is drift', () => {
     const dir = sandbox()
     edit(dir, 'src/host/dsh-remote.js', '    async terminalClose(request) {', '    async terminalKill(request) {\n      return request\n    }\n    async terminalClose(request) {')
+    edit(dir, 'src/host/dsh-remote.js', "'terminalClose', 'dispatch']", "'terminalClose', 'terminalKill', 'dispatch']")
     edit(dir, 'src/host/team-runtime/core/update-release.js', "'https://api.github.com'", "'https://mirror.example'")
     const drift = driftOf(dir)
     assert.match(drift.rpc.join('\n'), /namespaces\[godbot\]\.methods gained "terminalKill"/)
@@ -150,6 +153,94 @@ describe('drift check', () => {
     const broken = spawnSync(process.execPath, [script, '--root', dir], { encoding: 'utf8' })
     assert.equal(broken.status, 2)
     assert.match(broken.stderr, /contract source missing: src\/host\/team-runtime\/core\/feed\.js/)
+  })
+})
+
+describe('drift check: wire names, exit codes, dispatch routes, typert registry', () => {
+  test('a renamed link RPC method is drift in the link and mobile contracts', () => {
+    const dir = sandbox()
+    edit(dir, 'src/link/push.ts', "PUSH_KEY_METHOD = 'push.key'", "PUSH_KEY_METHOD = 'push.token'")
+    const drift = driftOf(dir)
+    assert.match(drift.link.join('\n'), /constants\.PUSH_KEY_METHOD: "push\.key" → "push\.token"/)
+    assert.match(drift['mobile-api'].join('\n'), /linkRpcMethods lost "push\.key"/)
+    assert.match(drift['mobile-api'].join('\n'), /linkRpcMethods gained "push\.token"/)
+  })
+
+  test('a link limit, frame type or encoding change is drift', () => {
+    const dir = sandbox()
+    edit(dir, 'src/link/frames.ts', 'SECURE_FRAGMENT_CHUNK_BYTES = 48 * 1024', 'SECURE_FRAGMENT_CHUNK_BYTES = 32 * 1024')
+    edit(dir, 'src/link/frames.ts', "  'push.result',", "  'push.result',\n  'push.revoke',")
+    const text = driftOf(dir).link.join('\n')
+    assert.match(text, /constants\.SECURE_FRAGMENT_CHUNK_BYTES: 49152 → 32768/)
+    assert.match(text, /constants\.controlFrameTypes gained "push\.revoke"/)
+    assert.match(text, /fingerprints\.src\/link\/frames\.ts/)
+  })
+
+  test('the request-error exit status is read from the running CLI', () => {
+    const dir = sandbox()
+    edit(dir, 'bin/godbot.mjs', '  process.exitCode = 2', '  process.exitCode = 5')
+    const text = driftOf(dir)['cli-mcp'].join('\n')
+    assert.match(text, /exitCodes\.requestError: 2 → 5/)
+    assert.match(text, /exitCodes\.unknownCommand: 2 → 5/)
+    assert.match(text, /exitAssignments lost 2/)
+  })
+
+  test('a wait outcome mapped to another status is drift', () => {
+    const dir = sandbox()
+    edit(dir, 'bin/godbot.mjs', 'timeout: 4,', 'timeout: 0,')
+    assert.match(driftOf(dir)['cli-mcp'].join('\n'), /exitCodes\.timeout: 4 → 0/)
+  })
+
+  test('new workflow and task actions are drift, removed ones too', () => {
+    const dir = sandbox()
+    edit(dir, 'src/host/service.js', "action === 'workflow.save' || action === 'workflow.run'", "action === 'workflow.save' || action === 'workflow.run' || action === 'workflow.delete'")
+    edit(dir, 'src/host/bot-task-workspace.js', "      case 'workflow.run':", "      case 'workflow.delete': return null\n      case 'task.archive': return null\n      case 'workflow.run':")
+    edit(dir, 'src/host/bot-task-workspace.js', "      case 'task.fail': return team.fail(req)\n", '')
+    const text = driftOf(dir).rpc.join('\n')
+    assert.match(text, /\+ dispatch\.actions\[workflow\.delete\] added/)
+    assert.match(text, /\+ dispatch\.actions\[task\.archive\] added/)
+    assert.match(text, /- dispatch\.actions\[task\.fail\] removed/)
+    assert.match(text, /dispatch\.exactRoutes gained "workflow\.delete"/)
+  })
+
+  test('strings that are not branched on, or not routed, are not actions', () => {
+    const dir = sandbox()
+    edit(dir, 'src/host/bot-task-workspace.js', "      case 'workflow.run':", "      case 'workflow.run':\n        void { label: 'task.unrelated', next: { action: 'task.payload' } }")
+    // Branched on, but no dispatcher route reaches it.
+    edit(dir, 'src/host/team-runtime/core/governance.js', "if (req.action === 'governance.view')", "if (req.action === 'unrouted.thing') return null\n    if (req.action === 'governance.view')")
+    assert.deepEqual(driftOf(dir), {})
+  })
+
+  test('only registered typert methods are the contract', () => {
+    const dir = sandbox()
+    edit(dir, 'src/host/team-runtime/core/remote.js', '    feed(signal) {', '    extra() {\n      return null\n    }\n\n    feed(signal) {')
+    let text = driftOf(dir).rpc.join('\n')
+    assert.match(text, /namespaces\[godbotTeam\]\.unregistered gained "extra"/)
+    assert.doesNotMatch(text, /methods gained/)
+    edit(dir, 'src/host/team-runtime/core/remote.js', "    ...decorate(TeamRemote, 'feed',", "    ...decorate(TeamRemote, 'extra', Remote),\n    ...decorate(TeamRemote, 'feed',")
+    text = driftOf(dir).rpc.join('\n')
+    assert.match(text, /namespaces\[godbotTeam\]\.methods gained "godbotTeam\/extra"/)
+    edit(dir, 'src/host/team-runtime/core/remote.js', '    extra() {\n      return null\n    }\n', '')
+    assert.throws(() => driftOf(dir), /TeamRemote registers methods it does not define: extra/)
+  })
+
+  test('the command works from a path with spaces and refuses a missing root', () => {
+    const dir = sandbox('godbot contracts ü ')
+    cpSync(join(root, 'scripts/contracts'), join(dir, 'scripts/contracts'), { recursive: true })
+    symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'))
+    const copied = join(dir, 'scripts/contracts/check.mjs')
+    const clean = spawnSync(process.execPath, [copied], { encoding: 'utf8' })
+    assert.equal(clean.status, 0, clean.stderr)
+    assert.match(clean.stdout, /contracts match the source/)
+    edit(dir, 'src/host/team-runtime/core/channel.js', "        case 'repo-stars':", "        case 'brand-new':\n        case 'repo-stars':")
+    const drifted = spawnSync(process.execPath, [copied], { encoding: 'utf8' })
+    assert.equal(drifted.status, 1)
+    assert.match(drifted.stdout, /endpoints\[brand-new\] added/)
+    const missing = spawnSync(process.execPath, [copied, '--root', join(dir, 'no such checkout')], { encoding: 'utf8' })
+    assert.equal(missing.status, 2)
+    assert.match(missing.stderr, /not a Godbot checkout/)
+    const noValue = spawnSync(process.execPath, [copied, '--root'], { encoding: 'utf8' })
+    assert.equal(noValue.status, 2)
   })
 })
 

@@ -8,8 +8,9 @@
 //
 // Without --app the App's caller marks are taken as recorded and not verified.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { AREAS, extract } from './extract.mjs'
 
@@ -118,7 +119,11 @@ async function main() {
       'app-ref': { type: 'string' },
     },
   })
-  const root = resolve(values.root ?? new URL('../..', import.meta.url).pathname)
+  // File URLs, not `.pathname`: a checkout under a path with spaces or non-ASCII
+  // characters must resolve to itself, not to its percent-encoded spelling.
+  const root = resolve(values.root ?? fileURLToPath(new URL('../..', import.meta.url)))
+  if (!existsSync(join(root, 'package.json')) || !existsSync(join(root, 'src/host'))) throw new Error(`not a Godbot checkout: ${root}`)
+  if (values.app !== undefined && !existsSync(values.app)) throw new Error(`no godbot-app checkout at ${resolve(values.app)}`)
   const contracts = values.contracts ? resolve(values.contracts) : join(root, 'contracts')
   const app = values.app ? resolve(values.app) : undefined
   if (values.write) {
@@ -143,7 +148,9 @@ async function main() {
   process.exitCode = 1
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a command, also from a path with spaces or through a symlink.
+const invoked = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : undefined
+if (import.meta.url === invoked) {
   main().catch((error) => {
     console.error(`contract check failed to run: ${error.message}`)
     process.exitCode = 2
