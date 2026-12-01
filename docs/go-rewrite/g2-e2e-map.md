@@ -23,12 +23,13 @@
 | 路由 | Bot 模型 `deepseek-official/deepseek-flash`，供应商 baseURL 指向假模型的 `http://127.0.0.1:<端口>/v1` | 同样的引用。DeepSeek 供应商走 Messages 线协议（dsh 的 `dsh-llm-deepseek` 就是 Messages 线协议） |
 | 会话归属请求头 | dsh 的 DeepSeek 适配器发 `x-deepseek-harness-session-id`（`dsh-llm-deepseek/src/adapter.ts:151`） | 发 `x-godbot-session-id`（`internal/llm.SessionHeader`），**不再**发旧头 |
 | 假模型怎么读 | `call.sessionId = headers['x-godbot-session-id'] ?? headers['x-deepseek-harness-session-id']`（`test/e2e/model.mjs:21`） | 同左，两种宿主都能跑 |
-| 其他请求头 | `anthropic-version: 2023-06-01`、`accept: text/event-stream`、`x-deepseek-harness-user-id`；压缩请求另带 `x-deepseek-harness-compact: 1` | `anthropic-version`、`accept`、`content-type`、`user-agent`；用户 ID 与压缩标记是否对 DeepSeek 官方接口有意义，P2.4 定 |
+| 其他请求头 | `anthropic-version: 2023-06-01`、`accept: text/event-stream`、`x-deepseek-harness-user-id`；压缩请求另带 `x-deepseek-harness-compact: 1` | `anthropic-version`、`accept`、`content-type`、`user-agent`；DeepSeek 路由的压缩请求（`Purpose: compaction`）照发 `x-deepseek-harness-compact: 1`；用户 ID 头只在路由配置了 `UserID` 时发（Godbot 没有 dsh 的匿名用户 ID，默认不发）。两者对官方接口是否有作用仍待真实冒烟确认 |
 
 会话头的值 MUST 是团队通道报告的会话（分段）ID：用例按它筛模型请求（BOT-RESTART-RESUME 的 `call.sessionId === part`，E4 的
 `reworkCalls.every(call => call.sessionId === actual.sessionId)`），golden 也以 `host:sessionId` 为键归组（`test/e2e/compare-golden.mjs:290-299`）。
 
-已验证：`internal/llm` 的 `TestProtocolConformanceWithFixtureModel` 用 Anthropic Messages 客户端对真实的 `model.mjs` 跑通文本回复、
+已验证：`internal/llm` 的 `TestProtocolConformanceWithFixtureModel` 对四种协议跑同一组用例：Anthropic Messages 与 DeepSeek 对真实的
+`model.mjs`，OpenAI Chat 与 Responses 对 Go 假模型 `internal/testutil/fakeopenai`（冻结的 `test/` 只会 Messages，未改）。用例覆盖文本回复、
 工具调用与工具结果、429 带 Retry-After、5xx，且假模型读到的 `sessionId` 就是请求的会话 ID；不带会话时读到 `null`。
 
 ## 2. 模型请求的语义对照
@@ -126,9 +127,9 @@ TURN-OUTCOMES（Claude Code 的中断与停止）属于 P3/G3。
 
 | 子测试 | 协议 | 现状 | 需要 |
 |---|---|---|---|
-| `deepseek` | DeepSeek | 客户端待 P2.4 | `GODBOT_SMOKE_DEEPSEEK_KEY`（可选 `_URL`、`_MODEL`） |
+| `deepseek` | DeepSeek | 客户端已可用（P2.4） | `GODBOT_SMOKE_DEEPSEEK_KEY`（可选 `_URL`、`_MODEL`） |
 | `anthropic` | Anthropic Messages | 客户端已可用 | `GODBOT_SMOKE_ANTHROPIC_KEY` |
-| `openai` | OpenAI Chat Completions | 客户端待 P2.4 | `GODBOT_SMOKE_OPENAI_KEY` |
+| `openai` | OpenAI Chat Completions | 客户端已可用（P2.4） | `GODBOT_SMOKE_OPENAI_KEY` |
 
 没有密钥时跳过并提示变量名；密钥只从环境读，不落盘、不进日志。三把密钥要由用户提供（见 P2 计划的待决问题）。
 

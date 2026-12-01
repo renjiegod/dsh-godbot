@@ -9,17 +9,17 @@
 // vocabulary. Field names keep dsh's JSON spelling so a Message decoded from an
 // imported `user/message` or `assistant/message` event round-trips unchanged.
 //
-// Four protocols are planned (GO_REWRITE_IMPLEMENTATION_PLAN.md, decision 6):
-// OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and DeepSeek.
-// Anthropic Messages works today; the others return ErrNotImplemented until P2
-// step 4 lands them.
+// Four protocols are written in-house (GO_REWRITE_IMPLEMENTATION_PLAN.md, decision
+// 6): OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and DeepSeek.
+// Each gateway's quirks are configuration (Config, Compat, ModelSpec), not code
+// paths per gateway. The OpenAI clients follow the pi-ai routes dsh 0.2.2-rc.5 used
+// (dsh-llm-pi-ai over @earendil-works/pi-ai 1.6.0) and write the same `pi-ai`
+// replay state, so a session imported from the JS host replays unchanged.
 package llm
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 )
 
 // Protocol names a wire protocol a provider speaks.
@@ -104,10 +104,17 @@ type ToolSchema struct {
 	DeferLoading bool            `json:"deferLoading,omitempty"`
 }
 
-// Image is resolved image bytes for one request.
+// Image is resolved image bytes for one request. Width and Height are the request
+// preview's pixel size. Handle is the text dsh puts before every image occurrence
+// (dsh-llm requestImageHandleText: identity, preview size and the local path the
+// model's tools can open); request assembly builds it, and a client sends it as a
+// text block right before the image when it is set.
 type Image struct {
 	MediaType string
 	Data      []byte
+	Width     int
+	Height    int
+	Handle    string
 }
 
 // Request is one fully assembled model request (dsh-llm GenerateOptions).
@@ -206,14 +213,3 @@ type Client interface {
 	Protocol() Protocol
 	Stream(ctx context.Context, req Request) (Stream, error)
 }
-
-// ErrNotImplemented marks a protocol client P2 has not written yet.
-var ErrNotImplemented = errors.New("not implemented")
-
-// pendingError names the unimplemented piece and the plan step that delivers it.
-type pendingError struct{ what, step string }
-
-func (e pendingError) Error() string {
-	return fmt.Sprintf("llm: %s is not implemented yet (%s, docs/go-rewrite/turns.md)", e.what, e.step)
-}
-func (e pendingError) Unwrap() error { return ErrNotImplemented }

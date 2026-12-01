@@ -71,8 +71,19 @@ The standalone Go host adapts read projections from
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
 
 DeepSeek Harness model gateway and session log
-The standalone Go host adapts the model request and stream types of
-@deepseek-ai/dsh-llm, the Messages-wire stream translation and provider error
-classification of @deepseek-ai/dsh-llm-deepseek, and the session event vocabulary
-and surface rules of @deepseek-ai/dsh-session, all 0.2.2-rc.5.
+The standalone Go host adapts the model request and stream types and the retry
+policy of @deepseek-ai/dsh-llm; the Messages-wire request serialization, stream
+translation, Files API client, upload reuse, model listing and provider error
+classification of @deepseek-ai/dsh-llm-deepseek; the conversation projection,
+replay state and error classification of @deepseek-ai/dsh-llm-pi-ai; the retry
+backoff of @deepseek-ai/dsh-llm-retry; the token estimator and usage folding of
+@deepseek-ai/dsh-token-meter; and the session event vocabulary and surface rules
+of @deepseek-ai/dsh-session, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
+pi-ai
+The standalone Go host's OpenAI Chat Completions and Responses clients adapt the
+request building, wire-compatibility detection, transcript normalization,
+stream handling and hashing of @earendil-works/pi-ai 1.6.0 by Mario Zechner
+(MIT). The package ships no license file; the MIT text it declares is in
+licenses/pi-ai-MIT.txt.

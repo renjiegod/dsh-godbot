@@ -243,7 +243,6 @@ func TestMessagesRejectsContentRequestAssemblyOwns(t *testing.T) {
 		"file block":         {Model: "m", Messages: []Message{{Role: RoleUser, Content: []Block{{Type: BlockFile}}}}},
 		"offloaded image":    {Model: "m", Messages: []Message{{Role: RoleUser, Content: []Block{{Type: BlockImage, Offloaded: true}}}}},
 		"image, no resolver": {Model: "m", Messages: []Message{{Role: RoleUser, Content: []Block{{Type: BlockImage}}}}},
-		"reasoning effort":   {Model: "m", ReasoningEffort: "high"},
 		"bad tool arguments": {Model: "m", Messages: []Message{{Role: RoleAssistant, Content: []Block{ToolCall("c", "x", "[1]")}}}},
 	} {
 		t.Run(name, func(t *testing.T) {

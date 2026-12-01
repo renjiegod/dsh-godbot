@@ -8,10 +8,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 )
@@ -43,66 +41,72 @@ func (c *messagesClient) Stream(ctx context.Context, req Request) (Stream, error
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.root+"/messages", bytes.NewReader(body))
-	if err != nil {
-		return nil, &Failure{Message: err.Error(), Code: CodeInvalidRequest}
-	}
-	userAgent := c.config.UserAgent
-	if userAgent == "" {
-		userAgent = "godbot"
-	}
-	httpReq.Header.Set("user-agent", userAgent)
-	httpReq.Header.Set("content-type", "application/json")
-	httpReq.Header.Set("accept", "text/event-stream")
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	if c.config.APIKey != "" {
-		if c.config.AuthScheme == AuthBearer {
-			httpReq.Header.Set("authorization", "Bearer "+c.config.APIKey)
-		} else {
-			httpReq.Header.Set("x-api-key", c.config.APIKey)
-		}
-	}
+	header := http.Header{}
+	header.Set("anthropic-version", "2023-06-01")
 	if req.SessionID != "" && !c.config.OmitSessionHeader {
-		httpReq.Header.Set(SessionHeader, req.SessionID)
+		header.Set(SessionHeader, req.SessionID)
 	}
-	for name, value := range c.config.Headers {
-		httpReq.Header.Set(name, value)
-	}
-	resp, err := c.http.Do(httpReq)
-	if err != nil {
-		return nil, transportFailure(ctx, err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		defer resp.Body.Close()
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		var envelope struct {
-			Error struct {
-				Type    string `json:"type"`
-				Code    any    `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		// A gateway that does not answer JSON leaves the status authoritative.
-		_ = json.Unmarshal(raw, &envelope)
-		code, _ := envelope.Error.Code.(string)
-		return nil, ClassifyHTTP(resp.StatusCode, envelope.Error.Type, code, envelope.Error.Message, resp.Header)
-	}
-	return &messagesStream{ctx: ctx, body: resp.Body, sse: newSSEReader(resp.Body, nil), model: req.Model, replayKind: c.replayKind, blocks: map[int]*messagesBlock{}}, nil
+	return openMessagesStream(ctx, c.http, c.config, c.root+"/messages", body, header, req.Model, c.replayKind)
 }
 
-// transportFailure classifies a failure to reach the provider or read its stream.
-func transportFailure(ctx context.Context, err error) *Failure {
-	switch {
-	case errors.Is(ctx.Err(), context.Canceled):
-		return &Failure{Message: "The model request was aborted.", Code: CodeAborted}
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return &Failure{Message: "The model request timed out.", Code: CodeTimeout}
+// openMessagesStream posts a Messages request and returns its translated stream.
+// A non-2xx answer is classified by ClassifyHTTP.
+func openMessagesStream(ctx context.Context, client *http.Client, config Config, endpoint string, body []byte, extra http.Header, model, replayKind string) (Stream, error) {
+	resp, lifecycle, err := postStream(ctx, client, config, endpoint, body, extra, AuthXAPIKey)
+	if err != nil {
+		return nil, err
 	}
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return &Failure{Message: err.Error(), Code: CodeTimeout}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		lifecycle.stop()
+		return nil, classifyMessagesError(resp.StatusCode, readError(resp), resp.Header)
 	}
-	return &Failure{Message: err.Error(), Code: CodeTransport}
+	return newMessagesStream(lifecycle, resp.Body, model, replayKind), nil
+}
+
+// postStream sends one streaming POST with the route's headers and starts its
+// lifecycle. The caller owns the response body and must stop the lifecycle.
+func postStream(ctx context.Context, client *http.Client, config Config, endpoint string, body []byte, extra http.Header, auth AuthScheme) (*http.Response, *call, error) {
+	lifecycle := newCall(ctx, config.idleTimeout())
+	httpReq, err := http.NewRequestWithContext(lifecycle.ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		lifecycle.stop()
+		return nil, nil, &Failure{Message: err.Error(), Code: CodeInvalidRequest}
+	}
+	httpReq.Header.Set("user-agent", config.userAgent())
+	httpReq.Header.Set("content-type", "application/json")
+	httpReq.Header.Set("accept", "text/event-stream")
+	config.authorize(httpReq.Header, auth)
+	for name, values := range extra {
+		for _, value := range values {
+			httpReq.Header.Add(name, value)
+		}
+	}
+	for name, value := range config.Headers {
+		httpReq.Header.Set(name, value)
+	}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		failure := lifecycle.failure(err)
+		lifecycle.stop()
+		return nil, nil, failure
+	}
+	lifecycle.pulse()
+	return resp, lifecycle, nil
+}
+
+// classifyMessagesError reads a Messages error envelope. A gateway that does not
+// answer JSON leaves the status authoritative.
+func classifyMessagesError(status int, raw []byte, header http.Header) *Failure {
+	var envelope struct {
+		Error struct {
+			Type    string `json:"type"`
+			Code    any    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &envelope)
+	code, _ := envelope.Error.Code.(string)
+	return ClassifyHTTP(status, envelope.Error.Type, code, envelope.Error.Message, header)
 }
 
 // --- request encoding ---
@@ -161,6 +165,97 @@ type wireRequest struct {
 	Temperature   *float64      `json:"temperature,omitempty"`
 	StopSequences []string      `json:"stop_sequences,omitempty"`
 	Stream        bool          `json:"stream"`
+	Thinking      *struct {
+		Type         string `json:"type"`
+		BudgetTokens int    `json:"budget_tokens,omitempty"`
+		Display      string `json:"display,omitempty"`
+	} `json:"thinking,omitempty"`
+	OutputConfig *struct {
+		Effort string `json:"effort"`
+	} `json:"output_config,omitempty"`
+}
+
+// thinking maps a reasoning level the way pi-ai's Anthropic route did
+// (anthropic-messages.js streamSimple): a level asks for budgeted thinking, or
+// adaptive thinking with an output effort on models whose compat forces it; "off"
+// on a reasoning model disables thinking. Thinking drops the temperature.
+func (c *messagesClient) thinking(out *wireRequest, req Request, spec ModelSpec) {
+	reasoning, level := reasoningOf(spec, req.ReasoningEffort)
+	if !reasoning {
+		return
+	}
+	type thinking = struct {
+		Type         string `json:"type"`
+		BudgetTokens int    `json:"budget_tokens,omitempty"`
+		Display      string `json:"display,omitempty"`
+	}
+	if level == "" {
+		out.Thinking = &thinking{Type: "disabled"}
+		return
+	}
+	out.Temperature = nil
+	compat := c.config.Compat
+	if spec.Compat != nil && spec.Compat.ForceAdaptiveThinking != nil {
+		compat = spec.Compat
+	}
+	if compat != nil && compat.ForceAdaptiveThinking != nil && *compat.ForceAdaptiveThinking {
+		effort := spec.wireEffort(level)
+		switch effort {
+		case "minimal":
+			effort = "low"
+		case "low", "medium", "high", "xhigh", "max":
+		default:
+			if effort == level {
+				effort = "high"
+			}
+		}
+		out.Thinking = &thinking{Type: "adaptive", Display: "summarized"}
+		out.OutputConfig = &struct {
+			Effort string `json:"effort"`
+		}{Effort: effort}
+		return
+	}
+	budget := levelBudget(level)
+	maxTokens := out.MaxTokens
+	if req.MaxTokens > 0 {
+		// adjustMaxTokensForThinking: room for the budget on top of the answer.
+		maxTokens = req.MaxTokens + budget
+		if spec.MaxTokens > 0 && maxTokens > spec.MaxTokens {
+			maxTokens = spec.MaxTokens
+		}
+	}
+	out.MaxTokens = maxTokens
+	budget = clampBudget(budget, maxTokens)
+	if budget == 0 {
+		budget = 1024
+	}
+	out.Thinking = &thinking{Type: "enabled", BudgetTokens: budget, Display: "summarized"}
+}
+
+// levelBudget is pi-ai's DEFAULT_THINKING_BUDGETS; xhigh and max clamp to high.
+func levelBudget(level string) int {
+	switch level {
+	case "minimal":
+		return 1024
+	case "low":
+		return 2048
+	case "medium":
+		return 8192
+	default:
+		return 16384
+	}
+}
+
+// clampBudget leaves at least 1024 answer tokens under ceiling.
+func clampBudget(budget, ceiling int) int {
+	room := ceiling - 1024
+	if room < 0 {
+		room = 0
+	}
+	if budget > room {
+		return room
+	}
+	return budget
 }
 
 func unsupported(format string, args ...any) *Failure {
@@ -171,16 +266,18 @@ func (c *messagesClient) encode(ctx context.Context, req Request) ([]byte, error
 	if req.Model == "" {
 		return nil, &Failure{Message: "a model request names no model", Code: CodeInvalidRequest}
 	}
-	if req.ReasoningEffort != "" {
-		return nil, &Failure{Message: "reasoning effort is not mapped onto the Messages wire yet (" + pendingError{what: "reasoning effort", step: "P2 step 4"}.Error() + ")", Code: "UNSUPPORTED_OPTION"}
-	}
+	spec := c.config.spec(req.Model)
 	out := wireRequest{Model: req.Model, MaxTokens: req.MaxTokens, Temperature: req.Temperature, StopSequences: req.Stop, Stream: true}
+	if out.MaxTokens <= 0 {
+		out.MaxTokens = spec.MaxTokens
+	}
 	if out.MaxTokens <= 0 {
 		out.MaxTokens = c.config.DefaultMaxTokens
 	}
 	if out.MaxTokens <= 0 {
 		out.MaxTokens = DefaultMaxTokens
 	}
+	c.thinking(&out, req, spec)
 	if req.System != "" {
 		out.System = append(out.System, wireText{Type: "text", Text: req.System})
 	}
@@ -361,7 +458,7 @@ type messagesBlock struct {
 }
 
 type messagesStream struct {
-	ctx        context.Context
+	call       *call
 	body       io.ReadCloser
 	sse        *sseReader
 	model      string
@@ -440,12 +537,19 @@ func malformed(detail string) *Failure {
 	return &Failure{Message: "Messages stream: " + detail, Code: CodeMalformedResponse}
 }
 
+func newMessagesStream(lifecycle *call, body io.ReadCloser, model, replayKind string) *messagesStream {
+	body = pulseBody{ReadCloser: body, call: lifecycle}
+	return &messagesStream{call: lifecycle, body: body, sse: newSSEReader(body, lifecycle.pulse), model: model, replayKind: replayKind, blocks: map[int]*messagesBlock{}}
+}
+
 func (s *messagesStream) Close() error {
 	s.done = true
 	if s.err == nil {
 		s.err = io.EOF
 	}
-	return s.body.Close()
+	err := s.body.Close()
+	s.call.stop()
+	return err
 }
 
 func (s *messagesStream) Recv() (Chunk, error) {
@@ -468,19 +572,20 @@ func (s *messagesStream) fail(err error) {
 	s.done = true
 	s.err = err
 	s.body.Close()
+	s.call.stop()
 }
 
 // step reads one SSE frame and queues the chunks it yields.
 func (s *messagesStream) step() error {
 	frame, err := s.sse.next()
 	if err == io.EOF {
-		if s.ctx.Err() != nil {
-			return transportFailure(s.ctx, s.ctx.Err())
+		if s.call.ctx.Err() != nil {
+			return s.call.failure(s.call.ctx.Err())
 		}
 		return &Failure{Message: "Messages stream ended before message_stop", Code: CodeStreamClosed}
 	}
 	if err != nil {
-		return transportFailure(s.ctx, err)
+		return s.call.failure(err)
 	}
 	var event wireEvent
 	if json.Unmarshal([]byte(frame.data), &event) != nil {
@@ -752,5 +857,7 @@ func (s *messagesStream) settle() error {
 	s.pending = append(s.pending, usage, Chunk{Type: ChunkFinish, Finish: s.reason, ReplayState: state})
 	s.done = true
 	s.err = io.EOF
+	s.body.Close()
+	s.call.stop()
 	return nil
 }

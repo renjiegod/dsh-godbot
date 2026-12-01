@@ -59,6 +59,16 @@ const (
 	CodeUnknown               = "UNKNOWN"
 	CodeUnknownModel          = "UNKNOWN_MODEL"
 	CodeUnsupportedContent    = "UNSUPPORTED_CONTENT"
+	// Adapter-specific codes dsh raised from the same seams.
+	CodeUnsupportedOption          = "UNSUPPORTED_OPTION"
+	CodeUnsupportedReasoningEffort = "UNSUPPORTED_REASONING_EFFORT"
+	CodeInvalidReplayState         = "INVALID_REPLAY_STATE"
+	CodeFilesAPI                   = "FILES_API"
+	CodeInvalidConfig              = "INVALID_CONFIG"
+	// CodePiAI is what dsh's pi-ai routes reported for an error text they could not
+	// classify. The Go OpenAI clients keep it for the same case so failover and
+	// blocking rules see the code they saw on the JS host.
+	CodePiAI = "PI_AI_ERROR"
 )
 
 // RetryableCodes are the codes a provider retry policy may choose to retry

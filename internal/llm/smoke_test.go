@@ -51,9 +51,6 @@ func TestRealProviderSmoke(t *testing.T) {
 			defer cancel()
 			stream, err := client.Stream(ctx, llm.Request{Model: env("MODEL", provider.model), MaxTokens: 64,
 				Messages: []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text("Reply with the single word: ready")}}}})
-			if errors.Is(err, llm.ErrNotImplemented) && !runPending {
-				t.Skipf("pending P2 step 4: %v", err)
-			}
 			if err != nil {
 				t.Fatal(err)
 			}

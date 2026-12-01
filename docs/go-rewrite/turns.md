@@ -45,7 +45,8 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 | `internal/session` | 会话事件库：追加（编号、校验、批量原子）、打开时补齐被打断的回合、模型视图与对话视图的投影、回合号 | 类型、事件词表、`SurfaceOp` 编解码已实现；`Store`、`Validate`、`Repair`、`State`、`ModelView`、`Transcript` 返回 `ErrNotImplemented` |
 | `internal/turns` | 回合引擎：每个会话的收件箱（排队、引导、追加）、回合生命周期与取消、结束路由、故障切换、请求去重、`inflight` 恢复。模型 Bot 与 CLI Bot 共用 | `FailoverTrigger`（五类触发）已实现并通过 SEM-FAIL-001、008 至 013；`Engine`、`OutcomeOf`、`RestartInterrupted` 返回 `ErrNotImplemented` |
 | `internal/agent` | 内置 Agent 循环：一步之内的请求装配、模型调用、工具执行与结果提交；系统提示词；压缩与换段 | 未建（P2.3） |
-| `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量 | Anthropic Messages 客户端可用（对 `test/e2e/model.mjs` 验证）；OpenAI Chat、OpenAI Responses、DeepSeek 返回 `ErrNotImplemented` |
+| `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量、供应商与模型目录 | 四种协议都可用（P2.4）：Anthropic Messages 与 DeepSeek 对 `test/e2e/model.mjs` 验证，OpenAI Chat 与 Responses 对 Go 假模型 `internal/testutil/fakeopenai` 验证；DeepSeek 含 Files API、tool-change 块与 beta 头、`deepseek-messages` 回放、推理强度映射、压缩标记；OpenAI 两种协议按 pi-ai 的兼容开关（`Compat`）组装请求并写 `pi-ai` v2 回放状态；`RetryPolicy`、`Meter`、`Catalog` |
+| `internal/secrets` | 密钥库：主密钥放系统钥匙串的加密库文件、JS `secrets.json` 两种格式、`$DSH_SECRET_<名称>` 展开与出站脱敏 | 可用（P2.4）；与 JS `secrets-crypto.js` 双向互通已测 |
 | `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | 未建（P2.5） |
 | `internal/team` | P1 的只读团队服务；P2.6 起承担写端点，P4 起承担群聊 | 已有（P1） |
 | `internal/cli` | 本机 CLI 驱动 | 未建（P3） |
