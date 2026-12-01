@@ -32,7 +32,7 @@ G3 套件 `test/e2e/go-g3.mjs` 原样运行冻结文件；单独 `--case` 也跑
 | AGENT-MODEL-OPTIONS | 通过 | — |
 | LOCAL-SIGNIN | 通过（Claude Code 卡片与设置页登录、Codex 设备码、Gemini 页面终端） | — |
 | BOT-RESTART-RESUME | 通过（模型路由，冻结文件本身）；CLI 路由由 `TestG3CLIRestartResume` 覆盖 | — |
-| E1 | 未通过（P4） | `E1.mjs:10` → `tickets.mjs:84` `connector-add`：MCP 连接器客户端是 P4。其后 `E1.mjs:51` 的委派经 Codex 的 `message_bot` 与 `exchange`（P4 收件箱） |
+| E1 | 未通过（P4） | 连接器部分（P6，[connectors.md](connectors.md)）通过：`connector-add`、`offFor` 的成员看不到工具、DSH/Claude/Codex 三个成员各读一次、`connector.tools` 回执与抽屉“最近调用成功”、终端按钮与改名。停在 `E1.mjs:59` → `E1.mjs:152`：Codex 经 `message_bot` 委派，`exchange`（P4 收件箱） |
 | DELEGATED-TOOL-DETAILS | 未通过（P4） | 建 Codex Bot 与问候通过；`DELEGATED-TOOL-DETAILS.mjs:49` 等待接收方的 Shell：发送方的 `message_bot` 是 P4 收件箱 |
 | BOT-DELIVERY-INBOX | 未通过（P4） | 建 Codex Bot、问候、`hold`（原生回合保持打开）通过；`BOT-DELIVERY-INBOX.mjs:94` `dispatch` → `message_bot`（P4 收件箱与投递回执） |
 | BOT-USER-FOLLOWUP | 未通过（P4） | 建 Codex Bot 与问候通过；`BOT-USER-FOLLOWUP.mjs:38` 等待委派的 Codex 回合：`message_bot`（P4） |
@@ -52,7 +52,7 @@ node scripts/e2e.mjs --host go --suite g3 --jobs 4
 - 真实 CLI 冒烟 L-CLAUDE、L-CODEX（需要本机已登录的 Claude Code 与 Codex，由用户运行）：
   `node scripts/e2e.mjs --case L-CLAUDE` 与 `node scripts/e2e.mjs --case L-CODEX`（JS 宿主的 live 用例）；Go 宿主上用
   `go test -race -run 'TestExecutor|TestG3' ./internal/cli ./internal/app` 加真实 CLI 尚无入口。
-- P4：`message_bot` 与持久收件箱、`exchange`、`bot-deliveries`、`work.delegated`、MCP 连接器（`connector-add`、`connector.tools`）。
+- P4：`message_bot` 与持久收件箱、`exchange`、`bot-deliveries`、`work.delegated`。MCP 连接器已在 P6 接上（[connectors.md](connectors.md)）。
 - ACP 的 stdio MCP 桥（`godbot mcp`）、接管原生会话（终端与对话切换）、Codex `/review` 与 `/compact` 命令、自定义 Agent 的增删改、
   `local-agent-usage`、沙箱账号（P6）。
 - 记忆以运行时上下文送给 CLI（JS 在记忆变化时随下一条输入附上）尚未做：CLI 读的指令只有 Bot 身份与本机 Agent 段。

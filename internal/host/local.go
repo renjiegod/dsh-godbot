@@ -82,7 +82,15 @@ func newLocalAgents(r *Runtime) *localAgents {
 		Bind:       l.bind,
 		SaveRecord: l.saveRecord,
 		Tools:      r.tools,
-		TeamTool:   teamToolName,
+		// The team tools, and the connector tools a session may use, expanded for
+		// the CLI (connector-tools.js forStep).
+		TeamTool: func(name string) bool { return teamToolName(name) || r.connectors.isTool(name) },
+		Bridge:   r.connectors.bridge,
+		Listed: func(sessionID string, names []string) {
+			if route, ok := l.routeOf(sessionID); ok {
+				r.connectors.listed(sessionID, route, names)
+			}
+		},
 		Background: l.background,
 		Native:     r.history.native,
 		Observe: func(sessionID string, e cli.Event) {
@@ -618,4 +626,19 @@ func (l *localAgents) view() object {
 		}
 	})
 	return object{"available": true, "detected": l.detected(), "custom": custom}
+}
+
+// routeOf is the local agent route a session's Bot runs on.
+func (l *localAgents) routeOf(sessionID string) (string, bool) {
+	var ref string
+	l.r.read(func(st *teamState) {
+		if bot := st.bot(st.idx.owners[sessionID].BotID); bot != nil {
+			ref = firstString(bot["model"], bot["appliedModel"])
+		}
+	})
+	if !isLocalRef(ref) {
+		return "", false
+	}
+	route, _ := splitRef(ref)
+	return route, true
 }

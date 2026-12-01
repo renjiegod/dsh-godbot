@@ -77,10 +77,10 @@ export const goCases = {
   },
   E4: {
     file: 'go/E4.mjs', scope: 'g2', frozen: 'cases/E4.mjs', model: 'none',
-    modelReason: 'the recorded reviewer session is an automation task reviewed through the tickets MCP connector (P4)',
+    modelReason: 'the recorded reviewer session is an automation task (P4) reviewed through the tickets MCP connector',
     rest: [
-      "E4.mjs:11 (first stop) ticketEnvironment's tickets MCP connector: the Go driver turns its approval policy (tickets.mjs:56) into the approval-policy file; the MCP connector client is P4",
-      'E4.mjs:15-76 ciTeam, automation run/wait/export and task review (P4)',
+      "E4.mjs:11 ticketEnvironment's tickets MCP connector runs (P6): the Go driver turns its approval policy (tickets.mjs:56) into the approval-policy file",
+      'E4.mjs:16 (first stop) → automation-client.mjs:25 ciTeam opens the task board; E4.mjs:15-76 automation run/wait/export and task review (P4)',
     ],
   },
   'BOT-USER-FOLLOWUP': {

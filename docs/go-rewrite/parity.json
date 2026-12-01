@@ -157,6 +157,20 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 runs the G2 parts; --suite g3 and --suite p4-1, or a single --case, run the frozen files that G3 or P4.1 lists (G3's entry wins for a case both list).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: P4.1 group chats and the Bot inbox merged onto the G3 host (go-p4-integration)."
+    },
+    {
+      "delta": "5a19c23dc57db91a9bf8cc7b71a9494aa7ee86a24493522a765831565bb3d68e",
+      "contract": "No frozen case, endpoint or golden changes. Only the notes of the Go host's case lists change (test/e2e/go-g2.mjs E4, test/e2e/go-g3.mjs E1, L-CLAUDE, L-CODEX): where each frozen file now stops.",
+      "behavior": "JS runs are unchanged. On --host go the same files run; E1 and E4 now pass their tickets MCP connector part and stop later (E1.mjs:152 message_bot, E4.mjs:16 task board), as the notes say.",
+      "dataFormat": "None; no stored data or golden traces change.",
+      "goTask": "P6 connectors: the MCP connector client, its management endpoints, OAuth and the CLI bridge on the writable Go host (docs/go-rewrite/connectors.md)."
+    },
+    {
+      "delta": "30330199bfbacca050f027f01fccf4036b16caf5afb338ea9019d27311926323",
+      "contract": "No frozen case, endpoint or golden changes; the Go case notes in test/e2e/go-g2.mjs and go-g3.mjs carry both branches' notes.",
+      "behavior": "JS runs are unchanged. On --host go the g2, g3 and p4-1 suites run as before; E1 now gets through its connector part on the Go host.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: MCP connectors (P6, go-p6-connectors) merged onto G3 + P4.1 (go-p4-integration)."
     }
   ]
 }

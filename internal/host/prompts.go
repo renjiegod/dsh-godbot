@@ -56,6 +56,15 @@ func (p prompts) Memory(sessionID string) string { return p.r.memory.sectionFor(
 
 func (p prompts) Cwd(sessionID string) string { return parts(p).Cwd(sessionID) }
 
+// MCPServers is the MCP section of a session's system prompt: the mounted
+// connectors are every session's, as dsh registered them globally.
+func (p prompts) MCPServers(string) string {
+	if p.r.connectors == nil {
+		return ""
+	}
+	return p.r.connectors.promptSection()
+}
+
 // platformFact is the runtime fact "Platform", as Node spells the OS.
 func platformFact() string {
 	switch runtime.GOOS {

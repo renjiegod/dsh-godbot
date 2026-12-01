@@ -275,6 +275,24 @@ func (v *Vault) Get(item string) (string, bool, error) {
 	return value, ok, nil
 }
 
+// GetMany returns the values of the items that are stored, with one read and
+// one key derivation for all of them.
+func (v *Vault) GetMany(items []string) (map[string]string, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	s, err := v.load()
+	if err != nil || s == nil {
+		return map[string]string{}, err
+	}
+	out := make(map[string]string, len(items))
+	for _, item := range items {
+		if value, ok := s.items[item]; ok {
+			out[item] = value
+		}
+	}
+	return out, nil
+}
+
 // Has reports whether item is stored.
 func (v *Vault) Has(item string) (bool, error) {
 	_, ok, err := v.Get(item)

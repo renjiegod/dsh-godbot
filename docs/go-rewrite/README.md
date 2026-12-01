@@ -20,6 +20,11 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
 - [cli.md](cli.md)：`internal/cli` 的 Claude Code、Codex、ACP 驱动与运行器——夹具覆盖、事件与回合结束的对应、审批、恢复与回放、空闲回收，以及接入回合引擎的执行者和还没做的部分。
 - [g3-e2e-map.md](g3-e2e-map.md)：门槛 G3：CLI Bot 在可写 Go 宿主上的接线（回环团队 MCP、审批、恢复、模型目录与选项、登录终端、执行历史），以及冻结用例在 Go 上跑到哪里。
 
+## P6：连接器
+
+- [connectors.md](connectors.md)：MCP 连接器客户端（stdio、Streamable HTTP）、目录与凭据、OAuth 登录、每个 Bot 的开关与只读、
+  模型 Bot 与本机 CLI 怎么拿到连接器工具、`connector.tools` 抽屉，以及测试和还没做的部分。
+
 ## 登记 JS 行为变化
 
 `parity.json` 记录自基线以后合入的 JS 变更。每条记录填写契约、运行行为、数据格式的影响以及负责对齐的 Go 阶段和任务。对于无影响的字段填明原因。运行下面的命令列出提交、变更指纹和登记状态。

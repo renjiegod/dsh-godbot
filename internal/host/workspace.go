@@ -49,6 +49,10 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 		return reply(true, r.setRoomRouting(ctx, str(req["roomId"]), req["enabled"]))
 	case "team-workspace.answer":
 		return reply(true, r.workspaceAnswer(ctx, req))
+	case "connector.tools":
+		// The connector drawer (P6).
+		value, err := r.connectors.toolsView(ctx, str(req["botId"]), str(req["sessionId"]))
+		return reply(value, err)
 	}
 	// The local agent accounts (provider-accounts, provider-account-check, …; G3).
 	if r.local != nil {

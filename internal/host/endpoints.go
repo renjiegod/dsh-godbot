@@ -146,6 +146,11 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)
 		return reply(value, err), true
+	case "connector-connect", "connector-disconnect", "connector-retry", "connector-sign-in-code", "connector-cancel",
+		"connector-client", "connector-set", "connector-add", "connector-remove", "connector-import-scan", "connector-import",
+		"connector-request-cancel":
+		value, err := r.connectors.endpoint(ctx, endpoint, body)
+		return reply(value, err), true
 	case "models":
 		// A fresh catalog: the configuration may have changed under the host.
 		if err := r.reloadModels(ctx); err != nil {

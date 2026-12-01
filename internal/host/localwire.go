@@ -46,6 +46,20 @@ type localModels struct {
 	local  *localAgents
 }
 
+// observedModels shows the connector hub each model request a Bot's own round
+// makes (the tools it was offered).
+type observedModels struct {
+	models     turns.Models
+	connectors *connectorHub
+}
+
+func (m observedModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	if m.connectors != nil {
+		m.connectors.observeRequest(req)
+	}
+	return m.models.Stream(ctx, req)
+}
+
 func (m *localModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	if m.local != nil && isLocalRef(req.Provider+"/"+req.Model) {
 		return m.local.exec.Stream(ctx, req)

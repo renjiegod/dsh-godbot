@@ -128,6 +128,13 @@ type Prompts interface {
 	Cwd(sessionID string) string
 }
 
+// MCPPrompts is optional on Prompts: the system prompt's MCP section (dsh order
+// MCP_SERVERS, after the Bot and its memory): the connector servers the resource
+// tools reach and each server's own instructions ("" for none).
+type MCPPrompts interface {
+	MCPServers(sessionID string) string
+}
+
 // Attachments resolves the attachments a request carries.
 type Attachments interface {
 	// Image reads an image attachment's request bytes.

@@ -44,6 +44,12 @@ The following parts of Godbot incorporate and adapt that work:
   protocol handling, the Claude Code turn attribution and task book, the
   agent definitions and the local agent adapter's replay, so it remains an
   adaptation of ds-bot/src/host/local-agents/.
+- internal/connectors/ and internal/host/connector{s,_endpoints,_tools}.go
+  port the connectors of src/host/team-runtime/core/connectors/{index,
+  gateway,oauth,catalog}.js and src/host/team-runtime/connector-tools.js
+  (the service catalog, credentials kept as secrets, sign-in, the gateway's
+  rules, request cards, per-Bot switches and the CLI schema bridge) to the
+  Go host.
 - test/external/local-agents-*.test.js, protocol fixtures, Windows shims,
   recorded upstream samples and test/team-runtime/fake-ctx.js incorporate
   tests and samples from ds-bot/test/. Godbot's native qualification
@@ -122,6 +128,14 @@ region selection, transaction and summarizer of @deepseek-ai/dsh-compaction-basi
 the system prompt projection of @deepseek-ai/dsh-agent-loop runtime-context and
 the harness identity of @deepseek-ai/dsh-system-prompt; and the file and image
 handle texts of @deepseek-ai/dsh-llm, all 0.2.2-rc.5.
+Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
+DeepSeek Harness MCP client
+The standalone Go host's connector client (internal/connectors) adapts the tool
+naming, result projection, resource requests, server instructions and reconnect
+policy of @deepseek-ai/dsh-mcp-client, the resource tools' rendering of
+@deepseek-ai/dsh-mcp-resources and the scrubbed child environment of
+@deepseek-ai/dsh-subprocess, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
 
 DeepSeek Harness approvals

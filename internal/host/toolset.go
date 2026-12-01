@@ -10,8 +10,6 @@ import (
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
-	"github.com/renjiegod/godbot/internal/secrets"
-	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -34,8 +32,9 @@ func (r *Runtime) newToolSet() *tools.Set {
 		Approvals:  r.toolApprovals,
 		Jobs:       tools.NewJobs(tools.JobsConfig{Notifier: engineHooks{r}, Now: r.cfg.Now, Warn: r.warn}),
 		Sandbox:    r.cfg.Sandbox,
-		Secrets:    tools.EntrySecrets{Entries: r.secretEntries, BotOf: r.botOfSession},
+		Secrets:    hostSecrets{r},
 		Team:       teamTools{r},
+		Connectors: r.connectors,
 		Subagent:   subagentTool{r},
 		Inbox:      engineHooks{r},
 		Images:     r.files,
@@ -123,28 +122,6 @@ func (s subagentTool) Execute(ctx context.Context, call agent.ToolCall) (agent.T
 // botOfSession names a session's Bot.
 func (r *Runtime) botOfSession(sessionID string) string { return teamView{r}.Owner(sessionID).BotID }
 
-// secretEntries are the team's plaintext secrets (settings.secrets). An
-// encrypted secrets file stays locked until the secrets panel unlocks it (P4).
-func (r *Runtime) secretEntries() []secrets.Entry {
-	var raw string
-	err := r.home.Read(r.ctx, func(tx *store.ReadTx) error {
-		data, err := tx.Settings("secrets")
-		raw = string(data)
-		return err
-	})
-	if err != nil || raw == "" {
-		return nil
-	}
-	var doc struct {
-		Encrypted bool            `json:"encrypted"`
-		Secrets   []secrets.Entry `json:"secrets"`
-	}
-	if json.Unmarshal([]byte(raw), &doc) != nil || doc.Encrypted {
-		return nil
-	}
-	return doc.Secrets
-}
-
 // --- team tools ------------------------------------------------------------------
 
 // teamTools runs the team and Bot browser tools (tools.Team). G2 runs the ones a
@@ -168,6 +145,10 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.memory.forget(ctx, call)
 	case "recall":
 		return t.r.memory.recall(ctx, call)
+	case "list_connectors":
+		return t.r.connectors.listConnectors(call)
+	case "request_connector":
+		return t.r.connectors.requestConnector(ctx, call)
 	}
 	return agent.ToolResult{}, &agent.ToolError{Name: "ToolContextUnavailableError", Code: tools.CodeUnavailable,
 		Message: call.Name + " runs on a later Godbot host; this one runs a Bot's own chat."}
