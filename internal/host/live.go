@@ -134,6 +134,10 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 	if r.history != nil {
 		r.history.observe(sessionID, e)
 	}
+	if e.Type == session.TypeUserMessage {
+		// A first message makes a fresh part talked (newSessions, emptyParts).
+		r.conversations.Add(1)
+	}
 	switch e.Type {
 	case session.TypeToolCall:
 		var data struct {

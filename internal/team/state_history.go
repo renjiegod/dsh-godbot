@@ -9,16 +9,37 @@ import (
 )
 
 type historyView struct {
-	fields object
-	tails  map[string]object
+	fields  object
+	tails   map[string]object
+	version int64
+}
+
+// ConversationClock is optional on a Writer: a version that moves whenever the
+// conversation lists may read differently (a saved team, a user's message that
+// makes a fresh part talked), so the cached view is read again.
+type ConversationClock interface {
+	ConversationVersion() int64
+}
+
+func (s *Service) conversationVersion() int64 {
+	if clock, ok := s.config.Writer.(ConversationClock); ok {
+		return clock.ConversationVersion()
+	}
+	return 0
 }
 
 // Loading the historical list metadata is independent of the first State
-// request. Later polls carry the committed view through the live revision.
+// request. Later polls carry the committed view through the live revision. On a
+// writable host the view of an older version is served while the current one
+// loads, and its load announces itself on the live feed.
 func (s *Service) conversationHistory() historyView {
 	s.historyMu.Lock()
 	defer s.historyMu.Unlock()
 	if s.history != nil {
+		if s.history.version != s.conversationVersion() && !s.historyLoading {
+			s.historyLoading = true
+			go s.loadConversationHistory()
+		}
 		return *s.history
 	}
 	if !s.historyLoading {
@@ -31,7 +52,7 @@ func (s *Service) conversationHistory() historyView {
 func (s *Service) loadConversationHistory() {
 	ctx, cancel := context.WithTimeout(s.config.Context, 15*time.Second)
 	defer cancel()
-	ready := historyView{tails: map[string]object{}}
+	ready := historyView{tails: map[string]object{}, version: s.conversationVersion()}
 	reply := s.repo.read(ctx, func(v *readView) Reply {
 		ws := v.workspace()
 		ready.fields = v.conversationFields(ws, true)

@@ -18,7 +18,10 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
-var _ team.Writer = (*Runtime)(nil)
+var (
+	_ team.Writer            = (*Runtime)(nil)
+	_ team.ConversationClock = (*Runtime)(nil)
+)
 
 // refusal is an error with the team channel code it answers with
 // (core/channel.js errorCode: bot/* codes pass through, others are refusals).

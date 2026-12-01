@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -111,6 +112,9 @@ type Runtime struct {
 	running map[string]string // the tool each session runs now, for activity
 
 	feed feedState
+	// conversations moves when the conversation lists may read differently
+	// (team.ConversationClock): a saved team or a committed user message.
+	conversations atomic.Int64
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -241,6 +245,9 @@ func (r *Runtime) Close() {
 	r.feed.stop()
 }
 
+// ConversationVersion is team.ConversationClock.
+func (r *Runtime) ConversationVersion() int64 { return r.conversations.Load() }
+
 // Engine is the turn engine (tests and the e2e driver read its notes).
 func (r *Runtime) Engine() *turns.Engine { return r.engine }
 
@@ -262,6 +269,7 @@ func (r *Runtime) saveLocked(ctx context.Context) error {
 		return err
 	}
 	if saved {
+		r.conversations.Add(1)
 		r.publish("revision", map[string]any{"revision": r.st.revision})
 	}
 	return nil
