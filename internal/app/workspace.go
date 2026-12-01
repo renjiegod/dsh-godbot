@@ -45,7 +45,7 @@ func openReadDB(ctx context.Context, home, name string) (*sql.DB, error) {
 	return db, nil
 }
 
-func openWorkspace(ctx context.Context, home, version string) (*team.Service, func(), error) {
+func openWorkspace(ctx context.Context, home, version string, diagnostics *team.Diagnostics) (*team.Service, func(), error) {
 	dir, err := os.OpenRoot(home)
 	if err != nil {
 		return nil, nil, err
@@ -72,7 +72,8 @@ func openWorkspace(ctx context.Context, home, version string) (*team.Service, fu
 		}
 		dir.Close()
 	}
-	config := team.Config{Version: version, BuildID: buildID(version), ClientSHA256: httpapi.AssetsHash()}
+	config := team.Config{Version: version, BuildID: buildID(version), ClientSHA256: httpapi.AssetsHash(),
+		Diagnostics: diagnostics, OS: team.NodeOS(runtime.GOOS, runtime.GOARCH, team.KernelRelease())}
 	if os.Getenv("GODBOT_TEST") == "1" {
 		config.BrowserViews = os.Getenv("GODBOT_TEST_BROWSER") == "1"
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))

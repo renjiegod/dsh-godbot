@@ -10,9 +10,11 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/renjiegod/godbot/internal/migrate"
+	"github.com/renjiegod/godbot/internal/team"
 )
 
 // Run returns the exit code for a Godbot command.
@@ -62,7 +64,11 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	}
 	defer lock.Close()
 
-	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version)
+	// This home's own diagnostics; the JS host's log is not migrated.
+	diagnostics := team.OpenDiagnostics(filepath.Join(cfg.home, "logs", "diagnostics.jsonl"))
+	defer diagnostics.Close()
+	logger = slog.New(diagnosticsHandler{Handler: logger.Handler(), diagnostics: diagnostics})
+	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics)
 	if err != nil {
 		return err
 	}

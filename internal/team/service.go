@@ -22,6 +22,11 @@ type Config struct {
 	External     ExternalReads
 	Changes      WorkspaceChanges
 	ResolvePath  func(path string) string
+	// Diagnostics keeps this host's warnings (nil: in memory only); OS is the os fact
+	// as Node spells it; IssuesURL is offered in the report (empty: null, as 0.2.71).
+	Diagnostics *Diagnostics
+	OS          string
+	IssuesURL   string
 }
 
 type Service struct {
@@ -39,7 +44,13 @@ func NewService(repo *Repository, config Config) *Service {
 	}
 	var boot [16]byte
 	rand.Read(boot[:])
+	if config.Diagnostics == nil {
+		config.Diagnostics = OpenDiagnostics("")
+	}
 	s := &Service{repo: repo, config: config, boot: hex.EncodeToString(boot[:])}
+	repo.onError = func(err error) {
+		config.Diagnostics.Warn("could not read the Godbot data store: "+err.Error(), "store")
+	}
 	s.liveSeq.Store(1)
 	return s
 }
