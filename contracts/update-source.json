@@ -1,0 +1,20 @@
+{
+  "$meta": {
+    "baseline": "v0.2.71 (29dc3dd)",
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+  },
+  "source": "src/host/team-runtime/core/update-release.js",
+  "githubApi": "https://api.github.com",
+  "env": [
+    "GODBOT_APP",
+    "GODBOT_UPDATE_API",
+    "GODBOT_UPDATE_CHECK"
+  ],
+  "releaseList": "/repos/<owner>/<repo>/releases?per_page=30",
+  "releaseListFingerprint": "d3fc4b40852d0282",
+  "assetName": "3800775329201b46",
+  "assetPattern": "<package name>-<version>.tgz, checksum asset <package name>-<version>.tgz.sha256",
+  "packageName": "dsh-godbot",
+  "repository": "git+https://github.com/renjiegod/godbot.git"
+}
