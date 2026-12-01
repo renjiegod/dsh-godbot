@@ -185,7 +185,7 @@ func (w *workspace) all(kind string) []object {
 
 func (v *readView) revision() int64 {
 	var revision int64
-	v.query(v.db, "SELECT json_extract(value, '$') FROM team_fields WHERE name = 'revision'", nil, func(rows *sql.Rows) error {
+	v.query(v.db, "SELECT value FROM meta WHERE key = 'revision'", nil, func(rows *sql.Rows) error {
 		return rows.Scan(&revision)
 	})
 	return revision
