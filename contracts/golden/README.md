@@ -29,7 +29,8 @@ Explicit reads also compare phone API negotiation and advertised capabilities,
 Bot and room rosters, active conversation ownership, and persisted history text
 and its turn associations. Generated turn and tool identities are compared by
 their relationships within a history. Explicit reads keep their order within
-each host, transport and endpoint. Identical startup snapshots can coalesce.
+each host, transport and endpoint. Consecutive identical roster reads and
+startup snapshots can coalesce.
 The comparison retains refusal codes and the order of replies and tool calls
 within a conversation. Polling and background invalidation frames are kept in the
 tape. Revision and notice cursors are checked for monotonic order within a feed
@@ -49,6 +50,14 @@ case can produce identical greeting events from different disposable agents. Eac
 transport order. E8 records backup, restore and rollback CLI receipts, and
 compares the archive result in the restored workspace. Login input is masked.
 The terminal capture retains byte counts, submission and outcome.
+
+The update fixture produces new archives from the frozen candidate. Replay
+compares release tags and package versions, and checks that each manifest
+digest and size match the served bytes within that run. Fresh captures also
+check the generated local install against the digest and package identity
+observed before installation. Older tapes retain the generated filename and
+install receipt. In-place application and deferral for a moved package both
+qualify after the scenario verifies the actual running build.
 
 Run the same archived candidate and previous package through both passes on an
 Apple silicon Mac with the locked Node, pnpm and DSH versions, Chromium, a locally

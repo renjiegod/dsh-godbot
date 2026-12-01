@@ -3,7 +3,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { compareGolden } from '../e2e/compare-golden.mjs'
 import { teamRequest } from '../e2e/golden-values.mjs'
-import { readGolden } from '../e2e/golden.mjs'
+import { assertTrace, createNormalizer, readGolden } from '../e2e/golden.mjs'
 
 const directory = fileURLToPath(new URL('../../contracts/golden/release-v0.2.71/', import.meta.url))
 const observed = id => readGolden(directory, id)
@@ -116,4 +116,60 @@ test('replay tolerates different pending polling attempts in the recorded scenar
   assert.ok(pending >= 0)
   actual.entries.splice(pending, 1, ...Array.from({ length: 3 }, () => structuredClone(actual.entries[pending])))
   assert.deepEqual(compareGolden(baseline, actual), [])
+})
+
+test('replay accepts a repacked update and an equivalent deferred install without losing version or digest checks', async () => {
+  const baseline = await observed('UPDATE')
+  const actual = structuredClone(baseline)
+  const install = actual.entries.find(row => row.request?.path === '/api/pluginManager/installBundle')
+  const args = teamRequest(install.request)
+  const installed = install.response.body.result.value
+  const digest = 'a1234567890123b'.padEnd(64, 'a')
+  args.spec = args.spec.replace(/[a-f0-9]{64}(?=\.tgz$)/u, digest)
+  if (installed.application === 'applied') {
+    installed.application = 'restart-required'
+    installed.restartReason = 'package-moved'
+  } else {
+    installed.application = 'applied'
+    delete installed.restartReason
+  }
+  const state = actual.entries.findIndex(row => row.host === install.host && row.source === 'http' &&
+    row.request && teamRequest(row.request)?.endpoint === 'state' && !row.poll)
+  assert.ok(state >= 0)
+  actual.entries.splice(state, 0, structuredClone(actual.entries[state]))
+  const sources = actual.entries.filter(row => row.source === 'update-source')
+  const downloads = sources.filter(row => row.response?.body?.sha256)
+  assert.ok(downloads.length > 0)
+  for (const { response } of sources) {
+    if (response?.body?.sha256) response.body.sha256 = digest
+    if (Array.isArray(response?.body)) {
+      for (const release of response.body) {
+        for (const asset of release.assets) asset.digest = 'sha256:' + digest
+      }
+    }
+  }
+  const artifact = {
+    host: install.host, source: 'update-artifact', request: { path: args.spec },
+    response: { name: installed.bundle, version: installed.version, sha256: digest },
+  }
+  actual.entries.push(artifact)
+  const normalized = createNormalizer().entries([artifact])[0]
+  assert.equal(normalized.request.path, args.spec)
+  assert.equal(normalized.response.sha256, digest)
+  assert.doesNotThrow(() => assertTrace(actual, { fresh: true }))
+  assert.deepEqual(differences(baseline, actual), [])
+
+  downloads[0].response.body.sha256 = 'b'.repeat(64)
+  assert.deepEqual(differences(baseline, actual), ['updateSource'])
+  downloads[0].response.body.sha256 = digest
+  artifact.response.sha256 = 'b'.repeat(64)
+  assert.throws(() => assertTrace(actual, { fresh: true }), /Generated archive digest/u)
+  assert.deepEqual(differences(baseline, actual), ['localArchives'])
+  artifact.response.sha256 = digest
+
+  installed.version = '9.9.9'
+  assert.deepEqual(differences(baseline, actual), ['issued', 'localArchives'])
+  installed.version = artifact.response.version
+  installed.restartReason = 'unexpected reason'
+  assert.deepEqual(differences(baseline, actual), ['issued'])
 })

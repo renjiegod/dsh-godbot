@@ -436,10 +436,14 @@ export default async function UPDATE(suite) {
     await writeFile(join(workspaceHome(join(liveHost.home, 'godbot', 'web')), 'update.json'), JSON.stringify({
       from: candidate.version, to: liveVersion, spec: 'file:' + live.path,
     }), { mode: 0o600 })
+    liveHost.trace?.begin('update-artifact', { path: live.path })({
+      name: live.pkg.name, version: live.version, sha256: live.sha256,
+    })
     const applied = await liveHost.rpc('pluginManager/installBundle', {
       spec: live.path, options: { enabled: true, saveExact: true },
     }, { timeout: 180_000 })
     const receipt = { application: applied.application, restartReason: applied.restartReason, error: applied.error }
+    assert.equal(applied.version, live.version, 'the plugin manager reports the archive version')
     note('update-in-place-receipt', receipt)
     // The start that runs the new build reports it once, with no restart left to do.
     const liveLabel = new RegExp('^Godbot ' + liveVersion.replaceAll('.', '\\.') + ' (已生效。|is running\\.)$', 'u')

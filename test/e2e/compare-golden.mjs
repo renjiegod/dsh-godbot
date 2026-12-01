@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { generatedInstallSpec, installReceipt, localArchiveProblems, updateSourceReads } from './golden-update.mjs'
 import { businessValue, teamRequest } from './golden-values.mjs'
 
 const symbols = /<(id|device|tmp|port):\d+>|\b[a-f0-9]{8}\b|(?<=[-_])[a-f0-9]{8}\b|\b[a-f0-9]{32}\b|\b[a-f0-9]{4}(?= · <date>\])|(?<=toolu_)[a-f0-9]{32}(?=_)|(?<=\bagent-)[a-z0-9]{8}(?![a-z0-9])|(?<=\bb)[a-f0-9]{8}\b|\bd-[A-Za-z0-9_-]{22}\b/gu
@@ -12,7 +13,7 @@ function comparable(value) {
   const replace = text => text
     .replace(/(?<= · )\d\d-\d\d(?: \d\d:\d\d)?(?=\])/gu, '<date>')
     .replace(/(?<=\[#)\d+(?= · <date>\])/gu, '<seq>')
-    .replace(/(?<!\d)\d{13}(?!\d)/gu, '<time>')
+    .replace(/(?<![a-f0-9])\d{13}(?![a-f0-9])/giu, '<time>')
     .replace(symbols, (symbol, kind) => {
       if (!seen.has(symbol)) seen.set(symbol, '<' + (kind ?? (symbol.startsWith('d-') ? 'device' : 'id')) + ':' + (seen.size + 1) + '>')
       return seen.get(symbol)
@@ -114,6 +115,10 @@ function wire(row, { outcome, value }) {
   if (row.source === 'phone' && method === 'push.key') return comparable({
     host: row.host, source: row.source, op, request: { method, args: { key: '<secret>' } }, outcome,
   })
+  const install = generatedInstallSpec(row.request)
+  if (install) {
+    payload = { ...body, payload: { ...body.payload, args: { ...install.args, spec: install.normalized } } }
+  }
   const request = { method, path, body: payload, args: phoneArgs, name, pairing }
   // Snapshots can include transient rows between the two clients' read times.
   // Compare their wire types here. The scenario asserts the values it waited for.
@@ -122,6 +127,8 @@ function wire(row, { outcome, value }) {
     result = 'string'
   } else if (row.request.path === '/api/godbot/terminalWrite' && (value === true || value?.written === true)) {
     result = true
+  } else if (install && value && typeof value === 'object') {
+    result = installReceipt(value)
   } else if (value !== undefined) {
     result = fieldType(value) === 'object' || Array.isArray(value) ? shape(value) : value
     // The update view attaches download progress while another request moves it
@@ -140,16 +147,8 @@ function transactions(entries, chatTargets) {
   const idempotentReads = []
   const polled = []
   const negative = []
-  const updateSource = []
   const business = new Map()
   for (const row of entries) {
-    if (row.source === 'update-source' && row.response) {
-      const { status, body } = row.response
-      updateSource.push({ path: row.request.path, status,
-        published: Array.isArray(body) ? body.map(release => release.tag_name) : undefined,
-        asset: body?.name })
-      continue
-    }
     if (!row.request || !['http', 'browser', 'phone', 'cli', 'mcp'].includes(row.source)) continue
     if (row.poll === 'pending') continue
     if (row.source === 'browser' && (!browserCommand(row) || row.response?.bodyUnavailable ||
@@ -166,7 +165,8 @@ function transactions(entries, chatTargets) {
         const reads = business.get(key)
         const read = comparable({ host: row.host, source: row.source, endpoint,
           ...(request?.payload === undefined ? {} : { request: request.payload }), value })
-        if (endpoint !== 'snapshot' || !isDeepStrictEqual(read, reads.at(-1))) reads.push(read)
+        const repeatable = endpoint === 'snapshot' || endpoint === 'state'
+        if (!repeatable || !isDeepStrictEqual(read, reads.at(-1))) reads.push(read)
         if (endpoint === 'chat' && value.items?.length && typeof value.sessionId === 'string') {
           const target = row.host + ':' + value.sessionId
           // Locate the same materialized conversation by its explicit read, since
@@ -191,7 +191,7 @@ function transactions(entries, chatTargets) {
       login.bytes += data.bytes
       login.submit ||= data.submit
       loginWrites.set(key, login)
-    } else if (view.op.endsWith(' bot-open-part') && view.outcome.ok === true) idempotentReads.push(view)
+    } else if (view.outcome.ok === true && / (?:bot-open-part|state)$/u.test(view.op)) idempotentReads.push(view)
     else issued.push(view)
     if (view.outcome.ok === false || view.outcome.error || view.outcome.exit > 0 ||
       view.outcome.status >= 400 || view.outcome.transportError) negative.push(view)
@@ -200,7 +200,7 @@ function transactions(entries, chatTargets) {
   for (const terminal of terminalWrites.values()) {
     issued.push(comparable({ ...terminal, input: terminal.input.split(/\r+/u).filter(Boolean) }))
   }
-  return { issued: order([...issued, ...distinct(idempotentReads), ...loginWrites.values()]), polled: order(distinct(polled)), negative: order(negative), business: [...business.keys()].sort().map(key => business.get(key)), updateSource: order(distinct(updateSource)) }
+  return { issued: order([...issued, ...distinct(idempotentReads), ...loginWrites.values()]), polled: order(distinct(polled)), negative: order(negative), business: [...business.keys()].sort().map(key => business.get(key)) }
 }
 
 function sessionSequences(rows, coalesce = false) {
@@ -342,6 +342,7 @@ export function projectGolden(tape) {
   const crash = crashSessions(entries, scenario)
   const chatTargets = new Map()
   return { ...transactions(entries, chatTargets), ...deliveries(entries, scenario, crash, chatTargets),
+    updateSource: order(distinct(updateSourceReads(entries))), localArchives: localArchiveProblems(entries),
     model: modelRequests(entries, scenario, crash) }
 }
 
