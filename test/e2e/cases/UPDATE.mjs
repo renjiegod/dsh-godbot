@@ -428,7 +428,7 @@ export default async function UPDATE(suite) {
     // may already be the new one: only the restart settles it.
     const liveVersion = `${major}.${minor}.${patch + 2}`
     const live = await bumpedArchive(candidate, scratch, liveVersion)
-    const liveHost = await makeHost({ env: { pnpm_config_store_dir: store } })
+    const liveHost = await makeHost({ env: pnpmEnv })
     await symlink(realpathSync(pnpm), join(liveHost.bin, 'pnpm'))
     await liveHost.install(candidate)
     await liveHost.start()
