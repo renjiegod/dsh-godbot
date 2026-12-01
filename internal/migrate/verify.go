@@ -181,6 +181,9 @@ func Verify(ctx context.Context, migrationDir, homeDir string, vault Vault, seed
 	if err := checkSessions(ctx, v, home, snap, manifest, seed); err != nil {
 		return nil, err
 	}
+	if err := checkSessionSet(ctx, v, home, snap, manifest, team); err != nil {
+		return nil, err
+	}
 
 	// Credential items exist in the vault (their values are never read back).
 	rows, err := home.Main.QueryContext(ctx, "SELECT ref, vault_item FROM credential_refs ORDER BY ref")
@@ -452,6 +455,64 @@ func checkSessions(ctx context.Context, v *Verification, home *store.Home, snap 
 		}
 		v.Checks["sampledSessions"]++
 		v.Checks["sampledEvents"] += i
+	}
+	return nil
+}
+
+// checkSessionSet recomputes which sessions belong to the team from the snapshot and
+// compares that with what was imported, in both directions, with each session's
+// reason and dsh archived flag.
+func checkSessionSet(ctx context.Context, v *Verification, home *store.Home, snap string, manifest *Manifest, team string) error {
+	headers := map[string]v4log.Header{}
+	for _, file := range manifest.Files {
+		name := filepath.Base(file.Path)
+		if !strings.HasPrefix(file.Path, snapDsh+"/sessions/") || (name != "session.v4.jsonl.zstd" && name != "session.v4.jsonl") {
+			continue
+		}
+		log, err := v4log.ReadFile(filepath.Join(snap, filepath.FromSlash(file.Path)))
+		if err != nil {
+			v.block("session log %s: %v", filepath.Base(filepath.Dir(file.Path)), err)
+			continue
+		}
+		headers[log.Header.ID] = log.Header
+	}
+	im := &importer{snap: snap, team: team, mentionedOnly: map[string]bool{}}
+	want, err := im.referencedSessions(headers)
+	if err != nil {
+		return err
+	}
+	archived, err := im.archivedSessions()
+	if err != nil {
+		return err
+	}
+	rows, err := home.Main.QueryContext(ctx, "SELECT id, reason, archived FROM sessions")
+	if err != nil {
+		return err
+	}
+	got := map[string]bool{}
+	for rows.Next() {
+		var id, reason string
+		var flag int
+		if err := rows.Scan(&id, &reason, &flag); err != nil {
+			rows.Close()
+			return err
+		}
+		got[id] = true
+		if expected, ok := want[id]; !ok {
+			v.block("session %s was imported but does not belong to the team", id)
+		} else if expected != reason {
+			v.block("session %s: reason %s, expected %s", id, reason, expected)
+		}
+		if (flag == 1) != archived[id] {
+			v.block("session %s: archived flag differs from dsh", id)
+		}
+		v.Checks["sessionReason:"+reason]++
+	}
+	rows.Close()
+	for id := range want {
+		if _, logged := headers[id]; logged && !got[id] {
+			v.block("session %s belongs to the team but was not imported", id)
+		}
 	}
 	return nil
 }

@@ -34,29 +34,33 @@ var ErrInterrupted = errors.New("import interrupted")
 
 // Report summarizes an import. It never contains secret values or message text.
 type Report struct {
-	SourceVersion     string            `json:"sourceVersion,omitempty"`
-	TeamDirectory     string            `json:"teamDirectory"`
-	Revision          int64             `json:"revision"`
-	Entities          map[string]int    `json:"entities"`
-	TeamFields        int               `json:"teamFields"`
-	Settings          []string          `json:"settings"`
-	Tables            map[string]int    `json:"tables"`
-	History           map[string]int    `json:"history"`
-	Files             int               `json:"files"`
-	Trees             map[string]int    `json:"trees"`
-	SessionLogs       int               `json:"sessionLogs"`
-	SessionsImported  int               `json:"sessionsImported"`
-	SessionsSkipped   int               `json:"sessionsSkipped"` // already imported from the same bytes
-	SessionsUnrelated int               `json:"sessionsUnrelated"`
-	Events            int               `json:"events"`
-	TornFrames        int               `json:"tornFrames"`
-	TornTails         int               `json:"tornTails"`
-	SuppressedLines   int               `json:"suppressedLines"`
-	ParseFailures     []string          `json:"parseFailures"`
-	MissingSessions   []string          `json:"missingSessions"`
-	VaultItems        int               `json:"vaultItems"`
-	StepsSkipped      []string          `json:"stepsSkipped"`
-	Elapsed           map[string]string `json:"elapsed"`
+	SourceVersion     string         `json:"sourceVersion,omitempty"`
+	TeamDirectory     string         `json:"teamDirectory"`
+	Revision          int64          `json:"revision"`
+	Entities          map[string]int `json:"entities"`
+	TeamFields        int            `json:"teamFields"`
+	Settings          []string       `json:"settings"`
+	Tables            map[string]int `json:"tables"`
+	History           map[string]int `json:"history"`
+	Files             int            `json:"files"`
+	Trees             map[string]int `json:"trees"`
+	SessionLogs       int            `json:"sessionLogs"`
+	SessionsImported  int            `json:"sessionsImported"`
+	SessionsSkipped   int            `json:"sessionsSkipped"` // already imported from the same bytes
+	SessionsUnrelated int            `json:"sessionsUnrelated"`
+	// Why each imported session belongs to the team: ref, archivedCLI, descendant.
+	SessionReasons map[string]int `json:"sessionReasons"`
+	// Logged sessions state.json names somewhere the rule does not count (kept out).
+	SessionsMentionedOnly int               `json:"sessionsMentionedOnly"`
+	Events                int               `json:"events"`
+	TornFrames            int               `json:"tornFrames"`
+	TornTails             int               `json:"tornTails"`
+	SuppressedLines       int               `json:"suppressedLines"`
+	ParseFailures         []string          `json:"parseFailures"`
+	MissingSessions       []string          `json:"missingSessions"`
+	VaultItems            int               `json:"vaultItems"`
+	StepsSkipped          []string          `json:"stepsSkipped"`
+	Elapsed               map[string]string `json:"elapsed"`
 }
 
 // The keyed state.json fields: each value is one entity per ID.
@@ -69,15 +73,16 @@ var keyedFields = map[string]bool{
 }
 
 type importer struct {
-	ctx      context.Context
-	snap     string // snapshot root (…/source)
-	manifest *Manifest
-	home     *store.Home
-	homeDir  string
-	opt      Options
-	report   *Report
-	godbot   string // snapshot path of dsh/godbot/<profile>
-	team     string // snapshot path of the team directory
+	ctx           context.Context
+	snap          string // snapshot root (…/source)
+	manifest      *Manifest
+	home          *store.Home
+	homeDir       string
+	opt           Options
+	report        *Report
+	godbot        string // snapshot path of dsh/godbot/<profile>
+	team          string // snapshot path of the team directory
+	mentionedOnly map[string]bool
 }
 
 // Import builds (or continues building) a Godbot home in homeDir from the snapshot
@@ -97,9 +102,9 @@ func Import(ctx context.Context, migrationDir, homeDir string, opt Options) (*Re
 	defer home.Close()
 	snap := filepath.Join(migrationDir, "source")
 	im := &importer{ctx: ctx, snap: snap, manifest: manifest, home: home, homeDir: homeDir, opt: opt,
-		godbot: filepath.Join(snap, snapDsh, "godbot", manifest.Profile),
+		godbot: filepath.Join(snap, snapDsh, "godbot", manifest.Profile), mentionedOnly: map[string]bool{},
 		report: &Report{TeamDirectory: manifest.TeamDirectory, Entities: map[string]int{}, Tables: map[string]int{}, History: map[string]int{},
-			Trees: map[string]int{}, Elapsed: map[string]string{}, ParseFailures: []string{}, MissingSessions: []string{}, StepsSkipped: []string{}, Settings: []string{}}}
+			Trees: map[string]int{}, SessionReasons: map[string]int{}, Elapsed: map[string]string{}, ParseFailures: []string{}, MissingSessions: []string{}, StepsSkipped: []string{}, Settings: []string{}}}
 	im.team = filepath.Join(im.godbot, manifest.TeamDirectory)
 	steps := []struct {
 		name string
@@ -736,48 +741,174 @@ func (im *importer) importTrees() error {
 
 var sessionID = regexp.MustCompile(`session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
-// referencedSessions: what Godbot points at (core backup sessionRefs: Bots and their
-// parts, groups and their member sessions, private archives, the DSH Agent), any
-// session ID in the team's databases, and every descendant of those through the
-// headers' parentSession.
-func (im *importer) referencedSessions(headers map[string]v4log.Header) (map[string]bool, error) {
+// teamState is the part of state.json that names sessions.
+type teamState struct {
+	Bots map[string]struct {
+		SessionID string `json:"sessionId"`
+		Segments  []part `json:"segments"`
+		OpenParts []struct {
+			part
+			Segments []part `json:"segments"`
+		} `json:"openParts"`
+	} `json:"bots"`
+	Rooms map[string]struct {
+		SessionID string            `json:"sessionId"`
+		Sessions  map[string]any    `json:"sessions"`
+		Parts     []part            `json:"parts"`
+		Segments  map[string][]part `json:"segments"`
+	} `json:"rooms"`
+	PrivateArchives []struct {
+		ID         string `json:"id"`
+		SessionIDs []any  `json:"sessionIds"`
+	} `json:"privateArchives"`
+	Agents map[string]struct {
+		Sessions []string `json:"sessions"`
+	} `json:"agents"`
+	LocalAgents struct {
+		Sessions map[string]json.RawMessage `json:"sessions"`
+	} `json:"localAgents"`
+}
+
+type part struct {
+	SessionID string `json:"sessionId"`
+}
+
+// sessionRefs is the frozen JS rule (src/host/backup-files.js sessionRefs): Bots and
+// their current, earlier and open parts; groups, their own and member sessions and
+// parts; private archives; the DSH Agent's sessions.
+func sessionRefs(state teamState) map[string]bool {
 	known := map[string]bool{}
-	state, err := os.ReadFile(filepath.Join(im.team, "state.json"))
+	add := func(id string) {
+		if id != "" {
+			known[id] = true
+		}
+	}
+	for id, bot := range state.Bots {
+		add(id)
+		add(bot.SessionID)
+		for _, p := range bot.Segments {
+			add(p.SessionID)
+		}
+		for _, open := range bot.OpenParts {
+			add(open.SessionID)
+			for _, p := range open.Segments {
+				add(p.SessionID)
+			}
+		}
+	}
+	for id, room := range state.Rooms {
+		add(id)
+		add(room.SessionID)
+		for _, value := range room.Sessions {
+			if s, ok := value.(string); ok {
+				add(s)
+			}
+		}
+		for _, p := range room.Parts {
+			add(p.SessionID)
+		}
+		for _, list := range room.Segments {
+			for _, p := range list {
+				add(p.SessionID)
+			}
+		}
+	}
+	for _, entry := range state.PrivateArchives {
+		add(entry.ID)
+		for _, value := range entry.SessionIDs {
+			if s, ok := value.(string); ok {
+				add(s)
+			}
+		}
+	}
+	for _, agent := range state.Agents {
+		for _, id := range agent.Sessions {
+			add(id)
+		}
+	}
+	return known
+}
+
+// Why a session belongs to the team.
+const (
+	reasonRef        = "ref"         // sessionRefs
+	reasonArchivedCL = "archivedCLI" // archived in dsh and still bound to a native CLI session by Godbot
+	reasonDescendant = "descendant"  // a subagent or fork of one of these
+)
+
+// referencedSessions is the set the import keeps, each with its reason:
+//   - sessionRefs(state.json);
+//   - a session Godbot still binds to a native CLI session (state.localAgents.sessions)
+//     that dsh lists as archived (storages/workspace.json global.archivedSessionIds):
+//     an archived local-agent conversation the roster no longer names. An archived
+//     session without such a binding is dsh's, not Godbot's;
+//   - every descendant of those through the headers' parentSession.
+func (im *importer) referencedSessions(headers map[string]v4log.Header) (map[string]string, error) {
+	data, err := os.ReadFile(filepath.Join(im.team, "state.json"))
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range sessionID.FindAllString(string(state), -1) {
-		known[id] = true
+	var state teamState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return nil, fmt.Errorf("state.json: %w", err)
 	}
-	// Board cards, records and execution history name sessions too.
-	for _, table := range []string{"records"} {
-		rows, err := im.home.Main.QueryContext(im.ctx, "SELECT data FROM "+table)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var data string
-			if err := rows.Scan(&data); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			for _, id := range sessionID.FindAllString(data, -1) {
-				known[id] = true
-			}
-		}
-		rows.Close()
+	reasons := map[string]string{}
+	for id := range sessionRefs(state) {
+		reasons[id] = reasonRef
 	}
-	// Descendants: a child names its parent.
+	archived, err := im.archivedSessions()
+	if err != nil {
+		return nil, err
+	}
+	for id := range state.LocalAgents.Sessions {
+		if _, ok := reasons[id]; !ok && archived[id] {
+			reasons[id] = reasonArchivedCL
+		}
+	}
 	for changed := true; changed; {
 		changed = false
 		for id, header := range headers {
-			if !known[id] && header.ParentSession != "" && known[header.ParentSession] {
-				known[id] = true
-				changed = true
+			if _, ok := reasons[id]; !ok && header.ParentSession != "" {
+				if _, parent := reasons[header.ParentSession]; parent {
+					reasons[id] = reasonDescendant
+					changed = true
+				}
 			}
 		}
 	}
-	return known, nil
+	// For the report: IDs named elsewhere in state.json that the rule leaves out.
+	for _, id := range sessionID.FindAllString(string(data), -1) {
+		if _, ok := reasons[id]; !ok {
+			if _, logged := headers[id]; logged {
+				im.mentionedOnly[id] = true
+			}
+		}
+	}
+	return reasons, nil
+}
+
+// archivedSessions reads dsh's archived list (storages/workspace.json).
+func (im *importer) archivedSessions() (map[string]bool, error) {
+	out := map[string]bool{}
+	data, err := os.ReadFile(filepath.Join(im.snap, snapDsh, "storages", "workspace.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Global struct {
+			ArchivedSessionIDs []string `json:"archivedSessionIds"`
+		} `json:"global"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("storages/workspace.json: %w", err)
+	}
+	for _, id := range doc.Global.ArchivedSessionIDs {
+		out[id] = true
+	}
+	return out, nil
 }
 
 func (im *importer) importSessions() error {
@@ -823,11 +954,18 @@ func (im *importer) importSessions() error {
 	if err != nil {
 		return err
 	}
-	for id := range referenced {
+	archived, err := im.archivedSessions()
+	if err != nil {
+		return err
+	}
+	for id, reason := range referenced {
 		if _, ok := headers[id]; !ok {
 			im.report.MissingSessions = append(im.report.MissingSessions, id)
+			continue
 		}
+		im.report.SessionReasons[reason]++
 	}
+	im.report.SessionsMentionedOnly = len(im.mentionedOnly)
 	sort.Strings(im.report.MissingSessions)
 	ids := make([]string, 0, len(byID))
 	for id := range byID {
@@ -842,7 +980,8 @@ func (im *importer) importSessions() error {
 			im.report.TornTails++
 		}
 		im.report.SuppressedLines += entry.suppress
-		if !referenced[id] {
+		reason, ok := referenced[id]
+		if !ok {
 			im.report.SessionsUnrelated++
 			continue
 		}
@@ -865,7 +1004,7 @@ func (im *importer) importSessions() error {
 		if err != nil {
 			return err
 		}
-		if err := im.writeSession(log, entry.path, sum); err != nil {
+		if err := im.writeSession(log, entry.path, sum, reason, archived[id]); err != nil {
 			return fmt.Errorf("session %s: %w", id, err)
 		}
 		im.report.SessionsImported++
@@ -876,7 +1015,7 @@ func (im *importer) importSessions() error {
 
 // writeSession stores one session and its events in one transaction: its row in
 // sessions is the checkpoint a resumed import trusts.
-func (im *importer) writeSession(log *v4log.Log, rel, sum string) error {
+func (im *importer) writeSession(log *v4log.Log, rel, sum, reason string, archived bool) error {
 	tx, err := im.home.Main.BeginTx(im.ctx, nil)
 	if err != nil {
 		return err
@@ -906,9 +1045,9 @@ func (im *importer) writeSession(log *v4log.Log, rel, sum string) error {
 	if n := len(log.Events); n > 0 {
 		last = log.Events[n-1].Seq
 	}
-	if _, err := tx.Exec(`INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, source_path, source_sha256, torn_frame, torn_tail_bytes, suppressed_lines)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, parent, string(log.Header.Raw), log.Header.CreatedAt, log.Header.Cwd,
-		len(log.Events), last, rel, sum, boolInt(log.TornFrame), log.TornTail, log.Suppressed); err != nil {
+	if _, err := tx.Exec(`INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, source_path, source_sha256, torn_frame, torn_tail_bytes, suppressed_lines, reason, archived)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, parent, string(log.Header.Raw), log.Header.CreatedAt, log.Header.Cwd,
+		len(log.Events), last, rel, sum, boolInt(log.TornFrame), log.TornTail, log.Suppressed, reason, boolInt(archived)); err != nil {
 		return err
 	}
 	return tx.Commit()

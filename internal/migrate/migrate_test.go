@@ -342,3 +342,139 @@ func TestCorruptSessionLogStopsTheImport(t *testing.T) {
 		t.Fatalf("a corrupt log must stop the import: %v %v", err, report.ParseFailures)
 	}
 }
+
+// editJSON rewrites one snapshot JSON file.
+func editJSON(t *testing.T, path string, edit func(map[string]any)) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(doc)
+	data, _ = json.Marshal(doc)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The v0.2.71 fixture's one unrelated session is archived in dsh and has no CLI binding.
+const unrelated0271 = "session-3e4bd061-9fb7-4892-8192-b231fa677d12"
+
+func importedSession(t *testing.T, home, id string) (store.SessionHeader, bool) {
+	t.Helper()
+	h, err := store.OpenHome(context.Background(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	var header store.SessionHeader
+	found := false
+	h.Read(context.Background(), func(tx *store.ReadTx) error {
+		var err error
+		header, err = tx.Session(id)
+		found = err == nil
+		return nil
+	})
+	return header, found
+}
+
+func TestArchivedCLISessionsBelongToTheTeam(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	cases := []struct {
+		name          string
+		bind, archive bool
+		imported      bool
+	}{
+		{"archived only (dsh's)", false, true, false},
+		{"archived and bound to a CLI session", true, true, true},
+		{"bound but not archived", true, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			migration := filepath.Join(dir, "migration")
+			if _, err := Snapshot(src, migration); err != nil {
+				t.Fatal(err)
+			}
+			snap := filepath.Join(migration, "source", "dsh")
+			editJSON(t, filepath.Join(snap, "godbot", "web", "team-workspace", "state.json"), func(state map[string]any) {
+				if c.bind {
+					sessions := state["localAgents"].(map[string]any)["sessions"].(map[string]any)
+					sessions[unrelated0271] = map[string]any{"route": "local-codex-cli", "cliSessionId": "fixture-cli-thread", "cwd": "/fixtures/godbot-migration/v0.2.71/unrelated"}
+				}
+			})
+			editJSON(t, filepath.Join(snap, "storages", "workspace.json"), func(doc map[string]any) {
+				global := doc["global"].(map[string]any)
+				var kept []any
+				for _, id := range global["archivedSessionIds"].([]any) {
+					if id != unrelated0271 || c.archive {
+						kept = append(kept, id)
+					}
+				}
+				global["archivedSessionIds"] = kept
+			})
+			vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+			home := filepath.Join(dir, "home")
+			report, err := Import(ctx, migration, home, Options{Vault: vault})
+			if err != nil {
+				t.Fatal(err)
+			}
+			header, found := importedSession(t, home, unrelated0271)
+			if found != c.imported {
+				t.Fatalf("imported %v, want %v (reasons %v)", found, c.imported, report.SessionReasons)
+			}
+			if found && (header.Reason != "archivedCLI" || !header.Archived) {
+				t.Fatalf("reason %q archived %v", header.Reason, header.Archived)
+			}
+			if c.imported && report.SessionReasons["archivedCLI"] != 1 {
+				t.Fatalf("reasons %v", report.SessionReasons)
+			}
+			// The binding itself is kept with the team state.
+			h, _ := store.OpenHome(ctx, home)
+			var binding string
+			h.Main.QueryRow("SELECT json_extract(data, '$.\"" + unrelated0271 + "\".cliSessionId') FROM entities WHERE kind = 'localAgents' AND id = 'sessions'").Scan(&binding)
+			h.Close()
+			if c.bind && binding != "fixture-cli-thread" {
+				t.Fatalf("CLI binding not kept: %q", binding)
+			}
+			v, err := Verify(ctx, migration, home, vault, 1)
+			if err != nil || len(v.Blocking) != 0 {
+				t.Fatalf("verify: %v %v", err, v.Blocking)
+			}
+		})
+	}
+}
+
+func TestVerifyChecksTheSessionSet(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	damage := map[string]string{
+		"a team session left out": "DELETE FROM sessions WHERE reason = 'ref' AND id IN (SELECT id FROM sessions WHERE reason = 'ref' LIMIT 1)",
+		"a dsh session taken in":  "INSERT INTO sessions(id, header, created_at, cwd, event_count, source_path, source_sha256, reason, archived) VALUES ('" + unrelated0271 + "', '{}', 0, '/', 0, 'x', 'x', 'ref', 1)",
+		"an archived flag lost":   "UPDATE sessions SET archived = 0 WHERE archived = 1",
+		"a wrong reason":          "UPDATE sessions SET reason = 'archivedCLI' WHERE id IN (SELECT id FROM sessions WHERE reason = 'ref' LIMIT 1)",
+	}
+	for name, sql := range damage {
+		t.Run(name, func(t *testing.T) {
+			dir, home, vault, _ := run(t, src)
+			h, _ := store.OpenHome(ctx, home)
+			result, err := h.Main.Exec(sql)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, _ := result.RowsAffected(); n == 0 {
+				t.Fatalf("changed nothing: %s", sql)
+			}
+			h.Close()
+			v, _ := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1)
+			if len(v.Blocking) == 0 {
+				t.Fatalf("verify missed %s", name)
+			}
+		})
+	}
+}
