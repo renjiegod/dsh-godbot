@@ -1,0 +1,554 @@
+{
+  "schema": "godbot.release-golden.v1",
+  "baseline": {
+    "commit": "29dc3ddbf1635870fd5a426392dc11914bc5f73d",
+    "version": "0.2.71",
+    "archive": {
+      "name": "dsh-godbot-0.2.71.tgz",
+      "sha256": "5ed57079f0c5328b0e7d75c69b93bcff893cba453d2d3f93ed05610c639421b0",
+      "size": 46331340
+    },
+    "buildId": "ced9b6230e717053",
+    "clientSha256": "0c1f85491eea7b1e943c875066c738ed9432a2a2409fbd22df217292a6c7c49d"
+  },
+  "previous": {
+    "sha256": "113f8a56dea5b7b5e813ebc570385793c06fd4e33a43b407bc0c221938400c40",
+    "buildId": "f4d765c07809a84b",
+    "version": "0.2.70"
+  },
+  "legacy": {
+    "revision": "71e8cac",
+    "sha256": "092de6c4d3340a05bc315336f6b68653c6b2f2629f110538a8ba9bff368bb07c",
+    "buildId": "49cfc194aa042ce4",
+    "version": "0.1.0"
+  },
+  "environment": {
+    "platform": "darwin-arm64",
+    "dsh": "0.2.2-rc.5",
+    "node": "v24.14.0",
+    "pnpm": "11.1.2",
+    "chromium": "156.0.8078.4",
+    "relay": {
+      "commit": "9adce2555c4e6619955fc24390c64e01fda0b594",
+      "version": "0.2.3",
+      "sha256": "e2a59e087d51582996e62e62a171013fcec5069a2c703464b982292627f44a8b"
+    }
+  },
+  "cases": [
+    {
+      "id": "WORK-BOARD",
+      "file": "WORK-BOARD.json.gz",
+      "sha256": "26d86834c62f2b74c0be33e229b51fd76f6499edfebfda1939a38aebf93bd029",
+      "observations": {
+        "http": 55,
+        "sse": 116,
+        "browser": 199,
+        "model": 12
+      }
+    },
+    {
+      "id": "WORK-BOARD-LIFECYCLE",
+      "file": "WORK-BOARD-LIFECYCLE.json.gz",
+      "sha256": "54c76299223dabec3ffb022b0a70e5cf24b643c46d9e44852be0a3e049fdfde5",
+      "observations": {
+        "http": 67,
+        "sse": 222,
+        "browser": 37,
+        "model": 28
+      }
+    },
+    {
+      "id": "WORK-BOARD-DISCUSSION",
+      "file": "WORK-BOARD-DISCUSSION.json.gz",
+      "sha256": "aced0f57c7ba3b9fad6b52aadadd59762fa3cf8c42fc1395556ae23e3bfbafd0",
+      "observations": {
+        "http": 21,
+        "sse": 54,
+        "browser": 76,
+        "model": 4
+      }
+    },
+    {
+      "id": "WORK-BOARD-MANAGEMENT",
+      "file": "WORK-BOARD-MANAGEMENT.json.gz",
+      "sha256": "af78dbe54d0e2fa73614d848d4c44951399a6887ca20624317d0b214204d64f7",
+      "observations": {
+        "http": 49,
+        "sse": 78,
+        "browser": 107,
+        "model": 6
+      }
+    },
+    {
+      "id": "WORK-BOARD-COMMENT-CONTROLS",
+      "file": "WORK-BOARD-COMMENT-CONTROLS.json.gz",
+      "sha256": "d677266e326672d1a24c1e010d9688a198653b4e07a4f380cd407a0b32deb9e6",
+      "observations": {
+        "http": 95,
+        "sse": 140,
+        "browser": 11,
+        "model": 12
+      }
+    },
+    {
+      "id": "WORK-BOARD-TOOL-DETAILS",
+      "file": "WORK-BOARD-TOOL-DETAILS.json.gz",
+      "sha256": "d9fad8b9bbf7567cfdef0c499d165dfb5833bdf3e560102dc59883b3711573b5",
+      "observations": {
+        "http": 18,
+        "sse": 47,
+        "browser": 29,
+        "model": 1
+      }
+    },
+    {
+      "id": "WORKSPACE-CAPABILITIES",
+      "file": "WORKSPACE-CAPABILITIES.json.gz",
+      "sha256": "09e65feab8952786b63101677f1e2999d79c32f99bc42b659816e6f32694f24f",
+      "observations": {
+        "http": 65,
+        "sse": 164,
+        "browser": 117,
+        "model": 17
+      }
+    },
+    {
+      "id": "BOT-MANAGEMENT",
+      "file": "BOT-MANAGEMENT.json.gz",
+      "sha256": "a79fa7b9ad30f1446ee2589992ede16c1da0d49191a74bf8c46d1ead9f4036f8",
+      "observations": {
+        "http": 19,
+        "sse": 54,
+        "browser": 52,
+        "model": 4
+      }
+    },
+    {
+      "id": "BOT-SKILLS",
+      "file": "BOT-SKILLS.json.gz",
+      "sha256": "644c32ee8c9baed0586e4e97724a036a99e6c9ab4840c129f76d443d4992bc6c",
+      "observations": {
+        "http": 60,
+        "sse": 124,
+        "browser": 38,
+        "model": 18
+      }
+    },
+    {
+      "id": "BOT-FAILOVER-SECTIONS",
+      "file": "BOT-FAILOVER-SECTIONS.json.gz",
+      "sha256": "5fbabf66c288d5ac9cb9b021afdb0df2c32b523e798a436d8150fa2a112b3917",
+      "observations": {
+        "http": 236,
+        "sse": 232,
+        "browser": 51,
+        "model": 33
+      }
+    },
+    {
+      "id": "COMMAND-QUIET",
+      "file": "COMMAND-QUIET.json.gz",
+      "sha256": "15121c45b3ceb842521a64d928327112e3b3690823829b72e93d864f32b84353",
+      "observations": {
+        "http": 25,
+        "sse": 37,
+        "browser": 45,
+        "model": 4
+      }
+    },
+    {
+      "id": "NEW-SESSION",
+      "file": "NEW-SESSION.json.gz",
+      "sha256": "4100cc8cd1221527e6c2dd8fef5506784d46d33e241ccc28302c6ba80ed1b0c2",
+      "observations": {
+        "http": 87,
+        "sse": 166,
+        "browser": 207,
+        "model": 21
+      }
+    },
+    {
+      "id": "DRAFT-ATTACHMENTS",
+      "file": "DRAFT-ATTACHMENTS.json.gz",
+      "sha256": "79fe12f1fe9bab81a0eadbe8bcb180acf3a7619a2d165547f25aec74123a96c0",
+      "observations": {
+        "http": 8,
+        "sse": 29,
+        "browser": 16,
+        "model": 3
+      }
+    },
+    {
+      "id": "BACKGROUND-REPLY",
+      "file": "BACKGROUND-REPLY.json.gz",
+      "sha256": "de657db444d7f7c5e0930bee5383a8b752b396d9965cd665590571a289ce4699",
+      "observations": {
+        "http": 307,
+        "sse": 183,
+        "browser": 57,
+        "model": 5
+      }
+    },
+    {
+      "id": "BOT-MESSAGE-ROUTING",
+      "file": "BOT-MESSAGE-ROUTING.json.gz",
+      "sha256": "867057dff8e61f92c66c8d61a3f2ae911e9c0f96dfd59b485e4c470feff6264c",
+      "observations": {
+        "http": 49,
+        "sse": 196,
+        "browser": 27,
+        "model": 25
+      }
+    },
+    {
+      "id": "BOT-HANDOFF-ROUTING",
+      "file": "BOT-HANDOFF-ROUTING.json.gz",
+      "sha256": "7ff6aa4e6962998c48397f5378830d54f464cf2a1fb4ef35c5dfe8ed1aa67b64",
+      "observations": {
+        "http": 33,
+        "sse": 192,
+        "model": 22
+      }
+    },
+    {
+      "id": "BOT-CONVERSATION-REFERENCE",
+      "file": "BOT-CONVERSATION-REFERENCE.json.gz",
+      "sha256": "3f5610af08a5ce58d5d598be6371b63e448b5caa35c77f153774a015f62e9203",
+      "observations": {
+        "http": 54,
+        "sse": 250,
+        "model": 32
+      }
+    },
+    {
+      "id": "BOT-DELIVERY-INBOX",
+      "file": "BOT-DELIVERY-INBOX.json.gz",
+      "sha256": "5fe3c8d92270faf373a629c648580532cf0f0e113e1602a5dce05ae5f2aa1e0f",
+      "observations": {
+        "http": 140,
+        "sse": 386,
+        "browser": 11,
+        "model": 32
+      }
+    },
+    {
+      "id": "CONVERSATION-TOOLS",
+      "file": "CONVERSATION-TOOLS.json.gz",
+      "sha256": "4a41c5575c5213a47a37eeb7a29a1596f0e228f76e889651fc7f3349da183057",
+      "observations": {
+        "http": 7,
+        "sse": 23,
+        "browser": 13,
+        "model": 2
+      }
+    },
+    {
+      "id": "CONVERSATION-SCHEDULES",
+      "file": "CONVERSATION-SCHEDULES.json.gz",
+      "sha256": "d0ad46d2126d767ff0c810fb8cbd53ad4605363eed21fc19fa5410c98a3a1b4e",
+      "observations": {
+        "http": 20,
+        "sse": 31,
+        "browser": 30,
+        "model": 3
+      }
+    },
+    {
+      "id": "DELEGATED-TOOL-DETAILS",
+      "file": "DELEGATED-TOOL-DETAILS.json.gz",
+      "sha256": "b25ee56acb67e52f7a6d8b0d02061c99e62e731d1b26661b130769f13ed1caf5",
+      "observations": {
+        "http": 18,
+        "sse": 63,
+        "browser": 29,
+        "model": 4
+      }
+    },
+    {
+      "id": "E0",
+      "file": "E0.json.gz",
+      "sha256": "97f0f3d56d92bad7442f2d8a883f87dbf9303fda0a481479b755f52aea541c60",
+      "observations": {
+        "http": 24,
+        "sse": 53,
+        "browser": 100,
+        "model": 4
+      }
+    },
+    {
+      "id": "E1",
+      "file": "E1.json.gz",
+      "sha256": "2c7d8141cd6c630670a0a32d93bd8f140372a45b3623cc2ae9c887c69fe5c526",
+      "observations": {
+        "http": 99,
+        "sse": 296,
+        "browser": 176,
+        "model": 14
+      }
+    },
+    {
+      "id": "E2",
+      "file": "E2.json.gz",
+      "sha256": "708c20f99d1c6a765224e357802ffbc794a610de99595a080b360527d2a946f3",
+      "observations": {
+        "http": 65,
+        "sse": 154,
+        "browser": 68,
+        "model": 2
+      }
+    },
+    {
+      "id": "E4",
+      "file": "E4.json.gz",
+      "sha256": "f4db1a6943f1d11dccf62116fb0d5bc5b8e8552023073429c52c4f129322867e",
+      "observations": {
+        "http": 13,
+        "sse": 46,
+        "browser": 19,
+        "model": 6,
+        "cli": 8,
+        "mcp": 2
+      }
+    },
+    {
+      "id": "E4-FULL",
+      "file": "E4-FULL.json.gz",
+      "sha256": "2dc906609a77f6ed7cec605bf2f141ffabb1b9ba673c68f5f95016cfa2500fd3",
+      "observations": {
+        "http": 24,
+        "sse": 128,
+        "browser": 53,
+        "model": 12,
+        "cli": 39,
+        "mcp": 7
+      }
+    },
+    {
+      "id": "E5",
+      "file": "E5.json.gz",
+      "sha256": "3379b5b01fae7264c14fb8090f0ff2a519baa623fa7d9722b8f86c93d2a6bdc8",
+      "observations": {
+        "http": 17,
+        "sse": 56,
+        "browser": 23,
+        "model": 5,
+        "cli": 27
+      }
+    },
+    {
+      "id": "E8",
+      "file": "E8.json.gz",
+      "sha256": "dcede74db4947e11e33c06571b494bd2304e53694e7d3788e80ee4a1ce1e408b",
+      "observations": {
+        "http": 13,
+        "sse": 26,
+        "model": 2
+      }
+    },
+    {
+      "id": "E12",
+      "file": "E12.json.gz",
+      "sha256": "cbf8cc6d40d9bf15d5d5acb96ff9070ae9fb36867e12e8711ee603945bc39e11",
+      "observations": {
+        "http": 22,
+        "model": 4,
+        "sse": 14
+      }
+    },
+    {
+      "id": "UPGRADE-PREVIOUS",
+      "file": "UPGRADE-PREVIOUS.json.gz",
+      "sha256": "aaafec5a37c0230440047139e858ddcb7da22ed1307f39c8067a7b78349e8041",
+      "observations": {
+        "http": 28,
+        "sse": 40,
+        "model": 3,
+        "browser": 45
+      }
+    },
+    {
+      "id": "E13",
+      "file": "E13.json.gz",
+      "sha256": "8adfe23a48e00aca4fbb45427bb4ee4601c92b55e79bc690ee6a2d38dc7bea19",
+      "observations": {
+        "http": 37,
+        "sse": 26,
+        "browser": 164
+      }
+    },
+    {
+      "id": "E15",
+      "file": "E15.json.gz",
+      "sha256": "c5c3fb4a08fe13e017b0c22222c1f457914262cdde8125627fe57d5f26be248f",
+      "observations": {
+        "http": 79,
+        "sse": 135,
+        "browser": 47,
+        "model": 4
+      }
+    },
+    {
+      "id": "E16",
+      "file": "E16.json.gz",
+      "sha256": "18e3ac42f727f79f38267b2c9d35ec2a61e91fb55306c067f83f609e46ffd26c",
+      "observations": {
+        "http": 56,
+        "sse": 118,
+        "browser": 113,
+        "model": 12
+      }
+    },
+    {
+      "id": "E17",
+      "file": "E17.json.gz",
+      "sha256": "417de770459517ce8ec385d493dcf4551fcda14d93bcfa2f39fb797fcb33bcc9",
+      "observations": {
+        "http": 88,
+        "sse": 76,
+        "browser": 30,
+        "model": 8,
+        "cli": 4,
+        "mcp": 3
+      }
+    },
+    {
+      "id": "LOCAL-SIGNIN",
+      "file": "LOCAL-SIGNIN.json.gz",
+      "sha256": "9f05066597f241b1ccd10f2a6c9cc80005c9e40cfdc2b0732bab8bcd28efb14d",
+      "observations": {
+        "http": 28,
+        "sse": 69,
+        "browser": 88,
+        "model": 2
+      }
+    },
+    {
+      "id": "UPDATE",
+      "file": "UPDATE.json.gz",
+      "sha256": "5e6253943cd02ed964a9e010a25e52ac4911d795250c1704c559f600da05a56f",
+      "observations": {
+        "http": 959,
+        "sse": 120,
+        "browser": 264,
+        "update-source": 13,
+        "model": 1
+      }
+    },
+    {
+      "id": "PHONE",
+      "file": "PHONE.json.gz",
+      "sha256": "0e8c5a37f285ce9e83d257b682e1714ebb7cdfcbf1acd522feb8f860cf941c0b",
+      "observations": {
+        "http": 27,
+        "sse": 61,
+        "phone": 61,
+        "model": 5,
+        "push": 2
+      }
+    },
+    {
+      "id": "PHONE-PAGES",
+      "file": "PHONE-PAGES.json.gz",
+      "sha256": "add2ddd6ba274414b42a787ee22731296684fe05679d5ab69ddc71749050c73a",
+      "observations": {
+        "http": 26,
+        "sse": 47,
+        "phone": 96,
+        "model": 2
+      }
+    },
+    {
+      "id": "REMOTE-COMPUTERS",
+      "file": "REMOTE-COMPUTERS.json.gz",
+      "sha256": "8cb6da55ec40ad172ab889d0a2de98721e1bfea851342999bc2a2004ece1fc2c",
+      "observations": {
+        "http": 5,
+        "sse": 5,
+        "browser": 496
+      }
+    },
+    {
+      "id": "BUNDLED-COMPUTER-HOST",
+      "file": "BUNDLED-COMPUTER-HOST.json.gz",
+      "sha256": "e787baf836da20a041ac3aff2b8727e107d346a3e9d0ab3dbe90aa561b56e2bf",
+      "observations": {
+        "http": 41,
+        "sse": 12,
+        "browser": 391
+      }
+    },
+    {
+      "id": "TURN-OUTCOMES",
+      "file": "TURN-OUTCOMES.json.gz",
+      "sha256": "ed9b15284b1d792896daec864ff86686986dc061974d5958ecb734c9897f08f2",
+      "observations": {
+        "http": 20,
+        "sse": 77,
+        "browser": 20
+      }
+    },
+    {
+      "id": "BOT-USER-FOLLOWUP",
+      "file": "BOT-USER-FOLLOWUP.json.gz",
+      "sha256": "6ef70205b4e3e9454323ff6ea3b491881caceaa3d27200d100e82ad9f09d9480",
+      "observations": {
+        "http": 33,
+        "sse": 71,
+        "browser": 34,
+        "model": 5
+      }
+    },
+    {
+      "id": "BOT-RESTART-RESUME",
+      "file": "BOT-RESTART-RESUME.json.gz",
+      "sha256": "52ffca2a7f12ecda74c63fb785dc70fe841bcd816a7d1733ca27276508de75e5",
+      "observations": {
+        "http": 39,
+        "sse": 33,
+        "browser": 10,
+        "model": 5
+      }
+    },
+    {
+      "id": "NEW-SESSION-HANDOFF",
+      "file": "NEW-SESSION-HANDOFF.json.gz",
+      "sha256": "efd15a3b6bf91710a20d5ee5dda6c7bcddc11a16167eb80f2a8949fe22add47b",
+      "observations": {
+        "http": 41,
+        "sse": 49,
+        "browser": 26
+      }
+    },
+    {
+      "id": "SANDBOX-ACCOUNT-SWITCH",
+      "file": "SANDBOX-ACCOUNT-SWITCH.json.gz",
+      "sha256": "50496f933d9f8f1cf5eee53a604d4e8368cd5ad2bfb59a09f816acc4bc887af4",
+      "observations": {
+        "http": 61,
+        "sse": 78,
+        "browser": 13
+      }
+    },
+    {
+      "id": "BOT-GOALS",
+      "file": "BOT-GOALS.json.gz",
+      "sha256": "d215325280b448cedcf97451f36651358182b4bf7fbe088d9d4d51bdbb49191f",
+      "observations": {
+        "http": 80,
+        "sse": 163,
+        "browser": 42,
+        "model": 10
+      }
+    },
+    {
+      "id": "AGENT-MODEL-OPTIONS",
+      "file": "AGENT-MODEL-OPTIONS.json.gz",
+      "sha256": "dd7b504861b4743c09879e1d97b3b18c40a5bc98da13267e09fdcf559d3ba303",
+      "observations": {
+        "http": 13,
+        "sse": 34,
+        "browser": 25
+      }
+    }
+  ]
+}

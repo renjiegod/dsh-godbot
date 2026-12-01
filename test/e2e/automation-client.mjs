@@ -46,7 +46,7 @@ export async function ciClient(host, { token, url, id }) {
   await writeFile(tokenFile, token, { mode: 0o600 })
   const env = { ...process.env, GODBOT_URL: url, GODBOT_TOKEN_FILE: tokenFile }
   const bin = join(host.home, 'profiles', 'web', 'node_modules', 'dsh-godbot', 'bin', 'godbot.mjs')
-  async function cli(...args) {
+  async function executeCli(args) {
     try {
       return {
         code: 0,
@@ -57,7 +57,10 @@ export async function ciClient(host, { token, url, id }) {
       return { code: error.code, data: JSON.parse(error.stdout || error.stderr) }
     }
   }
-  async function mcp(name, args) {
+  const cli = (...args) => host.trace
+    ? host.trace.exchange('cli', { args }, () => executeCli(args))
+    : executeCli(args)
+  async function executeMcp(name, args) {
     const child = spawn(process.execPath, [bin, 'mcp'], { env })
     const output = []
     child.stdout.on('data', (chunk) => output.push(chunk))
@@ -69,6 +72,9 @@ export async function ciClient(host, { token, url, id }) {
     const result = JSON.parse(Buffer.concat(output).toString()).result
     return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text)
   }
+  const mcp = (name, args) => host.trace
+    ? host.trace.exchange('mcp', { name, args }, () => executeMcp(name, args))
+    : executeMcp(name, args)
   const lookup = async (runId, test) =>
     until(async () => {
       const { code, data } = await cli('inspect', runId)
