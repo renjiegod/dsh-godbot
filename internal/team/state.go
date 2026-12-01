@@ -24,17 +24,19 @@ func currentPart(bot object) string { return firstString(bot["sessionId"], bot["
 
 func partsFor(entity object, segmentKey string, currentID string) []chatPart {
 	parts := []chatPart{}
+	start := nonNull(entity["threadStartedAt"], nonNull(entity["startedAt"], entity["createdAt"]))
 	for _, segment := range objects(entity[segmentKey]) {
 		id := str(segment["sessionId"])
 		if id != "" {
 			parts = append(parts, chatPart{
-				id: id, startedAt: segment["startedAt"], endedAt: number(segment["endedAt"]),
+				id: id, startedAt: start, endedAt: number(segment["endedAt"]),
 				cut: yes(segment["manual"]) || yes(segment["cut"]) || str(segment["fallback"]) == "manual",
 			})
+			start = nonNull(segment["endedAt"], start)
 		}
 	}
 	if currentID != "" {
-		parts = append(parts, chatPart{id: currentID, startedAt: nonNull(entity["threadStartedAt"], nonNull(entity["startedAt"], entity["createdAt"]))})
+		parts = append(parts, chatPart{id: currentID, startedAt: start})
 	}
 	return parts
 }
@@ -257,7 +259,7 @@ func (s *Service) state(v *readView, body object) object {
 	ws := v.workspace()
 	catalog, defaultModel := v.catalog()
 	key := modelsKey(catalog, defaultModel)
-	revision := number(ws.fields["revision"])
+	revision := v.revision()
 	seq := s.liveSeq.Load()
 	liveKey := s.boot + ":" + strconv.FormatUint(seq, 10)
 	live := s.liveView(v, ws)

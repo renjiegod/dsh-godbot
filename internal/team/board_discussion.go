@@ -95,7 +95,7 @@ func (b boardRead) discussion(row boardRow, body object) Reply {
 		}
 	}
 	return Success(object{"entries": found, "next": next, "root": projectedRoot, "focusThread": focusThread, "focusFound": focus != nil,
-		"bots": bots, "assignee": assignee, "readOnly": true, "activeRuns": object{}})
+		"bots": bots, "assignee": assignee, "readOnly": true})
 }
 
 func sampleCommentAllowed(row object, allowed map[string]object, field string) []object {
@@ -359,7 +359,7 @@ func (b boardRead) runs(row boardRow, body object) Reply {
 	if str(body["toolId"]) != "" {
 		endpoint = "chat-tool"
 	}
-	result := executionProjection(b.readView, endpoint, session, turn, body, false)
+	result := executionProjection(b.readView, endpoint, session, turn, body, false, true)
 	if !result.OK {
 		return result
 	}

@@ -178,7 +178,7 @@ func providersView(v *readView) object {
 
 func localAgents(v *readView) object {
 	stored := obj(v.workspace().fields["localAgents"])
-	return object{"available": nonNull(stored["available"], []any{}), "custom": nonNull(stored["custom"], []any{}),
+	return object{"available": nonNull(stored["available"], true), "custom": nonNull(stored["custom"], []any{}),
 		"detected": nonNull(stored["detected"], []any{})}
 }
 

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -93,10 +94,23 @@ func (s *Service) execution(v *readView, endpoint string, body object) Reply {
 	if delegated && !v.privateDelegation(id, sessionID, turn) {
 		return Failure("bot/refused", "Tool details unavailable")
 	}
-	return executionProjection(v, endpoint, sessionID, turn, body, delegated)
+	return executionProjection(v, endpoint, sessionID, turn, body, delegated, false)
 }
 
-func executionProjection(v *readView, endpoint, sessionID string, turn int64, body object, delegated bool) Reply {
+type processRow struct {
+	Type         string  `json:"type"`
+	ToolID       string  `json:"toolId,omitempty"`
+	Name         *string `json:"name,omitempty"`
+	Status       *string `json:"status,omitempty"`
+	WorkItemID   string  `json:"workItemId,omitempty"`
+	ActivityKind string  `json:"activityKind,omitempty"`
+	Text         string  `json:"text,omitempty"`
+	ExitCode     any     `json:"exitCode,omitempty"`
+	DurationMs   any     `json:"durationMs,omitempty"`
+	ParentID     string  `json:"parentId,omitempty"`
+}
+
+func executionProjection(v *readView, endpoint, sessionID string, turn int64, body object, delegated, associated bool) Reply {
 	events := v.jsonRowsOn(v.history, `SELECT data FROM execution_events WHERE part = ? AND turn = ? ORDER BY seq`, sessionID, turn)
 	if delegated {
 		events = slices.DeleteFunc(events, func(event object) bool {
@@ -118,43 +132,97 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 		}
 		return Failure("bot/refused", "Tool call unavailable")
 	}
-	rows := make([]object, 0, len(events))
+	rows := make([]processRow, 0, len(events))
 	for _, event := range events {
 		switch kind := str(event["type"]); kind {
 		case "input", "text", "error":
 			if text := str(event["text"]); strings.TrimSpace(text) != "" {
-				rows = append(rows, object{"type": kind, "text": clip(text, 4000)})
+				rows = append(rows, processRow{Type: kind, Text: clippedJS(text, 4000)})
 			}
 		case "tool":
 			id, name := str(event["id"]), str(event["name"])
-			row := selectKeys(event, "type", "status", "workItemId", "exitCode", "durationMs", "parentId")
-			row["name"] = firstString(name, id)
+			label := firstString(name, id)
+			row := processRow{Type: "tool", Name: &label, WorkItemID: str(event["workItemId"]), ParentID: str(event["parentId"])}
+			if status, ok := event["status"].(string); ok {
+				row.Status = &status
+			}
 			if id != "" && !interactiveTool(name) {
-				row["toolId"] = id
+				row.ToolID = id
 			}
 			target := firstString(formatLocation(first(array(event["locations"]))), event["text"], event["target"])
-			if target != "" {
-				row["text"] = clip(target, 400)
-			}
+			row.Text = clippedJS(target, 400)
 			if delegated {
-				row["activityKind"] = firstString(event["activityKind"], "tool")
+				row.ActivityKind = toolKind(name, target, str(event["activityKind"]))
+			}
+			if n, ok := event["exitCode"].(json.Number); ok {
+				row.ExitCode = n
+			}
+			if n, ok := event["durationMs"].(json.Number); ok {
+				row.DurationMs = n
 			}
 			rows = append(rows, row)
 		}
 	}
-	omitted := max(0, len(rows)-500)
-	value := object{"running": false, "events": rows[omitted:]}
+	end := len(rows)
+	if before, ok := integer(body["before"]); associated && ok && before > 0 {
+		end = int(min(before, int64(end)))
+	}
+	omitted := max(0, end-500)
+	value := object{"running": false, "events": rows[omitted:end]}
 	if omitted > 0 {
 		value["omitted"] = omitted
 	}
-	encoded, _ := json.Marshal(value)
-	digest := sha256.Sum256(encoded)
+	// The frozen host hashes this property order even though the response is
+	// ordinary JSON. Preserve it so the next host can compare a cached receipt.
+	stable := struct {
+		Running bool         `json:"running"`
+		Events  []processRow `json:"events"`
+		Omitted int          `json:"omitted,omitempty"`
+	}{false, rows[omitted:end], omitted}
+	digest := sha256.Sum256(encodeJSJSON(stable))
 	rev := hex.EncodeToString(digest[:8])
 	if str(body["knownRev"]) == rev {
 		return Success(object{"running": false, "rev": rev, "unchanged": true})
 	}
 	value["rev"] = rev
 	return Success(value)
+}
+
+func clippedJS(text string, limit int) string {
+	short := head(text, limit)
+	if short == text {
+		return text
+	}
+	return short + "…"
+}
+
+var skillPath = regexp.MustCompile(`(?i)(^|[/\\])skills[/\\][^/\\]+[/\\]SKILL\.md$`)
+var toolKinds = map[string]string{
+	"bash": "command", "shell": "command", "pwsh": "command", "powershell": "command", "execcommand": "command", "runcommand": "command",
+	"writestdin": "command", "commandexecution": "command", "terminalexec": "command",
+	"runcode": "code", "cuaruncode": "code",
+	"read": "read", "readfile": "read", "viewfile": "read", "readimage": "read", "imageview": "read", "listdirectory": "read", "listfiles": "read",
+	"search": "search", "grep": "search", "glob": "search", "find": "search", "grepsearch": "search", "filesearch": "search",
+	"edit": "edit", "write": "edit", "multiedit": "edit", "writefile": "edit", "applypatch": "edit", "filechange": "edit",
+	"replacefilecontent": "edit", "multireplacefilecontent": "edit", "delete": "edit", "move": "edit",
+	"skill": "skill", "loadskill": "skill", "useskill": "skill", "skillload": "skill",
+	"websearch": "webSearch", "searchweb": "webSearch",
+	"webfetch": "webFetch", "fetch": "webFetch", "readurlcontent": "webFetch", "browse": "webFetch", "browsersubagent": "webFetch",
+	"agent": "agent", "subagent": "agent", "spawnagent": "agent", "collabagenttoolcall": "agent", "subagentactivity": "agent",
+	"plan": "plan", "todowrite": "plan", "updateplan": "plan", "tasklist": "plan", "creategoal": "plan", "updategoal": "plan",
+	"imagegeneration": "image", "generateimage": "image",
+}
+
+func toolKind(name, target, reported string) string {
+	kind := reported
+	if kind == "" {
+		key := strings.NewReplacer("_", "", " ", "", "-", "").Replace(strings.ToLower(name))
+		kind = toolKinds[key]
+	}
+	if kind == "read" && skillPath.MatchString(target) {
+		return "skill"
+	}
+	return kind
 }
 
 func (v *readView) privateDelegation(botID, sessionID string, turn int64) bool {
@@ -261,49 +329,4 @@ func backgroundOutput(v *readView, sessionID, taskID string) Reply {
 		return Success(object{"output": output[len(output)-shown:], "shownBytes": shown, "totalBytes": total, "truncated": int64(shown) < total})
 	}
 	return Failure("bot/stale", "That background task has ended")
-}
-
-func runStats(v *readView, sessionID string) object {
-	usage := object{"uncachedInputTokens": int64(0), "cacheReadTokens": int64(0), "cacheWriteTokens": int64(0), "outputTokens": int64(0)}
-	stats := object{"turns": int64(0), "steps": int64(0), "decodeTokens": int64(0), "decodeMs": int64(0),
-		"llmMs": int64(0), "toolMs": int64(0), "ttftMs": int64(0), "ttftSteps": int64(0)}
-	pressure := object{}
-	rows := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND type IN
-		('turn/start','step/start','assistant/message','tool/result','request/context') ORDER BY seq`, sessionID)
-	for _, event := range rows {
-		data := obj(event["data"])
-		switch str(event["type"]) {
-		case "turn/start":
-			stats["turns"] = number(stats["turns"]) + 1
-		case "step/start":
-			stats["steps"] = number(stats["steps"]) + 1
-		case "request/context":
-			for _, key := range []string{"contextWindow", "pressureTokens", "projectedTokens"} {
-				if item := data[key]; item != nil {
-					pressure[key] = item
-				}
-			}
-		case "assistant/message":
-			use := obj(data["usage"])
-			ensure := map[string]any{
-				"uncachedInputTokens": nonNull(use["uncachedInputTokens"], use["inputTokens"]),
-				"cacheReadTokens":     use["cacheReadTokens"],
-				"cacheWriteTokens":    use["cacheWriteTokens"],
-				"outputTokens":        use["outputTokens"],
-			}
-			for key, value := range ensure {
-				usage[key] = number(usage[key]) + number(value)
-			}
-			stats["decodeTokens"] = number(stats["decodeTokens"]) + number(use["outputTokens"])
-			for _, key := range []string{"decodeMs", "llmMs", "ttftMs"} {
-				stats[key] = number(stats[key]) + number(data[key])
-			}
-			if data["ttftMs"] != nil {
-				stats["ttftSteps"] = number(stats["ttftSteps"]) + 1
-			}
-		case "tool/result":
-			stats["toolMs"] = number(stats["toolMs"]) + number(data["durationMs"])
-		}
-	}
-	return object{"contextPressure": pressure, "sessionStats": stats, "tokenUsage": usage}
 }

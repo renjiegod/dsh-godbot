@@ -122,7 +122,7 @@ func boardAssignee(meta, card object) string {
 
 func boardPlanningDefaults() object {
 	return object{"description": "", "startDate": "", "dueDate": "", "statusId": "", "assignee": "",
-		"parent": "", "duplicateOf": "", "blockedBy": []string{}, "labels": []string{}, "customValues": object{}}
+		"parent": "", "duplicateOf": "", "stage": 0, "blockedBy": []string{}, "labels": []string{}, "customValues": object{}}
 }
 
 type boardRead struct {
@@ -532,11 +532,43 @@ func (b boardRead) detail(row boardRow, body object) object {
 		item["events"] = events
 	case "work":
 		work := obj(row.meta["work"])
-		for key, value := range selectKeys(work, "attempt", "revision", "evidence", "evidenceRevision", "waits", "requirements", "reason", "progress", "nextActor") {
+		for key, value := range selectKeys(work, "attempt", "revision", "evidenceRevision") {
 			item[key] = value
 		}
-		execution = boardExecution(obj(work["execution"]), b.workspace())
+		if requirement, ok := work["requirements"]; ok {
+			item["requirementsRevision"] = requirement
+		}
+		waits := objects(work["waits"])
+		if records := obj(work["waits"]); records != nil {
+			keys := make([]string, 0, len(records))
+			for key := range records {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				if wait := obj(records[key]); wait != nil {
+					waits = append(waits, wait)
+				}
+			}
+		}
+		pending := []object{}
+		for _, wait := range waits {
+			if str(wait["type"]) == "question" || str(wait["type"]) == "approval" {
+				pending = append(pending, wait)
+			}
+		}
+		item["pending"] = pending
+		execution = obj(work["execution"])
 		item["execution"] = execution
+		item["evidence"], item["evidenceRefs"], item["review"] = str(work["evidence"]), nonNull(work["evidenceRefs"], []string{}), str(work["review"])
+		item["blocker"] = firstString(work["blocker"], first(waits)["reason"])
+		item["canContinueInTerminal"] = str(row.meta["room"]) == "" && execution != nil && str(work["state"]) == "waiting" && work["terminal"] == nil
+		if code := str(work["blockerCode"]); code != "" {
+			item["failure"] = object{"kind": code, "reason": work["blocker"]}
+		}
+		if item["origin"] == nil && yes(work["root"]) && b.access.byRoom[str(row.meta["room"])] != nil {
+			item["origin"] = object{"roomId": row.meta["room"]}
+		}
 		rows := b.rowMap(b.db, "SELECT seq,data FROM board_work_log WHERE number=? AND seq<? ORDER BY seq DESC LIMIT 41", row.num, before)
 		item["events"], item["eventNext"] = pageBoardEvents(rows, func(value object) object { return value })
 	case "run":
@@ -580,13 +612,18 @@ func pageBoardEvents(rows []object, project func(object) object) ([]object, any)
 }
 
 func (b boardRead) planning(row boardRow, fields object) object {
-	link := func(row boardRow) object { return selectKeys(row.card, "id", "title", "phase", "mark") }
+	link := func(row boardRow) object {
+		result := selectKeys(row.card, "id", "title", "phase", "mark")
+		result["stage"] = number(row.meta["stage"])
+		return result
+	}
 	result := object{"pendingDispatch": row.meta["dispatchPending"] != nil,
 		"audit": b.jsonRows("SELECT data FROM records WHERE collection='boardEditHistory' AND json_extract(data,'$.number')=? ORDER BY seq DESC LIMIT 30", row.num)}
 	for _, key := range []string{"parent", "duplicateOf"} {
 		if item := b.byID[str(row.meta[key])]; item.num != 0 {
 			result[key] = link(item)
 		} else {
+			result[key] = nil
 			delete(fields, key)
 		}
 	}

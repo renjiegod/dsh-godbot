@@ -35,11 +35,12 @@ func (s *Service) auxiliary(v *readView, caller Caller, endpoint string, body ob
 			"markdown": "# Godbot diagnostics\n\nRead-only workspace\n", "total": 0})
 	case "diagnostics-log":
 		return Success("")
-	case "diagnostics-clear", "approval-answer":
-		// P1 imports neither diagnostic logs nor pending live approvals.
+	case "diagnostics-clear":
 		return Success(true)
+	case "approval-answer":
+		return Failure("bot/stale", "This approval is no longer open")
 	case "computer-system-status":
-		return Success(computerStatus())
+		return Success(nil)
 	case "computer-shot":
 		return Success(nil)
 	case "browser-frame", "browser-wait", "browser-result":
@@ -93,24 +94,18 @@ func (s *Service) update(v *readView, caller Caller, endpoint string, body objec
 	}
 	result := object{
 		"name": "dsh-godbot", "current": s.config.Version, "enabled": effective != "off", "mode": effective,
-		"repoUrl": "https://github.com/renjiegod/godbot", "source": nil, "phase": "idle", "available": false,
-		"checkedAt": nil, "checking": false, "checkFailed": false, "error": nil, "installed": nil,
-		"latest": nil, "notes": "", "notesUrl": nil,
+		"repoUrl": "https://github.com/renjiegod/godbot", "source": "unknown", "phase": "idle", "available": false,
+		"checkedAt": 0, "checking": false, "checkFailed": false, "error": nil, "installed": nil,
+		"latest": nil, "notes": "", "notesUrl": "https://github.com/renjiegod/godbot/releases",
 	}
 	if endpoint == "update-check" {
 		result["dsh"] = nil
 		if caller == BrowserOwner {
 			result["canRestartDsh"] = false
-			result["restart"] = object{"available": false, "boot": s.boot, "phase": "idle", "work": []any{}}
+			result["restart"] = object{"boot": s.boot, "work": []any{}}
 		}
 	}
 	return Success(result)
-}
-
-func computerStatus() object {
-	out := object{"platform": runtime.GOOS, "screenRecording": "unknown", "accessibility": "unknown",
-		"helper": nil, "launchApplication": nil, "parent": nil}
-	return out
 }
 
 func computerView(ws *workspace) object {

@@ -99,7 +99,7 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	if room {
 		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id)
 	} else {
-		items = v.chatItems(events, part.id, owner, seed, inline, statuses, false)
+		items = v.chatItems(events, part.id, owner, seed, inline, statuses)
 		if index < len(parts)-1 {
 			for _, item := range items {
 				kind := str(item["kind"])
@@ -267,8 +267,9 @@ func (v *readView) hiddenTurn(id string, turn int64) bool {
 	return false
 }
 
-func (v *readView) chatItems(events []object, partID, owner string, turn int64, inline, statuses, room bool) []object {
+func (v *readView) chatItems(events []object, partID, owner string, turn int64, inline, statuses bool) []object {
 	items := []object{}
+	presented := map[int64][]object{}
 	var calls map[string]*toolEvent
 	if inline {
 		calls = toolEvents(events, turn)
@@ -294,8 +295,16 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		hidden := v.hiddenTurn(partID, turn)
 		switch kind {
 		case "user/message":
-			if item := projectUser(data, room); item != nil {
+			if item := projectUser(data); item != nil {
 				stamp(item)
+			}
+		case "deliverables/presented":
+			fileIndex := 0
+			for _, file := range objects(data["files"]) {
+				if path, ok := file["path"].(string); ok {
+					presented[turn] = append(presented[turn], object{"name": fileName(path), "sessionId": partID, "seq": event["seq"], "index": fileIndex})
+					fileIndex++
+				}
 			}
 		case "assistant/message":
 			if hidden {
@@ -337,10 +346,18 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 			}
 		}
 	}
+	for _, item := range slices.Backward(items) {
+		turn := number(item["turn"])
+		kind := str(item["kind"])
+		if len(presented[turn]) > 0 && (kind == "bot" || kind == "post") {
+			item["files"] = presented[turn]
+			delete(presented, turn)
+		}
+	}
 	return items
 }
 
-func projectUser(data object, room bool) object {
+func projectUser(data object) object {
 	source := obj(data["source"])
 	text := contentText(data["content"])
 	switch kind := str(source["kind"]); kind {
@@ -389,9 +406,17 @@ func projectUser(data object, room bool) object {
 					item[key] = value
 				}
 			}
+			if length := source["length"]; length != nil {
+				for _, block := range objects(data["content"]) {
+					if str(block["type"]) == "file" && block["attachment"] != nil {
+						item["file"], item["length"] = block["attachment"], length
+						break
+					}
+				}
+			}
 			return item
 		}
-		if !room && !yes(source["handoff"]) && !yes(source["deferred"]) &&
+		if !yes(source["handoff"]) && !yes(source["deferred"]) &&
 			slices.Contains([]string{"request", "reply", "report", "stopped"}, role) {
 			item := object{"kind": "event", "role": role, "name": source["senderName"], "botId": source["senderSessionId"], "roomId": source["roomId"]}
 			if work := source["workItemId"]; work != nil {
@@ -400,7 +425,7 @@ func projectUser(data object, room bool) object {
 			return item
 		}
 	case "schedule":
-		item := object{"kind": "event", "role": "schedule", "text": clip(text, 120)}
+		item := object{"kind": "event", "role": "schedule", "text": head(roomReminder(text), 120)}
 		if work := source["workItemId"]; work != nil {
 			item["workItemId"] = work
 		}
