@@ -70,7 +70,7 @@ func (e *Engine) UnblockBots(fix Fix) {
 		all = append(all, lifted{bot.ID, *state.Blocked})
 		state.Blocked = nil
 		e.saveBotState(bot.ID, state)
-		e.hooks.WakeBotInbox(bot.ID)
+		e.ib().WakeBotInbox(bot.ID)
 	}
 	for _, l := range all {
 		goesOn := fix.LocalSignedIn != "" && l.block.Code == "LOCAL_AGENT_SIGNIN" && l.block.Answering

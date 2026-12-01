@@ -73,6 +73,7 @@ type NativeTurn struct {
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
 	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
+	"delete-room": true,
 }
 
 type Service struct {
@@ -303,7 +304,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		"diagnostics", "diagnostics-log", "diagnostics-clear", "approval-answer", "computer-system-status",
 		"computer-shot", "browser-frame", "browser-wait", "browser-result":
 		return s.auxiliary(v, caller, endpoint, body)
-	case "set-main":
+	case "set-main", "delete-room":
 		// Reached only after the writer changed the team: the answer is its view.
 		return Success(s.teamView(v))
 	case "provider-key", "provider-add", "provider-models-save", "provider-remove":
@@ -319,7 +320,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 // teamView is core/channel.js view(): the team without the live fields.
 func (s *Service) teamView(v *readView) object {
 	answer := s.state(v, object{})
-	live := s.liveView(v, v.workspace(), s.conversationHistory())
+	live := s.liveView(v, v.workspace(), s.conversationHistory(v.revision()))
 	for field := range live {
 		delete(answer, field)
 	}

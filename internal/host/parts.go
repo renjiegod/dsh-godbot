@@ -86,7 +86,7 @@ func (p parts) RoomName(roomID string) string {
 }
 
 func (p parts) Create(ctx context.Context, place agent.Place, _ string) (string, error) {
-	id := p.r.cfg.NewID()
+	id := "session-" + p.r.cfg.NewID()
 	dir := p.WorkDir(place)
 	if dir == "" {
 		dir = p.r.cfg.WorkDir

@@ -269,6 +269,7 @@ func (e *Engine) claimLocked(a *agent, target Target, turn int64) ([]Message, er
 	for _, m := range claimed {
 		e.noticeLocked(Notice{SessionID: a.id, Kind: "claimed", Message: &m, Turn: turn})
 		e.onClaimed(a.id, m, turn)
+		e.inboxClaimed(a.id, m, turn)
 	}
 	return claimed, nil
 }
@@ -340,6 +341,9 @@ func (e *Engine) kick(a *agent) {
 	e.noticeLocked(Notice{SessionID: a.id, Kind: "status", Status: "idle"})
 	if a.wakeRequested && a.hasPending() {
 		e.wakeLocked(a, false)
+	}
+	if !a.running {
+		e.inboxIdle(a.id)
 	}
 	e.changed.Broadcast()
 }
@@ -566,7 +570,19 @@ func (s *Step) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) 
 	if req.SessionID == "" {
 		req.SessionID = s.SessionID
 	}
-	return s.e.stream(ctx, s.SessionID, req)
+	row, err := s.e.inboxStreamStart(s.SessionID, &req)
+	if err != nil {
+		return nil, err
+	}
+	stream, err := s.e.stream(ctx, s.SessionID, req)
+	if row == nil {
+		return stream, err
+	}
+	if err != nil {
+		s.e.inboxStreamFailed(row, err)
+		return nil, err
+	}
+	return &inboxStream{Stream: stream, e: s.e, row: row}, nil
 }
 
 // CauseOf reads the abort cause a stopped turn's context carries (context.Cause of

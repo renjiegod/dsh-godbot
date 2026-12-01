@@ -3,6 +3,11 @@ import { createClient } from '../../../src/client/model.js'
 import { mountTeamSurface } from '../../../src/client/team-surface.js'
 import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
 import { installLocale, t } from '../../../src/client/team-ui/i18n.js'
+import { installStyles } from '../../../src/client/team-ui/styles.js'
+import controlsCss from '../../../src/client/workspace-controls.css'
+import modalCss from '../../../src/client/modal.css'
+import inboxCss from '../../../src/client/workspace-inbox.css'
+import runtimeCss from '../../../src/client/workspace-runtime.css'
 import {
   buildStandaloneBaseHooks,
   createSlotRenderer,
@@ -218,6 +223,13 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
     media?.addEventListener?.('change', syncSystem)
     return () => media?.removeEventListener?.('change', syncSystem)
   }, [ctx])
+
+  // The workspace controls and dialogs (the workbench inbox among them), which the
+  // DSH plugin entry installs (src/client/index.js).
+  useEffect(() => {
+    const style = installStyles(controlsCss + modalCss + inboxCss + runtimeCss, 'workspace-controls')
+    return () => style.remove()
+  }, [])
 
   const client = useMemo(() => createClient(ctx.connection), [ctx])
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])

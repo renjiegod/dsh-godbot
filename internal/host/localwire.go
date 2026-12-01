@@ -9,10 +9,12 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
-// routedExecutor is the engine's executor: a session whose Bot runs on a local
-// agent CLI takes its steps from the CLI (internal/cli); every other session from
-// the model loop (plan decision 4). Pre-step checks (a part that moved on, a
-// switch under way, an engine or folder change) are the custodian's for both.
+// routedExecutor is the engine's executor: a group's own session runs the relay
+// step (rounds, P4.1); a session whose Bot runs on a local agent CLI takes its
+// steps from the CLI (internal/cli); every other session from the model loop (plan
+// decision 4). Pre-step checks (a part that moved on, a switch under way, an
+// engine or folder change) are the custodian's for Bot sessions; a group's own
+// session has none.
 type routedExecutor struct{ r *Runtime }
 
 var (
@@ -21,6 +23,9 @@ var (
 )
 
 func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, error) {
+	if roomID := x.r.roomOf(step.SessionID); roomID != "" {
+		return x.r.rounds.Step(ctx, step, roomID)
+	}
 	if x.r.localSession(step.SessionID) {
 		return x.r.local.exec.Step(ctx, step)
 	}
@@ -28,6 +33,9 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 }
 
 func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.PreStepDecision, error) {
+	if x.r.roomOf(step.SessionID) != "" {
+		return turns.PreStepDecision{}, nil
+	}
 	return x.r.loop.PreStep(ctx, step)
 }
 

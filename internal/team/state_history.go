@@ -9,16 +9,23 @@ import (
 )
 
 type historyView struct {
-	fields object
-	tails  map[string]object
+	fields   object
+	tails    map[string]object
+	revision int64
 }
 
 // Loading the historical list metadata is independent of the first State
-// request. Later polls carry the committed view through the live revision.
-func (s *Service) conversationHistory() historyView {
+// request. Later polls carry the committed view through the live revision. A
+// writable host changes the team under it: a view of an older revision is
+// served while the current one loads (new conversations, their titles).
+func (s *Service) conversationHistory(revision int64) historyView {
 	s.historyMu.Lock()
 	defer s.historyMu.Unlock()
 	if s.history != nil {
+		if s.config.Writer != nil && s.history.revision != revision && !s.historyLoading {
+			s.historyLoading = true
+			go s.loadConversationHistory()
+		}
 		return *s.history
 	}
 	if !s.historyLoading {
@@ -34,6 +41,7 @@ func (s *Service) loadConversationHistory() {
 	ready := historyView{tails: map[string]object{}}
 	reply := s.repo.read(ctx, func(v *readView) Reply {
 		ws := v.workspace()
+		ready.revision = v.revision()
 		ready.fields = v.conversationFields(ws, true)
 		for _, bot := range ws.all("bots") {
 			part := currentPart(bot)

@@ -136,6 +136,10 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 		return
 	}
 	entry = e.liveOf(id)
+	rooms, _ := e.hooks.(RoomHooks)
+	if rooms != nil && owner.Kind == GroupMember {
+		rooms.TouchRoomTurn(id)
+	}
 	var data map[string]json.RawMessage
 	_ = json.Unmarshal(event.Data, &data)
 	str := func(key string) string {
@@ -151,10 +155,16 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 		entry.calls = append(entry.calls, call{id: str("callId"), name: name, args: str("arguments")})
 		if name != programTool {
 			entry.toolCount++
+			if rooms != nil && owner.Kind == GroupMember {
+				rooms.WorkRoomTurn(id, name)
+			}
 		}
 	case "tool/ptc-dispatch-start":
 		entry.calls = append(entry.calls, call{id: str("subCallId"), name: str("name")})
 		entry.toolCount++
+		if rooms != nil && owner.Kind == GroupMember {
+			rooms.WorkRoomTurn(id, str("name"))
+		}
 	case "tool/ptc-dispatch":
 		entry.endCall(str("subCallId"))
 	case session.TypeToolResult:
@@ -592,11 +602,13 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 	}
 	// 13. A tool call written as text gets one more turn on the same trigger.
 	wroteCall := failure == nil && reason.Kind == EndCompleted && !lastCalled && writesToolCall(lastText)
-	promisedOnly := false
-	if checker, ok := e.hooks.(interface {
-		PromisedOnly(sessionID string, info Source, text string) bool
-	}); ok && !wroteCall && failure == nil && reason.Kind == EndCompleted && toolCount == 0 && !lastCalled && info != nil && info.Role == "room" {
-		promisedOnly = checker.PromisedOnly(id, *info, lastText)
+	// A group call answered with only a promise to start (SEM-ROUTE-011).
+	promisedOnly := !wroteCall && failure == nil && reason.Kind == EndCompleted && toolCount == 0 && !lastCalled && info != nil &&
+		info.Role == "room" && PromisesWork(lastText)
+	if promisedOnly {
+		if rooms, ok := e.hooks.(RoomHooks); ok && rooms.CallsRoomMember(id, *info, lastText) {
+			promisedOnly = false
+		}
 	}
 	retry := (wroteCall || promisedOnly) && !(info != nil && info.Retried) && !(info != nil && info.Role == "room" && e.subs.stoppedRoomTurns[info.ExchangeID])
 	if retry {
@@ -604,6 +616,9 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 			if opening := stripWrittenCalls(lastText); opening != "" {
 				e.subs.promisedOpenings[info.ExchangeID] = true
 				e.hooks.RoomStepText(id, *info, opening, !shown)
+			}
+			if rooms, ok := e.hooks.(RoomHooks); ok {
+				rooms.TouchRoomWaiter(info.ExchangeID)
 			}
 			e.retryTurn(id, info, "you stopped before calling any tool", retryPromiseText)
 		} else {
@@ -656,9 +671,7 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 		// A turn that failed before it took any input never names its call, so the
 		// call waiting on this session fails (groups.js failRoomTurn, P4).
 		inRound := false
-		if rounds, ok := e.hooks.(interface {
-			FailRoomTurn(sessionID string, failure Failure) bool
-		}); ok && failure != nil && info == nil {
+		if rounds, ok := e.hooks.(RoomHooks); ok && failure != nil && info == nil {
 			inRound = rounds.FailRoomTurn(id, *failure)
 		}
 		if failure != nil {
@@ -673,7 +686,7 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 	}
 	// 18.
 	if !retry && !handedOff {
-		for _, source := range e.hooks.InboxSteered(id, turn) {
+		for _, source := range e.ib().InboxSteered(id, turn) {
 			e.finishTurn(end, source, replyText())
 		}
 	}
@@ -726,12 +739,12 @@ func (e *Engine) answer(end endState, source Source, reply string) {
 
 // finishTurn is the work-aware finish (§6 step 16).
 func (e *Engine) finishTurn(end endState, source Source, reply string) {
-	if e.hooks.InboxHas(source.ExchangeID) {
-		if !e.hooks.InboxCanAnswer(source.ExchangeID) || end.reason.Kind != EndCompleted {
+	if e.ib().InboxHas(source.ExchangeID) {
+		if !e.ib().InboxCanAnswer(source.ExchangeID) || end.reason.Kind != EndCompleted {
 			return
 		}
 		if source.answersUser() {
-			e.hooks.InboxFinishVisible(source.ExchangeID)
+			e.ib().InboxFinishVisible(source.ExchangeID)
 			return
 		}
 	}
@@ -769,8 +782,8 @@ func (e *Engine) sendAnswer(id string, asker Source, text, name string) {
 // (core/turns.js answerSender): the work it was for closes, the reply goes to the
 // sender's session it came from, and a failed delivery is reported instead.
 func (e *Engine) answerSender(id string, source Source, text string, long *LongText) {
-	if e.hooks.InboxHas(source.ExchangeID) {
-		e.hooks.InboxReply(source.ExchangeID, id, source, text, long)
+	if e.ib().InboxHas(source.ExchangeID) {
+		e.ib().InboxReply(source.ExchangeID, id, source, text, long)
 		return
 	}
 	back := ""
@@ -964,4 +977,41 @@ func mustJSON(v any) json.RawMessage {
 		panic(err)
 	}
 	return raw
+}
+
+// A reply that only promises to start investigating, checking or running tools now
+// without calling a tool or handing off with @Name (core/turns.js PROMISED_WORK,
+// #469). A verb followed by 过了, 完了, 完毕 or 好了 reports work that is done.
+var (
+	promiseAck     = regexp.MustCompile(`^(?:收到|好的|明白|好|行|没问题|了解)[，,、。.!！：\s]*`)
+	promiseMine    = regexp.MustCompile(`^我(?:现在|这就|先|马上|立刻|去|来)?(?:开始|着手|去|来|准备)?(?:排查|检查|调查|查看|看看|搜索|搜一下|分析|处理|执行|运行|跑一下|修改|修复|实现|编写|整理|验证|测试|读一下|翻一下)`)
+	promiseStart   = regexp.MustCompile(`^(?:现在|马上|立刻)?(?:开始|着手)(?:执行|处理|排查|检查|调查|干活|开工)`)
+	promiseGo      = regexp.MustCompile(`^开工(?:[。！!，,\s]|$)`)
+	promiseNow     = regexp.MustCompile(`^我(?:现在|这就|先|马上|立刻)(?:开始|着手|去)(?:排查|检查|调查|查看|搜索|分析|处理|执行|运行|修改|修复|实现|编写|整理|验证|测试)`)
+	promiseDone    = regexp.MustCompile(`^(?:过了|过(?:[，,。.!！、；;\s]|$)|完了|完毕|好了)`)
+	promiseEnglish = regexp.MustCompile(`(?i)\b(?:(?:i\s+will|i'll|let\s+me|going\s+to)\s+(?:start|begin|check|look\s+into|investigate|search|run|inspect|read|fix|implement|work\s+on)\b|(?:starting|beginning)\s+(?:the\s+)?(?:investigation|check|search|work|execution|analysis)\b|^on\s+it[,.\s!]+(?:i'll|i\s+will|let\s+me|starting|checking)\b)`)
+)
+
+// promised: re matches at the start of text and the work it names is not done.
+func promised(re *regexp.Regexp, text string, checkDone bool) bool {
+	at := re.FindStringIndex(text)
+	if at == nil {
+		return false
+	}
+	return !checkDone || !promiseDone.MatchString(text[at[1]:])
+}
+
+// PromisesWork reports a reply that only promises to start work (#469).
+func PromisesWork(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" || utf16Len(text) > 240 {
+		return false
+	}
+	if at := promiseAck.FindStringIndex(text); at != nil {
+		rest := text[at[1]:]
+		if promised(promiseMine, rest, true) || promised(promiseStart, rest, true) || promised(promiseGo, rest, false) {
+			return true
+		}
+	}
+	return promised(promiseGo, text, false) || promised(promiseNow, text, true) || promiseEnglish.MatchString(text)
 }

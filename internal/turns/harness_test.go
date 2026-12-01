@@ -280,15 +280,21 @@ func (t *fakeTeam) hidden(id string) []int64 {
 
 type fakeHooks struct {
 	NopHooks
-	mu       sync.Mutex
-	calls    []string
-	inboxHas map[string]bool
-	stopped  bool
-	waits    map[string]bool
-	switch_  map[string]bool
-	tasks    map[string][]BackgroundTask
-	release  map[string]bool
-	children map[string][]string
+	mu    sync.Mutex
+	calls []string
+	// P4: long messages go as files; room waiters that still wait; members a
+	// reply calls; a failing reply preparation.
+	long      bool
+	waiters   map[string]bool
+	callsPeer bool
+	finishErr error
+	inboxHas  map[string]bool
+	stopped   bool
+	waits     map[string]bool
+	switch_   map[string]bool
+	tasks     map[string][]BackgroundTask
+	release   map[string]bool
+	children  map[string][]string
 }
 
 func newHooks() *fakeHooks {
@@ -515,17 +521,27 @@ func (s *fakeStream) Recv() (llm.Chunk, error) {
 func (s *fakeStream) Close() error { s.closed.Store(true); return nil }
 
 type fakeModels struct {
-	mu     sync.Mutex
-	routes map[string]func(ctx context.Context) *fakeStream
-	calls  []string
+	mu       sync.Mutex
+	routes   map[string]func(ctx context.Context) *fakeStream
+	calls    []string
+	requests []llm.Request
+	// refuse fails a call before it streams anything.
+	refuse func(req llm.Request) error
 }
 
 func (m *fakeModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	ref := req.Provider + "/" + req.Model
 	m.mu.Lock()
 	m.calls = append(m.calls, ref)
+	m.requests = append(m.requests, req)
 	open := m.routes[ref]
+	refuse := m.refuse
 	m.mu.Unlock()
+	if refuse != nil {
+		if err := refuse(req); err != nil {
+			return nil, err
+		}
+	}
 	if open == nil {
 		return nil, &llm.Failure{Code: "UNKNOWN_MODEL", Message: "no route " + ref}
 	}
@@ -548,10 +564,11 @@ func textChunks(text string) []llm.Chunk {
 type stepFunc func(ctx context.Context, step *Step) (StepEnd, error)
 
 type fakeExec struct {
-	mu      sync.Mutex
-	scripts map[string][]stepFunc
-	reject  func(step *Step) (PreStepDecision, error)
-	steps   map[string]int
+	mu       sync.Mutex
+	scripts  map[string][]stepFunc
+	reject   func(step *Step) (PreStepDecision, error)
+	steps    map[string]int
+	fallback stepFunc
 }
 
 func (x *fakeExec) script(id string, fns ...stepFunc) {
@@ -568,6 +585,9 @@ func (x *fakeExec) Step(ctx context.Context, step *Step) (StepEnd, error) {
 		fn, x.scripts[step.SessionID] = list[0], list[1:]
 	}
 	x.mu.Unlock()
+	if fn == nil {
+		fn = x.fallback
+	}
 	if fn == nil {
 		fn = say("ok")
 	}
@@ -712,6 +732,9 @@ type harness struct {
 	exec    *fakeExec
 	models  *fakeModels
 	diag    *fakeDiag
+	store   Store
+	results string
+	p4team  Team
 	log     *recordingLog
 	journal recordingJournal
 	killed  *atomic.Bool
@@ -744,9 +767,13 @@ func (h *harness) restart() *Engine {
 	h.killed = &atomic.Bool{}
 	h.log = &recordingLog{DB: h.db, killed: h.killed, ops: h.ops}
 	h.journal = recordingJournal{SettingsJournal: SettingsJournal{Home: h.home}, killed: h.killed, ops: h.ops}
+	var team Team = h.team
+	if h.p4team != nil {
+		team = h.p4team
+	}
 	h.e = New(Config{
-		Log: h.log, Journal: h.journal, Team: h.team, Executor: h.exec, Models: h.models, Hooks: h.hooks, Diag: h.diag,
-		Now: h.clock.now, AfterFunc: h.timers.afterFunc, CloseGrace: time.Second,
+		Log: h.log, Journal: h.journal, Team: team, Executor: h.exec, Models: h.models, Hooks: h.hooks, Diag: h.diag,
+		Now: h.clock.now, AfterFunc: h.timers.afterFunc, CloseGrace: time.Second, Store: h.store, ResultsDir: h.results,
 		NewID: func() string { return fmt.Sprintf("id-%d", h.ids.Add(1)) },
 		Notify: func(n Notice) {
 			h.mu.Lock()

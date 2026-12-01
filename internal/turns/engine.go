@@ -77,7 +77,9 @@ func (e *Engine) dispatch(id string, event session.Event) {
 	e.turnsStage(id, owner, event)
 	e.failoverStage(id, owner, event)
 	e.steerStage(id, owner, event)
-	if obs, ok := e.hooks.(interface {
+	if e.inboxEnabled {
+		e.inboxObserve(id, event)
+	} else if obs, ok := e.hooks.(interface {
 		InboxObserve(sessionID string, event session.Event)
 	}); ok {
 		obs.InboxObserve(id, event)
@@ -384,6 +386,25 @@ func (e *Engine) JobSettled(ctx context.Context, sessionID string, notice Messag
 func (e *Engine) SubagentSettledNotice(ctx context.Context, parentID string, notice Message, teardown bool) error {
 	e.mu.Lock()
 	running := e.agents[parentID] != nil && e.agents[parentID].running
+	// The run's sub-work settles with its closing text (subagent/end, SEM-SUB-004).
+	if s := sourceOf(notice); s.Kind == KindSubagentSettled && s.SenderSessionID != "" {
+		child := s.SenderSessionID
+		closing := settledText(notice.Content)
+		e.settleSubRun(child, closing, s.StopReason)
+		// A group member's helper that did not finish gets a row in the group,
+		// unless the user stopped it.
+		if rooms, ok := e.hooks.(RoomHooks); ok && e.owner(parentID).Kind == GroupMember && s.StopReason != "" &&
+			s.StopReason != "completed" && !e.subs.stoppedParents[parentID] && !e.subs.stopped[child] {
+			label := ""
+			if run := e.subs.byParent[parentID][child]; run != nil {
+				label = run.label
+			}
+			if label == "" {
+				label = e.subs.endedLabels[child]
+			}
+			rooms.HelperFailed(parentID, child, s.StopReason, label, closing)
+		}
+	}
 	e.mu.Unlock()
 	switch {
 	case teardown:
@@ -392,4 +413,23 @@ func (e *Engine) SubagentSettledNotice(ctx context.Context, parentID string, not
 		return e.Steer(ctx, parentID, notice)
 	}
 	return e.Followup(ctx, parentID, notice)
+}
+
+// settledText is a settlement notice's closing message: the text after "Its
+// closing message:".
+func settledText(content []llm.Block) string {
+	var out []string
+	closing := false
+	for _, block := range content {
+		if block.Type != llm.BlockText {
+			continue
+		}
+		if closing {
+			out = append(out, block.Text)
+		}
+		if block.Text == "Its closing message:" {
+			closing = true
+		}
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }

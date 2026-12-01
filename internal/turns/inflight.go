@@ -197,11 +197,19 @@ func (e *Engine) Start(ctx context.Context) error {
 			}
 		}
 	}
+	if err := e.loadDurable(ctx); err != nil {
+		return err
+	}
+	e.reconcileLostWorks()
 	delay := time.Duration(0)
 	if len(e.resume.pending) > 0 {
 		delay = e.cfg.ResumeDelay
 	}
 	e.scheduleRecovery(delay)
+	if e.inboxEnabled {
+		e.inboxBoot()
+		e.inboxNow()
+	}
 	return nil
 }
 
@@ -717,7 +725,7 @@ func (e *Engine) Recover(ctx context.Context) error {
 	if e.resume.stopped || e.readOnly() {
 		return nil
 	}
-	e.hooks.BootBotInbox()
+	e.ib().BootBotInbox()
 	for _, id := range slices.Sorted(maps.Keys(e.resume.pending)) {
 		ok, err := e.recoverSession(ctx, id)
 		if err != nil {
@@ -726,7 +734,7 @@ func (e *Engine) Recover(ctx context.Context) error {
 		}
 		if ok {
 			delete(e.resume.pending, id)
-			e.hooks.WakeBotInbox(e.selfOf(id))
+			e.ib().WakeBotInbox(e.selfOf(id))
 		}
 	}
 	_ = e.persist()
@@ -756,6 +764,11 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 		e.discardInput(id, func(InputItem) bool { return true })
 		if err := e.resendQueued(ctx, id, deliveries, nil); err != nil {
 			return false, err
+		}
+		// A member that left its group since only gets its turn marked for a retry
+		// (SEM-RES-010).
+		if hasRecord && record.RoomID != "" && record.Turn != nil {
+			e.hooks.MarkRestartNeedsRetry(id, *record.Turn)
 		}
 		delete(r.interrupted.Turns, id)
 		return true, nil
@@ -787,8 +800,8 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 		if started == nil && record.Turn == nil && record.Trigger != nil && record.Trigger.ExchangeID != "" {
 			started = turnOf(events, record.Trigger.ExchangeID)
 		}
-		managed := started != nil && (e.hooks.InboxOwnsTurn(id, started.turn) ||
-			slices.ContainsFunc(started.took, func(s Source) bool { return e.hooks.InboxHas(s.ExchangeID) || s.botGoal() }))
+		managed := started != nil && (e.ib().InboxOwnsTurn(id, started.turn) ||
+			slices.ContainsFunc(started.took, func(s Source) bool { return e.ib().InboxHas(s.ExchangeID) || s.botGoal() }))
 		if started != nil && !managed {
 			switch {
 			case started.reason == nil && last != nil && started.turn == last.turn && a.running:
@@ -831,7 +844,7 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 		delete(r.interrupted.Turns, id)
 		_ = e.persist()
 	}
-	if r.stopped || !r.pending[id] || e.hooks.InboxRecovering(id) {
+	if r.stopped || !r.pending[id] || e.ib().InboxRecovering(id) {
 		return false, nil
 	}
 	if err := e.resendQueued(ctx, id, deliveries, events); err != nil {
@@ -874,7 +887,7 @@ func (e *Engine) resumeTurn(ctx context.Context, id string, record TurnRecord, e
 		return nil
 	}
 	trigger := record.Trigger
-	if trigger != nil && e.hooks.InboxHas(trigger.ExchangeID) {
+	if trigger != nil && e.ib().InboxHas(trigger.ExchangeID) {
 		return nil
 	}
 	key := strconv.FormatInt(record.Since, 10)
@@ -913,8 +926,14 @@ func (e *Engine) resumeTurn(ctx context.Context, id string, record TurnRecord, e
 		if trigger != nil {
 			d.ExchangeID, d.AskedBy = trigger.ExchangeID, trigger.AskedBy
 		}
-		_, err := e.deliverLocked(ctx, d)
-		return err
+		if _, err := e.deliverLocked(ctx, d); err != nil {
+			return err
+		}
+		// The group reads that the member picks its work back up (SEM-RES-010).
+		if rooms, ok := e.hooks.(RoomHooks); ok {
+			rooms.RoomResumed(record.RoomID, bot.ID)
+		}
+		return nil
 	}
 	if owner.BotID != bot.ID || !owner.botSession() {
 		e.hooks.MarkRestartNeedsRetry(id, turnNo)
@@ -945,7 +964,7 @@ func (e *Engine) resendQueued(ctx context.Context, id string, list []QueuedItem,
 	})
 	for _, item := range list {
 		args := item.Args
-		if _, ok := e.botOf(args.To); !ok || e.hooks.InboxHas(args.ExchangeID) {
+		if _, ok := e.botOf(args.To); !ok || e.ib().InboxHas(args.ExchangeID) {
 			e.forgetQueued(args.ExchangeID)
 			continue
 		}
@@ -1043,7 +1062,7 @@ func boolInt(b bool) int {
 // (§11.6, SEM-RES-007).
 func (e *Engine) reconcileEnded(ctx context.Context, id string, record TurnRecord, events []session.Event, turn loggedTurn) error {
 	trigger := record.Trigger
-	if trigger == nil || e.hooks.InboxHas(trigger.ExchangeID) {
+	if trigger == nil || e.ib().InboxHas(trigger.ExchangeID) {
 		return nil
 	}
 	if trigger.ExchangeID != "" && e.failoverHandoff(id, trigger.ExchangeID) != nil {

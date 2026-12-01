@@ -274,9 +274,10 @@ func (t teamView) UnmarkExchangeTurn(sessionID string, turn int64) {
 	})
 }
 
-// hooks are the engine's side effects the host owns now. Group rounds, the
-// persistent Bot inbox and the execution history wait for P4 and answer as a
-// team without them (turns.NopHooks).
+// hooks are the engine's side effects the host owns: cards, the group rounds
+// (groups.go delegates them to team.Rounds), long messages as files. The
+// execution history waits for a later step and answers as a team without one
+// (turns.NopHooks).
 type hooks struct {
 	turns.NopHooks
 	r *Runtime

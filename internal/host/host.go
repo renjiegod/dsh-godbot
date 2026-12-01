@@ -9,8 +9,10 @@
 //
 // The team state is state.json as the JS host kept it: loaded once from
 // godbot.db's team_fields and entities, changed in memory and written back with
-// a new revision, exactly what the read path serves. Group rounds, the
-// persistent Bot inbox, the ledger and the real tools are later steps (P2.5, P4);
+// a new revision, exactly what the read path serves. From P4.1 the engine keeps
+// the persistent Bot inbox, request identities and the work tree itself, through
+// durableStore; group chats run in team.Rounds over the rooms and their books
+// (groups.go); the execution history and the pair ledger are later steps, and
 // the hooks the engine asks for them answer as an empty team would.
 package host
 
@@ -29,6 +31,7 @@ import (
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -97,6 +100,10 @@ type Runtime struct {
 
 	feed feedState
 
+	// Group chats (P4.1): their rounds and the books they are written in.
+	rounds *team.Rounds
+	ledger *ledger
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	closed bool
@@ -131,6 +138,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
 	r.memory = &memoryStore{r: r}
+	r.ledger = &ledger{dir: filepath.Join(cfg.Home.Dir, "ledger")}
+	r.rounds = team.NewRounds(team.RoundsConfig{Store: roomStore{r}, Engine: roundEngine{r}, Now: cfg.Now, NewID: cfg.NewID,
+		Warn: r.warn, Language: r.uiLanguage})
 	r.toolApprovals = r.newApprovals()
 	r.models = &gatewaySwitch{}
 	if err := r.reloadModels(ctx); err != nil {
@@ -182,6 +192,8 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		NewID:       cfg.NewID,
 		ResumeDelay: cfg.ResumeDelay,
 		Home:        cfg.UserHome,
+		Store:       durableStore{r},
+		ResultsDir:  filepath.Join(cfg.Home.Dir, "handoff-results"),
 	})
 	r.loop.Attach(r.engine)
 	return r, nil
@@ -211,6 +223,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.rounds.Close()
 	r.engine.Close()
 	r.local.close()
 	if r.set != nil {

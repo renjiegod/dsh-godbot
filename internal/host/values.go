@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+	"unicode/utf16"
 )
 
 // The team state keeps state.json's JSON as the JS host wrote it: objects decoded
@@ -139,4 +140,16 @@ func clip(text string, limit int) string {
 		return text
 	}
 	return string(runes[:limit])
+}
+
+// utf16Length is a text's length as JavaScript counts it.
+func utf16Length(text string) int { return len(utf16.Encode([]rune(text))) }
+
+// headOfText is the start of a text, at most n UTF-16 units (text.js headOf).
+func headOfText(text string, n int) string {
+	units := utf16.Encode([]rune(text))
+	if len(units) <= n {
+		return text
+	}
+	return string(utf16.Decode(units[:n]))
 }

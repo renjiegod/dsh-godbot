@@ -184,6 +184,30 @@ type Hooks interface {
 	InterruptSubagent(childID, parentSessionID string)
 }
 
+// RoomHooks are the group rounds' side of a member session's turns (groups.js),
+// optional on Hooks. They are called with the engine's lock held and must not
+// call the engine.
+type RoomHooks interface {
+	// TouchRoomTurn restarts the no-answer wait of the round calls a member session
+	// answers: any event of the session counts.
+	TouchRoomTurn(sessionID string)
+	// WorkRoomTurn: the member session called a tool; one that is not the team's
+	// own starts the round's work grace.
+	WorkRoomTurn(sessionID, tool string)
+	// TouchRoomWaiter restarts one call's wait.
+	TouchRoomWaiter(exchangeID string)
+	// FailRoomTurn fails the calls waiting on a session; false when none waits.
+	FailRoomTurn(sessionID string, failure Failure) bool
+	// CallsRoomMember reports a reply that calls another member with @Name.
+	CallsRoomMember(sessionID string, info Source, text string) bool
+	// RoomResumed posts the quiet line of a member's work a restart cut and the
+	// engine picks up again.
+	RoomResumed(roomID, botID string)
+	// HelperFailed posts the row of a member's subagent that did not finish
+	// (SEM-SUB-005): once per child, whichever ending names it first.
+	HelperFailed(sessionID, child, stopReason, helper, closing string)
+}
+
 // NopHooks implements Hooks doing nothing.
 type NopHooks struct{}
 
