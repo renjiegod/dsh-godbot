@@ -136,6 +136,13 @@
       "behavior": "Unchanged in the DSH shell: without answerHere a Bot's own-chat approval still opens that chat and a group approval is answered in the details panel. The standalone Web shell passes answerHere to answer own-chat approvals above its composer with approval-answer.",
       "dataFormat": "None; approval cards, team state and stored data are unchanged.",
       "goTask": "P2.7 writable Web shell: the standalone composer answers the Go host's work.approvals cards in place, beside send, stage-image, stop-chat, answer-question and the session/state and session/updateQueue queue methods."
+    },
+    {
+      "delta": "d7d9d9697ab3caf2c0d7fa951a11a3c183c0fc91c9ad8524de209dad7ccae6fb",
+      "contract": "The frozen cases and the published 0.2.71 API are unchanged; the e2e runner gains a p4-1 suite for the Go host.",
+      "behavior": "scripts/e2e.mjs --host go accepts --suite p4-1, which runs the frozen group and handoff cases (BOT-HANDOFF-ROUTING, BOT-CONVERSATION-REFERENCE, BOT-MESSAGE-ROUTING, E9, BOT-FAILOVER-SECTIONS) whole from their unchanged files; the G2 suite and JS runs keep their behavior.",
+      "dataFormat": "None; no golden, fixture or stored-data format changes.",
+      "goTask": "P4.1 group chats and Bot-to-Bot delivery on the writable Go host: the frozen handoff and routing cases run unchanged against message_bot, the persistent Bot inbox, conversation routing and group rounds."
     }
   ]
 }
