@@ -482,14 +482,6 @@ func turnOutcome(reason object) object {
 	return out
 }
 
-func clip(text string, limit int) string {
-	points := []rune(text)
-	if len(points) <= limit {
-		return text
-	}
-	return string(points[:limit]) + "…"
-}
-
 func (v *readView) restartStatus(sessionID string, turn int64) object {
 	row := first(v.rowMap(v.history, "SELECT resumed_turn, needs_retry FROM execution_restarts WHERE part = ? AND turn = ?", sessionID, turn))
 	if row == nil {

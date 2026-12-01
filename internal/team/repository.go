@@ -42,6 +42,7 @@ type readView struct {
 	cached      *workspace
 	resolvePath func(string) string
 	keyPresent  func(string) bool
+	order       keyOrder // key order of objects read with orderedRowsOn
 }
 
 func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply {
@@ -108,6 +109,28 @@ func (v *readView) query(db queryer, statement string, args []any, read func(*sq
 
 func (v *readView) jsonRows(statement string, args ...any) []object {
 	return v.jsonRowsOn(v.db, statement, args...)
+}
+
+// orderedRowsOn is jsonRowsOn that also records every object's key order, for
+// values the reader writes back as the frozen host's JSON.stringify did.
+func (v *readView) orderedRowsOn(db queryer, statement string, args ...any) []object {
+	if v.order == nil {
+		v.order = keyOrder{}
+	}
+	result := []object{}
+	v.query(db, statement, args, func(rows *sql.Rows) error {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return err
+		}
+		item, err := decodeOrdered(raw, v.order)
+		if err != nil {
+			return err
+		}
+		result = append(result, item)
+		return nil
+	})
+	return result
 }
 
 func (v *readView) jsonRowsOn(db queryer, statement string, args ...any) []object {

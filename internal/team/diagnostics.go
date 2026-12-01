@@ -193,10 +193,8 @@ func jsonEscaped(value string) string {
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
 	encoder.Encode(value)
-	out := strings.TrimSuffix(buf.String(), "\n")
-	out = out[1 : len(out)-1]
-	// JSON.stringify leaves U+2028 and U+2029 as they are.
-	return strings.NewReplacer(` `, " ", ` `, " ").Replace(out)
+	out := string(unescapeLineSeparators(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))))
+	return out[1 : len(out)-1]
 }
 
 // encodeURLComponent is the JS encodeUrlComponent: encodeURIComponent with
@@ -231,7 +229,7 @@ func jsonText(value any) string {
 	if err := encoder.Encode(value); err != nil {
 		return "null"
 	}
-	return strings.TrimSuffix(buf.String(), "\n")
+	return string(unescapeLineSeparators(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))))
 }
 
 func jsText(value any) string {
