@@ -172,7 +172,7 @@ export default async function UPDATE(suite) {
   let base
   const server = createServer(async (req, res) => {
     asked.push(req.url)
-    if (req.url.startsWith('/repos/renjiegod/dsh-godbot/releases?')) {
+    if (req.url.startsWith('/repos/renjiegod/godbot/releases?')) {
       if (heldAfterRestart) {
         pendingPolls++
         await resumeFeed.promise
@@ -184,7 +184,7 @@ export default async function UPDATE(suite) {
         assets: [{ name, size: data.length, digest: 'sha256:' + sha256(data), browser_download_url: base + '/download/' + name }],
       }] : []))
     }
-    if (req.url === '/repos/renjiegod/dsh-godbot/contents/package.json?ref=v' + version) {
+    if (req.url === '/repos/renjiegod/godbot/contents/package.json?ref=v' + version) {
       res.writeHead(200, { 'content-type': 'application/json' })
       return res.end(JSON.stringify(next.pkg))
     }

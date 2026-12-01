@@ -1,4 +1,4 @@
-module github.com/renjiegod/dsh-godbot/computer-host/pty-worker
+module github.com/renjiegod/godbot/computer-host/pty-worker
 
 go 1.24.0
 

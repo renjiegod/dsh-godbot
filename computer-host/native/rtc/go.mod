@@ -1,4 +1,4 @@
-module github.com/renjiegod/dsh-godbot/computer-host/rtc
+module github.com/renjiegod/godbot/computer-host/rtc
 
 go 1.25
 

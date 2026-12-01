@@ -8,7 +8,7 @@
 
 <p>在同一个工作台使用 Claude Code、Codex、Antigravity 和 DSH Agent。用私聊或群聊沟通，在工作看板派工，验收时从卡片打开 Bot 的执行会话和交付证据。</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/dsh-godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
+<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
 
 <p><sub>macOS 和 Linux 宿主 · DSH Web 与 Android 客户端</sub></p>
 
@@ -33,7 +33,7 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5 pnpm@11.1.2
 
 ### 2. 安装 Godbot 并打开工作台
 
-下载同一版本的 `dsh-godbot-X.Y.Z.tgz` 和 `dsh-godbot-X.Y.Z.tgz.sha256`，放在同一个目录。以下命令中的 `X.Y.Z` 换成下载的版本号。[下载最新稳定版](https://github.com/renjiegod/dsh-godbot/releases/latest)
+下载同一版本的 `dsh-godbot-X.Y.Z.tgz` 和 `dsh-godbot-X.Y.Z.tgz.sha256`，放在同一个目录。以下命令中的 `X.Y.Z` 换成下载的版本号。[下载最新稳定版](https://github.com/renjiegod/godbot/releases/latest)
 
 在下载目录校验安装包。macOS 用 `shasum -a 256 -c dsh-godbot-X.Y.Z.tgz.sha256`，Linux 用 `sha256sum -c dsh-godbot-X.Y.Z.tgz.sha256`。校验通过后安装并启动 DSH Web。
 
@@ -76,8 +76,8 @@ dsh plugin --profile web add --save-exact "$PWD/dsh-godbot-X.Y.Z.tgz" && dsh web
 开发或调试时，可以用安装脚本从当前源码构建并安装到 DSH。
 
 ```sh
-git clone https://github.com/renjiegod/dsh-godbot.git
-cd dsh-godbot
+git clone https://github.com/renjiegod/godbot.git
+cd godbot
 npm ci
 node scripts/install-local.mjs web
 dsh web

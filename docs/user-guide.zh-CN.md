@@ -18,7 +18,7 @@
 
 ## 更新
 
-开启自动安装或下载后询问时，宿主启动后约每 5 分钟检查新版本。多个已打开的 Godbot 页面共用宿主的检查结果，发现新版本后侧栏会自动显示通知。宿主将安装包下载到 `~/.local/share/dsh-godbot/packages/`，并按发布记录校验 SHA-256。 [GitHub Releases](https://github.com/renjiegod/dsh-godbot/releases)
+开启自动安装或下载后询问时，宿主启动后约每 5 分钟检查新版本。多个已打开的 Godbot 页面共用宿主的检查结果，发现新版本后侧栏会自动显示通知。宿主将安装包下载到 `~/.local/share/dsh-godbot/packages/`，并按发布记录校验 SHA-256。 [GitHub Releases](https://github.com/renjiegod/godbot/releases)
 
 当前运行的 DSH 版本须符合安装包内 `engines.dsh` 声明的范围。插件复用宿主已有的 DSH 模块。安装包声明的必需 peer 依赖须已链接到当前 profile。
 
@@ -516,16 +516,16 @@ npm pack --dry-run
 
 仓库的 GitHub Actions（`.github/workflows/verification.yml`）在每次 push 和 Pull Request 时于 macOS 上运行单元测试、构建和 `npm pack --dry-run`，并核对提交的构建产物（`client.js`、`src/host/build-id.js`、`src/host/team-runtime/mobile-link.js`）与源码构建结果一致；合并后这些文件不要手工合并，解决源码冲突后重新 `npm run build`。它还在 Ubuntu 上用两版 DSH 验证打包安装、Bot 对话和重启后的会话恢复。在 Actions 页面选择 **Verify Godbot package → Run workflow** 可运行完整的 `release` E2E 套件；这里没有中继，手机用例会跳过，所以不能作为发布结论。
 
-正式打包时，`npm pack` 会暂存并校验来自 [v0.2.0-rc.22](https://github.com/renjiegod/dsh-godbot/releases/tag/v0.2.0-rc.22) 的签名版 Mac 主机组件。设置 `GODBOT_BUNDLED_HOST_ASSETS_DIR` 为现有下载文件所在目录可离线暂存，仍使用相同的签名和校验和。Apple 芯片 Mac 首次打包还会使用 Xcode 命令行工具构建视频编码器，后续打包复用已校验的文件。单元测试、类型检查和客户端构建无需这些资产。
+正式打包时，`npm pack` 会暂存并校验来自 [v0.2.0-rc.22](https://github.com/renjiegod/godbot/releases/tag/v0.2.0-rc.22) 的签名版 Mac 主机组件。设置 `GODBOT_BUNDLED_HOST_ASSETS_DIR` 为现有下载文件所在目录可离线暂存，仍使用相同的签名和校验和。Apple 芯片 Mac 首次打包还会使用 Xcode 命令行工具构建视频编码器，后续打包复用已校验的文件。单元测试、类型检查和客户端构建无需这些资产。
 
 ### 发布新版本
 
 发布包只构建一次，验证过的和发布出去的是同一份字节：
 
 1. 修改 `package.json` 的 `version`，运行 `npm run build`，提交并合入 `main`。
-2. 在 Actions 页面运行 **Build Godbot release candidate**（`.github/workflows/candidate.yml`），填入这个提交的完整 SHA。它核对提交的构建产物与源码一致，运行类型检查和单元测试，打包并校验 Mac 主机和编码器，把安装包、校验和、Mac 视频编码器源码包和 `candidate.json`（提交、版本、SHA-256、宿主 build ID）放进该版本的草稿 Release，并记录构建来源证明（`gh attestation verify <tgz> -R renjiegod/dsh-godbot` 可核对）。已安装的 Godbot 不读草稿；同一版本重新构建会替换草稿。
+2. 在 Actions 页面运行 **Build Godbot release candidate**（`.github/workflows/candidate.yml`），填入这个提交的完整 SHA。它核对提交的构建产物与源码一致，运行类型检查和单元测试，打包并校验 Mac 主机和编码器，把安装包、校验和、Mac 视频编码器源码包和 `candidate.json`（提交、版本、SHA-256、宿主 build ID）放进该版本的草稿 Release，并记录构建来源证明（`gh attestation verify <tgz> -R renjiegod/godbot` 可核对）。已安装的 Godbot 不读草稿；同一版本重新构建会替换草稿。
 3. 下载草稿里的安装包，用严格模式跑完整 `release` 套件，升级用例从上一公开版开始：`GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --suite release --strict --retries 1 --artifact <tgz> --previous <上一公开版 tgz>`。再用 `node scripts/release-candidate.mjs verification <report.json> --candidate candidate.json > verification.json` 生成验证记录，上传到同一个草稿。报告的安装包与 `candidate.json` 不一致、不是严格模式或有用例未通过时，不会生成验证记录。
-4. 先用 `node scripts/release-candidate.mjs promote --repo renjiegod/dsh-godbot --tag v<version> --dry-run --before-tag` 预检，再推送指向候选提交的同名 tag，例如 `git tag v0.2.0 <提交> && git push origin v0.2.0`。`.github/workflows/release.yml` 不构建也不上传：tag 指向候选提交且该提交在 `main` 上、安装包字节与 GitHub 记录的摘要、`candidate.json`、`.sha256` 和 `verification.json` 一致、没有更新的版本已经发布时，它才把草稿转为正式发布，然后按已安装 Godbot 的方式读取发布列表、下载并核对安装包。版本号带 `-`（如 `0.2.0-rc.4`）时标记为预发布。已发布的 Release 不会再被改动；需要修正时发更高的版本。
+4. 先用 `node scripts/release-candidate.mjs promote --repo renjiegod/godbot --tag v<version> --dry-run --before-tag` 预检，再推送指向候选提交的同名 tag，例如 `git tag v0.2.0 <提交> && git push origin v0.2.0`。`.github/workflows/release.yml` 不构建也不上传：tag 指向候选提交且该提交在 `main` 上、安装包字节与 GitHub 记录的摘要、`candidate.json`、`.sha256` 和 `verification.json` 一致、没有更新的版本已经发布时，它才把草稿转为正式发布，然后按已安装 Godbot 的方式读取发布列表、下载并核对安装包。版本号带 `-`（如 `0.2.0-rc.4`）时标记为预发布。已发布的 Release 不会再被改动；需要修正时发更高的版本。
 
 已安装的 Godbot 会在下一次检查时发现这个版本（见 [更新](#更新)）。
 

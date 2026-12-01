@@ -6,7 +6,7 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const bundledHostVersion = '0.1.2'
-export const bundledHostSource = 'https://github.com/renjiegod/dsh-godbot/releases/download/v0.2.0-rc.22/'
+export const bundledHostSource = 'https://github.com/renjiegod/godbot/releases/download/v0.2.0-rc.22/'
 export const bundledPublisherKeyPath = fileURLToPath(new URL('bundled-publisher.pem', import.meta.url))
 export const bundledHostAssetsDir = fileURLToPath(new URL('bundled', import.meta.url))
 export const bundledHostManifests = Object.freeze({
