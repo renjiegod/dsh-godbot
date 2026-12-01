@@ -1130,3 +1130,75 @@ func TestFoldThatChangesRowsFails(t *testing.T) {
 		t.Fatalf("expected the fold check to fail the snapshot: %v", err)
 	}
 }
+
+// Files the import would consume but the manifest does not list (an added ledger
+// file, attachment or link) stop the import before the home exists, stop a resume
+// without writing, and block verify. Empty SQLite sidecars stay allowed
+// (TestFoldedSidecars).
+func TestUnlistedSnapshotFilesAreRefused(t *testing.T) {
+	src, _ := fixture(t, "v0.2.71")
+	ctx := context.Background()
+	team := filepath.Join("source", "dsh", "godbot", "web", "team-workspace")
+	additions := map[string]func(t *testing.T, migration string){
+		"a ledger file": func(t *testing.T, migration string) {
+			os.MkdirAll(filepath.Join(migration, team, "ledger"), 0o700)
+			os.WriteFile(filepath.Join(migration, team, "ledger", "g1-extra-row.jsonl"), []byte(`{"type":"delivered"}`+"\n"), 0o600)
+		},
+		"an attachment": func(t *testing.T, migration string) {
+			dir := filepath.Join(migration, "source", "dsh", "attachments", "v1", "files", "ff")
+			os.MkdirAll(dir, 0o700)
+			os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("extra"), 0o600)
+		},
+		"a symlink": func(t *testing.T, migration string) {
+			os.Symlink("/etc/hosts", filepath.Join(migration, team, "linked.json"))
+		},
+		"a stray -journal": func(t *testing.T, migration string) {
+			os.WriteFile(filepath.Join(migration, "source", "dsh", "godbot", "web", "godbot.sqlite3-journal"), nil, 0o600)
+		},
+	}
+	for name, add := range additions {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			migration := filepath.Join(dir, "migration")
+			if _, err := Snapshot(src, migration); err != nil {
+				t.Fatal(err)
+			}
+			add(t, migration)
+			home := filepath.Join(dir, "home")
+			vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+			if _, err := Import(ctx, migration, home, Options{Vault: vault}); !errors.Is(err, ErrSnapshotChanged) || !strings.Contains(err.Error(), "not in the manifest") {
+				t.Fatalf("import: %v", err)
+			}
+			if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("the refused import created the home")
+			}
+			if _, err := os.Stat(vault.Path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("the refused import wrote the vault")
+			}
+		})
+	}
+	t.Run("added after an interrupted import", func(t *testing.T) {
+		dir := t.TempDir()
+		migration := filepath.Join(dir, "migration")
+		Snapshot(src, migration)
+		home := filepath.Join(dir, "home")
+		vault := &FileVault{Path: filepath.Join(dir, "vault.json")}
+		Import(ctx, migration, home, Options{Vault: vault, Interrupt: func(step string, n int) bool { return step == "trees" }})
+		additions["a ledger file"](t, migration)
+		before := homeState(t, home, vault.Path)
+		if _, err := Import(ctx, migration, home, Options{Vault: vault}); !errors.Is(err, ErrSnapshotChanged) {
+			t.Fatalf("resume: %v", err)
+		}
+		if homeState(t, home, vault.Path) != before {
+			t.Fatal("the refused resume changed the home or the vault")
+		}
+	})
+	t.Run("added after a finished import", func(t *testing.T) {
+		dir, home, vault, _ := run(t, src)
+		additions["a ledger file"](t, filepath.Join(dir, "migration"))
+		v, err := Verify(ctx, filepath.Join(dir, "migration"), home, vault, 1)
+		if err != nil || len(v.Blocking) == 0 || !strings.Contains(strings.Join(v.Blocking, "\n"), "not in the manifest") {
+			t.Fatalf("verify: %v %v", err, v)
+		}
+	})
+}
