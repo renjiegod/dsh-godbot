@@ -8,7 +8,74 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/store"
 )
+
+func TestDiagnosticsBrowserErrorsFromRPC(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	service := NewService(NewRepository(nil, root), Config{})
+	reply := service.Call(t.Context(), BrowserOwner, Request{Endpoint: "diagnostics", Payload: json.RawMessage(`{
+		"clientErrors": [
+			{"time":123,"level":"warn","text":"Reload failed ?token=synthetic-diagnostic-value"},
+			{"time":1.234e3,"text":"Exponential timestamp"},
+			{"time":-1.7,"text":"Fractional timestamp"},
+			{"time":"123","text":"Invalid timestamp string"},
+			{"time":true,"text":"Invalid timestamp boolean"},
+			{"time":null,"text":"Invalid timestamp null"},
+			{"text":"Invalid timestamp missing"}
+		]
+	}`)})
+	if !reply.OK {
+		t.Fatalf("diagnostics: %v", reply.Error)
+	}
+	markdown := (*reply.Value).(object)["markdown"].(string)
+	for _, want := range []string{
+		"Recent browser errors (3)",
+		"1970-01-01T00:00:00.123Z WARN browser Reload failed ?token=[hidden]",
+		"1970-01-01T00:00:01.234Z ERROR browser Exponential timestamp",
+		"1969-12-31T23:59:59.999Z ERROR browser Fractional timestamp",
+	} {
+		if !strings.Contains(markdown, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(markdown, "synthetic-diagnostic-value") || strings.Contains(markdown, "Invalid timestamp") {
+		t.Error("diagnostic report included an unredacted value or an invalid timestamp")
+	}
+}
+
+func TestDiagnosticsAfterStoreReadError(t *testing.T) {
+	home, err := store.OpenHome(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { home.Close() })
+	root, err := os.OpenRoot(home.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	service := NewService(NewRepository(home, root), Config{})
+	if _, err := home.Main.Exec("ALTER TABLE meta RENAME TO saved_meta"); err != nil {
+		t.Fatal(err)
+	}
+	reply := service.Call(t.Context(), BrowserOwner, Request{Endpoint: "hello"})
+	if reply.Error == nil || reply.Error.Code != "bot/internal" {
+		t.Fatalf("expected a store read error, got %#v", reply)
+	}
+	if _, err := home.Main.Exec("ALTER TABLE saved_meta RENAME TO meta"); err != nil {
+		t.Fatal(err)
+	}
+	reply = service.Call(t.Context(), BrowserOwner, Request{Endpoint: "diagnostics-log"})
+	if !reply.OK || !strings.Contains((*reply.Value).(string), "[store] could not read the Godbot data store") {
+		t.Fatalf("missing store read warning in diagnostics-log: %#v", reply)
+	}
+}
 
 type diagnosticsScenario struct {
 	Home    string          `json:"home"`
