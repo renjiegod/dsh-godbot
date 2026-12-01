@@ -15,6 +15,21 @@ export const p44Cases = {
     rest: ['E14.mjs:17 (first stop, after full-team-routines.mjs passes) create-room: group chats are P4.1',
       'E14.mjs:64-84 the routine\'s manual and scheduled runs assign Bot tasks (P4.3 task runs)'],
   },
+  E6: {
+    file: 'cases/E6.mjs', scope: 'full', frozen: 'cases/E6.mjs', model: 'none',
+    modelReason: 'the recorded sessions review the webhook\'s Bot task (P4.3)',
+    rest: [],
+  },
+  E5: {
+    file: 'cases/E5.mjs', scope: 'full', frozen: 'cases/E5.mjs', model: 'none',
+    modelReason: 'the recorded sessions work the CLI\'s Bot tasks (P4.3)',
+    rest: [],
+  },
+  E4: {
+    file: 'cases/E4.mjs', scope: 'full', frozen: 'cases/E4.mjs', model: 'none',
+    modelReason: 'the recorded sessions read the tickets MCP connector (P4) for a Bot task (P4.3)',
+    rest: [],
+  },
 }
 
 export const p44Suite = Object.keys(p44Cases)

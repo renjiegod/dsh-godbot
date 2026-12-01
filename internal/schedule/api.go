@@ -20,11 +20,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/store"
@@ -413,7 +415,11 @@ func (a *API) SubmitRun(ctx context.Context, p Principal, requestID string, inpu
 		if err != nil {
 			return err
 		}
-		return w.PutRecord(requestCollection, receiptID, data)
+		if err := w.PutRecord(requestCollection, receiptID, data); err != nil {
+			return err
+		}
+		a.crashAt("before", requestID)
+		return nil
 	}
 	origin := RunOrigin(kind, p.ID, p.CheckOnly)
 	var result RunResult
@@ -455,7 +461,32 @@ func (a *API) SubmitRun(ctx context.Context, p Principal, requestID string, inpu
 	if err != nil {
 		return nil, err
 	}
+	a.crashAt("after", requestID)
 	return answer(result.RunID), nil
+}
+
+// crashAt is the e2e commit gate: the host dies at phase of the request the gate
+// file names, the way receipt-crash.mjs stops a Node host at its COMMIT.
+func (a *API) crashAt(phase, requestID string) {
+	path := a.s.cfg.CommitGate
+	if path == "" {
+		return
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var gate struct {
+		Phase     string `json:"phase"`
+		RequestID string `json:"requestId"`
+	}
+	if json.Unmarshal(raw, &gate) != nil || gate.Phase != phase || gate.RequestID != requestID {
+		return
+	}
+	_ = os.Remove(path)
+	_ = os.WriteFile(path+".observed", []byte(phase), 0o600)
+	_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+	select {}
 }
 
 // --- the HTTP listener --------------------------------------------------------------

@@ -137,7 +137,8 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 		{"automation", cfg.automationListen, []string{"/runs", "/runs/", "/hooks/"}},
 		{"share", cfg.shareListen, []string{"/share", "/share/"}},
 	} {
-		if extra.address == "" {
+		// A writable host serves the automation API itself (internal/schedule).
+		if extra.address == "" || (extra.name == "automation" && cfg.writable) {
 			continue
 		}
 		aux, err := net.Listen("tcp", extra.address)

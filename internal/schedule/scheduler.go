@@ -55,6 +55,11 @@ type Config struct {
 	// AutomationListen is a fixed loopback address for the automation API; empty
 	// uses the saved port, else any free port.
 	AutomationListen string
+	// CommitGate is the e2e crash probe's gate file (GODBOT_E2E_COMMIT_GATE, only
+	// with GODBOT_TEST=1): when it names a run request, the host kills itself just
+	// before or just after the commit that stores the request's receipt, before
+	// the caller hears back (test/e2e/receipt-probe.mjs).
+	CommitGate string
 }
 
 // Scheduler is the one timer over conversation tasks, routines and GitHub polls.

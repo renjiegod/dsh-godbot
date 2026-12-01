@@ -44,7 +44,7 @@ func (r *Runtime) newScheduler() *schedule.Scheduler {
 	return schedule.New(schedule.Config{
 		Home: r.home, Deliver: schedDeliverer{r}, Team: schedTeam{r}, Runs: r.cfg.Runs,
 		Now: r.cfg.Now, NewID: r.cfg.NewID, Warn: r.warn, GitHubAPI: r.cfg.GitHubAPI,
-		AutomationListen: r.cfg.AutomationListen,
+		AutomationListen: r.cfg.AutomationListen, CommitGate: r.cfg.CommitGate,
 	})
 }
 
@@ -1334,6 +1334,9 @@ func (r *Runtime) setupHistory(ctx context.Context, req object) (any, error) {
 func (r *Runtime) automationDispatch(ctx context.Context, req object) (any, bool, error) {
 	action := str(req["action"])
 	switch {
+	case action == "team-workspace.management":
+		value, err := r.botTaskWorkspace(ctx)
+		return value, true, err
 	case strings.HasPrefix(action, "team-workspace.schedule"):
 		value, err := r.teamScheduleAction(ctx, req)
 		return value, true, err
@@ -1369,6 +1372,78 @@ func (r *Runtime) automationDispatch(ctx context.Context, req object) (any, bool
 	}
 	value, err := r.sched.API.Owner(ctx, scoped)
 	return value, true, scheduleErrorOrNil(err)
+}
+
+// botTaskWorkspace is the task board's view of the one Bot team
+// (bot-task-workspace.js botWorkspaceSnapshot): its public Bots, the groups all
+// of whose members they are, and the stored tasks and messages. The Automation
+// page's CI credentials live on that board. Assigning and reviewing tasks is the
+// work board step's (P4.3).
+func (r *Runtime) botTaskWorkspace(ctx context.Context) (object, error) {
+	bots := []any{}
+	rooms := []any{}
+	var lead any
+	r.read(func(st *teamState) {
+		public := map[string]bool{}
+		for _, bot := range st.all("bots") {
+			if yes(bot["private"]) {
+				continue
+			}
+			id := str(bot["id"])
+			public[id] = true
+			member := object{"id": id, "teamId": schedule.TeamID, "name": bot["name"], "role": firstString(bot["role"]),
+				"model": firstString(bot["model"], bot["appliedModel"]), "sessionId": currentPart(bot),
+				"cwd": bot["workDir"], "accountProfileId": nil}
+			if profile, ok := bot["accountProfileId"]; ok {
+				member["accountProfileId"] = profile
+			}
+			bots = append(bots, member)
+		}
+		for _, id := range st.mainBotIDs() {
+			if public[id] {
+				lead = id
+				break
+			}
+		}
+		if lead == nil && len(bots) > 0 {
+			lead = bots[0].(object)["id"]
+		}
+		for _, room := range st.all("rooms") {
+			visible := !yes(room["private"])
+			for _, member := range strs(room["members"]) {
+				visible = visible && public[member]
+			}
+			if visible {
+				rooms = append(rooms, object{"id": room["id"], "name": room["name"], "members": room["members"]})
+			}
+		}
+	})
+	records := func(collection string) ([]any, error) {
+		rows, err := r.home.ReadRecords(ctx, collection)
+		if err != nil {
+			return nil, err
+		}
+		out := []any{}
+		for _, row := range rows {
+			var doc object
+			if json.Unmarshal(row.Data, &doc) == nil && str(doc["teamId"]) == schedule.TeamID {
+				doc["seq"] = row.Seq
+				out = append(out, doc)
+			}
+		}
+		return out, nil
+	}
+	tasks, err := records("tasks")
+	if err != nil {
+		return nil, err
+	}
+	messages, err := records("messages")
+	if err != nil {
+		return nil, err
+	}
+	workspace := object{"id": schedule.TeamID, "name": "Bot 团队", "leadId": lead, "stopped": false}
+	return object{"workspace": workspace, "teamId": schedule.TeamID, "mainBotId": lead, "readOnly": false,
+		"bots": bots, "rooms": rooms, "tasks": tasks, "messages": messages}, nil
 }
 
 // --- moving a part's schedules on ----------------------------------------------------------
