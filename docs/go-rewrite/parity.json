@@ -101,6 +101,13 @@
       "behavior": "The JS harness captures and replays their real data, empty and refused responses against isolated dependencies.",
       "dataFormat": "The checked-in reference records JSON request and response samples with case coverage.",
       "goTask": "G1 compares the Go read handlers with the combined 61-endpoint JS reference."
+    },
+    {
+      "delta": "2bd6bbc423eedfccf60bf92175ae38ed9ca8d0e4876c64a48f125c6fa7a8efb9",
+      "contract": "Supplemental read samples now carry a retrievable synthetic input for Go replay.",
+      "behavior": "An optional export writes the stopped JS fixture and its normalized request metadata for a later isolated import.",
+      "dataFormat": "Developer-only exports include the dsh and work trees and the request alias mapping.",
+      "goTask": "G1 runs the standalone read handler against the recorded fixture."
     }
   ]
 }
