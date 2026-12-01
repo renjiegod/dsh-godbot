@@ -228,13 +228,13 @@ func (t schedTeam) Targets() []map[string]any {
 
 // --- conversations of a Bot's own chat (threads.js) -------------------------------------
 
-func endsConversation(segment object) bool {
+func segmentEndsConversation(segment object) bool {
 	return yes(segment["manual"]) || yes(segment["cut"]) || str(segment["fallback"]) == "manual"
 }
 
-// threadSegments is threadOf: the earlier parts of the thread whose current part
+// chatThreadSegments is threadOf: the earlier parts of the thread whose current part
 // is part; ok false when part heads no thread.
-func threadSegments(bot object, part string) ([]object, bool) {
+func chatThreadSegments(bot object, part string) ([]object, bool) {
 	if bot == nil || part == "" {
 		return nil, false
 	}
@@ -249,14 +249,14 @@ func threadSegments(bot object, part string) ([]object, bool) {
 	return nil, false
 }
 
-// liveConversationHead is the part one of a Bot's conversations goes on in now,
+// liveChatHead is the part one of a Bot's conversations goes on in now,
 // for any of its parts; "" for a part of a closed conversation or outside the
 // Bot's own chat.
-func liveConversationHead(bot object, part string) string {
+func liveChatHead(bot object, part string) string {
 	if bot == nil || part == "" {
 		return ""
 	}
-	if _, ok := threadSegments(bot, part); ok {
+	if _, ok := chatThreadSegments(bot, part); ok {
 		return part
 	}
 	find := func(segments []object, current string) (string, bool) {
@@ -265,7 +265,7 @@ func liveConversationHead(bot object, part string) string {
 			return "", false
 		}
 		for _, segment := range segments[at:] {
-			if endsConversation(segment) {
+			if segmentEndsConversation(segment) {
 				return str(segment["sessionId"]), true
 			}
 		}
@@ -279,7 +279,7 @@ func liveConversationHead(bot object, part string) string {
 			}
 		}
 	}
-	if _, live := threadSegments(bot, head); !ok || !live {
+	if _, live := chatThreadSegments(bot, head); !ok || !live {
 		return ""
 	}
 	return head
@@ -287,16 +287,16 @@ func liveConversationHead(bot object, part string) string {
 
 // conversation is one of a Bot's own conversations: named by its first part,
 // going on in its head.
-type conversation struct {
+type chatConversation struct {
 	id, head string
 	parts    []string
 }
 
-func ownConversations(bot object) []conversation {
+func chatConversations(bot object) []chatConversation {
 	if bot == nil {
 		return nil
 	}
-	var open, archived []conversation
+	var open, archived []chatConversation
 	threads := []object{bot}
 	openParts := objects(bot["openParts"])
 	for i := len(openParts) - 1; i >= 0; i-- {
@@ -306,10 +306,10 @@ func ownConversations(bot object) []conversation {
 		var parts []string
 		for _, segment := range objects(thread["segments"]) {
 			parts = append(parts, str(segment["sessionId"]))
-			if !endsConversation(segment) {
+			if !segmentEndsConversation(segment) {
 				continue
 			}
-			archived = append(archived, conversation{id: parts[0], head: str(segment["sessionId"]), parts: parts})
+			archived = append(archived, chatConversation{id: parts[0], head: str(segment["sessionId"]), parts: parts})
 			parts = nil
 		}
 		head := str(thread["sessionId"])
@@ -317,26 +317,26 @@ func ownConversations(bot object) []conversation {
 			head = currentPart(bot)
 		}
 		parts = append(parts, head)
-		open = append(open, conversation{id: parts[0], head: head, parts: parts})
+		open = append(open, chatConversation{id: parts[0], head: head, parts: parts})
 	}
 	return append(open, archived...)
 }
 
-func conversationOf(bot object, part string) (conversation, bool) {
+func chatConversationOf(bot object, part string) (chatConversation, bool) {
 	if part == "" {
-		return conversation{}, false
+		return chatConversation{}, false
 	}
-	for _, c := range ownConversations(bot) {
+	for _, c := range chatConversations(bot) {
 		if slices.Contains(c.parts, part) {
 			return c, true
 		}
 	}
-	return conversation{}, false
+	return chatConversation{}, false
 }
 
-// threadOfPart reports a part of the Bot's own chat, current or earlier.
-func threadOfPart(bot object, part string) bool {
-	if _, ok := threadSegments(bot, part); ok {
+// partOfOwnChat reports a part of the Bot's own chat, current or earlier.
+func partOfOwnChat(bot object, part string) bool {
+	if _, ok := chatThreadSegments(bot, part); ok {
 		return true
 	}
 	for _, segment := range objects(bot["segments"]) {
@@ -494,7 +494,7 @@ func (r *Runtime) scheduleEndpoint(ctx context.Context, endpoint string, body ob
 		if title == "" {
 			return nil, invalid("Give the task a name")
 		}
-		if utf16Length(title) > maxScheduleTitle {
+		if jsLength(title) > maxScheduleTitle {
 			return nil, invalid(fmt.Sprintf("Keep the name under %d characters", maxScheduleTitle))
 		}
 		if prompt == "" {
@@ -523,7 +523,7 @@ func (r *Runtime) scheduleEndpoint(ctx context.Context, endpoint string, body ob
 	return r.schedulesView(), nil
 }
 
-func utf16Length(s string) int {
+func jsLength(s string) int {
 	n := 0
 	for _, c := range s {
 		if c >= 0x10000 {
@@ -581,7 +581,7 @@ func (r *Runtime) deliverySession(target, sessionID string, exact bool) (string,
 	r.read(func(st *teamState) {
 		if bot := st.bot(target); bot != nil {
 			found = true
-			head = liveConversationHead(bot, sessionID)
+			head = liveChatHead(bot, sessionID)
 			fallback = currentPart(bot)
 		} else if room := st.room(target); room != nil {
 			found = true
@@ -982,7 +982,7 @@ func (r *Runtime) planAutomation(req object) (object, error) {
 	if title == "" {
 		return nil, refused("任务名称 is required")
 	}
-	if message && utf16Length(title) > maxScheduleTitle {
+	if message && jsLength(title) > maxScheduleTitle {
 		return nil, refused("任务名称最多 120 字")
 	}
 	targetID := strings.TrimSpace(str(target["id"]))
@@ -1629,9 +1629,9 @@ func (r *Runtime) automationTool(ctx context.Context, call agent.ToolCall) (agen
 		target := obj(item["target"])
 		return str(item["source"]) == "message" && str(target["kind"]) == "message" && str(target["id"]) == botID
 	}
-	here, hereOK := conversationOf(bot, call.SessionID)
+	here, hereOK := chatConversationOf(bot, call.SessionID)
 	whereOf := func(item object) string {
-		c, ok := conversationOf(bot, str(item["sessionId"]))
+		c, ok := chatConversationOf(bot, str(item["sessionId"]))
 		if !ok {
 			return ""
 		}
@@ -1673,7 +1673,7 @@ func (r *Runtime) automationTool(ctx context.Context, call agent.ToolCall) (agen
 		if title == "" {
 			return toolError(toolInvalid("Give the automation a title"))
 		}
-		if utf16Length(title) > maxScheduleTitle {
+		if jsLength(title) > maxScheduleTitle {
 			return toolError(toolInvalid(fmt.Sprintf("Keep the title under %d characters", maxScheduleTitle)))
 		}
 		if instructions == "" {
@@ -1684,7 +1684,7 @@ func (r *Runtime) automationTool(ctx context.Context, call agent.ToolCall) (agen
 			return toolError(err)
 		}
 		target := object{"kind": "message", "id": botID}
-		if threadOfPart(bot, call.SessionID) {
+		if partOfOwnChat(bot, call.SessionID) {
 			target["sessionId"] = call.SessionID
 		}
 		requestID := requestIDOf(call.CallID)
@@ -1752,7 +1752,7 @@ func (r *Runtime) automationTool(ctx context.Context, call agent.ToolCall) (agen
 		}
 		if hasTitle {
 			title := strings.TrimSpace(fmt.Sprint(args["title"]))
-			if title == "" || utf16Length(title) > maxScheduleTitle {
+			if title == "" || jsLength(title) > maxScheduleTitle {
 				return toolError(toolInvalid(fmt.Sprintf("Keep the title between 1 and %d characters", maxScheduleTitle)))
 			}
 			change["title"] = title
