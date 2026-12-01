@@ -127,6 +127,10 @@ func eventTurn(e session.Event) int64 {
 // a session's running tool is, and the chat timeline the feed announces. It runs
 // under the engine's lock and must not call the engine.
 func (r *Runtime) onEvent(sessionID string, e session.Event) {
+	if r.set != nil {
+		// A user steer wakes the session's foreground shell (core/steer.js).
+		r.set.Observe(sessionID, e)
+	}
 	switch e.Type {
 	case session.TypeToolCall:
 		var data struct {
@@ -245,7 +249,7 @@ func (r *Runtime) Live() map[string]any {
 		tools[id] = name
 	}
 	r.mu.Unlock()
-	waiting := r.approvals.bySession()
+	waiting := r.approvalsBySession()
 	partsRunning := map[string]any{}
 	activity := map[string]any{}
 	bots := map[string]any{}
@@ -293,7 +297,7 @@ func (r *Runtime) Live() map[string]any {
 		"partsRunning": partsRunning,
 		"activity":     activity,
 		"readOnly":     nil,
-		"work": map[string]any{"approvals": r.approvals.view(), "background": map[string]any{}, "bots": bots, "delegated": map[string]any{},
+		"work": map[string]any{"approvals": r.approvalsView(), "background": map[string]any{}, "bots": bots, "delegated": map[string]any{},
 			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
 }

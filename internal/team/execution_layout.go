@@ -84,6 +84,10 @@ func (v *readView) loggedExecution(part string, turn int64) []object {
 				if code := obj(data["meta"])["exitCode"]; code != nil {
 					row["exitCode"] = code
 				}
+				// A command's working directory is in its result (the shell's value).
+				if cwd, ok := obj(data["meta"])["cwd"].(string); ok && cwd != "" {
+					row["cwd"] = cwd
+				}
 			}
 		case "turn/end":
 			if reason := obj(data["reason"]); str(reason["kind"]) == "error" || str(reason["kind"]) == "failed" {

@@ -619,11 +619,11 @@ func (c *deepSeekClient) encode(req Request, images *requestImages, fileIDs map[
 			if err != nil {
 				return nil, false, err
 			}
-			result := dsToolResult{Type: "tool_result", ToolUseID: message.ToolCallID, Content: input}
-			if message.IsError {
-				isError := true
-				result.IsError = &isError
-			}
+			// dsh's adapter sends is_error whenever the result says, and a tool
+			// result always says (adapter.ts: message.isError === undefined only
+			// for messages that are not tool results).
+			isError := message.IsError
+			result := dsToolResult{Type: "tool_result", ToolUseID: message.ToolCallID, Content: input, IsError: &isError}
 			content = []any{result}
 		case RoleUser:
 			input, err := c.input(message.Content, images, fileIDs)

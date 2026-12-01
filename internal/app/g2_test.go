@@ -25,18 +25,18 @@ var g2Gate = []struct {
 		"NEW-SESSION's New session endpoint (bot-new-part) and the Web composer: P2.7"},
 	{"TestG2ToolCalls", []string{"WORKSPACE-CAPABILITIES", "DELEGATED-TOOL-DETAILS", "BOT-DELIVERY-INBOX"},
 		[]string{"SEM-TURN-006", "SEM-TURN-007", "SEM-TURN-010", "SEM-CANCEL-004", "SEM-ROUTE-010", "SEM-LOG-002"},
-		"dsh's built-in tools and the team tools (remember, show_component, list_bots) replace the fixture tools: P2.5"},
+		"the fixture tools stay for timing control; the e2e G2 parts run the real tools (remember, list_bots, bash): show_component is P4"},
 	{"TestG2Approval", []string{"E4"},
 		[]string{"SEM-APR-001", "SEM-APR-002", "SEM-APR-004", "SEM-APR-005", "SEM-APR-006", "SEM-APR-007", "SEM-APR-011", "SEM-RES-008"},
-		"the GODBOT_TEST approval policy file, execution policies (SEM-APR-007) and presets (SEM-APR-011): P2.5"},
-	{"TestG2Steer", []string{"BOT-USER-FOLLOWUP"},
+		"the e2e G2 part (test/e2e/go/E4.mjs) asks through the GODBOT_TEST approval-policy file; execution policy rules from the owner (SEM-APR-007): P4"},
+	{"TestG2Steer", []string{"BOT-USER-FOLLOWUP", "G2-STEER"},
 		[]string{"SEM-TURN-003", "SEM-TURN-004", "SEM-TURN-014", "SEM-TURN-017", "SEM-CANCEL-008", "SEM-CANCEL-009", "SEM-CANCEL-010"},
-		"inject (SEM-TURN-017) and an idle steer over an unwoken queue (SEM-TURN-004) have no channel yet; shell promotion (SEM-CANCEL-010): P2.5"},
+		"inject (SEM-TURN-017) and an idle steer over an unwoken queue (SEM-TURN-004) have no channel yet; shell promotion (SEM-CANCEL-010) runs in internal/tools"},
 	{"TestG2RestartResume", []string{"BOT-RESTART-RESUME", "E0", "E5"},
 		[]string{"SEM-TURN-016", "SEM-TURN-018", "SEM-RES-001", "SEM-RES-002", "SEM-RES-003", "SEM-RES-004", "SEM-RES-005", "SEM-RES-006", "SEM-RES-007", "SEM-RES-011", "SEM-RES-014", "SEM-RES-015", "SEM-LOG-007"},
 		"E5's automation tasks: P4"},
 	{"TestG2ModelRequestParity", []string{"E0", "CONVERSATION-TOOLS", "BOT-RESTART-RESUME"},
-		nil, "the whole tool-name set (golden records names only): P2.5"},
+		nil, "none: messages and the whole tool-name set match the golden traces"},
 }
 
 // The gate table, the release suite, the semantic registry and the written map

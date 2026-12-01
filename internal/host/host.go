@@ -29,6 +29,7 @@ import (
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -42,9 +43,14 @@ type Config struct {
 	// Keys resolves provider credential references; nil resolves none.
 	Keys Keys
 	// Tools builds the toolset model-routed Bots are offered, given the runtime
-	// (its approval cards, its team). Nil offers the host's built-in set
-	// (BuiltinTools); this is the seam P2.5's internal/tools fills.
+	// (its approval cards, its team). Nil offers internal/tools.Set over the team
+	// (toolset.go); tests pass fixture tools here.
 	Tools func(r *Runtime) agent.Toolset
+	// Sandbox confines Bots' shell commands (tools.DetectRunner); zero runs them
+	// unconfined.
+	Sandbox tools.SandboxRunner
+	// LookupEnv reads the environment (DEEPSEEK_BASE_URL); nil uses os.LookupEnv.
+	LookupEnv func(name string) (string, bool)
 	// HTTPClient is the model providers' client; nil uses the default.
 	HTTPClient *http.Client
 	// WorkDir is the folder a Bot without its own works in; empty uses the
@@ -71,15 +77,18 @@ type Runtime struct {
 	loop   *agent.Executor
 	models *gatewaySwitch
 	tools  agent.Toolset
+	// set is the tools.Set when the host offers its own toolset.
+	set           *tools.Set
+	toolApprovals *tools.Approvals
+	memory        *memoryStore
 
-	mu        sync.Mutex
-	st        *teamState
-	catalog   *llm.Catalog
-	keysMu    sync.Mutex
-	present   map[string]bool // KeyPresent's answers
-	approvals approvalBook
-	staged    map[string]stagedImage
-	running   map[string]string // the tool each session runs now, for activity
+	mu      sync.Mutex
+	st      *teamState
+	catalog *llm.Catalog
+	keysMu  sync.Mutex
+	present map[string]bool // KeyPresent's answers
+	staged  map[string]stagedImage
+	running map[string]string // the tool each session runs now, for activity
 
 	feed feedState
 
@@ -105,28 +114,36 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	if cfg.WorkDir == "" {
 		cfg.WorkDir = filepath.Join(cfg.Home.Dir, "workspace")
 	}
+	if cfg.LookupEnv == nil {
+		cfg.LookupEnv = os.LookupEnv
+	}
 	st, err := loadState(ctx, cfg.Home)
 	if err != nil {
 		return nil, fmt.Errorf("load the team: %w", err)
 	}
 	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
-	r.approvals.init()
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
+	r.memory = &memoryStore{r: r}
+	r.toolApprovals = r.newApprovals()
 	r.models = &gatewaySwitch{}
 	if err := r.reloadModels(ctx); err != nil {
 		return nil, err
 	}
+	var models turns.Models = r.models
 	if cfg.Tools != nil {
 		r.tools = cfg.Tools(r)
 	} else {
-		r.tools = BuiltinTools(r)
+		r.set = r.newToolSet()
+		r.tools = r.set
+		// Stored secret values leave every model request (secrets.js llm/stream).
+		models = tools.RedactModels{Models: r.models, Secrets: tools.EntrySecrets{Entries: r.secretEntries, BotOf: r.botOfSession}}
 	}
 	r.loop = agent.New(agent.Config{
 		Log:           r.db,
 		Routes:        routes{r},
-		Models:        r.models,
+		Models:        models,
 		Tools:         r.tools,
 		Prompts:       prompts{r},
 		Files:         files{r},
@@ -143,7 +160,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Journal:     turns.SettingsJournal{Home: cfg.Home},
 		Team:        teamView{r},
 		Executor:    r.loop,
-		Models:      r.models,
+		Models:      models,
 		Hooks:       hooks{r: r},
 		Diag:        cfg.Diag,
 		Notify:      r.onNotice,
@@ -160,6 +177,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 // Start runs the engine: it reads what the last run left in the inflight
 // document and schedules its recovery, and hands on input the custodian kept.
 func (r *Runtime) Start(ctx context.Context) error {
+	if err := r.bootstrap(ctx); err != nil {
+		return fmt.Errorf("create the first Main Bot: %w", err)
+	}
 	if err := r.engine.Start(ctx); err != nil {
 		return err
 	}
@@ -178,6 +198,9 @@ func (r *Runtime) Close() {
 	r.closed = true
 	r.mu.Unlock()
 	r.engine.Close()
+	if r.set != nil {
+		r.set.Jobs().Close()
+	}
 	r.cancel()
 	r.feed.stop()
 }
@@ -250,10 +273,52 @@ func (r *Runtime) ensureSession(ctx context.Context, id string) error {
 	if errors.Is(err, session.ErrExists) {
 		return nil
 	}
-	if err == nil && cwd != "" {
+	if err != nil {
+		return err
+	}
+	if cwd != "" {
 		_ = os.MkdirAll(cwd, 0o700)
 	}
-	return err
+	r.seedPermission(ctx, id, teamView{r}.PermissionPreset(id))
+	return nil
+}
+
+// presetOf is the permission preset a fresh part of place starts on: its
+// group's, else its Bot's, else the default.
+func (r *Runtime) presetOf(place agent.Place) string {
+	var preset string
+	r.read(func(st *teamState) {
+		if place.RoomID != "" {
+			preset = str(st.room(place.RoomID)["permission"])
+		}
+		if preset == "" && place.BotID != "" {
+			preset = str(st.bot(place.BotID)["permission"])
+		}
+	})
+	if preset == "" {
+		preset = r.defaultPreset()
+	}
+	return preset
+}
+
+// seedPermission pins a fresh session's permission facts (dsh
+// pinInitialPermission): the preset's permission/preset, sandbox/mode and
+// approval/policy events, so the tools read its sandbox from the log.
+func (r *Runtime) seedPermission(ctx context.Context, id, preset string) {
+	if r.set == nil {
+		return
+	}
+	appendTo := func(ctx context.Context, drafts ...session.Draft) ([]session.Event, error) {
+		return r.db.Append(ctx, id, drafts...)
+	}
+	presets := r.set.Presets()
+	err := presets.Seed(ctx, id, appendTo)
+	if _, known := presets.Resolve(preset); err == nil && known == nil {
+		err = presets.Set(ctx, id, preset, appendTo)
+	}
+	if err != nil {
+		r.warn("godbot: the permission preset of %s was not recorded: %s", id, err)
+	}
 }
 
 // cwdFor is the folder a team session works in.

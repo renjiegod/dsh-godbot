@@ -50,10 +50,9 @@ func (p prompts) Persona(sessionID string) (agent.Persona, bool) {
 	return persona, ok
 }
 
-// Memory is the frozen memory section of a Bot session. The memory store's
-// writes and its prompt section come with the team tools (P2.5); until then a
-// Bot runs without one.
-func (prompts) Memory(string) string { return "" }
+// Memory is the frozen memory section of a Bot session (core/memory.js
+// sectionFor, order 645).
+func (p prompts) Memory(sessionID string) string { return p.r.memory.sectionFor(sessionID) }
 
 func (p prompts) Cwd(sessionID string) string { return parts(p).Cwd(sessionID) }
 

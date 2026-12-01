@@ -35,6 +35,11 @@ The following parts of Godbot incorporate and adapt that work:
   the context steward, the parts (checkpoints, handoffs, New session) and the
   conversation threads of src/host/team-runtime/core/{prompt,steward,parts,
   threads}.js to the Go agent loop.
+- internal/host/memory.go ports the memory file format, the frozen memory
+  prompt section and the remember, forget and recall tools of
+  src/host/team-runtime/core/{memory,memory-entries,memory-copy}.js;
+  internal/host/roster.go ports the first Main Bot and Bot creation of
+  src/host/team-runtime/roster.js.
 - test/external/local-agents-*.test.js, protocol fixtures, Windows shims,
   recorded upstream samples and test/team-runtime/fake-ctx.js incorporate
   tests and samples from ds-bot/test/. Godbot's native qualification

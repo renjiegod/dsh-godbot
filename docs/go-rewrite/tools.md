@@ -110,7 +110,7 @@ Go 不实现的 dsh 内置：`subagent_fork`、`list_agents`、`wait_agent`、`s
 
   `decision` 缺省为 ask，也可以是 deny；第一条匹配的规则生效。
 
-## 7. 宿主接线（P2.6 要做的）
+## 7. 宿主接线（G2 收口已接上，`internal/host/toolset.go`）
 
 - `agent.Config.Tools` = `tools.New(...)`；`turns.Config.Observe` = `set.Observe`；`JobsConfig.Notifier` = 引擎；`Config.Inbox` = 引擎；
   `ApprovalConfig.Note` = `engine.NoteApproval`；`Config.Images` = `session.Attachments`；模型网关外包 `RedactModels`。
@@ -119,3 +119,8 @@ Go 不实现的 dsh 内置：`subagent_fork`、`list_agents`、`wait_agent`、`s
 - 已知差异：agent 循环在回合取消后把工具自己的 `ABORTED_BEFORE_DISPATCH` 记成 `ABORTED`（`internal/agent/tools.go` 的 `dispatch`），
   所以 SEM-APR-005 的“aborted before dispatch”在工具层断言；若要日志里也是它，`dispatch` 需要保留工具返回的这个码。
 - SEM-APR-005 的成员离群（回合未取消）按 dsh 管线得到 `APPROVAL_CANCELLED`，不是 aborted before dispatch。
+- 接线现状：`godbot serve --writable` 的 `Config.Sandbox` = `DetectRunner()`；新会话按 Bot 或群的预设写 `permission/preset` 等三条事件；
+  团队工具里宿主实现 `ask_user`、`list_bots`、`remember`/`forget`/`recall`（自己的与团队记忆、MEMORY.md，话题与群/分组记忆、记忆复查是 P4），
+  其余团队工具与 `Service` 家族调用时 `TOOL_CONTEXT_UNAVAILABLE`；执行策略 `Governance`（规则与回合来源）未接，归 P4。
+- `web_fetch` 的结果照 dsh-tool-web：`Fetched <最终 URL> (HTTP <状态>)`、不可信内容提示、正文，非 2xx 作为结果而非错误，截断时附 dsh 的提示；
+  HTML 转文字仍是 Go 的简化版，不是 turndown 的 Markdown。

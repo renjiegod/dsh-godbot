@@ -92,7 +92,11 @@ func (p parts) Create(ctx context.Context, place agent.Place, _ string) (string,
 		dir = p.r.cfg.WorkDir
 	}
 	_ = os.MkdirAll(dir, 0o700)
-	return id, p.r.db.Create(ctx, session.Header{ID: id, Cwd: dir, CreatedAt: p.r.now()})
+	if err := p.r.db.Create(ctx, session.Header{ID: id, Cwd: dir, CreatedAt: p.r.now()}); err != nil {
+		return id, err
+	}
+	p.r.seedPermission(ctx, id, p.r.presetOf(place))
+	return id, nil
 }
 
 var errNotCurrent = errors.New("the part is no longer its thread's current part")

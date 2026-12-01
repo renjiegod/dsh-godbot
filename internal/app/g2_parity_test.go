@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/renjiegod/godbot/internal/semspec"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 )
 
@@ -258,24 +257,25 @@ func compareTo(t *testing.T, scenario string, got []modelRequest) {
 		t.Fatalf("%s: the Go host's model requests differ from the golden trace:\n--- Go\n%s\n--- golden\n%s", scenario, g, w)
 	}
 	// Tool names: golden records only names, so the Go set must be the JS one
-	// (plan decision 5). Until P2.5 brings dsh's tools and the team tools, the
-	// Go host offers a subset; every name it offers must be a JS name.
+	// (plan decision 5), request by request.
 	for i := range got {
 		goNames, jsNames := toolNames(got[i].Tools), toolNames(want[i].Tools)
+		if slices.Equal(goNames, jsNames) {
+			continue
+		}
+		var missing, extra []string
+		for _, name := range jsNames {
+			if !slices.Contains(goNames, name) {
+				missing = append(missing, name)
+			}
+		}
 		for _, name := range goNames {
 			if !slices.Contains(jsNames, name) {
-				t.Fatalf("%s request %d offers %s, which the JS host never offered", scenario, i+1, name)
+				extra = append(extra, name)
 			}
 		}
-		if missing := len(jsNames) - len(goNames); missing > 0 && i == 0 {
-			reason := "pending P2.5: the Go host offers " + strings.Join(goNames, ", ") + " of the JS host's " +
-				strings.Join(jsNames, ", ")
-			if semspec.RunPending() {
-				t.Error(reason)
-			} else {
-				t.Log(reason)
-			}
-		}
+		t.Fatalf("%s request %d: the Go host offers %d tools, the JS host %d; missing %v, extra %v",
+			scenario, i+1, len(goNames), len(jsNames), missing, extra)
 	}
 }
 

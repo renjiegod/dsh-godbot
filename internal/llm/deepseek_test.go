@@ -75,7 +75,7 @@ func TestDeepSeekRequestShape(t *testing.T) {
 		`{"content":[{"text":"Read it","type":"text"}],"role":"user"},` +
 		`{"content":[{"text":"Now you may use later.","type":"text"},{"tool":{"name":"later","type":"tool_reference"},"type":"tool_addition"}],"role":"system"},` +
 		`{"content":[{"signature":"sig-1","thinking":"thinking","type":"thinking"},{"id":"t1","input":{},"name":"read","type":"tool_use"}],"role":"assistant"},` +
-		`{"content":[{"content":[{"text":"file body","type":"text"}],"tool_use_id":"t1","type":"tool_result"},{"text":"and then?","type":"text"}],"role":"user"},` +
+		`{"content":[{"content":[{"text":"file body","type":"text"}],"is_error":false,"tool_use_id":"t1","type":"tool_result"},{"text":"and then?","type":"text"}],"role":"user"},` +
 		`{"content":[{"text":"Updated system prompt.","type":"text"}],"role":"system"}],` +
 		`"model":"deepseek-flash","output_config":{"effort":"high"},"stream":true,"system":"Base prompt.\n\nLeading system.","thinking":{"type":"enabled"},` +
 		`"tools":[{"description":"Read.","input_schema":{"type":"object"},"name":"read"},{"defer_loading":true,"description":"Deferred.","input_schema":{"type":"object"},"name":"later"}]}`

@@ -279,7 +279,7 @@ func TestSecretPlaceholdersAndRedaction(t *testing.T) {
 		t.Fatalf("shell %q", shell.text())
 	}
 	fetched := h.waitResult(chat, "c2")
-	if fetched.text() != "echo [secret:TOKEN]\n\na & b" {
+	if want := "Fetched " + server.URL + "/?key=[secret:TOKEN] (HTTP 200)\n\n" + webFetchNotice + "\n\necho [secret:TOKEN]\n\na & b"; fetched.text() != want {
 		t.Fatalf("fetched %q", fetched.text())
 	}
 	mu.Lock()

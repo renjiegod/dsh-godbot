@@ -6,16 +6,12 @@ package host
 
 import (
 	"context"
-	"encoding/json"
-	"slices"
-	"strings"
-	"sync"
+	"errors"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
-	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
-	"github.com/renjiegod/godbot/internal/turns"
+	"github.com/renjiegod/godbot/internal/tools"
 )
 
 // Approval outcomes (dsh-user-approval types.ts).
@@ -26,175 +22,65 @@ const (
 	Unavailable = "unavailable"
 )
 
-// approvalBook keeps the approval cards a team session waits on
-// (core/approvals.js): only in memory, like dsh's, so a restart drops them and
-// the inflight note tells the resumed turn to ask again (SEM-RES-008).
-type approvalBook struct {
-	mu      sync.Mutex
-	pending map[string]*approvalEntry
-	order   []string
-}
-
-type approvalEntry struct {
-	id, sessionID, botID, roomID, tool, reason string
-	detail                                     object
-	at                                         int64
-	answer                                     chan string
-}
-
-func (b *approvalBook) init() { b.pending = map[string]*approvalEntry{} }
-
-func (b *approvalBook) add(e *approvalEntry) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.pending[e.id] = e
-	b.order = append(b.order, e.id)
-}
-
-// settle removes an entry; only the first settle of an entry counts.
-func (b *approvalBook) settle(id string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if _, ok := b.pending[id]; !ok {
-		return false
+// Ask is the approval request of a tool call (dsh ApprovalService.request with
+// Godbot's card in front of it, tools.Approvals): the session's policy never →
+// rejected without a card; otherwise a card waits in work.approvals until the
+// team channel answers it or the turn stops (cancelled). Each request appends one
+// approval/asked and one approval/decided in the calling step.
+func (r *Runtime) Ask(ctx context.Context, call agent.ToolCall, reason string) string {
+	outcome, err := r.toolApprovals.Request(ctx, tools.ApprovalRequest{SessionID: call.SessionID, ToolName: call.Name, CallID: call.CallID,
+		Reason: reason, Args: call.Arguments, Append: call.Append})
+	if err != nil {
+		r.warn("godbot: the approval request of %s failed: %s", call.Name, err)
+		return Unavailable
 	}
-	delete(b.pending, id)
-	b.order = slices.DeleteFunc(b.order, func(other string) bool { return other == id })
-	return true
+	return string(outcome)
 }
 
-func (b *approvalBook) waits(sessionID string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for _, e := range b.pending {
-		if e.sessionID == sessionID {
-			return true
+// answerApproval is answerApproval: the first answer wins, a later one is stale.
+func (r *Runtime) answerApproval(id, choice string) team.Reply {
+	if err := r.toolApprovals.Answer(id, choice); err != nil {
+		var te *tools.Error
+		if errors.As(err, &te) {
+			return team.Failure(te.Code, te.Message)
 		}
+		return team.Failure("bot/internal", err.Error())
 	}
-	return false
+	return team.Success(true)
 }
 
-// view is approvalsView: the cards in the team state's work.approvals.
-func (b *approvalBook) view() []any {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+// approvalsView is work.approvals: the open cards, oldest first.
+func (r *Runtime) approvalsView() []any {
 	out := []any{}
-	for _, id := range b.order {
-		e := b.pending[id]
-		row := object{"id": e.id, "sessionId": e.sessionID, "botId": e.botID, "tool": e.tool, "reason": e.reason,
-			"detail": e.detail, "at": e.at, "answerable": true}
-		if e.roomID != "" {
-			row["roomId"] = e.roomID
+	for _, card := range r.toolApprovals.View() {
+		row := object{"id": card.ID, "sessionId": card.SessionID, "botId": card.BotID, "tool": card.Tool, "reason": card.Reason,
+			"detail": cardDetail(card.Detail), "at": card.At, "answerable": card.Answerable}
+		if card.RoomID != "" {
+			row["roomId"] = card.RoomID
 		}
 		out = append(out, row)
 	}
 	return out
 }
 
-// bySession lists the sessions waiting for an answer, for the activity view.
-func (b *approvalBook) bySession() map[string]bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out := map[string]bool{}
-	for _, e := range b.pending {
-		out[e.sessionID] = true
+func cardDetail(d tools.Detail) object {
+	out := object{}
+	if d.Text != "" {
+		out["text"] = d.Text
+	}
+	if d.Code != "" {
+		out["code"] = d.Code
 	}
 	return out
 }
 
-var approvalChoices = map[string]string{"allow": AllowedOnce, "reject": Rejected}
-
-// answer is answerApproval: the first answer wins, a later one is stale.
-func (b *approvalBook) answer(id, choice string) team.Reply {
-	b.mu.Lock()
-	e := b.pending[id]
-	b.mu.Unlock()
-	if e == nil {
-		return team.Failure("bot/stale", "This approval is no longer open")
+// approvalsBySession lists the sessions waiting for an answer.
+func (r *Runtime) approvalsBySession() map[string]bool {
+	out := map[string]bool{}
+	for _, card := range r.toolApprovals.View() {
+		out[card.SessionID] = true
 	}
-	outcome, ok := approvalChoices[choice]
-	if !ok {
-		return team.Failure("bot/invalid", "Choose allow or reject")
-	}
-	select {
-	case e.answer <- outcome:
-	default:
-		return team.Failure("bot/stale", "This approval is no longer open")
-	}
-	return team.Success(true)
-}
-
-// callDetail is core/turns.js callDetail: what a card shows of the call.
-func callDetail(arguments json.RawMessage) object {
-	var args object
-	_ = decode(arguments, &args)
-	detail := object{}
-	pick := func(keys ...string) string {
-		for _, key := range keys {
-			if text := strings.TrimSpace(str(args[key])); text != "" {
-				return text
-			}
-		}
-		return ""
-	}
-	if text := pick("description", "justification"); text != "" {
-		detail["text"] = clip(text, 300)
-	}
-	if code := pick("command", "cmd", "file_path", "path", "url", "query"); code != "" {
-		detail["code"] = clip(code, 400)
-	}
-	return detail
-}
-
-// Ask is the approval request of a tool call (dsh ApprovalService.request with
-// Godbot's card in front of it): the session's policy never → rejected without a
-// card; otherwise a card waits in work.approvals until the team channel answers
-// it or the turn stops (cancelled). Each request appends one approval/asked and
-// one approval/decided in the calling step.
-func (r *Runtime) Ask(ctx context.Context, call agent.ToolCall, reason string) string {
-	id := r.cfg.NewID()
-	asked := map[string]any{"id": id, "toolName": call.Name}
-	if call.CallID != "" {
-		asked["callId"] = call.CallID
-	}
-	if reason != "" {
-		asked["reason"] = reason
-	}
-	if _, err := call.Append(ctx, session.Draft{Type: "approval/asked", Data: asked}); err != nil {
-		r.warn("godbot: recording the approval request of %s failed: %s", call.Name, err)
-	}
-	decided := func(outcome string) string {
-		// A cancelled turn still records the decision (dsh index.ts:319-325).
-		if _, err := call.Append(context.WithoutCancel(ctx), session.Draft{Type: "approval/decided", Data: map[string]any{"id": id, "outcome": outcome}}); err != nil {
-			r.warn("godbot: recording the approval decision of %s failed: %s", call.Name, err)
-		}
-		return outcome
-	}
-	if ctx.Err() != nil {
-		return decided(Cancelled)
-	}
-	owner := teamView{r}.Owner(call.SessionID)
-	if r.approvalPolicy(teamView{r}.PermissionPreset(call.SessionID)) == "never" {
-		return decided(Rejected)
-	}
-	if owner.BotID == "" || (owner.Kind != turns.PrivateChat && owner.Kind != turns.GroupMember) {
-		return decided(Unavailable)
-	}
-	entry := &approvalEntry{id: id, sessionID: call.SessionID, botID: owner.BotID, roomID: owner.RoomID, tool: call.Name,
-		reason: clip(reason, 500), detail: callDetail(call.Arguments), at: r.now(), answer: make(chan string, 1)}
-	r.approvals.add(entry)
-	r.engine.NoteApproval(call.SessionID, &turns.Approval{Tool: call.Name, Reason: clip(reason, 200)})
-	r.liveChanged()
-	var outcome string
-	select {
-	case outcome = <-entry.answer:
-	case <-ctx.Done():
-		outcome = Cancelled
-	}
-	r.approvals.settle(id)
-	r.engine.NoteApproval(call.SessionID, nil)
-	r.liveChanged()
-	return decided(outcome)
+	return out
 }
 
 // NeedsApproval wraps a tool so every call asks the user first, the way a dsh

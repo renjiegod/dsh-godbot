@@ -306,7 +306,7 @@ func (h hooks) CloseCards(sessionID string) {
 	})
 }
 
-func (h hooks) WaitsForApproval(sessionID string) bool { return h.r.approvals.waits(sessionID) }
+func (h hooks) WaitsForApproval(sessionID string) bool { return h.r.toolApprovals.Waits(sessionID) }
 
 // NoteCutOffTurn passes each ended turn to the custodian's cutoff count.
 func (h hooks) NoteCutOffTurn(sessionID string, withoutText, premature bool) {

@@ -190,7 +190,14 @@ func (r *Runtime) providers(ctx context.Context) ([]llm.Provider, error) {
 	if deepseek == nil {
 		deepseek = object{}
 	}
+	// dsh-llm-deepseek: the explicit baseURL, then $DEEPSEEK_BASE_URL, then the
+	// official root.
 	base := firstString(deepseek["baseURL"], deepseek["baseUrl"])
+	if base == "" {
+		if env, ok := r.cfg.LookupEnv("DEEPSEEK_BASE_URL"); ok && strings.TrimSpace(env) != "" {
+			base = strings.TrimSpace(env)
+		}
+	}
 	if base == "" {
 		base = llm.DeepSeekPublicBaseURL
 	}

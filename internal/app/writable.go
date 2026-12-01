@@ -12,6 +12,7 @@ import (
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -46,6 +47,9 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},
 		Keys: host.VaultKeys{Home: home, Vault: vault}, UserHome: userHome,
 		WorkDir: filepath.Join(cfg.home, "workspace"),
+		// Bots' shell commands run in the OS sandbox when one is usable
+		// (sandbox-exec or bwrap), as dsh-bash-sandbox ran them.
+		Sandbox: tools.DetectRunner(),
 	}
 	if os.Getenv("GODBOT_TEST") == "1" {
 		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_RESUME_DELAY_MS"), 10, 64); err == nil && ms > 0 {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
@@ -51,11 +52,34 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 		return reply(true, r.send(ctx, body)), true
 	case "stage-image":
 		return r.stageImage(body), true
+	case "bot-new-part":
+		// New session in a Bot's own chat (parts.js newPart): false when its
+		// conversation has no talk yet, so the fresh part it has is reused.
+		part := teamView{r}.ChatOf(str(body["botId"]))
+		if part == "" {
+			return team.Failure("bot/refused", "Unknown Bot"), true
+		}
+		if err := r.ensureSession(ctx, part); err != nil {
+			return reply(nil, err), true
+		}
+		started, err := r.loop.NewSession(ctx, part)
+		if errors.Is(err, agent.ErrNotOwnChat) {
+			return team.Failure("bot/refused", err.Error()), true
+		}
+		return reply(started, err), true
+	case "create-bot":
+		if err := r.bootstrap(ctx); err != nil {
+			return reply(nil, err), true
+		}
+		bot, err := r.createBot(ctx, botOptions{name: str(body["name"]), role: str(body["role"]), color: str(body["color"]),
+			instructions: str(body["instructions"]), brief: str(body["brief"]), avatar: obj(body["avatar"]), model: str(body["model"]),
+			effort: str(body["effort"]), workDir: str(body["workDir"])})
+		return reply(bot, err), true
 	case "stop-chat":
 		stopped, err := r.engine.StopChat(ctx, str(body["botId"]), str(body["sessionId"]))
 		return reply(stopped, err), true
 	case "approval-answer":
-		return r.approvals.answer(str(body["id"]), str(body["choice"])), true
+		return r.answerApproval(str(body["id"]), str(body["choice"])), true
 	case "answer-question":
 		sessionID, ok := body["sessionId"].(string)
 		if !ok {

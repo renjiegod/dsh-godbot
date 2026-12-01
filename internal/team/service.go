@@ -314,7 +314,28 @@ func (s *Service) snapshot(v *readView) Reply {
 	ws := v.workspace()
 	bots := []object{}
 	for _, bot := range ws.all("bots") {
-		bots = append(bots, selectKeys(bot, "id", "sessionId", "name", "role", "accountProfileId"))
+		if !s.writable() {
+			bots = append(bots, selectKeys(bot, "id", "sessionId", "name", "role", "accountProfileId"))
+			continue
+		}
+		// A running team's members (bot-task-workspace.js botMember): every Bot
+		// but a private one, with the part its own chat goes on in.
+		if yes(bot["private"]) {
+			continue
+		}
+		member := object{"id": bot["id"], "teamId": firstNonEmpty(str(ws.fields["workspaceId"]), "godbot-workspace"), "name": bot["name"],
+			"role": firstNonEmpty(str(bot["role"]), ""), "sessionId": firstNonEmpty(str(bot["sessionId"]), str(bot["id"])),
+			"accountProfileId": nil}
+		if model := firstNonEmpty(str(bot["model"]), str(bot["appliedModel"])); model != "" {
+			member["model"] = model
+		}
+		if dir := str(bot["workDir"]); dir != "" {
+			member["cwd"] = dir
+		}
+		if profile, ok := bot["accountProfileId"]; ok {
+			member["accountProfileId"] = profile
+		}
+		bots = append(bots, member)
 	}
 	rooms := projectRooms(v, ws)
 	tasks := v.records("tasks")

@@ -149,3 +149,13 @@ func clone(value object) object {
 	}
 	return out
 }
+
+// firstNonEmpty is the first non-empty string, else "".
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}

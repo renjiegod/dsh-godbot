@@ -7,6 +7,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -40,9 +41,10 @@ func TestProviderHelpers(t *testing.T) {
 			t.Errorf("checkKey(%v): %v", value, err)
 		}
 	}
-	detail := callDetail(json.RawMessage(`{"description":"  Run the tests ","command":"go test ./..."}`))
-	if detail["text"] != "Run the tests" || detail["code"] != "go test ./..." {
-		t.Fatalf("callDetail %v", detail)
+	// The card's detail is tools.Detail (callDetail); the team view drops empty parts.
+	detail := cardDetail(tools.Detail{Text: "Run the tests", Code: "go test ./..."})
+	if detail["text"] != "Run the tests" || detail["code"] != "go test ./..." || len(cardDetail(tools.Detail{})) != 0 {
+		t.Fatalf("cardDetail %v", detail)
 	}
 }
 

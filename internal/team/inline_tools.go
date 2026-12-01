@@ -194,6 +194,7 @@ func toolMirrorIDs(receipts []object, host map[string]bool) map[string]bool {
 
 func (v *readView) inlineTools(events []object, partID, owner string, turn int64) map[toolAnchor][]object {
 	rows := map[toolAnchor][]object{}
+	goSession := v.goSession(partID)
 	for n, group := range readToolGroups(v, events, partID, turn) {
 		if len(group.markers)+len(group.calls) == 0 {
 			continue
@@ -233,7 +234,10 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			}
 			row := object{"kind": "tool", "timelineId": timelineID(partID, n, "tool", firstString(slot.id, slot.key)),
 				"sessionId": partID, "botId": owner, "turn": n, "name": slot.name, "status": slot.status}
-			if receipt != nil {
+			// chat-tool resolves a call by its receipt, or, in a session the Go
+			// host started (which keeps no execution history yet), from the
+			// session log.
+			if receipt != nil || (slot.id != "" && len(receipts) == 0 && goSession) {
 				row["toolId"] = slot.id
 			}
 			if text := firstString(receipt["text"], slot.text); text != "" {
@@ -262,4 +266,20 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 		}
 	}
 	return rows
+}
+
+// goSession reports a session the Go host started (sessions.origin 'go'), as
+// opposed to one imported from the JS host.
+// A home from before the origin column (store schema 0003) has none.
+func (v *readView) goSession(id string) bool {
+	if v.db == nil || v.err != nil {
+		return false
+	}
+	rows, err := v.db.Query("SELECT origin FROM sessions WHERE id = ?", id)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	var origin string
+	return rows.Next() && rows.Scan(&origin) == nil && origin == "go"
 }

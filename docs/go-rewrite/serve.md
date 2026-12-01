@@ -41,9 +41,13 @@ the built-in agent loop (`internal/agent`) over the home's session store:
   and `entities` and written back with a new `meta.revision` on every change.
   `revision`, `liveKey` and `modelsKey` keep their meaning; `readOnly` is `null`
   (the snapshot's is `false`).
+- A home without a Main Bot gets its first one at start, GodBot (Team Lead),
+  with no model of its own: it runs on the profile default and its greeting waits
+  for a model, as the JS host's bootstrap did.
 - Model routes come from the imported `model_config` (`llm-deepseek` is the
   official DeepSeek route, `llm-pi-ai` holds the OpenAI-compatible and Anthropic
-  routes). A route's key reference (`apiKeyEnv`, `apiKeyRef`) resolves from the
+  routes). The DeepSeek route's base URL is its `baseURL`, else
+  `DEEPSEEK_BASE_URL`, else the official root, as dsh-llm-deepseek reads it. A route's key reference (`apiKeyEnv`, `apiKeyRef`) resolves from the
   environment first, then from `credential_refs` into the vault
   (`internal/secrets`, `GODBOT_VAULT_FILE`, default `<home>/vault.json`, its
   master key in the system keyring or `GODBOT_SECRETS_PASSPHRASE[_FILE]`).
@@ -54,7 +58,7 @@ the built-in agent loop (`internal/agent`) over the home's session store:
   and `chat-timeline` when a chat changes.
 
 Write endpoints (frozen shapes, `contracts/team-channel.json`): `send`,
-`stage-image`, `stop-chat`, `approval-answer`, `answer-question`,
+`stage-image`, `create-bot`, `bot-new-part`, `stop-chat`, `approval-answer`, `answer-question`,
 `dismiss-question`, `set-prefs`, `set-main`, `set-flags`, `section-save`,
 `provider-key`, `provider-add`, `provider-models-save`, `provider-remove`;
 `models`, `efforts`, `thinking`, `providers` and `provider-models` answer from
@@ -66,10 +70,16 @@ RPC methods of a running team, with dsh's `{request}` parameter:
 `session/state` (whether a turn runs and what waits, a subset of dsh's) and
 `session/events` (a session's committed events, for the e2e driver).
 
-The tools a model-routed Bot is offered come from `host.Config.Tools`, the seam
-P2.5's `internal/tools` fills; until then the host offers `ask_user`, and a tool
-wrapped with `Runtime.NeedsApproval` asks the user through an approval card in
-`work.approvals`.
+The tools a model-routed Bot is offered are `internal/tools.Set` over the team
+(`internal/host/toolset.go`): dsh's built-in tools, the team tools and the Bot
+browser, the same 71 names the JS host offered. Of the team tools the host runs
+`ask_user`, `list_bots` and the memory tools (`remember`, `forget`, `recall`, with
+the frozen memory section in each session's system prompt); the others, and the
+host services Godbot runs later (web search, schedules, goals, skills, plugins),
+fail with `TOOL_CONTEXT_UNAVAILABLE` when called. Approval cards are
+`tools.Approvals`, answered by `approval-answer`; with `GODBOT_TEST=1` the
+approval-policy file (`$GODBOT_HOME/test-approval-policy.json`) makes tool calls
+ask. Tests pass fixture tools through `host.Config.Tools`.
 
 ## Replaying frozen JS receipts
 
