@@ -29,6 +29,7 @@ import (
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -92,6 +93,10 @@ type Runtime struct {
 
 	feed feedState
 
+	// Group chats (P4.1): their rounds and the books they are written in.
+	rounds *team.Rounds
+	ledger *ledger
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	closed bool
@@ -126,6 +131,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
 	r.memory = &memoryStore{r: r}
+	r.ledger = &ledger{dir: filepath.Join(cfg.Home.Dir, "ledger")}
+	r.rounds = team.NewRounds(team.RoundsConfig{Store: roomStore{r}, Engine: roundEngine{r}, Now: cfg.Now, NewID: cfg.NewID,
+		Warn: r.warn, Language: r.uiLanguage})
 	r.toolApprovals = r.newApprovals()
 	r.models = &gatewaySwitch{}
 	if err := r.reloadModels(ctx); err != nil {
@@ -159,7 +167,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Log:         r.db,
 		Journal:     turns.SettingsJournal{Home: cfg.Home},
 		Team:        teamView{r},
-		Executor:    r.loop,
+		Executor:    executor{r},
 		Models:      models,
 		Hooks:       hooks{r: r},
 		Diag:        cfg.Diag,
@@ -169,6 +177,8 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		NewID:       cfg.NewID,
 		ResumeDelay: cfg.ResumeDelay,
 		Home:        cfg.UserHome,
+		Store:       durableStore{r},
+		ResultsDir:  filepath.Join(cfg.Home.Dir, "handoff-results"),
 	})
 	r.loop.Attach(r.engine)
 	return r, nil
@@ -197,6 +207,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.rounds.Close()
 	r.engine.Close()
 	if r.set != nil {
 		r.set.Jobs().Close()

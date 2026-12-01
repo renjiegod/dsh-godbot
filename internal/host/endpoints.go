@@ -75,6 +75,31 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 			instructions: str(body["instructions"]), brief: str(body["brief"]), avatar: obj(body["avatar"]), model: str(body["model"]),
 			effort: str(body["effort"]), workDir: str(body["workDir"])})
 		return reply(bot, err), true
+	case "create-room":
+		room, err := r.createRoom(ctx, body)
+		return reply(room, err), true
+	case "update-room":
+		updated, err := r.updateRoom(ctx, body)
+		return reply(updated, err), true
+	case "delete-room":
+		if err := r.deleteRoom(ctx, str(body["id"])); err != nil {
+			return reply(nil, err), true
+		}
+		// The answer is the team view, which the read path draws.
+		return team.Reply{}, false
+	case "stop-room-work":
+		stopped, err := r.stopRoomWork(ctx, str(body["roomId"]))
+		return reply(stopped, err), true
+	case "stop-member-work":
+		return reply(r.stopMemberWork(ctx, str(body["roomId"]), str(body["botId"])), nil), true
+	case "abandon-work":
+		if err := r.engine.AbandonWork(str(body["id"])); err != nil {
+			return team.Failure("bot/stale", "That wait is no longer open"), true
+		}
+		return reply(true, nil), true
+	case "bot-open-part":
+		opened, err := r.openPart(ctx, str(body["botId"]), str(body["sessionId"]))
+		return reply(opened, err), true
 	case "stop-chat":
 		stopped, err := r.engine.StopChat(ctx, str(body["botId"]), str(body["sessionId"]))
 		return reply(stopped, err), true
@@ -193,15 +218,15 @@ func (r *Runtime) target(ref string) (string, error) {
 			}
 			return
 		}
-		if st.room(ref) != nil {
-			group = true
+		if room := st.room(ref); room != nil {
+			out = roomPart(room)
 			return
 		}
 		if place, ok := st.idx.past[ref]; ok && place.RoomID != "" {
 			group = true
 			return
 		}
-		if owner := st.idx.owners[ref]; owner.Kind == turns.GroupRoom || owner.Kind == turns.GroupMember {
+		if owner := st.idx.owners[ref]; owner.Kind == turns.GroupMember {
 			group = true
 			return
 		}
@@ -260,6 +285,9 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 			return err
 		}
 		content = append(content, llm.Block{Type: llm.BlockImage, Attachment: mustJSON(saved)})
+	}
+	if owner := (teamView{r}).Owner(sessionID); owner.Kind == turns.GroupRoom {
+		content = r.routeRoomMessage(ctx, owner.RoomID, content)
 	}
 	requestID := str(body["requestId"])
 	if requestID == "" {

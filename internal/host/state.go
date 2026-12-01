@@ -16,7 +16,8 @@ import (
 
 // keyedKinds are the state.json fields kept one entity per row (the import's
 // entities table); every other field is a plain team field.
-var keyedKinds = map[string]bool{"bots": true, "rooms": true, "agents": true}
+var keyedKinds = map[string]bool{"bots": true, "rooms": true, "agents": true,
+	"botInbox": true, "requests": true, "works": true, "abandonedWorks": true}
 
 // teamState is the team as the host runs it: state.json's fields, loaded once from
 // godbot.db and written back field by field. The runtime's mutex guards it.

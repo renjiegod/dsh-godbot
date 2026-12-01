@@ -103,3 +103,25 @@ export const goCases = {
 }
 
 export const goSuite = Object.keys(goCases)
+
+// P4.1 on the Go host (group chats and Bot-to-Bot delivery): the frozen cases about
+// groups and handoffs, each run whole from its unchanged file. `rest` names what a
+// case needs beyond P4.1 when it is known to stop there. BOT-DELIVERY-INBOX stays
+// in the G2 suite (its G2 part); `--go-frozen --case BOT-DELIVERY-INBOX` runs its
+// frozen file, which needs a Codex CLI Bot (P3).
+export const goP41Cases = {
+  'BOT-HANDOFF-ROUTING': { file: 'cases/BOT-HANDOFF-ROUTING.mjs', scope: 'full', frozen: 'cases/BOT-HANDOFF-ROUTING.mjs', model: 'none',
+    modelReason: 'P4.1 compares the routing the case asserts, not the recorded prompts' },
+  'BOT-CONVERSATION-REFERENCE': { file: 'cases/BOT-CONVERSATION-REFERENCE.mjs', scope: 'full', frozen: 'cases/BOT-CONVERSATION-REFERENCE.mjs', model: 'none',
+    modelReason: 'P4.1 compares the routing the case asserts, not the recorded prompts' },
+  'BOT-MESSAGE-ROUTING': { file: 'cases/BOT-MESSAGE-ROUTING.mjs', scope: 'full', frozen: 'cases/BOT-MESSAGE-ROUTING.mjs', model: 'none',
+    modelReason: 'P4.1 compares the routing the case asserts, not the recorded prompts' },
+  E9: { file: 'cases/E9.mjs', scope: 'full', frozen: 'cases/E9.mjs', model: 'none',
+    modelReason: 'P4.1 compares the group replies the case asserts, not the recorded prompts' },
+  'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
+    modelReason: 'the recorded group task runs through the work board (P4.3)',
+    rest: ['BOT-FAILOVER-SECTIONS.mjs the group task is a work board item (work_open, work_submit, board-view: P4.3)'] },
+}
+
+export const goSuites = { g2: goSuite, 'p4-1': Object.keys(goP41Cases) }
+export const goAllCases = { ...goCases, ...goP41Cases }

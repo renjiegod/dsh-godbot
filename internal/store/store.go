@@ -75,9 +75,12 @@ func migrations(prefix string) ([]Migration, error) {
 func MainMigrations() ([]Migration, error)    { return migrations("") }
 func HistoryMigrations() ([]Migration, error) { return migrations("history_") }
 
-// Open opens (creating when absent) a SQLite database with Godbot's settings.
+// Open opens (creating when absent) a SQLite database with Godbot's settings. A
+// write transaction begins IMMEDIATE: a deferred one that read before it wrote can
+// fail at once (SQLITE_BUSY_SNAPSHOT) when another connection committed meanwhile,
+// which concurrent session appends and team saves do.
 func Open(path string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

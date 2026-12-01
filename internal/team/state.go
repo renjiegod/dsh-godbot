@@ -275,7 +275,7 @@ func (s *Service) state(v *readView, body object) object {
 	if yes(body["sessionOrder"]) {
 		s.activityLoaded.Store(true)
 	}
-	history := s.conversationHistory()
+	history := s.conversationHistory(revision)
 	live := s.liveView(v, ws, history)
 	digest := sha256.Sum256(encodeJSJSON(live))
 	s.liveMu.Lock()

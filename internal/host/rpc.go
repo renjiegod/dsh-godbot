@@ -22,6 +22,8 @@ const maxEventRecords = 5000
 // their {request} parameter), over the turn engine.
 func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) (team.Reply, bool) {
 	switch method {
+	case "dispatch":
+		return r.dispatch(ctx, args), true
 	case "session/prompt":
 		return r.rpcPrompt(ctx, args), true
 	case "session/updateQueue":

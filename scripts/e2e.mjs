@@ -8,13 +8,13 @@ import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
 import { all, androidCases, connectorCases, live, release, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
 import { buildGoHost, goHostDriver } from '../test/e2e/go-host.mjs'
-import { goCases, goSuite } from '../test/e2e/go-g2.mjs'
+import { goAllCases as goCases, goSuites } from '../test/e2e/go-g2.mjs'
 
 import { compareGolden, compareModelRequests } from '../test/e2e/compare-golden.mjs'
 import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
 import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
-const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
+const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|p4-1] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
   '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir>]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
@@ -43,10 +43,10 @@ if (values.help) {
     if (values.artifact || values.previous || values['resume-from'] || values['record-golden']) {
       throw new Error('--host go builds the Go host from this checkout: no --artifact, --previous, --resume-from or --record-golden (goldens are the JS host\'s)')
     }
-    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && values.suite !== 'g2')) {
-      throw new Error('--host go runs the G2 cases: ' + Object.keys(goCases).join(', '))
+    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !Object.hasOwn(goSuites, values.suite))) {
+      throw new Error('--host go runs the Go host cases (' + Object.keys(goSuites).join(', ') + '): ' + Object.keys(goCases).join(', '))
     }
-  } else if (values.suite === 'g2' || values['go-frozen']) throw new Error('--suite g2 and --go-frozen run on --host go')
+  } else if (Object.hasOwn(goSuites, values.suite ?? '') || values['go-frozen']) throw new Error('--suite g2, p4-1 and --go-frozen run on --host go')
   // E12 upgrades from the 0.1.0 build committed at this revision (the two-roster
   // cutover); clones without that commit, such as the public history, skip it.
   // UPGRADE-PREVIOUS upgrades from --previous: the release tool passes the newest
@@ -61,13 +61,13 @@ if (values.help) {
     }
   }
   if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
-  const cases = values.case ? [values.case] : goHost ? goSuite : suites[values.suite ?? 'release']
+  const cases = values.case ? [values.case] : goHost ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
   const suite = values.case ? null : values.suite ?? (goHost ? 'g2' : 'release')
   // Side by side only where every case is its own Host; GODBOT_E2E_JOBS changes the
   // release suite's default (1 runs it one case at a time again).
-  const parallel = suite !== null && (sideBySide.has(suite) || suite === 'g2')
+  const parallel = suite !== null && (sideBySide.has(suite) || Object.hasOwn(goSuites, suite))
   const jobsText = values.jobs ?? (suite === 'release' ? process.env.GODBOT_E2E_JOBS || undefined : undefined)
   const jobs = jobsText === undefined ? (suite === 'release' ? 4 : 1) : Number(jobsText)
   if (!Number.isInteger(jobs) || jobs < 1 || jobs > 8) throw new Error('--jobs takes a whole number from 1 to 8')
