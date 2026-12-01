@@ -106,6 +106,12 @@ the harness identity of @deepseek-ai/dsh-system-prompt; and the file and image
 handle texts of @deepseek-ai/dsh-llm, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
 
+DeepSeek Harness approvals
+The standalone Go host's approval cards adapt the approval request, outcomes and
+audit events of @deepseek-ai/dsh-user-approval and the approval denial results
+of @deepseek-ai/dsh-tools, both 0.2.2-rc.5.
+Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
 pi-ai
 The standalone Go host's OpenAI Chat Completions and Responses clients adapt the
 request building, wire-compatibility detection, transcript normalization,

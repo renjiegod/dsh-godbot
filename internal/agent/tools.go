@@ -230,6 +230,11 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 	}
 	result, err := tool.Execute(ctx, call)
 	if ctx.Err() != nil {
+		// A tool that never started its body (one still waiting for the user's
+		// approval) says so; any other body cut short is ABORTED.
+		if err == nil && result.Error != nil && result.Error.Code == CodeToolAbortedBeforeCall {
+			return result
+		}
 		return abortedResult()
 	}
 	if err != nil {

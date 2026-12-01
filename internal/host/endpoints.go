@@ -1,0 +1,859 @@
+package host
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+var _ team.Writer = (*Runtime)(nil)
+
+// refusal is an error with the team channel code it answers with
+// (core/channel.js errorCode: bot/* codes pass through, others are refusals).
+type refusal struct{ code, message string }
+
+func (e refusal) Error() string { return e.message }
+
+func invalid(message string) error { return refusal{"bot/invalid", message} }
+func refused(message string) error { return refusal{"bot/refused", message} }
+
+func reply(value any, err error) team.Reply {
+	if err == nil {
+		return team.Success(value)
+	}
+	var r refusal
+	if errors.As(err, &r) {
+		return team.Failure(r.code, r.message)
+	}
+	var te *turns.Error
+	if errors.As(err, &te) {
+		return team.Failure("bot/refused", te.Message)
+	}
+	return team.Failure("bot/internal", "Godbot could not change the team: "+err.Error())
+}
+
+// Write serves the team channel's write endpoints (core/channel.js handle). It
+// reports false for an endpoint the read path answers.
+func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
+	switch endpoint {
+	case "send":
+		return reply(true, r.send(ctx, body)), true
+	case "stage-image":
+		return r.stageImage(body), true
+	case "stop-chat":
+		stopped, err := r.engine.StopChat(ctx, str(body["botId"]), str(body["sessionId"]))
+		return reply(stopped, err), true
+	case "approval-answer":
+		return r.approvals.answer(str(body["id"]), str(body["choice"])), true
+	case "answer-question":
+		sessionID, ok := body["sessionId"].(string)
+		if !ok {
+			return team.Failure("bot/invalid", "Nothing to send"), true
+		}
+		return reply(true, r.answerQuestion(ctx, sessionID, str(body["questionId"]), obj(body["answer"]), body["requestId"])), true
+	case "dismiss-question":
+		return reply(true, r.dismissQuestion(ctx, str(body["sessionId"]))), true
+	case "set-prefs":
+		prefs, err := r.setPrefs(ctx, body)
+		return reply(prefs, err), true
+	case "set-main":
+		if err := r.setMain(ctx, str(body["id"]), body["main"] != false, yes(body["primary"]), body["replace"]); err != nil {
+			return reply(nil, err), true
+		}
+		// The answer is the team view, which the read path draws.
+		return team.Reply{}, false
+	case "set-flags":
+		entry, err := r.setFlags(ctx, str(body["id"]), body)
+		return reply(entry, err), true
+	case "section-save":
+		section, err := r.saveSection(ctx, body)
+		return reply(section, err), true
+	case "provider-key", "provider-add", "provider-models-save", "provider-remove":
+		if err := r.providerWrite(ctx, endpoint, body); err != nil {
+			return reply(nil, err), true
+		}
+		// The providers view is the read path's, over the new configuration.
+		return team.Reply{}, false
+	case "models":
+		// A fresh catalog: the configuration may have changed under the host.
+		if err := r.reloadModels(ctx); err != nil {
+			return reply(nil, err), true
+		}
+		return team.Reply{}, false
+	}
+	return team.Reply{}, false
+}
+
+// KeyPresent reports a provider credential reference that resolves, for the
+// catalog's needsKey marks.
+// Answers are remembered until the configuration or a key changes: every state
+// poll asks, and the vault answers from the system keyring.
+func (r *Runtime) KeyPresent(ref string) bool {
+	r.keysMu.Lock()
+	defer r.keysMu.Unlock()
+	if present, ok := r.present[ref]; ok {
+		return present
+	}
+	_, ok := r.cfg.Keys.Key(ref)
+	if r.present == nil {
+		r.present = map[string]bool{}
+	}
+	r.present[ref] = ok
+	return ok
+}
+
+// --- send -------------------------------------------------------------------------
+
+var stagedTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true}
+
+const stagedFor = 30 * time.Minute
+
+type stagedImage struct {
+	mediaType string
+	data      []byte
+	at        time.Time
+}
+
+var base64Shape = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
+
+// stageImage keeps a photo for the next send, one per call (core/channel.js
+// stage-image).
+func (r *Runtime) stageImage(body map[string]any) team.Reply {
+	mediaType := str(body["mediaType"])
+	data, _ := body["data"].(string)
+	if !stagedTypes[mediaType] || data == "" || !base64Shape.MatchString(data) {
+		return team.Failure("bot/invalid", "This is not a photo Godbot can send")
+	}
+	bytes, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return team.Failure("bot/invalid", "This is not a photo Godbot can send")
+	}
+	now := r.cfg.Now()
+	id := r.cfg.NewID()
+	r.mu.Lock()
+	for key, entry := range r.staged {
+		if now.Sub(entry.at) > stagedFor {
+			delete(r.staged, key)
+		}
+	}
+	r.staged[id] = stagedImage{mediaType: mediaType, data: bytes, at: now}
+	r.mu.Unlock()
+	return team.Success(map[string]any{"id": id})
+}
+
+// target resolves what a message is sent to (ownThreadTarget): a Bot id or an
+// earlier part of its own chat means the part its thread goes on in now.
+func (r *Runtime) target(ref string) (string, error) {
+	var out string
+	var group bool
+	r.read(func(st *teamState) {
+		if bot := st.bot(ref); bot != nil {
+			out = currentPart(bot)
+			return
+		}
+		if place, ok := st.idx.past[ref]; ok && place.RoomID == "" {
+			out = st.threadCurrent(ref)
+			if out == "" {
+				out = currentPart(st.bot(place.BotID))
+			}
+			return
+		}
+		if st.room(ref) != nil {
+			group = true
+			return
+		}
+		if place, ok := st.idx.past[ref]; ok && place.RoomID != "" {
+			group = true
+			return
+		}
+		if owner := st.idx.owners[ref]; owner.Kind == turns.GroupRoom || owner.Kind == turns.GroupMember {
+			group = true
+			return
+		}
+		out = ref
+	})
+	if group {
+		return "", refusal{"bot/unavailable", "Group chats run on a later Godbot host; this one runs Bots' own chats."}
+	}
+	return out, nil
+}
+
+// send is the team channel's send: a user message queued for a Bot's chat
+// (core/channel.js send and sendUser). The request id was checked by the channel
+// (SEM-REQ-006).
+func (r *Runtime) send(ctx context.Context, body map[string]any) error {
+	text := strings.TrimSpace(str(body["text"]))
+	var ids []string
+	if list, ok := body["images"].([]any); ok {
+		for _, id := range list {
+			ids = append(ids, fmt.Sprint(id))
+		}
+	}
+	ref, ok := body["sessionId"].(string)
+	if (text == "" && len(ids) == 0) || !ok {
+		return invalid("Nothing to send")
+	}
+	r.mu.Lock()
+	images := make([]stagedImage, 0, len(ids))
+	missing := false
+	for _, id := range ids {
+		entry, ok := r.staged[id]
+		missing = missing || !ok
+		images = append(images, entry)
+	}
+	r.mu.Unlock()
+	if missing {
+		return refusal{"bot/stale", "A photo did not arrive. Send it again."}
+	}
+	sessionID, err := r.target(ref)
+	if err != nil {
+		return err
+	}
+	if err := r.ensureSession(ctx, sessionID); err != nil {
+		return err
+	}
+	var content []llm.Block
+	if text != "" {
+		content = append(content, llm.Text(text))
+	}
+	for _, image := range images {
+		saved, err := r.files.SaveImage(ctx, image.data, image.mediaType, "")
+		if err != nil {
+			if errors.Is(err, session.ErrAttachment) {
+				return invalid("This is not a photo Godbot can send")
+			}
+			return err
+		}
+		content = append(content, llm.Block{Type: llm.BlockImage, Attachment: mustJSON(saved)})
+	}
+	requestID := str(body["requestId"])
+	if requestID == "" {
+		requestID = r.cfg.NewID()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: turns.ModeQueue, Content: content}); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	for _, id := range ids {
+		delete(r.staged, id)
+	}
+	r.mu.Unlock()
+	return nil
+}
+
+// --- question cards ---------------------------------------------------------------
+
+// questionReply is core/parts.js questionReply: the answer carries its question,
+// so it still reads after a checkpoint drops the card.
+func questionReply(question, answer object) (string, object, bool) {
+	labels := map[string]bool{}
+	for _, option := range objects(question["options"]) {
+		labels[str(option["label"])] = true
+	}
+	var picked []string
+	for _, label := range listOf(answer["selected"]) {
+		if s, ok := label.(string); ok && labels[s] {
+			picked = append(picked, s)
+		}
+	}
+	selected := []string{}
+	if yes(question["multiSelect"]) {
+		for _, label := range picked {
+			if !slices.Contains(selected, label) {
+				selected = append(selected, label)
+			}
+		}
+	} else if len(picked) > 0 {
+		selected = picked[:1]
+	}
+	custom := strings.TrimSpace(str(answer["custom"]))
+	if len(selected) == 0 && custom == "" {
+		return "", nil, false
+	}
+	callID := firstString(question["callId"], question["id"])
+	// JSON.stringify's key order and escaping: the model reads this text.
+	type option struct {
+		Label       string `json:"label"`
+		Description string `json:"description,omitempty"`
+	}
+	var options []option
+	for _, raw := range objects(question["options"]) {
+		options = append(options, option{Label: str(raw["label"]), Description: str(raw["description"])})
+	}
+	type asked struct {
+		ID          any      `json:"id"`
+		Question    any      `json:"question"`
+		Detail      any      `json:"detail,omitempty"`
+		Options     []option `json:"options"`
+		MultiSelect bool     `json:"multiSelect"`
+	}
+	type given struct {
+		ID       any      `json:"id"`
+		Selected []string `json:"selected"`
+		Custom   string   `json:"custom,omitempty"`
+	}
+	payload := struct {
+		Kind      string  `json:"kind"`
+		Tool      string  `json:"tool"`
+		CallID    string  `json:"callId"`
+		Questions []asked `json:"questions"`
+		Answers   []given `json:"answers"`
+	}{"answer_to_pending_question", "ask_user", callID,
+		[]asked{{question["id"], question["question"], question["detail"], options, yes(question["multiSelect"])}},
+		[]given{{question["id"], selected, custom}}}
+	text := jsStringify(payload)
+	source := object{"kind": turns.KindQuestionReply, "callId": callID, "questionId": question["id"], "outcome": "answered"}
+	return text, source, true
+}
+
+// answerQuestion answers an ask_user card: claimed first, so a second answer is
+// refused, and queued as the Bot's next turn.
+func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, answer object, requestID any) error {
+	sessionID, err := r.target(ref)
+	if err != nil {
+		return err
+	}
+	var question object
+	var text string
+	var source object
+	err = r.change(ctx, func(st *teamState) error {
+		questions := obj(st.fields["questions"])
+		question = obj(questions[sessionID])
+		if question == nil || str(question["id"]) != questionID {
+			return refusal{"bot/stale", "This question is no longer open"}
+		}
+		var ok bool
+		if text, source, ok = questionReply(question, answer); !ok {
+			return invalid("Nothing to send")
+		}
+		delete(questions, sessionID)
+		st.touch("questions")
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if id, ok := requestID.(string); ok {
+		source["rpcId"] = id
+	}
+	message := llm.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(source)}
+	if err := r.engine.Followup(ctx, sessionID, message); err != nil {
+		_ = r.change(ctx, func(st *teamState) error {
+			questions := st.objectField("questions")
+			if questions[sessionID] == nil {
+				questions[sessionID] = question
+				st.touch("questions")
+			}
+			return nil
+		})
+		return err
+	}
+	return nil
+}
+
+func (r *Runtime) dismissQuestion(ctx context.Context, sessionID string) error {
+	return r.change(ctx, func(st *teamState) error {
+		questions := obj(st.fields["questions"])
+		card := obj(questions[sessionID])
+		if card == nil {
+			return nil
+		}
+		closed := st.objectField("closedCards")
+		closed[sessionID] = object{"id": card["id"], "kind": "question", "outcome": "dismissed", "at": r.now()}
+		delete(questions, sessionID)
+		st.touch("questions")
+		st.touch("closedCards")
+		return nil
+	})
+}
+
+// --- settings: prefs, Main Bots, flags, sections -------------------------------------
+
+const (
+	memoryLimitMin = 1_000
+	memoryLimitMax = 200_000
+)
+
+var (
+	themeName   = regexp.MustCompile(`^[a-z][\w-]{0,31}$`)
+	accentColor = regexp.MustCompile(`(?i)^#[0-9a-f]{6}$`)
+)
+
+func wholePercent(value any) (int64, bool) {
+	n, ok := integer(value)
+	return n, ok && n >= 50 && n <= 100
+}
+
+// setPrefs is core/channel.js setPrefs: each named preference is checked, and a
+// default value is stored as its absence.
+func (r *Runtime) setPrefs(ctx context.Context, body map[string]any) (object, error) {
+	var model string
+	if value, ok := body["defaultBotModel"]; ok && value != nil && value != "" {
+		ref := fmt.Sprint(value)
+		if strings.HasPrefix(ref, "local-") {
+			return nil, invalid("A local agent cannot be the default model: a new Bot chooses to run on one when it is created")
+		}
+		resolved, err := r.resolveModel(ctx, ref)
+		if err != nil {
+			return nil, err
+		}
+		model = resolved
+	}
+	var prefs object
+	err := r.change(ctx, func(st *teamState) error {
+		prefs = st.objectField("prefs")
+		set := func(key string, value any) { prefs[key] = value }
+		drop := func(key string) { delete(prefs, key) }
+		if value, ok := body["theme"]; ok {
+			theme, _ := value.(string)
+			if !themeName.MatchString(theme) {
+				return invalid("Unknown theme")
+			}
+			set("theme", theme)
+		}
+		if value, ok := body["accent"]; ok {
+			switch accent, _ := value.(string); {
+			case value == nil || accent == "":
+				drop("accent")
+			case accentColor.MatchString(accent):
+				set("accent", accent)
+			default:
+				return invalid("Accent must be a #rrggbb color")
+			}
+		}
+		choice := func(key string, plain string, allowed []string, message string) error {
+			value, ok := body[key]
+			if !ok {
+				return nil
+			}
+			text, _ := value.(string)
+			switch {
+			case value == nil || text == plain:
+				drop(key)
+			case slices.Contains(allowed, text):
+				set(key, text)
+			default:
+				return invalid(message)
+			}
+			return nil
+		}
+		if err := choice("motion", "normal", []string{"quiet", "lively"}, "Motion must be quiet, normal or lively"); err != nil {
+			return err
+		}
+		if err := choice("effects", "full", []string{"reduced", "off"}, "Effects must be full, reduced or off"); err != nil {
+			return err
+		}
+		if err := choice("layout", "conversation", []string{"bubble", "flat"}, "Layout must be conversation, bubble or flat"); err != nil {
+			return err
+		}
+		percent := func(key string, plain int64, message string) error {
+			value, ok := body[key]
+			if !ok {
+				return nil
+			}
+			n, whole := wholePercent(value)
+			switch {
+			case value == nil || (whole && n == plain):
+				drop(key)
+			case whole:
+				set(key, json.Number(fmt.Sprint(n)))
+			default:
+				return invalid(message)
+			}
+			return nil
+		}
+		if err := percent("width", 80, "Width must be a whole percent from 50 to 100"); err != nil {
+			return err
+		}
+		if err := percent("flatWidth", 100, "Flat text width must be a whole percent from 50 to 100"); err != nil {
+			return err
+		}
+		if value, ok := body["defaultBotModel"]; ok {
+			if value == nil || value == "" {
+				drop("defaultBotModel")
+			} else {
+				set("defaultBotModel", model)
+			}
+		}
+		if value, ok := body["thinking"]; ok {
+			// A value this version does not know is ignored, not refused.
+			if value == true {
+				set("thinking", true)
+			} else if value == false || value == nil {
+				drop("thinking")
+			}
+		}
+		if value, ok := body["enterToSend"]; ok {
+			if value == false {
+				set("enterToSend", false)
+			} else if value == true || value == nil {
+				drop("enterToSend")
+			}
+		}
+		for _, key := range []string{"memoryAutoRecall", "learnSkills", "learnAgentsMd"} {
+			if value, ok := body[key]; ok {
+				if value == false {
+					set(key, false)
+				} else {
+					drop(key)
+				}
+			}
+		}
+		if value, ok := body["memoryLimits"]; ok {
+			sizes := object{}
+			for scope, size := range obj(value) {
+				n, whole := integer(size)
+				if (scope == "group" || scope == "bot" || scope == "team") && whole && n >= memoryLimitMin && n <= memoryLimitMax {
+					sizes[scope] = json.Number(fmt.Sprint(n))
+				}
+			}
+			if len(sizes) == 0 {
+				drop("memoryLimits")
+			} else {
+				limits := obj(prefs["memoryLimits"])
+				if limits == nil {
+					limits = object{}
+				}
+				for scope, size := range sizes {
+					limits[scope] = size
+				}
+				set("memoryLimits", limits)
+			}
+		}
+		st.touch("prefs")
+		return nil
+	})
+	return prefs, err
+}
+
+// resolveModel is core/models.js resolveModel: an exact ref, else a model id or
+// name only one provider serves.
+func (r *Runtime) resolveModel(ctx context.Context, wanted string) (string, error) {
+	wanted = strings.TrimSpace(wanted)
+	catalog := r.currentCatalog()
+	type entry struct{ ref, id, name string }
+	var entries []entry
+	for _, provider := range catalog.Providers() {
+		models, err := catalog.Models(ctx, provider.ID)
+		if err != nil {
+			continue
+		}
+		for _, model := range models {
+			entries = append(entries, entry{provider.ID + "/" + model.ID, model.ID, model.Name})
+		}
+	}
+	var refs, named []string
+	for _, e := range entries {
+		if e.ref == wanted {
+			return e.ref, nil
+		}
+		refs = append(refs, e.ref)
+		if normalize(e.id) == normalize(wanted) || normalize(e.name) == normalize(wanted) {
+			named = append(named, e.ref)
+		}
+	}
+	if len(named) == 1 {
+		return named[0], nil
+	}
+	if len(named) > 1 {
+		return "", refused(fmt.Sprintf("Model %s is served by more than one provider; use one of %s", wanted, strings.Join(named, ", ")))
+	}
+	known := strings.Join(refs, ", ")
+	if known == "" {
+		known = "none"
+	}
+	return "", refused(fmt.Sprintf("Model %s is not available. Available models: %s", wanted, known))
+}
+
+// setMain is roster.js setMain: the first Main Bot is the sidebar tile;
+// replace hands a Main Bot's place to another in one step, primary moves a Bot
+// to the front.
+func (r *Runtime) setMain(ctx context.Context, id string, main, primary bool, replace any) error {
+	return r.change(ctx, func(st *teamState) error {
+		bot := st.bot(id)
+		if bot == nil {
+			return refused("Unknown Bot")
+		}
+		if main && yes(bot["private"]) {
+			return refused(str(bot["name"]) + " is private, so it cannot be a Main Bot")
+		}
+		current := st.mainBotIDs()
+		others := slices.DeleteFunc(slices.Clone(current), func(other string) bool { return other == id })
+		var next []string
+		replaced, named := replace.(string)
+		switch {
+		case !main:
+			if !st.isMain(id) {
+				return nil
+			}
+			if len(others) == 0 {
+				return refused("The team needs at least one Main Bot")
+			}
+			next = others
+		case named && replaced != id:
+			at := slices.Index(others, replaced)
+			if at < 0 {
+				return refused("Only a Main Bot can be replaced")
+			}
+			next = slices.Clone(others)
+			next[at] = id
+		case primary:
+			next = append([]string{id}, others...)
+		case st.isMain(id):
+			next = current
+		default:
+			next = append(others, id)
+		}
+		if main {
+			delete(bot, "hidden")
+			st.touchEntity("bots", id)
+		}
+		for _, other := range current {
+			if slices.Contains(next, other) {
+				continue
+			}
+			if demoted := st.bot(other); demoted != nil && yes(obj(demoted["kickoff"])["main"]) {
+				delete(demoted, "kickoff")
+				st.touchEntity("bots", other)
+			}
+		}
+		st.fields["mainBotIds"] = anyList(next)
+		st.touch("mainBotIds")
+		if len(next) > 0 {
+			if first := st.bot(next[0]); first != nil {
+				if _, ok := first["sectionId"]; ok {
+					delete(first, "sectionId")
+					st.touchEntity("bots", next[0])
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func sectionExists(st *teamState, id string) bool {
+	for _, section := range objects(st.fields["sections"]) {
+		if str(section["id"]) == id {
+			return true
+		}
+	}
+	return false
+}
+
+// entryKind finds a Bot, group or DSH Agent session entry.
+func entryKind(st *teamState, id string) (string, object) {
+	for _, kind := range []string{"bots", "rooms", "agents"} {
+		if entry := st.entity(kind, id); entry != nil {
+			return kind, entry
+		}
+	}
+	return "", nil
+}
+
+// setFlags is roster.js setFlags: pin, hide or file a conversation.
+func (r *Runtime) setFlags(ctx context.Context, id string, body map[string]any) (object, error) {
+	var out object
+	err := r.change(ctx, func(st *teamState) error {
+		kind, entry := entryKind(st, id)
+		if entry == nil {
+			return refused("Unknown conversation")
+		}
+		if pinned, ok := body["pinned"].(bool); ok {
+			entry["pinned"] = pinned
+		}
+		if hidden, ok := body["hidden"].(bool); ok {
+			entry["hidden"] = hidden
+		}
+		if value, ok := body["sectionId"]; ok {
+			main := st.mainBotIDs()
+			section, isText := value.(string)
+			switch {
+			case value == nil || section == "" || (len(main) > 0 && id == main[0]):
+				delete(entry, "sectionId")
+			case isText && sectionExists(st, section):
+				entry["sectionId"] = section
+			default:
+				return refused("Unknown section")
+			}
+		}
+		st.touchEntity(kind, id)
+		out = entry
+		return nil
+	})
+	return out, err
+}
+
+const (
+	sectionNameMax        = 32
+	sectionDescriptionMax = 4000
+)
+
+var sectionColors = []string{"blue", "orange", "green", "violet", "rose"}
+
+func runesPrefix(text string, n int) string {
+	runes := []rune(text)
+	if len(runes) > n {
+		runes = runes[:n]
+	}
+	return string(runes)
+}
+
+var spaces = regexp.MustCompile(`\s+`)
+
+// saveSection is roster.js saveSection: create or edit a sidebar section and
+// file conversations into it.
+func (r *Runtime) saveSection(ctx context.Context, body map[string]any) (object, error) {
+	description, hasDescription := body["description"]
+	text, isText := description.(string)
+	if hasDescription && (!isText || len([]rune(text)) > sectionDescriptionMax) {
+		return nil, refused(fmt.Sprintf("A section description can have at most %d characters", sectionDescriptionMax))
+	}
+	color, hasColor := body["color"]
+	colorText, _ := color.(string)
+	if hasColor && color != nil && colorText != "" && !slices.Contains(sectionColors, colorText) {
+		return nil, refused("Unknown section color")
+	}
+	var out object
+	err := r.change(ctx, func(st *teamState) error {
+		list := listOf(st.fields["sections"])
+		taken := func(name, self string) bool {
+			for _, section := range objects(list) {
+				if str(section["id"]) != self && normalize(str(section["name"])) == normalize(name) {
+					return true
+				}
+			}
+			return false
+		}
+		clean := func(value any, self string) (string, error) {
+			next := runesPrefix(spaces.ReplaceAllString(unquote(fmt.Sprint(value)), " "), sectionNameMax)
+			if next == "" {
+				return "", refused("Enter a section name")
+			}
+			if taken(next, self) {
+				return "", refused(fmt.Sprintf("Another section is already called %q", next))
+			}
+			return next, nil
+		}
+		var section object
+		id, _ := body["id"].(string)
+		if id != "" {
+			for _, entry := range objects(list) {
+				if str(entry["id"]) == id {
+					section = entry
+				}
+			}
+			if section == nil {
+				return refused("Unknown section")
+			}
+			if name, ok := body["name"]; ok {
+				cleaned, err := clean(name, id)
+				if err != nil {
+					return err
+				}
+				section["name"] = cleaned
+			}
+			if collapsed, ok := body["collapsed"].(bool); ok {
+				if collapsed {
+					section["collapsed"] = true
+				} else {
+					delete(section, "collapsed")
+				}
+			}
+			if hasColor {
+				if color == nil || colorText == "" {
+					delete(section, "color")
+				} else {
+					section["color"] = colorText
+				}
+			}
+		} else {
+			name := ""
+			if value, ok := body["name"]; ok && value != nil && strings.TrimSpace(fmt.Sprint(value)) != "" {
+				cleaned, err := clean(value, "")
+				if err != nil {
+					return err
+				}
+				name = cleaned
+			} else {
+				stem := runesPrefix("New section", sectionNameMax-4)
+				name = stem
+				for index := 2; taken(name, ""); index++ {
+					name = fmt.Sprintf("%s %d", stem, index)
+				}
+			}
+			section = object{"id": "sec-" + r.cfg.NewID()[:8], "name": name}
+			if body["collapsed"] == true {
+				section["collapsed"] = true
+			}
+			if slices.Contains(sectionColors, colorText) {
+				section["color"] = colorText
+			}
+			list = append(list, section)
+		}
+		if hasDescription {
+			if trimmed := strings.TrimSpace(text); trimmed != "" {
+				section["description"] = trimmed
+			} else {
+				delete(section, "description")
+			}
+		}
+		st.fields["sections"] = list
+		st.touch("sections")
+		sectionID := str(section["id"])
+		main := st.mainBotIDs()
+		entryOf := func(itemID string) (string, object) {
+			if len(main) > 0 && itemID == main[0] {
+				return "", nil
+			}
+			return entryKind(st, itemID)
+		}
+		if items, ok := body["items"].([]any); ok {
+			keep := map[string]bool{}
+			for _, item := range items {
+				keep[fmt.Sprint(item)] = true
+			}
+			for _, kind := range []string{"bots", "rooms", "agents"} {
+				for _, entry := range st.all(kind) {
+					if str(entry["sectionId"]) == sectionID && !keep[str(entry["id"])] {
+						delete(entry, "sectionId")
+						st.touchEntity(kind, str(entry["id"]))
+					}
+				}
+			}
+			for itemID := range keep {
+				if kind, entry := entryOf(itemID); entry != nil {
+					entry["sectionId"] = sectionID
+					st.touchEntity(kind, itemID)
+				}
+			}
+		}
+		for _, item := range listOf(body["add"]) {
+			if kind, entry := entryOf(fmt.Sprint(item)); entry != nil {
+				entry["sectionId"] = sectionID
+				st.touchEntity(kind, fmt.Sprint(item))
+			}
+		}
+		for _, item := range listOf(body["remove"]) {
+			if kind, entry := entryOf(fmt.Sprint(item)); entry != nil && str(entry["sectionId"]) == sectionID {
+				delete(entry, "sectionId")
+				st.touchEntity(kind, fmt.Sprint(item))
+			}
+		}
+		out = section
+		return nil
+	})
+	return out, err
+}

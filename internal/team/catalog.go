@@ -186,7 +186,11 @@ func (v *readView) keyConfigured(ref string) bool {
 	return len(v.rowMap(v.db, "SELECT 1 FROM credential_refs WHERE ref=?", ref)) != 0
 }
 
-func providersView(v *readView) object {
+// providersView lists the configured routes. On a writable host the routes the
+// profile's own configuration declares (every llm-pi-ai route, which the import
+// took from the user's cordis.patch.yml) can be removed, and listed again when
+// they name an endpoint whose models can be read.
+func providersView(v *readView, writable bool) object {
 	configs := obj(v.modelConfig("llm-pi-ai")["providers"])
 	models, _ := v.catalog()
 	providers := []object{}
@@ -214,8 +218,11 @@ func providersView(v *readView) object {
 			if ref != "" {
 				key = object{"configured": v.keyConfigured(ref), "writable": true}
 			}
+			api := firstString(config["api"], "openai-completions")
+			editable := writable && custom
 			row = object{"id": id, "name": model["providerName"], "models": []object{}, "declaredModels": []object{},
-				"refreshable": false, "removable": false, "custom": custom, "key": key}
+				"refreshable": editable && str(config["baseURL"]) != "" && slices.Contains(protocols[:3], api), "removable": editable,
+				"custom": custom, "key": key}
 			for _, m := range declared {
 				modelID := firstString(obj(m)["id"], m)
 				if modelID != "" {

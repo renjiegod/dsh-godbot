@@ -1,0 +1,104 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/host"
+	"github.com/renjiegod/godbot/internal/secrets"
+	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+// VaultFileEnv names the vault file a writable host keeps provider keys in
+// (default <GODBOT_HOME>/vault.json; its master key is in the system keyring).
+const VaultFileEnv = "GODBOT_VAULT_FILE"
+
+// openWritable opens a home to run its team (godbot serve --writable): the
+// databases read-write and migrated, the turn engine and agent loop over them,
+// and the team channel's write endpoints. Interrupted work resumes after the
+// start delay.
+func openWritable(ctx context.Context, cfg serveConfig, version string, diagnostics *team.Diagnostics, publish func(string, any) error) (*team.Service, func(), error) {
+	home, err := store.OpenHome(ctx, cfg.home)
+	if err != nil {
+		return nil, nil, err
+	}
+	dir, err := os.OpenRoot(cfg.home)
+	if err != nil {
+		home.Close()
+		return nil, nil, err
+	}
+	vaultPath := os.Getenv(VaultFileEnv)
+	if vaultPath == "" {
+		vaultPath = filepath.Join(cfg.home, "vault.json")
+	}
+	vault := &secrets.Vault{Path: vaultPath, Keyring: secrets.System(), Passphrase: func() (string, bool) {
+		passphrase, ok, err := secrets.PassphraseFromEnv(os.Getenv)
+		return passphrase, ok && err == nil
+	}}
+	userHome, _ := os.UserHomeDir()
+	hc := host.Config{
+		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},
+		Keys: host.VaultKeys{Home: home, Vault: vault}, UserHome: userHome,
+		WorkDir: filepath.Join(cfg.home, "workspace"),
+	}
+	if os.Getenv("GODBOT_TEST") == "1" {
+		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_RESUME_DELAY_MS"), 10, 64); err == nil && ms > 0 {
+			hc.ResumeDelay = time.Duration(ms) * time.Millisecond
+		}
+	}
+	if cfg.configure != nil {
+		cfg.configure(&hc)
+	}
+	rt, err := host.Open(ctx, hc)
+	if err != nil {
+		dir.Close()
+		home.Close()
+		return nil, nil, err
+	}
+	config := teamConfig(ctx, version, diagnostics, publish)
+	config.Writer = rt
+	service := team.NewService(team.NewRepository(home, dir), config)
+	closeAll := func() {
+		rt.Close()
+		dir.Close()
+		home.Close()
+	}
+	if _, err := service.FeedHello(ctx); err != nil {
+		closeAll()
+		return nil, nil, err
+	}
+	if err := rt.Start(ctx); err != nil {
+		closeAll()
+		return nil, nil, errors.Join(errors.New("start the team"), err)
+	}
+	return service, closeAll, nil
+}
+
+// turnDiagnostics is turns.Diagnostics over the host's diagnostics log.
+type turnDiagnostics struct{ d *team.Diagnostics }
+
+func (t turnDiagnostics) Note(entry turns.Diagnostic) {
+	fields := map[string]any{"level": entry.Level, "source": entry.Source, "code": entry.Code, "requestId": entry.RequestID,
+		"bot": entry.Bot, "where": entry.Where, "sessionId": entry.SessionID, "outcome": entry.Outcome, "cause": entry.Cause}
+	if entry.Status != 0 {
+		fields["status"] = entry.Status
+	}
+	if entry.Turn != 0 {
+		fields["turn"] = entry.Turn
+	}
+	for key, value := range entry.Fields {
+		fields[key] = value
+	}
+	if fields["level"] == "" {
+		fields["level"] = "error"
+	}
+	t.d.Note(entry.Text, fields)
+}
+
+func (t turnDiagnostics) Clean(text string) string { return t.d.Clean(text) }

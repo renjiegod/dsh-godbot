@@ -343,9 +343,14 @@ func (s *Service) liveView(v *readView, ws *workspace, history historyView) obje
 	}
 	view["capabilityStatuses"] = statuses
 	view["phone"] = phoneView(v)
-	view["readOnly"] = readOnlyReason
+	view["readOnly"] = s.readOnlyValue()
 	view["secretStore"], view["secrets"] = s.secretViews(v)
 	view["work"] = object{"approvals": []any{}, "background": object{}, "bots": object{}, "delegated": object{}, "rooms": object{}, "steered": object{}, "turns": object{}, "waiting": object{}}
+	if w := s.config.Writer; w != nil {
+		for field, value := range w.Live() {
+			view[field] = value
+		}
+	}
 	return view
 }
 

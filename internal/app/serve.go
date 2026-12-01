@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/httpapi"
 )
 
@@ -29,6 +30,12 @@ type serveConfig struct {
 	automationListen string
 	shareListen      string
 	noOpen           bool
+	// writable runs the team (--writable); the default serves an imported copy
+	// read-only.
+	writable bool
+	// configure adjusts a writable host before it starts (tests inject tools and
+	// clocks through it).
+	configure func(*host.Config)
 }
 
 func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
@@ -40,17 +47,27 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 	flags.StringVar(&cfg.shareListen, "share-listen", "", "independent shared workspace loopback address")
 	flags.BoolVar(&cfg.noOpen, "no-open", false, "print the login link without opening a browser")
 	readOnly := flags.Bool("read-only", true, "open the imported team read-only")
+	flags.BoolVar(&cfg.writable, "writable", false, "run the team: turns, models and the write endpoints")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only]")
+			fmt.Fprintln(stdout, "Usage: godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]")
 			fmt.Fprintln(stdout, "Optional loopback listeners: --automation-listen IP:PORT --share-listen IP:PORT")
 			fmt.Fprintln(stdout, "Set GODBOT_HOME to the data directory (default ~/.godbot).")
+			fmt.Fprintln(stdout, "--writable runs the team in this home and changes it; the default only reads it.")
 			return serveConfig{}, err
 		}
 		return serveConfig{}, errors.New("invalid serve arguments")
 	}
-	if flags.NArg() != 0 || !*readOnly {
-		return serveConfig{}, errors.New("serve expects flags and a read-only workspace")
+	readOnlySet := false
+	flags.Visit(func(f *flag.Flag) { readOnlySet = readOnlySet || f.Name == "read-only" })
+	if flags.NArg() != 0 {
+		return serveConfig{}, errors.New("serve expects flags only")
+	}
+	// --read-only=false is --writable; asking for both is a contradiction.
+	if !*readOnly {
+		cfg.writable = true
+	} else if readOnlySet && cfg.writable {
+		return serveConfig{}, errors.New("choose --read-only or --writable")
 	}
 	address, err := loopbackAddress(cfg.listen)
 	if err != nil {

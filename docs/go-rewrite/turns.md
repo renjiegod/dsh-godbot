@@ -48,10 +48,11 @@ P0 已有完整规格和 143 条用例。P2 准备逐条对照源码复核后补
 | `internal/llm` | 模型网关：四种协议的流式客户端、错误分类、重试与计量、供应商与模型目录 | 四种协议都可用（P2.4）：Anthropic Messages 与 DeepSeek 对 `test/e2e/model.mjs` 验证，OpenAI Chat 与 Responses 对 Go 假模型 `internal/testutil/fakeopenai` 验证；DeepSeek 含 Files API、tool-change 块与 beta 头、`deepseek-messages` 回放、推理强度映射、压缩标记；OpenAI 两种协议按 pi-ai 的兼容开关（`Compat`）组装请求并写 `pi-ai` v2 回放状态；`RetryPolicy`、`Meter`、`Catalog` |
 | `internal/secrets` | 密钥库：主密钥放系统钥匙串的加密库文件、JS `secrets.json` 两种格式、`$DSH_SECRET_<名称>` 展开与出站脱敏 | 可用（P2.4）；与 JS `secrets-crypto.js` 双向互通已测 |
 | `internal/tools` | 内置工具、团队工具、审批、权限预设、后台作业、OS 沙箱 | 未建（P2.5） |
-| `internal/team` | P1 的只读团队服务；P2.6 起承担写端点，P4 起承担群聊 | 已有（P1） |
+| `internal/team` | 团队通道：P1 的读端点；写端点经 `Writer` 交给可写宿主，只读宿主照旧以 `bot/read-only` 拒绝；P4 起承担群聊 | P1 读路径；P2.6 加 `Writer`、`send` 的 requestId 校验（SEM-REQ-006） |
+| `internal/host` | 可写宿主（`godbot serve --writable`）：在主库会话库上组装回合引擎与 Agent 循环，按存储的团队状态实现 `turns.Team`/`Hooks` 与 `agent.Parts`/`Routes`/`Prompts`/`Attachments`；模型路由读导入的 `model_config`，密钥经 `internal/secrets`；审批卡片；写端点与 `session/*` RPC；SSE 实时事件 | P2.6 已实现；工具经 `host.Config.Tools` 接缝，P2.5 接入真实工具前只提供 `ask_user` |
 | `internal/cli` | 本机 CLI 驱动 | 未建（P3） |
 
-依赖方向：`llm` ← `session` ← `turns` ← `agent`、`cli`；`tools` 由 `agent` 调用；`team` 与 `httpapi` 调 `turns`。
+依赖方向：`llm` ← `session` ← `turns` ← `agent`、`cli`；`tools` 由 `agent` 调用；`host` 组装 `turns`、`agent` 并实现 `team.Writer`；`httpapi` 调 `team`。
 
 P1 的 `internal/team` 读路径的 `turnOutcome`（`session.go`）在 P2.2 改为调用 `turns.OutcomeOf`，只留一份。
 
@@ -78,6 +79,7 @@ GODBOT_SEM_PENDING=1 go test ./internal/turns     # P2.2 的 65 条用例全部�
 GODBOT_SEM_PENDING=all go test ./internal/turns   # 连同 P4 列出回合引擎还缺的用例
 GODBOT_SEM_PENDING=1 go test ./internal/session   # P2.1 的 9 条用例全部实现
 GODBOT_SEM_PENDING=1 go test ./internal/agent     # P2.3 的 27 条用例全部实现（部分用 Node 起冻结假模型）
+go test -race -run 'TestG2|TestWritable|TestReadOnlyHost' -v ./internal/app   # G2 的六个入口与写端点（可写 Go 宿主 + Go 假模型）
 go test -run TestProtocolConformanceWithFixtureModel -v ./internal/llm   # 需要 Node 24
 # 用导入的真实数据副本（会被迁移，务必用 APFS 克隆）检查折叠、投影、补齐与逐字节重编码，只输出汇总：
 GODBOT_SESSION_HOME=<副本> go test -run TestImportedCorpus -v ./internal/session

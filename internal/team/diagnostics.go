@@ -452,6 +452,14 @@ func (d *Diagnostics) clean(text string) string {
 	return cleanDiagnosticText(text, d.redact, d.home)
 }
 
+// Clean removes saved secret values, credential shapes and the home folder from
+// a text, as every entry is cleaned.
+func (d *Diagnostics) Clean(text string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.clean(text)
+}
+
 var stackFrame = regexp.MustCompile(`^\s+at `)
 
 // Note keeps one entry. Fields: source ("host", "turn", "api"), level, code, status,

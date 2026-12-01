@@ -74,6 +74,17 @@ func openWorkspace(ctx context.Context, home, version string, diagnostics *team.
 		}
 		dir.Close()
 	}
+	config := teamConfig(ctx, version, diagnostics, publish)
+	service := team.NewService(team.NewRepository(&store.Home{Dir: home, Main: db, History: history}, dir), config)
+	if _, err := service.FeedHello(ctx); err != nil {
+		closeWorkspace()
+		return nil, nil, err
+	}
+	return service, closeWorkspace, nil
+}
+
+// teamConfig is the team service's configuration shared by both modes.
+func teamConfig(ctx context.Context, version string, diagnostics *team.Diagnostics, publish func(string, any) error) team.Config {
 	config := team.Config{Context: ctx, Version: version, BuildID: buildID(version), ClientSHA256: httpapi.AssetsHash(), Publish: publish,
 		External:           team.ExternalReads{RepoStarsURL: "https://api.github.com/repos/renjiegod/godbot"},
 		DisableUpdateCheck: os.Getenv("GODBOT_UPDATE_CHECK") == "0",
@@ -87,12 +98,7 @@ func openWorkspace(ctx context.Context, home, version string, diagnostics *team.
 			config.Now = func() time.Time { return time.UnixMilli(ms) }
 		}
 	}
-	service := team.NewService(team.NewRepository(&store.Home{Dir: home, Main: db, History: history}, dir), config)
-	if _, err := service.FeedHello(ctx); err != nil {
-		closeWorkspace()
-		return nil, nil, err
-	}
-	return service, closeWorkspace, nil
+	return config
 }
 
 func loopbackFixtureURL(raw string) string {

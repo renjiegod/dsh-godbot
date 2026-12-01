@@ -70,7 +70,13 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	defer diagnostics.Close()
 	logger = slog.New(diagnosticsHandler{Handler: logger.Handler(), diagnostics: diagnostics})
 	events := httpapi.NewHub()
-	service, closeWorkspace, err := openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish)
+	open := openWorkspace
+	if cfg.writable {
+		open = func(ctx context.Context, home, version string, diagnostics *team.Diagnostics, publish func(string, any) error) (*team.Service, func(), error) {
+			return openWritable(ctx, cfg, version, diagnostics, publish)
+		}
+	}
+	service, closeWorkspace, err := open(ctx, cfg.home, version, diagnostics, events.Publish)
 	if err != nil {
 		return err
 	}

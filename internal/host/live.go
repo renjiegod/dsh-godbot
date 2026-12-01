@@ -1,0 +1,299 @@
+package host
+
+import (
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+// The feed's batching (core/feed.js): status changes come in bursts, and a
+// streaming reply changes the chat timeline many times a second.
+const (
+	liveDelay = 150 * time.Millisecond
+	chatDelay = 300 * time.Millisecond
+)
+
+// feedState batches live and chat-timeline events and remembers the replies
+// being streamed.
+type feedState struct {
+	mu      sync.Mutex
+	live    *time.Timer
+	chats   map[string]*time.Timer
+	writing map[string][2]string // attempt id → {botId, sessionId}
+	stopped bool
+}
+
+func (f *feedState) stop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopped = true
+	if f.live != nil {
+		f.live.Stop()
+	}
+	for _, timer := range f.chats {
+		timer.Stop()
+	}
+}
+
+func (r *Runtime) publish(event string, value any) {
+	if r.cfg.Publish != nil {
+		_ = r.cfg.Publish(event, value)
+	}
+}
+
+// liveChanged announces that work changed without a new revision: clients ask
+// for state again.
+func (r *Runtime) liveChanged() {
+	f := &r.feed
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopped || f.live != nil {
+		return
+	}
+	f.live = time.AfterFunc(liveDelay, func() {
+		f.mu.Lock()
+		f.live = nil
+		stopped := f.stopped
+		f.mu.Unlock()
+		if !stopped {
+			r.publish("live", map[string]any{})
+		}
+	})
+}
+
+// chatChanged announces a change in a Bot's own chat timeline.
+func (r *Runtime) chatChanged(sessionID string, turn int64) {
+	hidden := false
+	r.read(func(st *teamState) {
+		owner := st.idx.owners[sessionID]
+		hidden = owner.Kind != turns.PrivateChat
+		for _, value := range listOf(obj(st.fields["exchangeTurns"])[sessionID]) {
+			if n, ok := integer(value); ok && n == turn {
+				hidden = true
+			}
+		}
+	})
+	if hidden {
+		return
+	}
+	f := &r.feed
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopped || f.chats[sessionID] != nil {
+		return
+	}
+	if f.chats == nil {
+		f.chats = map[string]*time.Timer{}
+	}
+	f.chats[sessionID] = time.AfterFunc(chatDelay, func() {
+		f.mu.Lock()
+		delete(f.chats, sessionID)
+		stopped := f.stopped
+		f.mu.Unlock()
+		if !stopped {
+			r.publish("chat-timeline", map[string]any{"sessionId": sessionID})
+		}
+	})
+}
+
+// onNotice takes the engine's Agent notifications (turns.Config.Notify). It runs
+// under the engine's lock and must not call the engine.
+func (r *Runtime) onNotice(n turns.Notice) {
+	r.loop.Notify(n)
+	if n.Kind == "status" {
+		r.liveChanged()
+	}
+}
+
+var turnField = regexp.MustCompile(`"turn":(\d+)`)
+
+func eventTurn(e session.Event) int64 {
+	if m := turnField.FindSubmatch(e.Data); m != nil {
+		var n int64
+		for _, c := range m[1] {
+			n = n*10 + int64(c-'0')
+		}
+		return n
+	}
+	return 0
+}
+
+// onEvent sees every session event after the engine's pipeline (stage 7): what
+// a session's running tool is, and the chat timeline the feed announces. It runs
+// under the engine's lock and must not call the engine.
+func (r *Runtime) onEvent(sessionID string, e session.Event) {
+	switch e.Type {
+	case session.TypeToolCall:
+		var data struct {
+			Name string `json:"name"`
+		}
+		_ = decode(e.Data, &data)
+		r.mu.Lock()
+		r.running[sessionID] = data.Name
+		r.mu.Unlock()
+		r.liveChanged()
+	case session.TypeToolResult, session.TypeTurnEnd:
+		r.mu.Lock()
+		delete(r.running, sessionID)
+		r.mu.Unlock()
+	}
+	switch e.Type {
+	case session.TypeUserMessage, session.TypeAssistantMessage, session.TypeAssistantAttempt, session.TypeTurnEnd,
+		session.TypeToolCall, session.TypeToolResult:
+		r.chatChanged(sessionID, eventTurn(e))
+	}
+}
+
+// onFrame takes the model's live frames (dsh agent/assistant-stream): the reply
+// a Bot is writing in its own chat streams as start, text and end.
+func (r *Runtime) onFrame(frame agent.Frame) {
+	f := &r.feed
+	if frame.Type != "chunk" || frame.Chunk == nil || (frame.Chunk.Type != llm.ChunkTextDelta && frame.Chunk.Type != llm.ChunkReasoningDelta) {
+		r.chatChanged(frame.SessionID, frame.Turn)
+	}
+	switch frame.Type {
+	case "start":
+		var botID string
+		hidden := false
+		r.read(func(st *teamState) {
+			owner := st.idx.owners[frame.SessionID]
+			if owner.Kind == turns.PrivateChat {
+				botID = owner.BotID
+			}
+			for _, value := range listOf(obj(st.fields["exchangeTurns"])[frame.SessionID]) {
+				if n, ok := integer(value); ok && n == frame.Turn {
+					hidden = true
+				}
+			}
+		})
+		if botID == "" || hidden {
+			return
+		}
+		f.mu.Lock()
+		if f.writing == nil {
+			f.writing = map[string][2]string{}
+		}
+		f.writing[frame.AttemptID] = [2]string{botID, frame.SessionID}
+		f.mu.Unlock()
+		r.publish("stream", map[string]any{"botId": botID, "sessionId": frame.SessionID, "attemptId": frame.AttemptID, "phase": "start"})
+	case "chunk":
+		f.mu.Lock()
+		target, ok := f.writing[frame.AttemptID]
+		f.mu.Unlock()
+		if ok && frame.Chunk != nil && frame.Chunk.Type == llm.ChunkTextDelta {
+			r.publish("stream", map[string]any{"botId": target[0], "sessionId": target[1], "attemptId": frame.AttemptID, "text": frame.Chunk.Text})
+		}
+	case "end":
+		f.mu.Lock()
+		target, ok := f.writing[frame.AttemptID]
+		delete(f.writing, frame.AttemptID)
+		f.mu.Unlock()
+		if ok {
+			r.publish("stream", map[string]any{"botId": target[0], "sessionId": target[1], "attemptId": frame.AttemptID, "phase": "end"})
+		}
+	}
+}
+
+var (
+	sendingTools   = regexp.MustCompile(`^(message_bot|stop_bot|create_bot|update_bot|create_group|update_group|delete_group|post_to_group)$`)
+	searchingTools = regexp.MustCompile(`(?i)search|fetch|browse|browser|read|grep|glob|list`)
+)
+
+// activityOf is core/turns.js activityOf: what a Bot's mascot shows for a tool.
+func activityOf(tool string) string {
+	switch {
+	case sendingTools.MatchString(tool):
+		return "sending"
+	case tool == "group_relay":
+		return "orbit"
+	case searchingTools.MatchString(tool):
+		return "searching"
+	}
+	return "working"
+}
+
+// Live is what the team state answers about work in progress: the live fields
+// core/channel.js live() sends with every state answer, from the engine and the
+// approval cards. Fields it leaves out keep the read path's values.
+func (r *Runtime) Live() map[string]any {
+	type part struct{ botID, sessionID string }
+	var working []part
+	r.read(func(st *teamState) {
+		seen := map[string]bool{}
+		for _, bot := range st.all("bots") {
+			botID := str(bot["id"])
+			ids := []string{currentPart(bot)}
+			for _, open := range objects(bot["openParts"]) {
+				ids = append(ids, str(open["sessionId"]))
+			}
+			for _, id := range ids {
+				if id != "" && !seen[id] {
+					seen[id] = true
+					working = append(working, part{botID, id})
+				}
+			}
+		}
+	})
+	r.mu.Lock()
+	tools := make(map[string]string, len(r.running))
+	for id, name := range r.running {
+		tools[id] = name
+	}
+	r.mu.Unlock()
+	waiting := r.approvals.bySession()
+	partsRunning := map[string]any{}
+	activity := map[string]any{}
+	bots := map[string]any{}
+	turnsView := map[string]any{}
+	steered := map[string]any{}
+	for _, p := range working {
+		view, running := r.engine.Turn(p.sessionID)
+		if running || r.engine.BackgroundWork(p.sessionID) {
+			partsRunning[p.sessionID] = true
+		}
+		if waiting[p.sessionID] {
+			activity[p.botID] = "alert"
+		}
+		if !running {
+			continue
+		}
+		if view.Since != 0 {
+			turnsView[p.sessionID] = view.Since
+		}
+		if view.SteeredAt != 0 {
+			steered[p.sessionID] = view.SteeredAt
+		}
+		tool := tools[p.sessionID]
+		if _, set := activity[p.botID]; !set {
+			switch {
+			case tool == "ask_user" || tool == "show_view":
+			case tool != "":
+				activity[p.botID] = activityOf(tool)
+			default:
+				activity[p.botID] = "thinking"
+			}
+		}
+		if _, set := bots[p.botID]; !set {
+			doing := map[string]any{"since": view.Since}
+			if view.ToolCount > 0 {
+				doing["count"] = view.ToolCount
+			}
+			if tool != "" {
+				doing["tool"] = tool
+			}
+			bots[p.botID] = doing
+		}
+	}
+	return map[string]any{
+		"partsRunning": partsRunning,
+		"activity":     activity,
+		"readOnly":     nil,
+		"work": map[string]any{"approvals": r.approvals.view(), "background": map[string]any{}, "bots": bots, "delegated": map[string]any{},
+			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
+	}
+}

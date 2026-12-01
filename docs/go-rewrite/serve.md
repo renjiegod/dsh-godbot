@@ -24,6 +24,53 @@ with its own Origin.
   listeners. In P1 their routes return 503 and browser sessions grant no
   access on either listener.
 
+## Writable mode
+
+`godbot serve --writable` (or `--read-only=false`) runs the team in the home
+instead of only reading it. Use it on a home Godbot owns: the databases are
+opened read-write and migrated (a backup goes to `backups/` first), and the
+team, its sessions and its settings change as the team works. Without the flag
+the host stays read-only for imported copies: every endpoint outside the frozen
+read set answers `bot/read-only`, and `hello`, `state` and the live state carry
+the read-only reason.
+
+A writable host (`internal/host`) builds the turn engine (`internal/turns`) and
+the built-in agent loop (`internal/agent`) over the home's session store:
+
+- Team state is `state.json` as the JS host kept it, loaded from `team_fields`
+  and `entities` and written back with a new `meta.revision` on every change.
+  `revision`, `liveKey` and `modelsKey` keep their meaning; `readOnly` is `null`
+  (the snapshot's is `false`).
+- Model routes come from the imported `model_config` (`llm-deepseek` is the
+  official DeepSeek route, `llm-pi-ai` holds the OpenAI-compatible and Anthropic
+  routes). A route's key reference (`apiKeyEnv`, `apiKeyRef`) resolves from the
+  environment first, then from `credential_refs` into the vault
+  (`internal/secrets`, `GODBOT_VAULT_FILE`, default `<home>/vault.json`, its
+  master key in the system keyring or `GODBOT_SECRETS_PASSPHRASE[_FILE]`).
+- Interrupted work resumes three seconds after a start (`inflight` in
+  `settings`), the way the JS host resumed it.
+- The SSE feed publishes `revision` after each save, `live` when work starts,
+  stops or calls a tool, `stream` frames (start, text, end) for a Bot's own chat,
+  and `chat-timeline` when a chat changes.
+
+Write endpoints (frozen shapes, `contracts/team-channel.json`): `send`,
+`stage-image`, `stop-chat`, `approval-answer`, `answer-question`,
+`dismiss-question`, `set-prefs`, `set-main`, `set-flags`, `section-save`,
+`provider-key`, `provider-add`, `provider-models-save`, `provider-remove`;
+`models`, `efforts`, `thinking`, `providers` and `provider-models` answer from
+the live configuration. Other write endpoints answer `bot/unavailable` until the
+step that owns them lands. Group chats (`send` to a group) are P4.
+
+RPC methods of a running team, with dsh's `{request}` parameter:
+`session/prompt` (queue or steer), `session/updateQueue` (edit, remove, steer),
+`session/state` (whether a turn runs and what waits, a subset of dsh's) and
+`session/events` (a session's committed events, for the e2e driver).
+
+The tools a model-routed Bot is offered come from `host.Config.Tools`, the seam
+P2.5's `internal/tools` fills; until then the host offers `ask_user`, and a tool
+wrapped with `Runtime.NeedsApproval` asks the user through an approval card in
+`work.approvals`.
+
 ## Replaying frozen JS receipts
 
 `node scripts/go-rewrite/smoke-serve.mjs ./godbot` opens a fresh home and checks

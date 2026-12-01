@@ -1,0 +1,295 @@
+// Package host runs a writable Godbot team (plan step P2.6): it builds the turn
+// engine (internal/turns) and the built-in agent loop (internal/agent) over a
+// home's session store, implements the interfaces they ask of the host against
+// the stored team state (turns.Team and turns.Hooks; agent.Parts, Routes, Prompts
+// and Attachments), routes models from the imported model configuration with
+// keys from internal/secrets, keeps the approval cards, and serves the team
+// channel's write endpoints (send, stop-chat, approval-answer, answer-question,
+// the provider endpoints and the set-* family) for internal/team.
+//
+// The team state is state.json as the JS host kept it: loaded once from
+// godbot.db's team_fields and entities, changed in memory and written back with
+// a new revision, exactly what the read path serves. Group rounds, the
+// persistent Bot inbox, the ledger and the real tools are later steps (P2.5, P4);
+// the hooks the engine asks for them answer as an empty team would.
+package host
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+// Config wires a Runtime.
+type Config struct {
+	Home *store.Home
+	// Publish sends a feed event (the SSE hub).
+	Publish func(event string, value any) error
+	// Diag is the host's diagnostics log; nil keeps nothing.
+	Diag turns.Diagnostics
+	// Keys resolves provider credential references; nil resolves none.
+	Keys Keys
+	// Tools builds the toolset model-routed Bots are offered, given the runtime
+	// (its approval cards, its team). Nil offers the host's built-in set
+	// (BuiltinTools); this is the seam P2.5's internal/tools fills.
+	Tools func(r *Runtime) agent.Toolset
+	// HTTPClient is the model providers' client; nil uses the default.
+	HTTPClient *http.Client
+	// WorkDir is the folder a Bot without its own works in; empty uses the
+	// home's workspace folder.
+	WorkDir string
+	// UserHome is the user's home folder, hidden in diagnostics.
+	UserHome string
+
+	Now   func() time.Time
+	NewID func() string
+	// ResumeDelay is how long after a start interrupted work resumes (3 s).
+	ResumeDelay time.Duration
+	// HeldBackDelay is the custodian's delay for kept input (3 s).
+	HeldBackDelay time.Duration
+}
+
+// Runtime is a writable team host.
+type Runtime struct {
+	cfg    Config
+	home   *store.Home
+	db     *session.DB
+	files  *session.Attachments
+	engine *turns.Engine
+	loop   *agent.Executor
+	models *gatewaySwitch
+	tools  agent.Toolset
+
+	mu        sync.Mutex
+	st        *teamState
+	catalog   *llm.Catalog
+	keysMu    sync.Mutex
+	present   map[string]bool // KeyPresent's answers
+	approvals approvalBook
+	staged    map[string]stagedImage
+	running   map[string]string // the tool each session runs now, for activity
+
+	feed feedState
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	closed bool
+}
+
+// Open loads a home's team and builds its engine. Call Start to run it.
+func Open(ctx context.Context, cfg Config) (*Runtime, error) {
+	if cfg.Home == nil {
+		return nil, errors.New("host: a writable runtime needs a home")
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.NewID == nil {
+		cfg.NewID = uuid.NewString
+	}
+	if cfg.Keys == nil {
+		cfg.Keys = noKeys{}
+	}
+	if cfg.WorkDir == "" {
+		cfg.WorkDir = filepath.Join(cfg.Home.Dir, "workspace")
+	}
+	st, err := loadState(ctx, cfg.Home)
+	if err != nil {
+		return nil, fmt.Errorf("load the team: %w", err)
+	}
+	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}}
+	r.ctx, r.cancel = context.WithCancel(context.Background())
+	r.approvals.init()
+	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
+	r.files = session.NewAttachments(cfg.Home)
+	r.models = &gatewaySwitch{}
+	if err := r.reloadModels(ctx); err != nil {
+		return nil, err
+	}
+	if cfg.Tools != nil {
+		r.tools = cfg.Tools(r)
+	} else {
+		r.tools = BuiltinTools(r)
+	}
+	r.loop = agent.New(agent.Config{
+		Log:           r.db,
+		Routes:        routes{r},
+		Models:        r.models,
+		Tools:         r.tools,
+		Prompts:       prompts{r},
+		Files:         files{r},
+		Parts:         parts{r},
+		Diag:          cfg.Diag,
+		Now:           cfg.Now,
+		NewID:         cfg.NewID,
+		Live:          r.onFrame,
+		HeldBackDelay: cfg.HeldBackDelay,
+		Platform:      platformFact(),
+	})
+	r.engine = turns.New(turns.Config{
+		Log:         r.db,
+		Journal:     turns.SettingsJournal{Home: cfg.Home},
+		Team:        teamView{r},
+		Executor:    r.loop,
+		Models:      r.models,
+		Hooks:       hooks{r: r},
+		Diag:        cfg.Diag,
+		Notify:      r.onNotice,
+		Observe:     r.onEvent,
+		Now:         cfg.Now,
+		NewID:       cfg.NewID,
+		ResumeDelay: cfg.ResumeDelay,
+		Home:        cfg.UserHome,
+	})
+	r.loop.Attach(r.engine)
+	return r, nil
+}
+
+// Start runs the engine: it reads what the last run left in the inflight
+// document and schedules its recovery, and hands on input the custodian kept.
+func (r *Runtime) Start(ctx context.Context) error {
+	if err := r.engine.Start(ctx); err != nil {
+		return err
+	}
+	r.loop.Start()
+	return nil
+}
+
+// Close stops every running turn as disposed (recovery picks them up at the next
+// start) and stops the feed.
+func (r *Runtime) Close() {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
+	r.closed = true
+	r.mu.Unlock()
+	r.engine.Close()
+	r.cancel()
+	r.feed.stop()
+}
+
+// Engine is the turn engine (tests and the e2e driver read its notes).
+func (r *Runtime) Engine() *turns.Engine { return r.engine }
+
+// Sessions is the session store.
+func (r *Runtime) Sessions() *session.DB { return r.db }
+
+func (r *Runtime) now() int64 { return r.cfg.Now().UnixMilli() }
+
+func (r *Runtime) warn(format string, args ...any) {
+	if r.cfg.Diag != nil {
+		r.cfg.Diag.Note(turns.Diagnostic{Level: "warn", Source: "godbot", Text: fmt.Sprintf(format, args...)})
+	}
+}
+
+// saveLocked writes what changed under r.mu and announces the new revision.
+func (r *Runtime) saveLocked(ctx context.Context) error {
+	saved, err := r.st.commit(ctx, r.home)
+	if err != nil {
+		return err
+	}
+	if saved {
+		r.publish("revision", map[string]any{"revision": r.st.revision})
+	}
+	return nil
+}
+
+// change runs f on the team state and saves it.
+func (r *Runtime) change(ctx context.Context, f func(st *teamState) error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := f(r.st); err != nil {
+		// A refused change leaves nothing half-applied in memory.
+		if reloaded, loadErr := loadState(ctx, r.home); loadErr == nil {
+			r.st = reloaded
+		}
+		return err
+	}
+	return r.saveLocked(ctx)
+}
+
+// read runs f on the team state.
+func (r *Runtime) read(f func(st *teamState)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f(r.st)
+}
+
+// ensureSession creates a session row for a part the team names but no log
+// holds yet (a Bot created by a seeded or imported team before its first turn).
+func (r *Runtime) ensureSession(ctx context.Context, id string) error {
+	var exists int
+	if err := r.home.Main.QueryRowContext(ctx, "SELECT count(*) FROM sessions WHERE id = ?", id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return nil
+	}
+	// Only a part the team names is started here; any other id is no session.
+	var live bool
+	r.read(func(st *teamState) { _, live = st.idx.places[id] })
+	if !live {
+		return refusal{"bot/not-found", "Unknown conversation"}
+	}
+	cwd := r.cwdFor(id)
+	err := r.db.Create(ctx, session.Header{ID: id, Cwd: cwd})
+	if errors.Is(err, session.ErrExists) {
+		return nil
+	}
+	if err == nil && cwd != "" {
+		_ = os.MkdirAll(cwd, 0o700)
+	}
+	return err
+}
+
+// cwdFor is the folder a team session works in.
+func (r *Runtime) cwdFor(id string) string {
+	var place agent.Place
+	var ok bool
+	r.read(func(st *teamState) {
+		place, ok = st.idx.places[id]
+		if !ok {
+			place, ok = st.idx.past[id]
+		}
+	})
+	if ok {
+		if dir := r.workDir(place); dir != "" {
+			return dir
+		}
+	}
+	return r.cfg.WorkDir
+}
+
+// workDir is the folder a place works in.
+func (r *Runtime) workDir(place agent.Place) string {
+	var dir string
+	r.read(func(st *teamState) {
+		if place.RoomID != "" {
+			dir = str(st.room(place.RoomID)["workDir"])
+		}
+		if dir == "" && place.BotID != "" {
+			dir = str(st.bot(place.BotID)["workDir"])
+		}
+		if dir == "" {
+			dir = str(obj(st.fields["team"])["workDir"])
+		}
+	})
+	if dir == "" {
+		dir = r.cfg.WorkDir
+	}
+	return dir
+}

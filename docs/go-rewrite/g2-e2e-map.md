@@ -5,10 +5,13 @@
 
 本文把这些要求落到两类入口上：
 
-- **Go 宿主入口**：`internal/app/g2_test.go` 的 `TestG2*`。每个入口在一次性 `GODBOT_HOME` 上起 Go 宿主，接
-  `internal/testutil/fakemodel`（即 `test/e2e/model.mjs`），经团队通道驱动与冻结用例相同的动作。现在都标为待实现并写明等待的步骤；
-  `GODBOT_SEM_PENDING=1 go test ./internal/app` 让它们失败，列出还缺什么。`TestG2GateMatchesTheMap` 核对入口表、本文、
-  release 套件（`test/e2e/suites.mjs`）和语义用例登记表（`internal/semspec`）一致。
+- **Go 宿主入口**：`internal/app` 的 `TestG2*`（入口表在 `g2_test.go`）。每个入口在一次性 `GODBOT_HOME` 上起可写 Go 宿主
+  （`godbot serve --writable`），官方 DeepSeek 路由指向 `internal/testutil/fakemessages`（`test/e2e/model.mjs` 的 Go 移植：同样的
+  Messages 流、`/models`、会话请求头和默认回复，另能让回复挂起、返回工具调用、在 max-tokens 处截断），经 HTTP 驱动团队通道
+  （`POST /api/godbot/team`、RPC、SSE），动作与冻结用例相同（`g2_harness_test.go`）。需要注入工具的入口在测试进程内起宿主；
+  `TestG2RestartResume` 由测试二进制以子进程运行宿主（`TestMain` 的 helper），能真正 SIGKILL。六个入口都已实现（P2.6）；入口表的
+  `rest` 列写明各入口留给后续步骤的部分。`TestG2GateMatchesTheMap` 核对入口表、本文、release 套件（`test/e2e/suites.mjs`）和语义用例登记表
+  （`internal/semspec`）一致。
 - **冻结 e2e 用例**：同一批 `test/e2e/cases/*.mjs` 换成 Go 宿主驱动（`test/e2e/host.mjs` 的 `HostDriver`）后原样运行，
   并用 `--replay-golden contracts/golden/release-v0.2.71` 比对。Go 驱动 `test/e2e/go-host.mjs` 由 P2 写；改 `test/` 要在
   `docs/go-rewrite/parity.json` 登记（`scripts/go-rewrite/check-parity.mjs`）。
@@ -50,6 +53,12 @@ G2 要求 Go 宿主发给假模型的请求与 golden 在语义上一致。比�
   Go 版 MUST 逐字保留这些发给模型的固定文案，不随品牌改名。
 
 入口：`TestG2ModelRequestParity`，以及对 G2 用例跑 `--replay-golden`。
+
+`TestG2ModelRequestParity`（P2.6 已实现）在 Go 宿主上重放 E0、CONVERSATION-TOOLS 与 BOT-RESTART-RESUME，按上面的规则（移植自
+`compare-golden.mjs` 的 `modelRequests`）与 golden 比对：模型、去掉 system 消息与被忽略块后的消息序列、工具调用的名字与参数。
+两处归一：生成的 ID（UUID 与 golden 的 `<id:N>`）记为 `<id>`；相邻同角色消息合并为一条（dsh 的 DeepSeek 适配器在线上就把它们合并，
+Go 的编码器分开发送，Messages 线协议把两者读作同一轮）。工具名：golden 只录名字，Go 提供的每个名字都必须在 JS 的集合里；P2.5 接入
+dsh 内置工具与团队工具之前 Go 只提供其子集，缺的名字记日志，`GODBOT_SEM_PENDING=1` 时记为失败。三个用例的消息序列与 golden 一致。
 
 ## 3. 逐项映射
 
@@ -99,6 +108,9 @@ max-tokens 时不执行该步工具、取消时的 `ABORTED` / `ABORTED_BEFORE_D
 |---|---|---|
 | BOT-USER-FOLLOWUP | 输入框“插话发送”按钮对排队消息执行 `updateQueue{steer}`；被引导的回合号为前一回合 + 1；`stop-chat` 后状态读回 | 目标 Bot 是 Codex（P3）；委派进度（P4） |
 
+引导经 dsh 会话控制器的 typert 方法进入：Go 宿主提供 `session/prompt`（`mode: 'steer'`）、`session/updateQueue`（`{kind:'steer'}`）与
+`session/state`（读排队项），参数与 dsh 相同（`{request:{…}}`），P2.7 的输入框用同一组方法。
+
 **缺口**：release 套件里没有任何用例引导一个**模型路由**的私聊回合（SEM-CANCEL-008 在 P0 记为缺口）。`TestG2Steer` 必须覆盖：
 步内引导并入下一步、idle 时引导顺带认领排队消息、模型调用中的“立即切断”与 carry、工具阶段不切断、前台 shell 转后台。
 建议另写一个冻结风格的 e2e 用例（暂名 G2-STEER），先在冻结 JS 0.2.71 上录 golden，再在 Go 上回放；是否允许往冻结套件加用例由用户定。
@@ -117,8 +129,9 @@ BOT-RESTART-RESUME 的驱动改造：
 
 - 它用 `workspaceHome(join(host.home, 'godbot', 'web'))` 直接读写 `inflight.json`。Go 宿主把记录存在主库 `settings.inflight`
   （turns.md §13.4），Go 驱动要提供同样的读写（例如 `host.journal.read()` / `write()`），用例改为经驱动访问。
-- 它用 dsh 的 typert 方法 `session/events` 读持久化的用户消息。Go 宿主要么提供同语义的 `POST /api/godbot/rpc/session/events`，
-  要么 Go 驱动用 `chat` 拼出同样的结果；前者更简单，也是 App 之外唯一的调用方。
+  `TestG2RestartResume` 的 `journal()`/`saveJournal()` 就是这样读写主库（`turns.SettingsJournal`）。
+- 它用 dsh 的 typert 方法 `session/events` 读持久化的用户消息。Go 宿主提供同语义的 `POST /api/godbot/rpc/session/events`
+  （P2.6，参数 `{request:{address:{kind:'session', sessionId}}}`，回答 `{records:[{event}]}`）；`TestG2RestartResume` 就用它读。
 - `host.stop('SIGKILL')`、`host.restart()` 对应测试接缝“SIGKILL 后在同一目录能重新启动”。
 
 TURN-OUTCOMES（Claude Code 的中断与停止）属于 P3/G3。

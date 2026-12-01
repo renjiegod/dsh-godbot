@@ -11,7 +11,7 @@ var updateModes = []string{"off", "notify", "auto"}
 func (s *Service) auxiliary(v *readView, caller Caller, endpoint string, body object) Reply {
 	switch endpoint {
 	case "providers":
-		return Success(providersView(v))
+		return Success(providersView(v, s.writable()))
 	case "provider-models":
 		return s.discoverModels(v, body)
 	case "local-agents":
@@ -52,6 +52,9 @@ func (s *Service) diagnostics(v *readView, endpoint string, body object) Reply {
 		team, models := diagnosticTeam(v.workspace())
 		facts := DiagnosticFacts{BotVersion: s.config.Version, OS: s.config.OS, Team: team, Models: models,
 			ReadOnly: "yes, this Godbot workspace is open read-only"}
+		if s.writable() {
+			facts.ReadOnly = "no"
+		}
 		return Success(d.Report(facts, body, s.config.IssuesURL))
 	case "diagnostics-log":
 		return Success(d.LogText())

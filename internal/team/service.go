@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,6 +33,31 @@ type Config struct {
 	Diagnostics *Diagnostics
 	OS          string
 	IssuesURL   string
+	// Writer runs the team on a writable host (internal/host). Nil keeps the
+	// workspace read-only: every endpoint outside the frozen read set is refused
+	// with bot/read-only.
+	Writer Writer
+}
+
+// Writer is a writable host's side of the team channel: the write endpoints, the
+// live fields of work in progress, and the RPC methods only a running team has.
+type Writer interface {
+	// Write serves one write endpoint. handled false leaves the answer to the read
+	// path (the team view after set-main, the providers view after a provider
+	// change, the models key after a catalog refresh).
+	Write(ctx context.Context, caller Caller, endpoint string, body map[string]any) (reply Reply, handled bool)
+	// Live returns the live fields that differ from an idle team's.
+	Live() map[string]any
+	// RPC serves the methods of a running team; handled false falls back.
+	RPC(ctx context.Context, method string, args json.RawMessage) (reply Reply, handled bool)
+	// KeyPresent reports a provider credential reference that resolves.
+	KeyPresent(ref string) bool
+}
+
+// writeAnswers are write endpoints whose answer the read path draws once the
+// writer changed the team. A read-only host refuses them like any other write.
+var writeAnswers = map[string]bool{
+	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 }
 
 type Service struct {
@@ -65,6 +91,30 @@ func NewService(repo *Repository, config Config) *Service {
 		config.Diagnostics.Warn("could not read the Godbot data store: "+err.Error(), "store")
 	}
 	return s
+}
+
+// writable reports a host that runs the team.
+func (s *Service) writable() bool { return s.config.Writer != nil }
+
+// readOnlyValue is the readOnly field: why this host cannot change the team, or
+// null when it can.
+func (s *Service) readOnlyValue() any {
+	if s.writable() {
+		return nil
+	}
+	return readOnlyReason
+}
+
+// sendRequestID is the channel's check of a send's request id (SEM-REQ-006,
+// core/channel.js:919): a well-formed id passes through as the message's rpcId;
+// anything else is replaced with a new UUID.
+var sendRequestID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,160}$`)
+
+func normalizeSend(body object) {
+	if id, ok := body["requestId"].(string); ok && sendRequestID.MatchString(id) {
+		return
+	}
+	body["requestId"] = uuid.NewString()
 }
 
 func (s *Service) publishLive() {
@@ -116,15 +166,41 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			}
 		}
 	}
+	if w := s.config.Writer; w != nil {
+		if body == nil {
+			body = object{}
+		}
+		if request.Endpoint == "send" {
+			normalizeSend(body)
+		}
+		if reply, handled := w.Write(ctx, caller, request.Endpoint, body); handled {
+			return reply
+		}
+	} else if writeAnswers[request.Endpoint] {
+		return Failure("bot/read-only", readOnlyReason)
+	}
 	return s.repo.read(ctx, func(v *readView) Reply {
 		v.resolvePath = s.config.ResolvePath
-		v.keyPresent = s.config.KeyPresent
+		v.keyPresent = s.keyPresent
 		return s.endpoint(v, caller, request.Endpoint, body)
 	})
 }
 
+// keyPresent reports a provider key the catalog's needsKey marks read.
+func (s *Service) keyPresent(ref string) bool {
+	if s.config.KeyPresent != nil && s.config.KeyPresent(ref) {
+		return true
+	}
+	return s.config.Writer != nil && s.config.Writer.KeyPresent(ref)
+}
+
 func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) Reply {
 	method = strings.TrimPrefix(method, "godbot/")
+	if w := s.config.Writer; w != nil {
+		if reply, handled := w.RPC(ctx, method, args); handled {
+			return reply
+		}
+	}
 	if method == "godbotTeam/call" {
 		var request Request
 		if err := json.Unmarshal(args, &request); err != nil || request.Endpoint == "" {
@@ -140,6 +216,9 @@ func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) 
 		return Success([]any{})
 	case "dispatch", "machine", "machineHost", "terminalStatus", "terminalOpen", "terminalRead",
 		"terminalWrite", "terminalResize", "terminalClose", "claudeReportSession", "claudeStats":
+		if s.writable() {
+			return Failure("bot/unavailable", "This Godbot host does not run "+method+" yet.")
+		}
 		return Failure("bot/read-only", readOnlyReason)
 	default:
 		return Failure("bot/not-found", "Unknown Godbot RPC method.")
@@ -206,13 +285,32 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		"diagnostics", "diagnostics-log", "diagnostics-clear", "approval-answer", "computer-system-status",
 		"computer-shot", "browser-frame", "browser-wait", "browser-result":
 		return s.auxiliary(v, caller, endpoint, body)
+	case "set-main":
+		// Reached only after the writer changed the team: the answer is its view.
+		return Success(s.teamView(v))
+	case "provider-key", "provider-add", "provider-models-save", "provider-remove":
+		return Success(providersView(v, s.writable()))
 	default:
+		if s.writable() {
+			return Failure("bot/unavailable", "This Godbot host does not run "+endpoint+" yet.")
+		}
 		return Failure("bot/read-only", readOnlyReason)
 	}
 }
 
+// teamView is core/channel.js view(): the team without the live fields.
+func (s *Service) teamView(v *readView) object {
+	answer := s.state(v, object{})
+	live := s.liveView(v, v.workspace(), s.conversationHistory())
+	for field := range live {
+		delete(answer, field)
+	}
+	delete(answer, "liveKey")
+	return answer
+}
+
 func (s *Service) snapshot(v *readView) Reply {
-	v.keyPresent = s.config.KeyPresent
+	v.keyPresent = s.keyPresent
 	ws := v.workspace()
 	bots := []object{}
 	for _, bot := range ws.all("bots") {
@@ -228,7 +326,7 @@ func (s *Service) snapshot(v *readView) Reply {
 		"workspaceRuntime": object{"mode": "standalone", "version": s.config.Version},
 		"workspace":        first(teams), "teamId": ws.fields["workspaceId"],
 		"mainBotId": textOrNil(main), "bots": bots, "rooms": rooms, "tasks": tasks, "messages": v.records("messages"),
-		"dshModels": models, "dshDefault": textOrNil(defaultModel), "readOnly": readOnlyReason,
+		"dshModels": models, "dshDefault": textOrNil(defaultModel), "readOnly": s.snapshotReadOnly(),
 	})
 }
 
@@ -258,10 +356,19 @@ func (s *Service) hello(v *readView, body object) object {
 	}
 	return object{
 		"api": api, "apiMin": apiVersion, "apiMax": apiVersion, "boot": s.boot, "seq": 0,
-		"revision": v.revision(), "readOnly": readOnlyReason, "memory": v.memoryEnabled(),
+		"revision": v.revision(), "readOnly": s.readOnlyValue(), "memory": v.memoryEnabled(),
 		"plugin": object{"name": "dsh-godbot", "version": s.config.Version}, "capabilities": capabilities,
 		"feed": "api/godbot/team/feed", "rpc": object{"call": "godbotTeam/call", "feed": "godbotTeam/feed"},
 	}
+}
+
+// snapshotReadOnly is the snapshot's readOnly: the reason on a read-only host,
+// false on one that runs the team (the JS host's bot-task snapshot).
+func (s *Service) snapshotReadOnly() any {
+	if s.writable() {
+		return false
+	}
+	return readOnlyReason
 }
 
 func textOrNil(value string) any {
