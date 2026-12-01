@@ -363,6 +363,28 @@ export class WorkspaceCodexEngine extends CodexEngine {
   steer = NativeCodexEngine.prototype.steer
 }
 
+// Antigravity eagerly loads ACP MCP tools and drops the largest declarations
+// when they exceed its context budget. Keep message_bot small while preserving
+// its input schema and the host's normal authorization and delivery path.
+const antigravityMessageHints = {
+  to: 'Exact name from list_bots.',
+  conversation: 'Existing recipient session ID.',
+  work_item_id: 'Existing work item for follow-up.',
+  reply_to: 'me replies here. user replies to the user.',
+  when: 'queue starts a separate turn.',
+  request_id: 'Same ID and content checks delivery without resending.',
+}
+
+function antigravityTool(tool) {
+  if (tool.name !== 'message_bot' || !tool.parameters?.properties) return tool
+  const { parameters } = tool
+  const properties = Object.fromEntries(Object.entries(parameters.properties).map(([name, schema]) => [
+    name, { ...schema, description: antigravityMessageHints[name] },
+  ]))
+  return { ...tool, description: 'Send a message to another Bot. Follow the team handoff rules.',
+    parameters: { ...parameters, properties } }
+}
+
 export class WorkspaceAgentAdapter extends LocalAgentAdapter {
   slashInputs = new WeakMap()
   terminalLeases = new TerminalLeases()
@@ -404,7 +426,7 @@ export class WorkspaceAgentAdapter extends LocalAgentAdapter {
     const bridge = new LoopbackMcp(() => {
       const tools = live.tools()
       catalog.listed(live.sessionId, this.deps.exposedRoute ?? live.route, tools)
-      return tools
+      return live.route === 'local-antigravity' ? tools.map(antigravityTool) : tools
     }, ({ name, arguments: args, callId }) => {
       const tool = live.tools().find(entry => entry.name === name)
       // A turn the CLI runs by itself may call before the Session turn that shows it

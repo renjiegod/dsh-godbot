@@ -72,6 +72,38 @@ test('the managed runtime loads one durable workspace in the owning Godbot profi
   assert.deepEqual((await rt.channelCall('local-agent-usage', {}, undefined, { profileOwner: true })).value, { providers: [] })
 })
 
+test('Antigravity can see a compact message_bot with the original parameters and admission checks', async t => {
+  const { home, owner, stateDir } = await profile(t)
+  mountTeamRuntime(owner, stateDir, { updateCheck: false, github: false, diagnosticsFile: false, home: join(home, 'bot') })
+  await owner.started
+  const rt = await getTeamRuntime(owner)
+  const tools = rt.teamTools.filter(tool => ['message_bot', 'list_bots'].includes(tool.name))
+  assert.equal(tools.length, 2)
+  const adapter = new WorkspaceAgentAdapter({ rt })
+  const open = async route => {
+    const live = { sessionId: route, route, state: 'running' }
+    const bridge = await adapter.ensureMcp(live, () => tools)
+    t.after(() => bridge.close())
+    return { live, bridge }
+  }
+  const declarations = bridge => JSON.parse(JSON.stringify(bridge.answer({ id: 1, method: 'tools/list' }))).result.tools
+  const codex = declarations((await open('local-codex-cli')).bridge)
+  const antigravity = await open('local-antigravity')
+  const advertised = declarations(antigravity.bridge)
+  assert.deepEqual(advertised.map(tool => tool.name), codex.map(tool => tool.name))
+  const original = codex.find(tool => tool.name === 'message_bot')
+  const compact = advertised.find(tool => tool.name === 'message_bot')
+  assert.ok(Buffer.byteLength(JSON.stringify(compact)) <= 1_024, 'fits the Antigravity eager tool catalog')
+  const shape = tool => JSON.stringify(tool.inputSchema, (key, value) => key === 'description' ? undefined : value)
+  assert.equal(shape(compact), shape(original))
+  assert.equal(original.description, tools.find(tool => tool.name === 'message_bot').description)
+  assert.deepEqual(advertised.find(tool => tool.name === 'list_bots'), codex.find(tool => tool.name === 'list_bots'))
+
+  await adapter.ensureMcp(antigravity.live, () => tools.filter(tool => tool.name !== 'message_bot'))
+  assert.deepEqual(declarations(antigravity.bridge).map(tool => tool.name), ['list_bots'])
+  assert.ok((await antigravity.bridge.onCall({ name: 'message_bot', callId: 'unadmitted' })).isError)
+})
+
 // A Bot whose turn ended while its CLI still runs a background task works: every Running
 // mark reads partsRunning, and work.turns in the same answer says no turn runs there.
 test('a part with background work and no turn reads as running, with no turn of its own', async t => {
