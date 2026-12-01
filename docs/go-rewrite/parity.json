@@ -143,6 +143,27 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 still runs the G2 parts; --suite g3, or a single --case, runs the frozen files of E1, AGENT-MODEL-OPTIONS, LOCAL-SIGNIN, BOT-RESTART-RESUME, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP, Bots on the fake local agent CLIs; L-CLAUDE and L-CODEX can run there by --case and stay out of the suite.",
       "dataFormat": "None; no stored data or golden traces change.",
       "goTask": "Gate G3 (P3 host wiring): CLI Bots as turn executors on the writable Go host; AGENT-MODEL-OPTIONS, LOCAL-SIGNIN and BOT-RESTART-RESUME pass unchanged, and the cases that need P4 (MCP connectors, message_bot) report the line they stop at."
+    },
+    {
+      "delta": "5e6cd9109894b26f7ac726e1bfbc5aa0dcc3f7e6fce387e43e26bb66ff6d7bcf",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner accepts --suite p4-4 and the P4.4 case ids on --host go (test/e2e/go-p4-4.mjs). The Go Web shell's composer renders the shared ComposerPlus, so the conversation schedules chip and the + menu's Scheduled task item are where the frozen CONVERSATION-SCHEDULES case looks for them ([data-composer-card] .gb-auto-chat-chip, .bt-plus).",
+      "behavior": "JS runs are unchanged. On --host go, --suite p4-4 runs CONVERSATION-SCHEDULES, E14, E6, E5 and E4 from their frozen files and reports where each stops. In the Go Web shell a Bot or group conversation shows its schedules chip and the team's + menu (files, a goal, a scheduled task) beside the attach button.",
+      "dataFormat": "None in the JS host. The Go host keeps conversation schedules in the dsh schedule unit (dsh_storages schedule, dsh v2 format) and routines, grants, webhooks and GitHub sources in the records collections the JS host used.",
+      "goTask": "P4.4 scheduling and automation: one scheduler (internal/schedule) for conversation schedules, routines and GitHub polls with latest-only catch-up; the automation API, its grants and HMAC webhooks; the schedule endpoints, the Automation page's dispatch actions and the automation tool on the writable host."
+    },
+    {
+      "delta": "44d6683eaefb7039e97c1bf11fc0416e2530bee93fae1b467202ef71d36b01c1",
+      "contract": "No frozen case, endpoint or golden changes. test/e2e/go-p4-4.mjs registers E6, E5 and E4 for --host go.",
+      "behavior": "JS runs are unchanged. On --host go the automation cases run their frozen files and report their first stop.",
+      "dataFormat": "None.",
+      "goTask": "P4.4: the task board view the CI credentials sit on (team-workspace.management), the e2e receipt commit gate and the writable host's automation listener."
+    },
+    {
+      "delta": "33e5bbf76b3dd83396df7dc873cc680a19f0abf767ef7a2f9d5a3792a0155a22",
+      "contract": "No frozen case, endpoint or golden changes. The Go host driver copies this checkout's bin/godbot.mjs to where the JS package installed the CLI (host.home/profiles/web/node_modules/dsh-godbot/bin), the path automation-client.mjs runs; the P4.4 registry records each case's stop.",
+      "behavior": "JS runs are unchanged. On --host go the automation cases call the Go host's automation API through the frozen JS CLI until godbot run (P4.5) replaces it.",
+      "dataFormat": "None.",
+      "goTask": "P4.4: run E5, E6 and E4 against the Go host's automation API with the CLI they call; P4.5 moves the cases to godbot run."
     }
   ]
 }
