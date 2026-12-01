@@ -19,8 +19,9 @@ type object map[string]any
 // Repository reads the Go migration's relational store. It opens no source
 // profile, and the app supplies SQLite connections opened read-only.
 type Repository struct {
-	store *store.Home
-	home  *os.Root
+	store   *store.Home
+	home    *os.Root
+	onError func(error) // a store read that failed, for diagnostics
 }
 
 func NewRepository(database *store.Home, home *os.Root) *Repository {
@@ -56,6 +57,7 @@ func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply
 	if r.store.History != nil {
 		history, err := r.store.History.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
+			r.failed(ctx, err)
 			return unreadable()
 		}
 		defer history.Rollback()
@@ -71,9 +73,17 @@ func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply
 		return v.err
 	})
 	if err != nil {
+		r.failed(ctx, err)
 		return unreadable()
 	}
 	return result
+}
+
+// failed notes a store failure, unless the request itself went away.
+func (r *Repository) failed(ctx context.Context, err error) {
+	if r.onError != nil && ctx.Err() == nil {
+		r.onError(err)
+	}
 }
 
 func unreadable() Reply { return Failure("bot/internal", "Could not read the Godbot data store.") }

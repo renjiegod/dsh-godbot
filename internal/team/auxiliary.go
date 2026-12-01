@@ -27,16 +27,8 @@ func (s *Service) auxiliary(v *readView, caller Caller, endpoint string, body ob
 		return s.unlock(v, str(body["passphrase"]))
 	case "update-check", "update-settings", "update-install", "dsh-update-install":
 		return s.update(v, caller, endpoint, body)
-	case "diagnostics":
-		ws := v.workspace()
-		facts := object{"version": s.config.Version, "buildId": s.config.BuildID, "platform": runtime.GOOS,
-			"arch": runtime.GOARCH, "readOnly": true, "bots": len(ws.all("bots")), "rooms": len(ws.all("rooms"))}
-		return Success(object{"entries": []any{}, "facts": facts, "issuesUrl": "https://github.com/renjiegod/godbot/issues",
-			"markdown": "# Godbot diagnostics\n\nRead-only workspace\n", "total": 0})
-	case "diagnostics-log":
-		return Success("")
-	case "diagnostics-clear":
-		return Success(true)
+	case "diagnostics", "diagnostics-log", "diagnostics-clear":
+		return s.diagnostics(v, endpoint, body)
 	case "approval-answer":
 		return Failure("bot/stale", "This approval is no longer open")
 	case "computer-system-status":
@@ -47,6 +39,26 @@ func (s *Service) auxiliary(v *readView, caller Caller, endpoint string, body ob
 		return s.browser(v, endpoint, body)
 	default:
 		panic("unregistered auxiliary endpoint")
+	}
+}
+
+// diagnostics answers the three diagnostics reads from this host's own entries.
+func (s *Service) diagnostics(v *readView, endpoint string, body object) Reply {
+	d := s.config.Diagnostics
+	// Saved values are redacted as the frozen host does; an encrypted store keeps
+	// them out of this process, so only a plaintext one contributes.
+	d.SetRedactor(secretRedactor(plaintextSecretValues(v.secretsDocument())))
+	switch endpoint {
+	case "diagnostics":
+		team, models := diagnosticTeam(v.workspace())
+		facts := DiagnosticFacts{BotVersion: s.config.Version, OS: s.config.OS, Team: team, Models: models,
+			ReadOnly: "yes, this Godbot workspace is open read-only"}
+		return Success(d.Report(facts, body, s.config.IssuesURL))
+	case "diagnostics-log":
+		return Success(d.LogText())
+	default:
+		d.Clear()
+		return Success(true)
 	}
 }
 

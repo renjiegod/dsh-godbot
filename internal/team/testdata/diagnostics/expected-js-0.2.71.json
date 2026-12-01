@@ -1,0 +1,2362 @@
+{
+ "source": "frozen JS 0.2.71 core/diagnostics.js",
+ "results": [
+  {
+   "op": "report",
+   "entries": [
+    {
+     "time": 1764590400007,
+     "level": "error",
+     "source": "host",
+     "text": "jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]"
+    },
+    {
+     "time": 1764590400006,
+     "level": "warn",
+     "source": "host",
+     "text": "The Bot team in ~/.godbot is open read-only"
+    },
+    {
+     "time": 1764590400005,
+     "level": "warn",
+     "source": "host",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+     "time": 1764590400004,
+     "level": "error",
+     "source": "host",
+     "text": "crash with | pipes and <tags> Error: boom",
+     "code": "E|PIPE",
+     "stack": "at frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)"
+    },
+    {
+     "time": 1764590400003,
+     "level": "error",
+     "source": "turn",
+     "text": "secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden]",
+     "sessionId": "session-00000000-0000-4000-8000-000000000002",
+     "turn": 7,
+     "toolName": "bash",
+     "exitCode": 2,
+     "timedOut": true,
+     "pendingTools": [
+      "t1",
+      "t2"
+     ]
+    },
+    {
+     "time": 1764590400002,
+     "level": "warn",
+     "source": "host",
+     "text": "login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]"
+    },
+    {
+     "time": 1764590400001,
+     "level": "error",
+     "source": "api",
+     "text": "provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work",
+     "code": "E_PROVIDER",
+     "status": 401,
+     "bot": "Coder",
+     "where": "provider",
+     "route": "model-go",
+     "elapsedMs": 1234
+    },
+    {
+     "time": 1764590399960,
+     "level": "error",
+     "source": "turn",
+     "text": "earlier turn failure",
+     "code": "E_TURN",
+     "status": 502,
+     "bot": "Coder",
+     "where": "turn",
+     "sessionId": "session-00000000-0000-4000-8000-000000000001",
+     "turn": 3,
+     "stack": "at a (x.js:1)\nat b (y.js:2)"
+    },
+    {
+     "time": 1764590300204,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 204 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300203,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 203 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300202,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 202 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300201,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 201 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300200,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 200 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300199,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 199 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300198,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 198 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300197,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 197 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300196,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 196 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300195,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 195 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300194,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 194 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300193,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 193 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300192,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 192 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300191,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 191 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300190,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 190 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300189,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 189 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300188,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 188 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300187,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 187 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300186,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 186 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300185,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 185 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300184,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 184 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300183,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 183 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300182,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 182 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300181,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 181 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300180,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 180 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300179,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 179 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300178,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 178 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300177,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 177 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300176,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 176 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300175,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 175 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300174,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 174 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300173,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 173 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300172,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 172 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300171,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 171 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300170,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 170 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300169,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 169 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300168,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 168 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300167,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 167 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300166,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 166 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300165,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 165 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300164,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 164 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300163,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 163 in ~/.godbot/logs"
+    }
+   ],
+   "total": 200,
+   "markdown": "| | |\n|---|---|\n| Godbot | 0.2.71 |\n| DSH | 0.2.2-rc.5 |\n| Surface | web |\n| OS | darwin 27.2.0 arm64 |\n| Node | v24.14.0 |\n| Browser | Mozilla/5.0 (fixture) yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy |\n| Language | zh-CN |\n| Team | 0 Bots, 0 Main, 0 group chats |\n\nRecent host diagnostics (20 of 200, oldest first):\n```\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]\n```\n\n<details><summary>Stack: earlier turn failure</summary>\n\n```\nat a (x.js:1)\nat b (y.js:2)\n```\n</details>\n\n<details><summary>Stack: crash with | pipes and &lt;tags> Error: boom</summary>\n\n```\nat frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)\n```\n</details>\n\nRecent browser errors (2):\n```\n2025-12-01T12:00:00.008Z WARN browser [E_UI] browser said sk-[hidden]\n2025-12-01T12:00:00.009Z ERROR browser zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n```",
+   "issuesUrl": null,
+   "fixedFactsMarkdown": "| | |\n|---|---|\n| Godbot | 9.9.9 |\n| DSH | 0.0.0-fixture |\n| OS | darwin 25.0.0 arm64 |\n| Node | v0.0.0 |\n| Team | 3 Bots, 1 Main, 1 group chat |\n| Models | fixture/a, fixture\\|b |\n| Read-only | yes, fixture |\n\nRecent host diagnostics (20 of 200, oldest first):\n```\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]\n```\n\n<details><summary>Stack: earlier turn failure</summary>\n\n```\nat a (x.js:1)\nat b (y.js:2)\n```\n</details>\n\n<details><summary>Stack: crash with | pipes and &lt;tags> Error: boom</summary>\n\n```\nat frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)\n```\n</details>"
+  },
+  {
+   "op": "report",
+   "entries": [
+    {
+     "time": 1764590400007,
+     "level": "error",
+     "source": "host",
+     "text": "jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]"
+    },
+    {
+     "time": 1764590400006,
+     "level": "warn",
+     "source": "host",
+     "text": "The Bot team in ~/.godbot is open read-only"
+    },
+    {
+     "time": 1764590400005,
+     "level": "warn",
+     "source": "host",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+     "time": 1764590400004,
+     "level": "error",
+     "source": "host",
+     "text": "crash with | pipes and <tags> Error: boom",
+     "code": "E|PIPE",
+     "stack": "at frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)"
+    },
+    {
+     "time": 1764590400003,
+     "level": "error",
+     "source": "turn",
+     "text": "secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden]",
+     "sessionId": "session-00000000-0000-4000-8000-000000000002",
+     "turn": 7,
+     "toolName": "bash",
+     "exitCode": 2,
+     "timedOut": true,
+     "pendingTools": [
+      "t1",
+      "t2"
+     ]
+    },
+    {
+     "time": 1764590400002,
+     "level": "warn",
+     "source": "host",
+     "text": "login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]"
+    },
+    {
+     "time": 1764590400001,
+     "level": "error",
+     "source": "api",
+     "text": "provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work",
+     "code": "E_PROVIDER",
+     "status": 401,
+     "bot": "Coder",
+     "where": "provider",
+     "route": "model-go",
+     "elapsedMs": 1234
+    },
+    {
+     "time": 1764590399960,
+     "level": "error",
+     "source": "turn",
+     "text": "earlier turn failure",
+     "code": "E_TURN",
+     "status": 502,
+     "bot": "Coder",
+     "where": "turn",
+     "sessionId": "session-00000000-0000-4000-8000-000000000001",
+     "turn": 3,
+     "stack": "at a (x.js:1)\nat b (y.js:2)"
+    },
+    {
+     "time": 1764590300204,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 204 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300203,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 203 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300202,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 202 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300201,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 201 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300200,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 200 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300199,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 199 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300198,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 198 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300197,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 197 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300196,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 196 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300195,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 195 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300194,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 194 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300193,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 193 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300192,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 192 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300191,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 191 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300190,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 190 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300189,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 189 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300188,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 188 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300187,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 187 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300186,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 186 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300185,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 185 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300184,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 184 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300183,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 183 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300182,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 182 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300181,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 181 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300180,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 180 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300179,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 179 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300178,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 178 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300177,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 177 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300176,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 176 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300175,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 175 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300174,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 174 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300173,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 173 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300172,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 172 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300171,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 171 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300170,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 170 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300169,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 169 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300168,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 168 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300167,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 167 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300166,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 166 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300165,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 165 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300164,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 164 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300163,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 163 in ~/.godbot/logs"
+    }
+   ],
+   "total": 200,
+   "markdown": "| | |\n|---|---|\n| Godbot | 0.2.71 |\n| DSH | 0.2.2-rc.5 |\n| OS | darwin 27.2.0 arm64 |\n| Node | v24.14.0 |\n| Team | 0 Bots, 0 Main, 0 group chats |\n\nRecent host diagnostics (20 of 200, oldest first):\n```\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]\n```\n\n<details><summary>Stack: earlier turn failure</summary>\n\n```\nat a (x.js:1)\nat b (y.js:2)\n```\n</details>\n\n<details><summary>Stack: crash with | pipes and &lt;tags> Error: boom</summary>\n\n```\nat frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)\n```\n</details>",
+   "issuesUrl": null,
+   "fixedFactsMarkdown": "| | |\n|---|---|\n| Godbot | 9.9.9 |\n| DSH | 0.0.0-fixture |\n| OS | darwin 25.0.0 arm64 |\n| Node | v0.0.0 |\n| Team | 3 Bots, 1 Main, 1 group chat |\n| Models | fixture/a, fixture\\|b |\n| Read-only | yes, fixture |\n\nRecent host diagnostics (20 of 200, oldest first):\n```\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]\n```\n\n<details><summary>Stack: earlier turn failure</summary>\n\n```\nat a (x.js:1)\nat b (y.js:2)\n```\n</details>\n\n<details><summary>Stack: crash with | pipes and &lt;tags> Error: boom</summary>\n\n```\nat frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)\n```\n</details>"
+  },
+  {
+   "op": "log",
+   "text": "2025-12-01T11:58:20.013Z WARN host earlier warning 13 in ~/.godbot/logs\n2025-12-01T11:58:20.014Z WARN host earlier warning 14 in ~/.godbot/logs\n2025-12-01T11:58:20.015Z WARN host earlier warning 15 in ~/.godbot/logs\n2025-12-01T11:58:20.016Z WARN host earlier warning 16 in ~/.godbot/logs\n2025-12-01T11:58:20.017Z WARN host earlier warning 17 in ~/.godbot/logs\n2025-12-01T11:58:20.018Z WARN host earlier warning 18 in ~/.godbot/logs\n2025-12-01T11:58:20.019Z WARN host earlier warning 19 in ~/.godbot/logs\n2025-12-01T11:58:20.020Z WARN host earlier warning 20 in ~/.godbot/logs\n2025-12-01T11:58:20.021Z WARN host earlier warning 21 in ~/.godbot/logs\n2025-12-01T11:58:20.022Z WARN host earlier warning 22 in ~/.godbot/logs\n2025-12-01T11:58:20.023Z WARN host earlier warning 23 in ~/.godbot/logs\n2025-12-01T11:58:20.024Z WARN host earlier warning 24 in ~/.godbot/logs\n2025-12-01T11:58:20.025Z WARN host earlier warning 25 in ~/.godbot/logs\n2025-12-01T11:58:20.026Z WARN host earlier warning 26 in ~/.godbot/logs\n2025-12-01T11:58:20.027Z WARN host earlier warning 27 in ~/.godbot/logs\n2025-12-01T11:58:20.028Z WARN host earlier warning 28 in ~/.godbot/logs\n2025-12-01T11:58:20.029Z WARN host earlier warning 29 in ~/.godbot/logs\n2025-12-01T11:58:20.030Z WARN host earlier warning 30 in ~/.godbot/logs\n2025-12-01T11:58:20.031Z WARN host earlier warning 31 in ~/.godbot/logs\n2025-12-01T11:58:20.032Z WARN host earlier warning 32 in ~/.godbot/logs\n2025-12-01T11:58:20.033Z WARN host earlier warning 33 in ~/.godbot/logs\n2025-12-01T11:58:20.034Z WARN host earlier warning 34 in ~/.godbot/logs\n2025-12-01T11:58:20.035Z WARN host earlier warning 35 in ~/.godbot/logs\n2025-12-01T11:58:20.036Z WARN host earlier warning 36 in ~/.godbot/logs\n2025-12-01T11:58:20.037Z WARN host earlier warning 37 in ~/.godbot/logs\n2025-12-01T11:58:20.038Z WARN host earlier warning 38 in ~/.godbot/logs\n2025-12-01T11:58:20.039Z WARN host earlier warning 39 in ~/.godbot/logs\n2025-12-01T11:58:20.040Z WARN host earlier warning 40 in ~/.godbot/logs\n2025-12-01T11:58:20.041Z WARN host earlier warning 41 in ~/.godbot/logs\n2025-12-01T11:58:20.042Z WARN host earlier warning 42 in ~/.godbot/logs\n2025-12-01T11:58:20.043Z WARN host earlier warning 43 in ~/.godbot/logs\n2025-12-01T11:58:20.044Z WARN host earlier warning 44 in ~/.godbot/logs\n2025-12-01T11:58:20.045Z WARN host earlier warning 45 in ~/.godbot/logs\n2025-12-01T11:58:20.046Z WARN host earlier warning 46 in ~/.godbot/logs\n2025-12-01T11:58:20.047Z WARN host earlier warning 47 in ~/.godbot/logs\n2025-12-01T11:58:20.048Z WARN host earlier warning 48 in ~/.godbot/logs\n2025-12-01T11:58:20.049Z WARN host earlier warning 49 in ~/.godbot/logs\n2025-12-01T11:58:20.050Z WARN host earlier warning 50 in ~/.godbot/logs\n2025-12-01T11:58:20.051Z WARN host earlier warning 51 in ~/.godbot/logs\n2025-12-01T11:58:20.052Z WARN host earlier warning 52 in ~/.godbot/logs\n2025-12-01T11:58:20.053Z WARN host earlier warning 53 in ~/.godbot/logs\n2025-12-01T11:58:20.054Z WARN host earlier warning 54 in ~/.godbot/logs\n2025-12-01T11:58:20.055Z WARN host earlier warning 55 in ~/.godbot/logs\n2025-12-01T11:58:20.056Z WARN host earlier warning 56 in ~/.godbot/logs\n2025-12-01T11:58:20.057Z WARN host earlier warning 57 in ~/.godbot/logs\n2025-12-01T11:58:20.058Z WARN host earlier warning 58 in ~/.godbot/logs\n2025-12-01T11:58:20.059Z WARN host earlier warning 59 in ~/.godbot/logs\n2025-12-01T11:58:20.060Z WARN host earlier warning 60 in ~/.godbot/logs\n2025-12-01T11:58:20.061Z WARN host earlier warning 61 in ~/.godbot/logs\n2025-12-01T11:58:20.062Z WARN host earlier warning 62 in ~/.godbot/logs\n2025-12-01T11:58:20.063Z WARN host earlier warning 63 in ~/.godbot/logs\n2025-12-01T11:58:20.064Z WARN host earlier warning 64 in ~/.godbot/logs\n2025-12-01T11:58:20.065Z WARN host earlier warning 65 in ~/.godbot/logs\n2025-12-01T11:58:20.066Z WARN host earlier warning 66 in ~/.godbot/logs\n2025-12-01T11:58:20.067Z WARN host earlier warning 67 in ~/.godbot/logs\n2025-12-01T11:58:20.068Z WARN host earlier warning 68 in ~/.godbot/logs\n2025-12-01T11:58:20.069Z WARN host earlier warning 69 in ~/.godbot/logs\n2025-12-01T11:58:20.070Z WARN host earlier warning 70 in ~/.godbot/logs\n2025-12-01T11:58:20.071Z WARN host earlier warning 71 in ~/.godbot/logs\n2025-12-01T11:58:20.072Z WARN host earlier warning 72 in ~/.godbot/logs\n2025-12-01T11:58:20.073Z WARN host earlier warning 73 in ~/.godbot/logs\n2025-12-01T11:58:20.074Z WARN host earlier warning 74 in ~/.godbot/logs\n2025-12-01T11:58:20.075Z WARN host earlier warning 75 in ~/.godbot/logs\n2025-12-01T11:58:20.076Z WARN host earlier warning 76 in ~/.godbot/logs\n2025-12-01T11:58:20.077Z WARN host earlier warning 77 in ~/.godbot/logs\n2025-12-01T11:58:20.078Z WARN host earlier warning 78 in ~/.godbot/logs\n2025-12-01T11:58:20.079Z WARN host earlier warning 79 in ~/.godbot/logs\n2025-12-01T11:58:20.080Z WARN host earlier warning 80 in ~/.godbot/logs\n2025-12-01T11:58:20.081Z WARN host earlier warning 81 in ~/.godbot/logs\n2025-12-01T11:58:20.082Z WARN host earlier warning 82 in ~/.godbot/logs\n2025-12-01T11:58:20.083Z WARN host earlier warning 83 in ~/.godbot/logs\n2025-12-01T11:58:20.084Z WARN host earlier warning 84 in ~/.godbot/logs\n2025-12-01T11:58:20.085Z WARN host earlier warning 85 in ~/.godbot/logs\n2025-12-01T11:58:20.086Z WARN host earlier warning 86 in ~/.godbot/logs\n2025-12-01T11:58:20.087Z WARN host earlier warning 87 in ~/.godbot/logs\n2025-12-01T11:58:20.088Z WARN host earlier warning 88 in ~/.godbot/logs\n2025-12-01T11:58:20.089Z WARN host earlier warning 89 in ~/.godbot/logs\n2025-12-01T11:58:20.090Z WARN host earlier warning 90 in ~/.godbot/logs\n2025-12-01T11:58:20.091Z WARN host earlier warning 91 in ~/.godbot/logs\n2025-12-01T11:58:20.092Z WARN host earlier warning 92 in ~/.godbot/logs\n2025-12-01T11:58:20.093Z WARN host earlier warning 93 in ~/.godbot/logs\n2025-12-01T11:58:20.094Z WARN host earlier warning 94 in ~/.godbot/logs\n2025-12-01T11:58:20.095Z WARN host earlier warning 95 in ~/.godbot/logs\n2025-12-01T11:58:20.096Z WARN host earlier warning 96 in ~/.godbot/logs\n2025-12-01T11:58:20.097Z WARN host earlier warning 97 in ~/.godbot/logs\n2025-12-01T11:58:20.098Z WARN host earlier warning 98 in ~/.godbot/logs\n2025-12-01T11:58:20.099Z WARN host earlier warning 99 in ~/.godbot/logs\n2025-12-01T11:58:20.100Z WARN host earlier warning 100 in ~/.godbot/logs\n2025-12-01T11:58:20.101Z WARN host earlier warning 101 in ~/.godbot/logs\n2025-12-01T11:58:20.102Z WARN host earlier warning 102 in ~/.godbot/logs\n2025-12-01T11:58:20.103Z WARN host earlier warning 103 in ~/.godbot/logs\n2025-12-01T11:58:20.104Z WARN host earlier warning 104 in ~/.godbot/logs\n2025-12-01T11:58:20.105Z WARN host earlier warning 105 in ~/.godbot/logs\n2025-12-01T11:58:20.106Z WARN host earlier warning 106 in ~/.godbot/logs\n2025-12-01T11:58:20.107Z WARN host earlier warning 107 in ~/.godbot/logs\n2025-12-01T11:58:20.108Z WARN host earlier warning 108 in ~/.godbot/logs\n2025-12-01T11:58:20.109Z WARN host earlier warning 109 in ~/.godbot/logs\n2025-12-01T11:58:20.110Z WARN host earlier warning 110 in ~/.godbot/logs\n2025-12-01T11:58:20.111Z WARN host earlier warning 111 in ~/.godbot/logs\n2025-12-01T11:58:20.112Z WARN host earlier warning 112 in ~/.godbot/logs\n2025-12-01T11:58:20.113Z WARN host earlier warning 113 in ~/.godbot/logs\n2025-12-01T11:58:20.114Z WARN host earlier warning 114 in ~/.godbot/logs\n2025-12-01T11:58:20.115Z WARN host earlier warning 115 in ~/.godbot/logs\n2025-12-01T11:58:20.116Z WARN host earlier warning 116 in ~/.godbot/logs\n2025-12-01T11:58:20.117Z WARN host earlier warning 117 in ~/.godbot/logs\n2025-12-01T11:58:20.118Z WARN host earlier warning 118 in ~/.godbot/logs\n2025-12-01T11:58:20.119Z WARN host earlier warning 119 in ~/.godbot/logs\n2025-12-01T11:58:20.120Z WARN host earlier warning 120 in ~/.godbot/logs\n2025-12-01T11:58:20.121Z WARN host earlier warning 121 in ~/.godbot/logs\n2025-12-01T11:58:20.122Z WARN host earlier warning 122 in ~/.godbot/logs\n2025-12-01T11:58:20.123Z WARN host earlier warning 123 in ~/.godbot/logs\n2025-12-01T11:58:20.124Z WARN host earlier warning 124 in ~/.godbot/logs\n2025-12-01T11:58:20.125Z WARN host earlier warning 125 in ~/.godbot/logs\n2025-12-01T11:58:20.126Z WARN host earlier warning 126 in ~/.godbot/logs\n2025-12-01T11:58:20.127Z WARN host earlier warning 127 in ~/.godbot/logs\n2025-12-01T11:58:20.128Z WARN host earlier warning 128 in ~/.godbot/logs\n2025-12-01T11:58:20.129Z WARN host earlier warning 129 in ~/.godbot/logs\n2025-12-01T11:58:20.130Z WARN host earlier warning 130 in ~/.godbot/logs\n2025-12-01T11:58:20.131Z WARN host earlier warning 131 in ~/.godbot/logs\n2025-12-01T11:58:20.132Z WARN host earlier warning 132 in ~/.godbot/logs\n2025-12-01T11:58:20.133Z WARN host earlier warning 133 in ~/.godbot/logs\n2025-12-01T11:58:20.134Z WARN host earlier warning 134 in ~/.godbot/logs\n2025-12-01T11:58:20.135Z WARN host earlier warning 135 in ~/.godbot/logs\n2025-12-01T11:58:20.136Z WARN host earlier warning 136 in ~/.godbot/logs\n2025-12-01T11:58:20.137Z WARN host earlier warning 137 in ~/.godbot/logs\n2025-12-01T11:58:20.138Z WARN host earlier warning 138 in ~/.godbot/logs\n2025-12-01T11:58:20.139Z WARN host earlier warning 139 in ~/.godbot/logs\n2025-12-01T11:58:20.140Z WARN host earlier warning 140 in ~/.godbot/logs\n2025-12-01T11:58:20.141Z WARN host earlier warning 141 in ~/.godbot/logs\n2025-12-01T11:58:20.142Z WARN host earlier warning 142 in ~/.godbot/logs\n2025-12-01T11:58:20.143Z WARN host earlier warning 143 in ~/.godbot/logs\n2025-12-01T11:58:20.144Z WARN host earlier warning 144 in ~/.godbot/logs\n2025-12-01T11:58:20.145Z WARN host earlier warning 145 in ~/.godbot/logs\n2025-12-01T11:58:20.146Z WARN host earlier warning 146 in ~/.godbot/logs\n2025-12-01T11:58:20.147Z WARN host earlier warning 147 in ~/.godbot/logs\n2025-12-01T11:58:20.148Z WARN host earlier warning 148 in ~/.godbot/logs\n2025-12-01T11:58:20.149Z WARN host earlier warning 149 in ~/.godbot/logs\n2025-12-01T11:58:20.150Z WARN host earlier warning 150 in ~/.godbot/logs\n2025-12-01T11:58:20.151Z WARN host earlier warning 151 in ~/.godbot/logs\n2025-12-01T11:58:20.152Z WARN host earlier warning 152 in ~/.godbot/logs\n2025-12-01T11:58:20.153Z WARN host earlier warning 153 in ~/.godbot/logs\n2025-12-01T11:58:20.154Z WARN host earlier warning 154 in ~/.godbot/logs\n2025-12-01T11:58:20.155Z WARN host earlier warning 155 in ~/.godbot/logs\n2025-12-01T11:58:20.156Z WARN host earlier warning 156 in ~/.godbot/logs\n2025-12-01T11:58:20.157Z WARN host earlier warning 157 in ~/.godbot/logs\n2025-12-01T11:58:20.158Z WARN host earlier warning 158 in ~/.godbot/logs\n2025-12-01T11:58:20.159Z WARN host earlier warning 159 in ~/.godbot/logs\n2025-12-01T11:58:20.160Z WARN host earlier warning 160 in ~/.godbot/logs\n2025-12-01T11:58:20.161Z WARN host earlier warning 161 in ~/.godbot/logs\n2025-12-01T11:58:20.162Z WARN host earlier warning 162 in ~/.godbot/logs\n2025-12-01T11:58:20.163Z WARN host earlier warning 163 in ~/.godbot/logs\n2025-12-01T11:58:20.164Z WARN host earlier warning 164 in ~/.godbot/logs\n2025-12-01T11:58:20.165Z WARN host earlier warning 165 in ~/.godbot/logs\n2025-12-01T11:58:20.166Z WARN host earlier warning 166 in ~/.godbot/logs\n2025-12-01T11:58:20.167Z WARN host earlier warning 167 in ~/.godbot/logs\n2025-12-01T11:58:20.168Z WARN host earlier warning 168 in ~/.godbot/logs\n2025-12-01T11:58:20.169Z WARN host earlier warning 169 in ~/.godbot/logs\n2025-12-01T11:58:20.170Z WARN host earlier warning 170 in ~/.godbot/logs\n2025-12-01T11:58:20.171Z WARN host earlier warning 171 in ~/.godbot/logs\n2025-12-01T11:58:20.172Z WARN host earlier warning 172 in ~/.godbot/logs\n2025-12-01T11:58:20.173Z WARN host earlier warning 173 in ~/.godbot/logs\n2025-12-01T11:58:20.174Z WARN host earlier warning 174 in ~/.godbot/logs\n2025-12-01T11:58:20.175Z WARN host earlier warning 175 in ~/.godbot/logs\n2025-12-01T11:58:20.176Z WARN host earlier warning 176 in ~/.godbot/logs\n2025-12-01T11:58:20.177Z WARN host earlier warning 177 in ~/.godbot/logs\n2025-12-01T11:58:20.178Z WARN host earlier warning 178 in ~/.godbot/logs\n2025-12-01T11:58:20.179Z WARN host earlier warning 179 in ~/.godbot/logs\n2025-12-01T11:58:20.180Z WARN host earlier warning 180 in ~/.godbot/logs\n2025-12-01T11:58:20.181Z WARN host earlier warning 181 in ~/.godbot/logs\n2025-12-01T11:58:20.182Z WARN host earlier warning 182 in ~/.godbot/logs\n2025-12-01T11:58:20.183Z WARN host earlier warning 183 in ~/.godbot/logs\n2025-12-01T11:58:20.184Z WARN host earlier warning 184 in ~/.godbot/logs\n2025-12-01T11:58:20.185Z WARN host earlier warning 185 in ~/.godbot/logs\n2025-12-01T11:58:20.186Z WARN host earlier warning 186 in ~/.godbot/logs\n2025-12-01T11:58:20.187Z WARN host earlier warning 187 in ~/.godbot/logs\n2025-12-01T11:58:20.188Z WARN host earlier warning 188 in ~/.godbot/logs\n2025-12-01T11:58:20.189Z WARN host earlier warning 189 in ~/.godbot/logs\n2025-12-01T11:58:20.190Z WARN host earlier warning 190 in ~/.godbot/logs\n2025-12-01T11:58:20.191Z WARN host earlier warning 191 in ~/.godbot/logs\n2025-12-01T11:58:20.192Z WARN host earlier warning 192 in ~/.godbot/logs\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n    at a (x.js:1)\n    at b (y.js:2)\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n    at frame0 (~/project/file0.js:0:1)\n    at frame1 (~/project/file1.js:1:1)\n    at frame2 (~/project/file2.js:2:1)\n    at frame3 (~/project/file3.js:3:1)\n    at frame4 (~/project/file4.js:4:1)\n    at frame5 (~/project/file5.js:5:1)\n    at frame6 (~/project/file6.js:6:1)\n    at frame7 (~/project/file7.js:7:1)\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]"
+  },
+  {
+   "op": "file",
+   "lines": [
+    {
+     "time": 1764590300000,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 0 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300001,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 1 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300002,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 2 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300003,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 3 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300004,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 4 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300005,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 5 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300006,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 6 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300007,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 7 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300008,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 8 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300009,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 9 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300010,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 10 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300011,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 11 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300012,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 12 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300013,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 13 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300014,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 14 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300015,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 15 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300016,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 16 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300017,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 17 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300018,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 18 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300019,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 19 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300020,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 20 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300021,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 21 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300022,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 22 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300023,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 23 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300024,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 24 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300025,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 25 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300026,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 26 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300027,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 27 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300028,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 28 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300029,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 29 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300030,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 30 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300031,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 31 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300032,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 32 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300033,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 33 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300034,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 34 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300035,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 35 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300036,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 36 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300037,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 37 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300038,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 38 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300039,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 39 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300040,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 40 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300041,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 41 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300042,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 42 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300043,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 43 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300044,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 44 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300045,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 45 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300046,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 46 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300047,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 47 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300048,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 48 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300049,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 49 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300050,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 50 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300051,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 51 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300052,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 52 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300053,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 53 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300054,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 54 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300055,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 55 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300056,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 56 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300057,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 57 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300058,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 58 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300059,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 59 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300060,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 60 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300061,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 61 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300062,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 62 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300063,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 63 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300064,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 64 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300065,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 65 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300066,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 66 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300067,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 67 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300068,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 68 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300069,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 69 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300070,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 70 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300071,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 71 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300072,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 72 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300073,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 73 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300074,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 74 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300075,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 75 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300076,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 76 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300077,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 77 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300078,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 78 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300079,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 79 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300080,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 80 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300081,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 81 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300082,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 82 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300083,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 83 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300084,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 84 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300085,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 85 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300086,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 86 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300087,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 87 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300088,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 88 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300089,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 89 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300090,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 90 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300091,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 91 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300092,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 92 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300093,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 93 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300094,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 94 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300095,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 95 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300096,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 96 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300097,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 97 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300098,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 98 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300099,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 99 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300100,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 100 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300101,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 101 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300102,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 102 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300103,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 103 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300104,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 104 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300105,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 105 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300106,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 106 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300107,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 107 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300108,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 108 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300109,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 109 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300110,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 110 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300111,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 111 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300112,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 112 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300113,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 113 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300114,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 114 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300115,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 115 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300116,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 116 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300117,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 117 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300118,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 118 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300119,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 119 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300120,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 120 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300121,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 121 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300122,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 122 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300123,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 123 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300124,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 124 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300125,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 125 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300126,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 126 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300127,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 127 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300128,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 128 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300129,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 129 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300130,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 130 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300131,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 131 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300132,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 132 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300133,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 133 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300134,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 134 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300135,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 135 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300136,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 136 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300137,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 137 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300138,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 138 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300139,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 139 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300140,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 140 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300141,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 141 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300142,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 142 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300143,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 143 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300144,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 144 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300145,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 145 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300146,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 146 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300147,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 147 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300148,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 148 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300149,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 149 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300150,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 150 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300151,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 151 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300152,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 152 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300153,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 153 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300154,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 154 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300155,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 155 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300156,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 156 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300157,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 157 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300158,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 158 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300159,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 159 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300160,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 160 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300161,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 161 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300162,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 162 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300163,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 163 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300164,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 164 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300165,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 165 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300166,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 166 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300167,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 167 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300168,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 168 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300169,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 169 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300170,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 170 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300171,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 171 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300172,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 172 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300173,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 173 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300174,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 174 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300175,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 175 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300176,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 176 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300177,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 177 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300178,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 178 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300179,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 179 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300180,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 180 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300181,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 181 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300182,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 182 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300183,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 183 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300184,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 184 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300185,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 185 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300186,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 186 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300187,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 187 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300188,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 188 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300189,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 189 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300190,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 190 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300191,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 191 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300192,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 192 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300193,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 193 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300194,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 194 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300195,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 195 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300196,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 196 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300197,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 197 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300198,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 198 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300199,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 199 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300200,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 200 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300201,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 201 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300202,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 202 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300203,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 203 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "time": 1764590300204,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 204 in /Users/fixture-home/.godbot/logs"
+    },
+    {
+     "unparsed": "{not json"
+    },
+    {
+     "time": "yesterday",
+     "text": "bad time"
+    },
+    {
+     "time": 1764590399950,
+     "text": 7
+    },
+    {
+     "time": 1764590399960,
+     "level": "error",
+     "source": "turn",
+     "text": "earlier turn failure",
+     "code": "E_TURN",
+     "status": 502,
+     "bot": "Coder",
+     "where": "turn",
+     "sessionId": "session-00000000-0000-4000-8000-000000000001",
+     "turn": 3,
+     "stack": "at a (x.js:1)\nat b (y.js:2)"
+    },
+    {
+     "time": 1764590400001,
+     "level": "error",
+     "source": "api",
+     "text": "provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work",
+     "code": "E_PROVIDER",
+     "status": 401,
+     "bot": "Coder",
+     "where": "provider",
+     "route": "model-go",
+     "elapsedMs": 1234
+    },
+    {
+     "time": 1764590400002,
+     "level": "warn",
+     "source": "host",
+     "text": "login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]"
+    },
+    {
+     "time": 1764590400003,
+     "level": "error",
+     "source": "turn",
+     "text": "secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden]",
+     "sessionId": "session-00000000-0000-4000-8000-000000000002",
+     "turn": 7,
+     "toolName": "bash",
+     "exitCode": 2,
+     "timedOut": true,
+     "pendingTools": [
+      "t1",
+      "t2"
+     ]
+    },
+    {
+     "time": 1764590400004,
+     "level": "error",
+     "source": "host",
+     "text": "crash with | pipes and <tags> Error: boom",
+     "code": "E|PIPE",
+     "stack": "at frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)"
+    },
+    {
+     "time": 1764590400005,
+     "level": "warn",
+     "source": "host",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+     "time": 1764590400006,
+     "level": "warn",
+     "source": "host",
+     "text": "The Bot team in ~/.godbot is open read-only"
+    },
+    {
+     "time": 1764590400007,
+     "level": "error",
+     "source": "host",
+     "text": "jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]"
+    }
+   ]
+  },
+  {
+   "op": "report",
+   "entries": [
+    {
+     "time": 1764590400007,
+     "level": "error",
+     "source": "host",
+     "text": "jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]"
+    },
+    {
+     "time": 1764590400006,
+     "level": "warn",
+     "source": "host",
+     "text": "The Bot team in ~/.godbot is open read-only"
+    },
+    {
+     "time": 1764590400005,
+     "level": "warn",
+     "source": "host",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+     "time": 1764590400004,
+     "level": "error",
+     "source": "host",
+     "text": "crash with | pipes and <tags> Error: boom",
+     "code": "E|PIPE",
+     "stack": "at frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)"
+    },
+    {
+     "time": 1764590400003,
+     "level": "error",
+     "source": "turn",
+     "text": "secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden]",
+     "sessionId": "session-00000000-0000-4000-8000-000000000002",
+     "turn": 7,
+     "toolName": "bash",
+     "exitCode": 2,
+     "timedOut": true,
+     "pendingTools": [
+      "t1",
+      "t2"
+     ]
+    },
+    {
+     "time": 1764590400002,
+     "level": "warn",
+     "source": "host",
+     "text": "login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]"
+    },
+    {
+     "time": 1764590400001,
+     "level": "error",
+     "source": "api",
+     "text": "provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work",
+     "code": "E_PROVIDER",
+     "status": 401,
+     "bot": "Coder",
+     "where": "provider",
+     "route": "model-go",
+     "elapsedMs": 1234
+    },
+    {
+     "time": 1764590399960,
+     "level": "error",
+     "source": "turn",
+     "text": "earlier turn failure",
+     "code": "E_TURN",
+     "status": 502,
+     "bot": "Coder",
+     "where": "turn",
+     "sessionId": "session-00000000-0000-4000-8000-000000000001",
+     "turn": 3,
+     "stack": "at a (x.js:1)\nat b (y.js:2)"
+    },
+    {
+     "time": 1764590300204,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 204 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300203,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 203 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300202,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 202 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300201,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 201 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300200,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 200 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300199,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 199 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300198,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 198 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300197,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 197 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300196,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 196 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300195,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 195 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300194,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 194 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300193,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 193 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300192,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 192 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300191,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 191 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300190,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 190 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300189,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 189 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300188,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 188 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300187,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 187 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300186,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 186 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300185,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 185 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300184,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 184 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300183,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 183 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300182,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 182 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300181,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 181 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300180,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 180 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300179,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 179 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300178,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 178 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300177,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 177 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300176,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 176 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300175,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 175 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300174,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 174 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300173,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 173 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300172,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 172 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300171,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 171 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300170,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 170 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300169,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 169 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300168,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 168 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300167,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 167 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300166,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 166 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300165,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 165 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300164,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 164 in ~/.godbot/logs"
+    },
+    {
+     "time": 1764590300163,
+     "level": "warn",
+     "source": "host",
+     "text": "earlier warning 163 in ~/.godbot/logs"
+    }
+   ],
+   "total": 197,
+   "markdown": "| | |\n|---|---|\n| Godbot | 0.2.71 |\n| DSH | 0.2.2-rc.5 |\n| OS | darwin 27.2.0 arm64 |\n| Node | v24.14.0 |\n| Team | 0 Bots, 0 Main, 0 group chats |\n\nRecent host diagnostics (20 of 197, oldest first):\n```\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]\n```\n\n<details><summary>Stack: earlier turn failure</summary>\n\n```\nat a (x.js:1)\nat b (y.js:2)\n```\n</details>\n\n<details><summary>Stack: crash with | pipes and &lt;tags> Error: boom</summary>\n\n```\nat frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)\n```\n</details>",
+   "issuesUrl": null,
+   "fixedFactsMarkdown": "| | |\n|---|---|\n| Godbot | 9.9.9 |\n| DSH | 0.0.0-fixture |\n| OS | darwin 25.0.0 arm64 |\n| Node | v0.0.0 |\n| Team | 3 Bots, 1 Main, 1 group chat |\n| Models | fixture/a, fixture\\|b |\n| Read-only | yes, fixture |\n\nRecent host diagnostics (20 of 197, oldest first):\n```\n2025-12-01T11:58:20.193Z WARN host earlier warning 193 in ~/.godbot/logs\n2025-12-01T11:58:20.194Z WARN host earlier warning 194 in ~/.godbot/logs\n2025-12-01T11:58:20.195Z WARN host earlier warning 195 in ~/.godbot/logs\n2025-12-01T11:58:20.196Z WARN host earlier warning 196 in ~/.godbot/logs\n2025-12-01T11:58:20.197Z WARN host earlier warning 197 in ~/.godbot/logs\n2025-12-01T11:58:20.198Z WARN host earlier warning 198 in ~/.godbot/logs\n2025-12-01T11:58:20.199Z WARN host earlier warning 199 in ~/.godbot/logs\n2025-12-01T11:58:20.200Z WARN host earlier warning 200 in ~/.godbot/logs\n2025-12-01T11:58:20.201Z WARN host earlier warning 201 in ~/.godbot/logs\n2025-12-01T11:58:20.202Z WARN host earlier warning 202 in ~/.godbot/logs\n2025-12-01T11:58:20.203Z WARN host earlier warning 203 in ~/.godbot/logs\n2025-12-01T11:58:20.204Z WARN host earlier warning 204 in ~/.godbot/logs\n2025-12-01T11:59:59.960Z ERROR turn (Coder · turn) [E_TURN 502] earlier turn failure sessionId=\"session-00000000-0000-4000-8000-000000000001\" turn=3\n2025-12-01T12:00:00.001Z ERROR api (Coder · provider) [E_PROVIDER 401] provider failed with key sk-[hidden] and Authorization: [hidden] [hidden] at ~/work route=\"model-go\" elapsedMs=1234\n2025-12-01T12:00:00.002Z WARN host login link http://127.0.0.1:3080/?token=[hidden]&x=1 and [hidden]\n2025-12-01T12:00:00.003Z ERROR turn secret value [secret:[hidden] then [secret:[hidden] alone, inside xk9zqy, quoted [secret:[hidden] and encoded [secret:[hidden] sessionId=\"session-00000000-0000-4000-8000-000000000002\" turn=7 pendingTools=[\"t1\",\"t2\"] toolName=\"bash\" exitCode=2 timedOut=true\n2025-12-01T12:00:00.004Z ERROR host [E|PIPE] crash with | pipes and <tags> Error: boom\n2025-12-01T12:00:00.005Z WARN host xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n2025-12-01T12:00:00.006Z WARN host The Bot team in ~/.godbot is open read-only\n2025-12-01T12:00:00.007Z ERROR host jwt [hidden] [hidden] [hidden] [hidden] [hidden] {\"api_key\": \"[hidden]\"} password=[hidden]\n```\n\n<details><summary>Stack: earlier turn failure</summary>\n\n```\nat a (x.js:1)\nat b (y.js:2)\n```\n</details>\n\n<details><summary>Stack: crash with | pipes and &lt;tags> Error: boom</summary>\n\n```\nat frame0 (~/project/file0.js:0:1)\nat frame1 (~/project/file1.js:1:1)\nat frame2 (~/project/file2.js:2:1)\nat frame3 (~/project/file3.js:3:1)\nat frame4 (~/project/file4.js:4:1)\nat frame5 (~/project/file5.js:5:1)\nat frame6 (~/project/file6.js:6:1)\nat frame7 (~/project/file7.js:7:1)\n```\n</details>"
+  },
+  {
+   "op": "clear",
+   "value": true
+  },
+  {
+   "op": "report",
+   "entries": [],
+   "total": 0,
+   "markdown": "| | |\n|---|---|\n| Godbot | 0.2.71 |\n| DSH | 0.2.2-rc.5 |\n| OS | darwin 27.2.0 arm64 |\n| Node | v24.14.0 |\n| Team | 0 Bots, 0 Main, 0 group chats |\n\nNo host diagnostics recorded.",
+   "issuesUrl": null,
+   "fixedFactsMarkdown": "| | |\n|---|---|\n| Godbot | 9.9.9 |\n| DSH | 0.0.0-fixture |\n| OS | darwin 25.0.0 arm64 |\n| Node | v0.0.0 |\n| Team | 3 Bots, 1 Main, 1 group chat |\n| Models | fixture/a, fixture\\|b |\n| Read-only | yes, fixture |\n\nNo host diagnostics recorded."
+  },
+  {
+   "op": "log",
+   "text": ""
+  },
+  {
+   "op": "file",
+   "lines": []
+  },
+  {
+   "op": "log",
+   "text": "2025-12-01T12:00:00.030Z WARN host [E_AFTER] after clear"
+  },
+  {
+   "op": "file",
+   "lines": [
+    {
+     "time": 1764590400030,
+     "level": "warn",
+     "source": "host",
+     "text": "after clear",
+     "code": "E_AFTER"
+    }
+   ]
+  }
+ ]
+}
