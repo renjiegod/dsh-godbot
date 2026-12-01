@@ -33,7 +33,8 @@ type SessionHeader struct {
 	Cwd        string
 	EventCount int
 	LastSeq    *int64
-	Referenced bool
+	Reason     string // ref, archivedCLI or descendant
+	Archived   bool   // in dsh's archived list
 	Header     json.RawMessage
 }
 
@@ -246,9 +247,9 @@ func (r *ReadTx) Session(id string) (SessionHeader, error) {
 	var parent sql.NullString
 	var last sql.NullInt64
 	var raw string
-	var referenced int
-	err := r.tx.QueryRow(`SELECT id, parent_id, created_at, cwd, event_count, last_seq, referenced, header
-		FROM sessions WHERE id = ?`, id).Scan(&header.ID, &parent, &header.CreatedAt, &header.Cwd, &header.EventCount, &last, &referenced, &raw)
+	var archived int
+	err := r.tx.QueryRow(`SELECT id, parent_id, created_at, cwd, event_count, last_seq, reason, archived, header
+		FROM sessions WHERE id = ?`, id).Scan(&header.ID, &parent, &header.CreatedAt, &header.Cwd, &header.EventCount, &last, &header.Reason, &archived, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return header, ErrNotFound
 	}
@@ -259,7 +260,7 @@ func (r *ReadTx) Session(id string) (SessionHeader, error) {
 	if last.Valid {
 		header.LastSeq = &last.Int64
 	}
-	header.Referenced = referenced == 1
+	header.Archived = archived == 1
 	header.Header = json.RawMessage(raw)
 	return header, nil
 }

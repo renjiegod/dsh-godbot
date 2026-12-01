@@ -45,7 +45,11 @@ CREATE TABLE sessions (
   torn_frame INTEGER NOT NULL DEFAULT 0,
   torn_tail_bytes INTEGER NOT NULL DEFAULT 0,
   suppressed_lines INTEGER NOT NULL DEFAULT 0,
-  referenced INTEGER NOT NULL DEFAULT 1
+  -- Why the session belongs to the team: ref (sessionRefs), archivedCLI (archived in
+  -- dsh, still bound to a native CLI session), descendant (subagent or fork).
+  reason TEXT NOT NULL,
+  -- Listed in dsh's storages/workspace.json global.archivedSessionIds.
+  archived INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX sessions_parent ON sessions(parent_id) WHERE parent_id IS NOT NULL;
 

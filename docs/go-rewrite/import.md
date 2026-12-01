@@ -39,7 +39,7 @@ through 0.2.70).
 | `execution.sqlite` | `history.db`, same tables | |
 | `*.json` in the profile and team directories (provider-accounts, provider-usage, sandbox-settings, computer-controller, phone, update-settings, inflight, ocr, …) | `settings` by file name | Verbatim. `secrets.json`: an encrypted envelope stays as it is; a plaintext one has each `value` moved to the vault (`godbot-secret:<name>`) and replaced by `vaultItem`. |
 | Sandbox accounts | `settings.locations` | Path only: the accounts stay in place. |
-| Session logs | `sessions` (header verbatim, parent, counts, source SHA-256) and `session_events` (each line verbatim, by `(session_id, seq)`) | Only the sessions Godbot references: IDs in `state.json` and `records`, plus their descendants through `parentSession`. Unrelated dsh sessions are parsed (counted) but not imported. |
+| Session logs | `sessions` (header verbatim, parent, counts, source SHA-256, `reason`, dsh `archived` flag) and `session_events` (each line verbatim, by `(session_id, seq)`) | The team's sessions, with their `reason`. `ref`: the frozen JS `sessionRefs(state)` (Bots and their parts, groups with their member sessions and parts, private archives, the DSH Agent). `archivedCLI`: sessions Godbot still binds to a native CLI session (`state.localAgents.sessions`) that dsh lists in `storages/workspace.json` `global.archivedSessionIds`. `descendant`: subagents and forks of either, through `parentSession`. A session that is only archived in dsh is dsh's. Other logs are parsed and counted but not imported. The report counts logged sessions that `state.json` mentions elsewhere and the rule leaves out (`sessionsMentionedOnly`). |
 | `attachments/v1/` | `files/`, same layout; `files` table | SHA-256 per file. |
 | Team subdirectories (`memory`, `ledger`, `learning`, `browser-profiles`, `side`, `btw`, `avatars`, `skills`, `handoff-results`, `im`, `group-logs`, …) | `HOME/<same name>/`; `copied_files` table | Byte for byte. |
 | `storages/workspace.json`, `schedule.json` | `dsh_storages` | Verbatim. |
@@ -73,6 +73,8 @@ Blocking findings:
 - In a random sample of 50 sessions (`--seed` makes the sample repeatable), a header or
   event line differs.
 - A credential or secret has no vault item.
+- The imported session set differs from the rule recomputed from the snapshot, in
+  either direction, or a session's reason or archived flag differs.
 
 Warnings: an imported session whose parent was not imported.
 
