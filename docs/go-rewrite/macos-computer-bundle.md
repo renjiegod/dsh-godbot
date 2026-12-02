@@ -11,7 +11,7 @@
 
 ## Encoder 及对应源码
 
-冻结 0.2.71 插件归档在 `package/computer-host/bundled-encoder/` 携带 FFmpeg 8.0.1、libvpx 1.17.0、构建说明、FFmpeg LGPL 2.1 许可证及 libvpx 的许可证和专利条款。`macos-computer-encoder.json` 固定这六个文件的实际字节。源码 `ffmpeg-8.0.1.tar.xz` 和 `libvpx-v1.17.0.tar.gz` 是独立发布资产，用原有 `encoderSources` 校验摘要。当前可审计 encoder 只支持 `darwin-arm64`。Intel 应用可独立完成编译和 staging，完整 encoder 验证需要另行构建并固定 Intel 资产。
+冻结 0.2.71 插件归档在 `package/computer-host/bundled-encoder/` 携带 FFmpeg 8.0.1、libvpx 1.17.0、构建说明、FFmpeg LGPL 2.1 许可证及 libvpx 的许可证和专利条款。`internal/computer/desktop-encoder-pins.json` 固定这六个文件的实际字节。源码 `ffmpeg-8.0.1.tar.xz` 和 `libvpx-v1.17.0.tar.gz` 是独立发布资产，用原有 `encoderSources` 校验摘要。当前可审计 encoder 只支持 `darwin-arm64`。Intel 应用可独立完成编译和 staging，完整 encoder 验证需要另行构建并固定 Intel 资产。
 
 `macos-computer-bundle.mjs encoder --platform darwin-arm64 --encoder ENCODER_DIR --encoder-sources SOURCE_ASSETS` 可在签名前检查 encoder，校验器只读取文件、架构、代码签名和系统依赖。添加 `--service-plist FILE --install-root STORE` 可静态核对 LaunchAgent 将 `GODBOT_DESKTOP_FFMPEG` 绑定到原有 `bundled-encoder/<sha256>/ffmpeg` 路径，并核对安装文件摘要、权限及所属用户。静态结果须与隔离运行中的 LaunchAgent 和实际 encoder 进程另行对照。
 
@@ -22,6 +22,12 @@
 新目录保存原签名应用及原始 encoder 文件。最后生成的 `computer-install.json` 保存两份签名所属角色、归档与程序摘要、源文件摘要和实际绝对路径，并为将来的管理器提供 `ProgramArguments` 与 `GODBOT_DESKTOP_FFMPEG`。路径对应应用内的可执行文件和隔离的 `bundled-encoder/<sha256>/ffmpeg`，与调用终端的环境变量无关。归档、应用和 encoder 的校验先于任何安装写入。准备命令不生成可加载的 LaunchAgent 定义。未来管理器仍须核对已安装字节和签名，才能将这些字段纳入受管定义。
 
 当前原生图形入口只运行本地 Cocoa 循环，待接入终端管理器、配对控制与编码进程。已经验收的终端 LaunchAgent 继续使用 `computer serve --headless`；离线准备结果不改变它的模式或环境。
+
+## 由受管安装入口执行预检
+
+本机所有者可运行 `godbot computer install --prepared-desktop NEW_INSTALL_DIR --check --relay URL [--home DIR] [--name NAME]`。Go 宿主从准备目录重验路径、同包 encoder、当前 CLI 和图形应用各自的 Apple 证书以及去除签名后的同构建字节。预检在隔离副本执行静态检查，输出计划中的绝对路径、受管宿主设置和图形启动字段。该命令无需 Node 或外网。
+
+成功预检也会报告图形启用当前不可用。准备目录必须通过 `--check` 使用。常规 `computer install --relay URL` 继续安装原有终端服务，不会采纳准备目录或调用环境中的 encoder。
 
 ## 发布及端到端门槛
 

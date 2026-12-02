@@ -13,7 +13,7 @@ import { verifyHostManifest } from './host-artifact.mjs'
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const pinPath = join(repository, 'docs/go-rewrite/macos-graphical-signer.sha256')
 const template = join(repository, 'computer-host/native/macos/GoComputerHost.Info.plist')
-const encoderPins = join(repository, 'docs/go-rewrite/macos-computer-encoder.json')
+const encoderPins = join(repository, 'internal/computer/desktop-encoder-pins.json')
 const appName = 'Godbot Computer Host.app'
 const bundleIdentifier = 'io.github.renjiegod.godbot.computerhost'
 const appInfo = 'Contents/Info.plist'

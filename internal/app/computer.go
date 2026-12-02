@@ -17,6 +17,7 @@ import (
 const computerUsage = `Usage: godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
        godbot computer desktop-status --archive FILE
        godbot computer install --relay URL [--home DIR] [--name NAME]
+       godbot computer install --prepared-desktop DIR --check --relay URL [--home DIR] [--name NAME]
        godbot computer uninstall [--home DIR]
        godbot computer status|pair|cancel-pair|controllers|sessions|history [--home DIR]
        godbot computer approve|deny|stop|revoke [--home DIR] ID
@@ -38,10 +39,15 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	} else {
 		flags.StringVar(&opts.Home, "home", "", "Private computer host directory")
 	}
-	var headless bool
+	var headless, check bool
+	var preparedDesktop string
 	if cmd == "serve" || cmd == "install" {
 		flags.StringVar(&opts.Relay, "relay", "", "Godbot relay URL (required for first start)")
 		flags.StringVar(&opts.Name, "name", "", "Name shown to paired controllers")
+	}
+	if cmd == "install" {
+		flags.StringVar(&preparedDesktop, "prepared-desktop", "", "Existing private directory produced by the macOS desktop bundle preparer")
+		flags.BoolVar(&check, "check", false, "Validate prepared desktop assets and show the proposed configuration")
 	}
 	if cmd == "serve" {
 		flags.BoolVar(&headless, "headless", false, "Offer terminal sessions")
@@ -66,6 +72,33 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	if flags.NArg() != expected {
 		flags.Usage()
 		return 2
+	}
+	var preparationRequested bool
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "prepared-desktop" {
+			preparationRequested = true
+		}
+	})
+	if cmd == "install" && (check || preparationRequested) {
+		if !check || preparedDesktop == "" {
+			fmt.Fprintln(stderr, "Use --prepared-desktop DIR with --check to validate desktop assets. Graphical activation is unavailable.")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		binary, err := os.Executable()
+		if err == nil {
+			var plan computer.PreparedDesktopPlan
+			plan, err = computer.CheckPreparedDesktop(ctx, opts, binary, preparedDesktop)
+			if err == nil {
+				err = json.NewEncoder(stdout).Encode(plan)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
 	}
 	if cmd == "desktop-status" {
 		if archive == "" {
