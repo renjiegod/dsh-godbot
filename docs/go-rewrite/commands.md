@@ -111,7 +111,13 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 本机 Docker 容器浏览器由宿主环境变量 `GODBOT_BROWSER_CONTAINER_IMAGE` 指向本机已安装镜像后启用，仅使用本机 Unix socket。运行冻结 E10 时可以用 `GODBOT_E2E_BROWSER_IMAGE` 指定本机镜像摘要。
 
-## 5. 还没做
+## 5. 冻结团队通道注册盘点
+
+在仓库中运行 `go run ./scripts/go-rewrite/report-team-dispatch.go -source HEAD`。JSON 逐个列出冻结团队通道名称及 Go 分派位置，并给出 Android 调用名称的合计。`-source` 可指向已提交的候选或旧版本，`-contract` 默认固定到 212 个团队端点的冻结清单。`-require-registered` 在有未注册名称时返回非零。
+
+盘点只识别显式分派。已注册名称仍可能有关闭态、占位返回或不同的可用范围。权限、错误码、响应和推送要通过对应的跨端测试验证。
+
+## 6. 还没做
 
 - `godbot sandbox list|login`（P6 沙箱账号）。
 - 整队 CI 运行（绑定到 Bot 或群的凭据）：Go 宿主答 503（见 p4-4-schedule.md §6）。
