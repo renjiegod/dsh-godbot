@@ -208,6 +208,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		// The providers view is the read path's, over the new configuration.
 		return team.Reply{}, false
 	case "update-bot":
+		if _, changesPermission := body["permission"]; changesPermission && !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the user can set a Bot's permissions."), true
+		}
 		bot, err := r.updateBot(ctx, body)
 		return reply(bot, err), true
 	case "resume":

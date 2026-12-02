@@ -290,9 +290,28 @@ func (p *Presets) Set(ctx context.Context, sessionID, name string, appendTo Appe
 	if err != nil {
 		return err
 	}
+	drafts := p.presetDrafts(k, spec)
+	if len(drafts) == 0 {
+		return nil
+	}
+	_, err = appendTo(ctx, drafts...)
+	return err
+}
+
+// PermissionDrafts plans a preset change from permission events read inside an
+// existing write transaction.
+func (p *Presets) PermissionDrafts(events []session.Event, name string) ([]session.Draft, error) {
+	spec, err := p.Resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	return p.presetDrafts((Knobs{}).Fold(events), spec), nil
+}
+
+func (p *Presets) presetDrafts(k Knobs, spec Preset) []session.Draft {
 	var drafts []session.Draft
-	if p.derive(k) != name {
-		drafts = append(drafts, session.Draft{Type: "permission/preset", Data: map[string]string{"preset": name}})
+	if p.derive(k) != spec.Name {
+		drafts = append(drafts, session.Draft{Type: "permission/preset", Data: map[string]string{"preset": spec.Name}})
 	}
 	if spec.Sandbox != p.effective(k) {
 		drafts = append(drafts, session.Draft{Type: "sandbox/mode", Data: map[string]string{"mode": string(spec.Sandbox)}})
@@ -300,11 +319,7 @@ func (p *Presets) Set(ctx context.Context, sessionID, name string, appendTo Appe
 	if spec.Approval != p.policy(k) {
 		drafts = append(drafts, session.Draft{Type: "approval/policy", Data: map[string]string{"policy": string(spec.Approval)}})
 	}
-	if len(drafts) == 0 {
-		return nil
-	}
-	_, err = appendTo(ctx, drafts...)
-	return err
+	return drafts
 }
 
 // Seed pins a fresh session's permission facts (pinInitialPermission): the

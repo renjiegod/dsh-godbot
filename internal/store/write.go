@@ -17,6 +17,10 @@ type WriteTx struct {
 	tx *sql.Tx
 }
 
+// SessionTx joins writes to a session log to this team transaction.
+// The session store owns validation of the event lines.
+func (w *WriteTx) SessionTx() *sql.Tx { return w.tx }
+
 // Write runs fn inside one write transaction and commits it when fn succeeds.
 // The first statement takes SQLite's write lock, so what fn reads is not changed
 // underneath it by another writer.

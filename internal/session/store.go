@@ -136,6 +136,30 @@ func (d *DB) Append(ctx context.Context, sessionID string, drafts ...Draft) ([]E
 	return events, err
 }
 
+// AppendPermissions joins a session's permission change to a team write. The
+// caller holds SQLite's write lock. Using a local fold avoids taking a session
+// mutex while an ordinary append may already hold it and be waiting for SQLite.
+// Ordinary appends notice the committed last sequence and refold as needed.
+func (d *DB) AppendPermissions(ctx context.Context, w *store.WriteTx, sessionID string, plan func([]Event) ([]Draft, error)) error {
+	tx := w.SessionTx()
+	var exists bool
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ?)", sessionID).Scan(&exists)
+	if err != nil || !exists {
+		return err // A part whose log does not exist yet takes the new preset when created.
+	}
+	events, err := queryEvents(ctx, tx, sessionID, `SELECT seq, line FROM session_events
+		WHERE session_id = ? AND type IN ('permission/preset', 'sandbox/mode', 'approval/policy') ORDER BY seq`, sessionID)
+	if err != nil {
+		return err
+	}
+	drafts, err := plan(events)
+	if err != nil || len(drafts) == 0 {
+		return err
+	}
+	_, err = d.appendLocked(ctx, tx, sessionID, &cached{}, drafts)
+	return err
+}
+
 // write runs fn in a write transaction. The first statement writes the session
 // row, which takes SQLite's write lock before anything is read, so the read state
 // cannot go stale before the commit. A failed transaction drops the cached
@@ -249,7 +273,11 @@ type querier interface {
 }
 
 func readEvents(ctx context.Context, q querier, sessionID string, from int64) ([]Event, error) {
-	rows, err := q.QueryContext(ctx, "SELECT seq, line FROM session_events WHERE session_id = ? AND seq >= ? ORDER BY seq", sessionID, from)
+	return queryEvents(ctx, q, sessionID, "SELECT seq, line FROM session_events WHERE session_id = ? AND seq >= ? ORDER BY seq", sessionID, from)
+}
+
+func queryEvents(ctx context.Context, q querier, sessionID, query string, args ...any) ([]Event, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

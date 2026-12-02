@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -47,6 +49,17 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	})
 	if bot == nil {
 		return nil, refused("Unknown Bot")
+	}
+	var permission string
+	if raw, ok := body["permission"]; ok {
+		if r.set == nil {
+			return nil, refused("Permissions are not available in this Godbot host")
+		}
+		var err error
+		permission, err = r.set.Presets().CheckBotPreset(str(raw), "a Bot's")
+		if err != nil {
+			return nil, refused(err.Error())
+		}
 	}
 	var workDir *string
 	if value, ok := body["workDir"]; ok {
@@ -178,6 +191,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	modelChanged := false
 	roleBefore, instructionsBefore := str(bot["role"]), str(bot["instructions"])
 	var out object
+	var permissionParts []string
 	err := r.change(ctx, func(st *teamState) error {
 		live := st.bot(id)
 		if live == nil {
@@ -249,6 +263,18 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			}
 			modelChanged = true
 		}
+		if permission != "" {
+			live["permission"] = permission
+			for part, owner := range st.idx.owners {
+				if owner.BotID != id {
+					continue
+				}
+				if owner.Kind == turns.PrivateChat || (owner.Kind == turns.GroupMember && str(st.room(owner.RoomID)["permission"]) == "") {
+					permissionParts = append(permissionParts, part)
+				}
+			}
+			slices.Sort(permissionParts)
+		}
 		if modelChanged && str(live["appliedModel"]) != "" {
 			if level := str(live["effort"]); level != "" {
 				live["appliedEffort"] = level
@@ -279,6 +305,16 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		for key, value := range live {
 			if key != "kickoff" {
 				out[key] = value
+			}
+		}
+		return nil
+	}, func(tx *store.WriteTx) error {
+		for _, part := range permissionParts {
+			err := r.db.AppendPermissions(ctx, tx, part, func(events []session.Event) ([]session.Draft, error) {
+				return r.set.Presets().PermissionDrafts(events, permission)
+			})
+			if err != nil {
+				return err
 			}
 		}
 		return nil

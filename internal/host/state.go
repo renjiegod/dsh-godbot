@@ -176,7 +176,7 @@ func (st *teamState) isMain(id string) bool { return slices.Contains(st.mainBotI
 
 // commit writes the changed fields and entities and advances the revision, in
 // one transaction. Nothing is written when nothing changed.
-func (st *teamState) commit(ctx context.Context, home *store.Home) (bool, error) {
+func (st *teamState) commit(ctx context.Context, home *store.Home, effects ...func(*store.WriteTx) error) (bool, error) {
 	if !st.dirty() {
 		return false, nil
 	}
@@ -216,6 +216,11 @@ func (st *teamState) commit(ctx context.Context, home *store.Home) (bool, error)
 		}
 		for key := range st.gone {
 			if err := tx.DeleteEntity(key[0], key[1]); err != nil {
+				return err
+			}
+		}
+		for _, apply := range effects {
+			if err := apply(tx); err != nil {
 				return err
 			}
 		}

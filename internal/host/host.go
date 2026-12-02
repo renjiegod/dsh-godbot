@@ -384,8 +384,8 @@ func (r *Runtime) warn(format string, args ...any) {
 }
 
 // saveLocked writes what changed under r.mu and announces the new revision.
-func (r *Runtime) saveLocked(ctx context.Context) error {
-	saved, err := r.st.commit(ctx, r.home)
+func (r *Runtime) saveLocked(ctx context.Context, effects ...func(*store.WriteTx) error) error {
+	saved, err := r.st.commit(ctx, r.home, effects...)
 	if err != nil {
 		return err
 	}
@@ -400,17 +400,20 @@ func (r *Runtime) saveLocked(ctx context.Context) error {
 }
 
 // change runs f on the team state and saves it.
-func (r *Runtime) change(ctx context.Context, f func(st *teamState) error) error {
+func (r *Runtime) change(ctx context.Context, f func(st *teamState) error, effects ...func(*store.WriteTx) error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := f(r.st); err != nil {
+	err := f(r.st)
+	if err == nil {
+		err = r.saveLocked(ctx, effects...)
+	}
+	if err != nil {
 		// A refused change leaves nothing half-applied in memory.
 		if reloaded, loadErr := loadState(ctx, r.home); loadErr == nil {
 			r.st = reloaded
 		}
-		return err
 	}
-	return r.saveLocked(ctx)
+	return err
 }
 
 // read runs f on the team state.
