@@ -61,6 +61,7 @@ func newLocalAgents(r *Runtime) *localAgents {
 	l.exec = cli.NewExecutor(cli.ExecutorConfig{
 		Runner: cli.RunnerConfig{
 			LaunchFor: func(string, *cli.Account) cli.Launch { return l.launch() },
+			CustomFor: l.customAgents,
 			ResolveImage: func(_ context.Context, attachment json.RawMessage) (llm.Image, error) {
 				var ref session.ImageRef
 				if err := json.Unmarshal(attachment, &ref); err != nil {
@@ -480,7 +481,7 @@ func (l *localAgents) probeModels(ctx context.Context, route string) []cli.Model
 		l.mu.Unlock()
 		close(done)
 	}()
-	def, ok := cli.Lookup(route, nil)
+	def, ok := l.lookup(route)
 	if !ok {
 		return nil
 	}
@@ -566,7 +567,7 @@ func (l *localAgents) knowsEffort(route, model, effort string) bool {
 // know the model yet.
 func (l *localAgents) resolveLocalModel(ctx context.Context, ref string) (string, error) {
 	route, model := splitRef(ref)
-	if _, ok := cli.Lookup(route, nil); !ok || model == "" {
+	if _, ok := l.lookup(route); !ok || model == "" {
 		return "", refused("Model " + ref + " is not available. Available models: none")
 	}
 	known := func() []string {
@@ -626,7 +627,7 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 		return l.view(), nil
 	case "local-agent-models":
 		route := str(body["route"])
-		if _, ok := cli.Lookup(route, nil); !ok {
+		if _, ok := l.lookup(route); !ok {
 			return []any{}, nil
 		}
 		l.probeModels(ctx, route)
@@ -636,13 +637,7 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 }
 
 func (l *localAgents) view() object {
-	var custom any = []any{}
-	l.r.read(func(st *teamState) {
-		if list := obj(st.fields["localAgents"])["custom"]; list != nil {
-			custom = list
-		}
-	})
-	return object{"available": true, "detected": l.detected(), "custom": custom}
+	return object{"available": true, "detected": l.detected(), "custom": l.customView()}
 }
 
 // routeOf is the local agent route a session's Bot runs on.

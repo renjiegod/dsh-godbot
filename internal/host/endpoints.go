@@ -51,7 +51,7 @@ func reply(value any, err error) team.Reply {
 
 // Write serves the team channel's write endpoints (core/channel.js handle). It
 // reports false for an endpoint the read path answers.
-func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
+func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
 	switch endpoint {
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":
 		return r.board.endpoint(ctx, endpoint, body)
@@ -149,6 +149,11 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 	case "local-agents", "local-agent-refresh", "local-agent-models":
 		value, err := r.local.endpoint(ctx, endpoint, body)
 		return reply(value, err), true
+	case "local-agent-add", "local-agent-update", "local-agent-remove":
+		value, err := r.local.customEndpoint(ctx, endpoint, body)
+		return reply(value, err), true
+	case "local-agent-usage":
+		return r.local.usage(ctx, caller, body), true
 	case "local-agent-login-start", "local-agent-login-wait", "local-agent-login-input", "local-agent-login-check",
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)

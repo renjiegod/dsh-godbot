@@ -297,7 +297,7 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	if err != nil {
 		return nil, err
 	}
-	def, _ := Lookup(b.Route, x.cfg.Runner.Custom)
+	def, _ := Lookup(b.Route, x.cfg.Runner.custom())
 	if b.Refuse != nil {
 		return nil, b.Refuse
 	}

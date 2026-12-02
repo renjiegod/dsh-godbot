@@ -276,6 +276,13 @@
       "behavior": "JS runs are unchanged. On --host go the registries only annotate the report (rest); the frozen files run as before.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 automation runs on the work board (go-p4-runs): schedule.Runs on the writable host."
+    },
+    {
+      "delta": "df7e35f9c39bb8f3f4e9d62e9356ad5ea93730e257b91628eab79ed80fb33f4e",
+      "contract": "No frozen case, endpoint or golden changes. scripts/e2e.mjs gains --suite web on --host go, listing the Web shell and chat surface cases in test/e2e/go-web.mjs; test/e2e/go/E13-AGENTS.mjs runs the parts of the frozen E13 that need no sandbox account, with its actions and assertions unchanged.",
+      "behavior": "JS runs are unchanged. On --host go, --suite web (and --case for its ids) runs NEW-SESSION, DRAFT-ATTACHMENTS, CONVERSATION-TOOLS, E13, E13-AGENTS, BACKGROUND-REPLY, E2 and SANDBOX-ACCOUNT-SWITCH, each case noting where it stops.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 Web shell and chat surface (G4): native terminal takeover (dsh terminal RPCs), custom ACP agents and local-agent-usage on the writable Go host."
     }
   ]
 }

@@ -54,6 +54,7 @@ func New(address string, backend Backend, events *Hub) (*Server, string, error) 
 	s.mux.HandleFunc("POST "+teamPath, s.withSession(s.call))
 	s.mux.HandleFunc("GET "+feedPath, s.withSession(s.serveFeed))
 	s.mux.HandleFunc("POST "+rpcPath+"{method...}", s.withSession(s.callRPC))
+	s.mux.HandleFunc("POST /api/godbot/{method}", s.withSession(s.callPlugin))
 	s.mux.HandleFunc("/", s.serveWeb)
 	return s, s.origin + "/?token=" + url.QueryEscape(login), nil
 }
@@ -108,6 +109,30 @@ func (s *Server) callRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeReply(w, http.StatusOK, s.backend.RPC(r.Context(), r.PathValue("method"), args))
+}
+
+// pluginMethods are the godbot plugin's own methods (src/host/dsh-remote.js), which
+// the DSH shell calls at /api/godbot/<method>: the Web shell calls them there too,
+// so the shared client's requests read the same in both shells.
+var pluginMethods = map[string]bool{"snapshot": true, "machine": true, "machineHost": true, "slashCommands": true,
+	"claudeStats": true, "claudeReportSession": true, "terminalStatus": true, "terminalOpen": true, "terminalRead": true,
+	"terminalWrite": true, "terminalResize": true, "terminalClose": true, "dispatch": true}
+
+func (s *Server) callPlugin(w http.ResponseWriter, r *http.Request) {
+	method := r.PathValue("method")
+	if !pluginMethods[method] {
+		writeReply(w, http.StatusNotFound, team.Failure("bot/not-found", "Unknown Godbot RPC method."))
+		return
+	}
+	var args json.RawMessage
+	if !decode(w, r, &args) {
+		return
+	}
+	if !objectPayload(args) {
+		writeReply(w, http.StatusBadRequest, team.Failure("bot/invalid", "RPC requires object parameters."))
+		return
+	}
+	writeReply(w, http.StatusOK, s.backend.RPC(r.Context(), "godbot/"+method, args))
 }
 
 func objectPayload(data json.RawMessage) bool {

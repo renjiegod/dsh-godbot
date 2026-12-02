@@ -27,6 +27,12 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
 - [p4-4-schedule.md](p4-4-schedule.md)：调度与自动化（P4.4）——一个调度器驱动会话定时任务、例程和 GitHub 事件轮询，宕机后只补一次；
   Webhook、自动化 API 与令牌、Bot 的 automation 工具，以及冻结用例在 Go 上停在哪里。
 - [commands.md](commands.md)：命令行与工作区备份（P4.5）——`run`、`wait`、`inspect`、`export`、`mcp` 对照 `bin/godbot.mjs` 的输出与退出码，ACP 的 stdio MCP 桥 `godbot mcp --bridge`，读写 `dsh-godbot-workspace/v2` 备份包
+- Web 外壳与聊天面（`node scripts/e2e.mjs --host go --suite web`，用例表 `test/e2e/go-web.mjs`）：冻结用例原样运行，`rest` 写明停在哪里。
+  CONVERSATION-TOOLS、E2（原生终端接管，[g3-e2e-map.md](g3-e2e-map.md) §1）和 E13-AGENTS（E13 不涉及沙箱账号的部分：自定义 Agent 增删改、
+  `local-agent-usage`、提供商刷新）通过；NEW-SESSION 停在 `NEW-SESSION.mjs:64`（新会话分隔线，Go 外壳的会话视图还没有 PartStart），
+  DRAFT-ATTACHMENTS 停在 `DRAFT-ATTACHMENTS.mjs:47`（回到聊天后回车没清空草稿里的图片），BACKGROUND-REPLY 停在 `BACKGROUND-REPLY.mjs:58`
+  （宿主没有 `notices` 通知环），E13 与 SANDBOX-ACCOUNT-SWITCH 停在沙箱账号（P6）。E0 的冻结文件停在 `E0.mjs:16`（DSH 壳自己的侧栏），
+  其 Web 部分仍由 G2 套件的 `go/E0.mjs` 覆盖；E1 停在 `E1.mjs:182`（Web 外壳在委派会话的聊天里不按 `onlyTools` 读工具回执）。
 
 ## P6：连接器
 

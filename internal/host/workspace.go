@@ -67,6 +67,10 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 		return reply(true, r.setRoomRouting(ctx, str(req["roomId"]), req["enabled"]))
 	case "team-workspace.answer":
 		return reply(true, r.workspaceAnswer(ctx, req))
+	case "terminal.history":
+		// The conversation view of a Bot's native terminal.
+		value, err := r.terminals.history(ctx, str(req["terminalId"]))
+		return reply(value, err)
 	case "connector.tools":
 		// The connector drawer (P6).
 		value, err := r.connectors.toolsView(ctx, str(req["botId"]), str(req["sessionId"]))

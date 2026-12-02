@@ -34,6 +34,14 @@ const (
 	replayTextCap  = 2000
 )
 
+// custom is the custom agents a route may name.
+func (c RunnerConfig) custom() []CustomAgent {
+	if c.CustomFor != nil {
+		return c.CustomFor()
+	}
+	return c.Custom
+}
+
 // RunnerConfig configures a Runner.
 type RunnerConfig struct {
 	Clock               Clock         // SystemClock when nil
@@ -45,6 +53,9 @@ type RunnerConfig struct {
 	// TurnTimeout bounds a whole turn; zero disables it.
 	TurnTimeout time.Duration
 	Custom      []CustomAgent
+	// CustomFor, when set, is the custom agents as the user keeps them now (they
+	// change while the host runs); Custom is then ignored.
+	CustomFor func() []CustomAgent
 	// LaunchFor says how a route starts for an account; nil starts the installed
 	// CLI as the account.
 	LaunchFor func(route string, account *Account) Launch
@@ -205,7 +216,7 @@ func (r *Runner) get(sessionID string) *live {
 // the CLI has not read, and returns once the CLI has the input. The turn's events
 // and its end reach OnEvent.
 func (r *Runner) Start(ctx context.Context, turn Turn) error {
-	def, ok := Lookup(turn.Route, r.cfg.Custom)
+	def, ok := Lookup(turn.Route, r.cfg.custom())
 	if !ok {
 		return coded(CodeMissing, "unknown local agent route "+turn.Route)
 	}

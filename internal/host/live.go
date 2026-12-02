@@ -414,6 +414,7 @@ func (r *Runtime) Live() map[string]any {
 	}
 	return map[string]any{
 		"partsRunning":       partsRunning,
+		"nativeTerminals":    r.terminals.activeChats(),
 		"activity":           activity,
 		"readOnly":           nil,
 		"connectors":         r.connectors.view(),
