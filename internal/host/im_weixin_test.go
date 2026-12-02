@@ -22,6 +22,7 @@ import (
 
 const (
 	fixtureWeixinToken   = "isolated-ilink-synthetic-credential"
+	fixtureWeixinRenewed = "isolated-ilink-replacement-credential"
 	fixtureWeixinBot     = "fixture-bot@im.wechat"
 	fixtureWeixinOwner   = "fixture-scanner@im.wechat"
 	fixtureWeixinCode    = "opaque +/=?test-only"
@@ -30,6 +31,7 @@ const (
 
 type weixinFixturePoll struct {
 	cursor string
+	token  string
 	answer chan string
 	done   chan struct{}
 }
@@ -98,13 +100,18 @@ func newWeixinFixture(t *testing.T) *weixinFixture {
 			case 5:
 				w.Header().Set("Location", "https://other.invalid/")
 				w.WriteHeader(http.StatusTemporaryRedirect)
+			case 8:
+				_, _ = fmt.Fprintf(w, `{"status":"confirmed","ilink_bot_id":%q,"ilink_user_id":"not-the-scanner","bot_token":%q}`, fixtureWeixinBot, fixtureWeixinRenewed)
+			case 9:
+				_, _ = fmt.Fprintf(w, `{"status":"confirmed","ilink_bot_id":%q,"ilink_user_id":%q,"bot_token":%q}`, fixtureWeixinBot, fixtureWeixinOwner, fixtureWeixinRenewed)
 			}
 			return
 		}
 		encoded, err := base64.StdEncoding.DecodeString(req.Header.Get("X-WECHAT-UIN"))
 		_, numeric := strconv.ParseUint(string(encoded), 10, 32)
-		if req.Header.Get("Authorization") != "Bearer "+fixtureWeixinToken || req.Header.Get("AuthorizationType") != "ilink_bot_token" ||
-			err != nil || numeric != nil || req.Method != http.MethodPost {
+		token, bearer := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
+		if !bearer || (token != fixtureWeixinToken && token != fixtureWeixinRenewed) ||
+			req.Header.Get("AuthorizationType") != "ilink_bot_token" || err != nil || numeric != nil || req.Method != http.MethodPost {
 			t.Error("running iLink request did not carry the frozen authentication")
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -130,7 +137,7 @@ func newWeixinFixture(t *testing.T) *weixinFixture {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			poll := weixinFixturePoll{cursor: *body.Cursor, answer: make(chan string, 1), done: make(chan struct{})}
+			poll := weixinFixturePoll{cursor: *body.Cursor, token: token, answer: make(chan string, 1), done: make(chan struct{})}
 			defer close(poll.done)
 			select {
 			case fixture.polls <- poll:
@@ -197,7 +204,7 @@ func TestWeixinOwnerQRAndDirectPollingOnLoopback(t *testing.T) {
 		t.Helper()
 		var data team.Reply
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &data) != nil ||
-			bytes.Contains(response.Body.Bytes(), []byte(fixtureWeixinToken)) {
+			bytes.Contains(response.Body.Bytes(), []byte(fixtureWeixinToken)) || bytes.Contains(response.Body.Bytes(), []byte(fixtureWeixinRenewed)) {
 			t.Fatal("invalid HTTP response or leaked credential")
 		}
 		return data
@@ -415,7 +422,47 @@ func TestWeixinOwnerQRAndDirectPollingOnLoopback(t *testing.T) {
 	if count() != 1 || phase() != "ready" {
 		t.Fatal("reopened isolated host dropped or duplicated the original message")
 	}
+	stage := func(marker string) {
+		t.Helper()
+		batch := weixin.Batch{Messages: []weixin.Message{{ID: marker, Sender: fixtureWeixinOwner, Recipient: fixtureWeixinBot, Text: marker}}}
+		if err := r.telegramIM.stageWeixin(ctx, id, fixtureWeixinBot, "three", batch); err != nil {
+			t.Fatal(err)
+		}
+		if pending, err := r.home.ReadRecords(ctx, weixinPending(id)); err != nil || len(pending) != 1 {
+			t.Fatal("fixture did not durably stage a message before Bot admission")
+		}
+	}
+	noStale := func(marker string) {
+		t.Helper()
+		if pending, err := r.home.ReadRecords(ctx, weixinPending(id)); err != nil || len(pending) != 0 {
+			t.Fatal("stale pending route survived restart cleanup")
+		}
+		for _, bot := range []string{fixtureTelegramBotA, fixtureTelegramBotB} {
+			events, err := r.db.Read(ctx, bot, 0)
+			if err != nil && !errors.Is(err, session.ErrNotFound) {
+				t.Fatal(err)
+			}
+			for _, event := range events {
+				if bytes.Contains(event.Data, []byte(marker)) {
+					t.Fatal("a Bot received a stale durable private message")
+				}
+			}
+		}
+	}
+	stage("pending-before-rebind")
+	call("im-chat", object{"id": id, "chatKey": fixtureWeixinOwner, "target": object{"botId": fixtureTelegramBotB}}, "")
+	r.Close()
+	r, svc = open()
+	post = telegramIMBrowser(t, svc)
+	poll = pollAt("three")
+	noStale("pending-before-rebind")
+	stage("pending-before-unpair")
 	call("im-unpair", object{"id": id, "senderId": fixtureWeixinOwner}, "")
+	r.Close()
+	r, svc = open()
+	post = telegramIMBrowser(t, svc)
+	poll = pollAt("three")
+	noStale("pending-before-unpair")
 	poll.answer <- fmt.Sprintf(`{"get_updates_buf":"four","msgs":[%s]}`,
 		message(fixtureWeixinOwner, fixtureWeixinBot, "revoked", "revoked owner input"))
 	poll = pollAt("four")
@@ -432,8 +479,86 @@ func TestWeixinOwnerQRAndDirectPollingOnLoopback(t *testing.T) {
 		t.Fatal("an expired account resumed without an explicit retry")
 	case <-time.After(80 * time.Millisecond):
 	}
-	call("im-retry", object{"id": id}, "")
+	oldItems, err := cfg.Vault.Items()
+	if err != nil || len(oldItems) != 1 {
+		t.Fatal("initial WeChat credential was missing")
+	}
+	call("im-update", object{"id": id, "enabled": false}, "")
+	startRenewal := func(bot string) object {
+		t.Helper()
+		start := obj(call("im-login-start", object{"platform": "weixin", "botId": bot}, ""))
+		return object{"loginId": start["loginId"], "botId": bot}
+	}
+	fixture.mode.Store(8)
+	call("im-login-wait", startRenewal(fixtureTelegramBotA), "bot/forbidden")
+	fixture.mode.Store(9)
+	call("im-login-wait", startRenewal(fixtureTelegramBotB), "bot/refused")
+	renewal := startRenewal(fixtureTelegramBotA)
+	if _, err := r.home.Main.ExecContext(ctx, `CREATE TRIGGER fail_weixin_renewal BEFORE INSERT ON records
+		WHEN NEW.collection='weixin-login-receipts' BEGIN SELECT RAISE(ABORT,'isolated renewal failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	call("im-login-wait", renewal, "bot/internal")
+	if items, err := cfg.Vault.Items(); err != nil || len(items) != 1 || items[0] != oldItems[0] {
+		t.Fatal("failed renewal replaced the original vault item")
+	}
+	if result := obj(call("im-login-wait", wait, "")); result["status"] != "done" || result["id"] != id {
+		t.Fatal("failed renewal displaced the original confirmation")
+	}
+	if _, err := r.home.Main.ExecContext(ctx, "DROP TRIGGER fail_weixin_renewal"); err != nil {
+		t.Fatal(err)
+	}
+	renewalAttempts := fixture.waits.Load()
+	if result := obj(call("im-login-wait", renewal, "")); result["status"] != "done" || result["id"] != id {
+		t.Fatal("same scanner did not renew the existing connection")
+	}
+	if fixture.waits.Load() != renewalAttempts {
+		t.Fatal("retry after failed renewal exchanged the QR with provider again")
+	}
+	if result := obj(call("im-login-wait", wait, "")); result["status"] != "expired" {
+		t.Fatal("the superseded QR receipt was not retired")
+	}
+	updated := conn()
+	chat := obj(obj(updated["chats"])[fixtureWeixinOwner])
+	if updated["enabled"] != false || updated["botId"] != fixtureTelegramBotA || len(objects(updated["paired"])) != 0 ||
+		obj(chat["target"])["botId"] != fixtureTelegramBotB {
+		t.Fatal("renewal overwrote disabled, revoked or per-chat binding state")
+	}
+	items, err := cfg.Vault.Items()
+	if err != nil || len(items) != 1 || items[0] == oldItems[0] {
+		t.Fatal("renewal did not retire the old vault reference")
+	}
+	if val, found, err := cfg.Vault.Get(items[0]); err != nil || !found || val != fixtureWeixinRenewed {
+		t.Fatal("replacement token was not saved to the native vault")
+	}
+	select {
+	case <-fixture.polls:
+		t.Fatal("renewal enabled a paused connection")
+	case <-time.After(80 * time.Millisecond):
+	}
+	call("im-update", object{"id": id, "enabled": true}, "")
 	poll = pollAt("four")
+	if poll.token != fixtureWeixinRenewed {
+		t.Fatal("the worker restarted with the retired credential")
+	}
+	poll.answer <- `{"errcode":-14}`
+	until("expired enabled connection", func() bool { return phase() == "error" })
+	activeRenewal := startRenewal(fixtureTelegramBotA)
+	if result := obj(call("im-login-wait", activeRenewal, "")); result["status"] != "done" || result["id"] != id {
+		t.Fatal("renewal of an expired enabled connection failed")
+	}
+	poll = pollAt("four")
+	poll.answer <- `{"msgs":[],"get_updates_buf":"four"}`
+	poll = pollAt("four")
+	if phase() != "ready" || conn()["enabled"] != true {
+		t.Fatal("renewal did not resume the enabled connection")
+	}
+	for _, device := range []string{"fixture-paired-phone-a", "fixture-paired-phone-b"} {
+		result := svc.Call(team.WithPhoneDevice(ctx, device), team.PhoneOwner, payload("im-login-wait", activeRenewal))
+		if result.OK || result.Error == nil || result.Error.Code != "bot/forbidden" {
+			t.Fatal("linked phone could read a durable browser QR result")
+		}
+	}
 	call("im-update", object{"id": id, "enabled": false}, "")
 	select {
 	case <-poll.done:
@@ -441,7 +566,7 @@ func TestWeixinOwnerQRAndDirectPollingOnLoopback(t *testing.T) {
 		t.Fatal("disabling WeChat did not cancel its poll")
 	}
 	call("im-remove", object{"id": id}, "")
-	if result := obj(call("im-login-wait", wait, "")); result["status"] != "expired" || conn() != nil {
+	if result := obj(call("im-login-wait", activeRenewal, "")); result["status"] != "expired" || conn() != nil {
 		t.Fatal("removed WeChat connection was still accessible")
 	}
 	if items, err := cfg.Vault.Items(); err != nil || len(items) != 0 {

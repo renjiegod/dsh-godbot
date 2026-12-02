@@ -132,7 +132,8 @@ func (r *Runtime) waitWeixinQR(ctx context.Context, botID, id string, client *we
 		}
 		var exists bool
 		r.read(func(st *teamState) {
-			exists = managedWeixin(obj(obj(obj(st.fields["im"])["connections"])[result.ID]))
+			connection := obj(obj(obj(st.fields["im"])["connections"])[result.ID])
+			exists = managedWeixin(connection) && connection["weixinLogin"] == id
 		})
 		if !exists {
 			return expired, nil
@@ -162,10 +163,10 @@ func (r *Runtime) waitWeixinQR(ctx context.Context, botID, id string, client *we
 	}
 	confirmation := login.confirmed
 	now := r.now()
-	view, err := r.saveIMRegistration(ctx, imRegistration{
+	request := imRegistration{
 		platform: "weixin", botID: botID, accountID: confirmation.BotID, name: "WeChat", token: confirmation.Token,
 		connection: object{"settings": object{"baseUrl": confirmation.Origin}, "weixinPolling": true,
-			"weixinRouteEpoch": uuid.NewString(), "weixinLogin": id,
+			"weixinRouteEpoch": uuid.NewString(), "weixinLogin": id, "weixinScanner": confirmation.OwnerID,
 			"paired":   []any{object{"id": confirmation.OwnerID, "name": confirmation.OwnerID, "at": now}},
 			"requests": []any{},
 			"chats":    object{confirmation.OwnerID: object{"kind": "direct", "title": confirmation.OwnerID, "at": now}},
@@ -190,12 +191,12 @@ func (r *Runtime) waitWeixinQR(ctx context.Context, botID, id string, client *we
 				ID: connID, BotID: botID, ExpiresAt: login.expiresAt,
 			}))
 		},
-	})
+	}
+	connID, err := r.finishWeixinLogin(ctx, request)
 	if err != nil {
 		return nil, err
 	}
 	login.confirmed = nil
 	r.removeWeixinAttempt(id)
-	r.telegramIM.sync()
-	return object{"status": "done", "id": view["id"]}, nil
+	return object{"status": "done", "id": connID}, nil
 }

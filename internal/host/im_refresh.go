@@ -10,10 +10,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/secrets"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
-type telegramIMCredential struct {
+type imProviderCredential struct {
 	connection object
 	metadata   []byte
 	document   object
@@ -78,106 +79,119 @@ func (r *Runtime) refreshTelegramIM(ctx context.Context, body object) (object, e
 		return team.IMConnectionView(connection), nil
 	}
 
+	if err := r.replaceIMCredentialLocked(ctx, id, "telegram", current, token, next, nil); err != nil {
+		return nil, err
+	}
+	return team.IMConnectionView(connection), nil
+}
+
+func (r *Runtime) replaceIMCredentialLocked(ctx context.Context, id, platform string, current imProviderCredential,
+	token string, next object, finalize func(*store.WriteTx, string) error) error {
 	name := str(current.rows[current.index]["name"])
 	ref := secretVaultItem(name) + ":" + uuid.NewString()
 	current.rows[current.index]["vaultItem"], current.rows[current.index]["updatedAt"] = ref, r.now()
 	current.document["secrets"] = current.rows
 	metadata, err := json.Marshal(current.document)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := r.commitIMCredential(ctx, imCredentialWrite{
-		id: id, platform: "telegram", stagedRef: ref, retiredRef: current.ref, token: token,
-		prior: current.metadata, metadata: metadata, teamIM: next,
-	}); err != nil {
-		return nil, err
-	}
-	return team.IMConnectionView(connection), nil
+	return r.commitIMCredential(ctx, imCredentialWrite{
+		id: id, platform: platform, stagedRef: ref, retiredRef: current.ref, token: token,
+		prior: current.metadata, metadata: metadata, teamIM: next, finalize: finalize,
+	})
 }
 
-func (r *Runtime) readTelegramIMCredential(ctx context.Context, id string, body object) (telegramIMCredential, error) {
+func (r *Runtime) readTelegramIMCredential(ctx context.Context, id string, body object) (imProviderCredential, error) {
 	r.secretStore.mu.Lock()
 	defer r.secretStore.mu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.finishPendingIMCredentialCleanup(ctx, id); err != nil {
-		return telegramIMCredential{}, err
+		return imProviderCredential{}, err
 	}
 	return r.telegramIMCredentialLocked(ctx, id, body)
 }
 
-func (r *Runtime) telegramIMCredentialLocked(ctx context.Context, id string, body object) (telegramIMCredential, error) {
+func (r *Runtime) telegramIMCredentialLocked(ctx context.Context, id string, body object) (imProviderCredential, error) {
 	saved := obj(r.st.fields["im"])
 	connections := obj(saved["connections"])
 	connection := obj(connections[id])
 	if id == "" || str(connection["id"]) != id {
-		return telegramIMCredential{}, refused("No such IM bot")
+		return imProviderCredential{}, refused("No such IM bot")
 	}
 	unavailable := refusal{"bot/unavailable", "Changing IM provider fields requires a disabled Telegram connection with a privately managed credential."}
 	if !imConnectionID.MatchString(id) || str(connection["platform"]) != "telegram" || connection["enabled"] != false {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	if enabled, change := body["enabled"]; change {
 		if value, ok := enabled.(bool); !ok {
-			return telegramIMCredential{}, invalid("The IM enabled setting must be true or false.")
+			return imProviderCredential{}, invalid("The IM enabled setting must be true or false.")
 		} else if value {
-			return telegramIMCredential{}, refusal{"bot/unavailable", "Enabling an IM connection requires the live IM runtime."}
+			return imProviderCredential{}, refusal{"bot/unavailable", "Enabling an IM connection requires the live IM runtime."}
 		}
 	}
 	if bot, change := body["botId"]; change && r.st.bot(str(bot)) == nil {
-		return telegramIMCredential{}, refused("Choose a Bot first")
+		return imProviderCredential{}, refused("Choose a Bot first")
 	}
+	return r.imProviderCredentialLocked(ctx, id, "telegram", connection, unavailable)
+}
+
+// imProviderCredentialLocked resolves only a native vendor-owned item scoped
+// to one connection and proves there are no other owners of the reference.
+func (r *Runtime) imProviderCredentialLocked(ctx context.Context, id, platform string, connection object, unavailable error) (imProviderCredential, error) {
+	saved := obj(r.st.fields["im"])
+	policy := imSecretFields[platform]
 	if !r.managedSecretVault() || r.recoverSecretLayout(ctx) != nil {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
-	name := imSecretName(id, "telegram", "TOKEN")
+	name := imSecretName(id, platform, policy.fields["token"])
 	if str(obj(connection["secrets"])["token"]) != name {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	metadata, err := r.secretSettings(ctx)
 	if err != nil {
-		return telegramIMCredential{}, err
+		return imProviderCredential{}, err
 	}
 	if secrets.IsEncryptedTeamFile(metadata) {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	document, rows, err := layoutDocument(metadata)
 	if err != nil {
-		return telegramIMCredential{}, err
+		return imProviderCredential{}, err
 	}
 	if slices.ContainsFunc(rows, func(row object) bool { return row["value"] != nil }) {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	index := slices.IndexFunc(rows, func(row object) bool { return str(row["name"]) == name })
 	if index < 0 {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	row := rows[index]
 	ref := str(row["vaultItem"])
 	scope, scoped := row["scope"].([]any)
-	if row["purpose"] != "Telegram IM bot" || !scoped || len(scope) != 0 || row["requestedBy"] != nil || !teamVaultRef(name, ref) {
-		return telegramIMCredential{}, unavailable
+	if row["purpose"] != policy.platform+" IM bot" || !scoped || len(scope) != 0 || row["requestedBy"] != nil || !teamVaultRef(name, ref) {
+		return imProviderCredential{}, unavailable
 	}
 	for i, row := range rows {
 		if i != index && str(row["vaultItem"]) == ref {
-			return telegramIMCredential{}, unavailable
+			return imProviderCredential{}, unavailable
 		}
 	}
 	otherFields := maps.Clone(r.st.fields)
 	otherFields["im"] = withIMConnection(saved, id, nil)
 	if bytes.Contains(mustJSON(otherFields), []byte(name)) {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	shared, err := r.providerCredentialUsesIMRef(ctx, ref)
 	if err != nil {
-		return telegramIMCredential{}, err
+		return imProviderCredential{}, err
 	}
 	if shared {
-		return telegramIMCredential{}, unavailable
+		return imProviderCredential{}, unavailable
 	}
 	value, _, err := r.cfg.Vault.Get(ref)
 	if err != nil {
-		return telegramIMCredential{}, err
+		return imProviderCredential{}, err
 	}
-	return telegramIMCredential{connection: connection, metadata: metadata, document: document, rows: rows, index: index, ref: ref, value: value}, nil
+	return imProviderCredential{connection: connection, metadata: metadata, document: document, rows: rows, index: index, ref: ref, value: value}, nil
 }

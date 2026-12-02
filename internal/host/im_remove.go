@@ -268,9 +268,10 @@ func (r *Runtime) finishPendingIMCredentialCleanup(ctx context.Context, id strin
 }
 
 func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval) error {
-	exists := obj(obj(r.st.fields["im"])["connections"])[id] != nil
-	if !imConnectionID.MatchString(id) || exists && !item.KeepConnection ||
-		item.KeepConnection && (item.PendingAdd || item.Platform != "telegram" || len(item.VaultRefs) != 1) {
+	existing := obj(obj(obj(r.st.fields["im"])["connections"])[id])
+	keepAllowed := item.Platform == "telegram" || item.Platform == "weixin" && managedWeixin(existing)
+	if !imConnectionID.MatchString(id) || existing != nil && !item.KeepConnection ||
+		item.KeepConnection && (item.PendingAdd || !keepAllowed || len(item.VaultRefs) != 1) {
 		return errors.New("invalid or reused IM cleanup record")
 	}
 	policy := imSecretFields[item.Platform]

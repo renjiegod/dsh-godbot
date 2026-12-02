@@ -212,7 +212,7 @@ func (r *Runtime) commitIMCredential(ctx context.Context, change imCredentialWri
 			}
 			if rotating {
 				if err := tx.PutRecord(imRemovalRecords, change.id, mustJSON(imRemoval{
-					Platform: "telegram", VaultRefs: []string{change.retiredRef}, KeepConnection: true,
+					Platform: change.platform, VaultRefs: []string{change.retiredRef}, KeepConnection: true,
 				})); err != nil {
 					return err
 				}
