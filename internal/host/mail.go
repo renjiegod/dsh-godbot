@@ -218,9 +218,95 @@ func (h *connectorHub) mailEndpoint(ctx context.Context, endpoint string, body o
 		return h.addMailAccount(ctx, body)
 	case "mail-account-remove":
 		return h.removeMailAccount(ctx, body)
+	case "mail-rule-set":
+		return h.setMailRules(ctx, body)
 	default:
 		return nil, refused("This Godbot host does not support that mailbox operation.")
 	}
+}
+
+var (
+	mailRuleAddress = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	mailRuleNamed   = regexp.MustCompile(`<([^<>\s@]+@[^<>\s@]+)>`)
+)
+
+func mailRuleRecipients(raw any) []string {
+	text := str(raw)
+	if list := strs(raw); list != nil {
+		text = strings.Join(list, ", ")
+	}
+	recipients := []string{}
+	for _, part := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' }) {
+		address := strings.ToLower(strings.TrimSpace(part))
+		if named := mailRuleNamed.FindStringSubmatch(address); named != nil {
+			address = named[1]
+		}
+		if mailRuleAddress.MatchString(address) && !slices.Contains(recipients, address) {
+			recipients = append(recipients, address)
+		}
+	}
+	return recipients
+}
+
+// setMailRules updates the recipient and Bot rules in one team transaction.
+func (h *connectorHub) setMailRules(ctx context.Context, body object) (object, error) {
+	recipients := body["recipients"]
+	if recipients == nil {
+		recipients = body["address"]
+	}
+	botID := str(body["botId"])
+	mode := str(body["mode"])
+	err := h.r.change(ctx, func(st *teamState) error {
+		connectors := st.objectField("connectors")
+		mail := obj(connectors["mail"])
+		if mail == nil {
+			mail = object{}
+		}
+		allowed := strs(mail["allowedRecipients"])
+		noDraft := strs(mail["noDraftFor"])
+		setNoDraft := func(block bool) {
+			if !block {
+				noDraft = slices.DeleteFunc(noDraft, func(id string) bool { return id == botID })
+			} else if st.bot(botID) != nil && !slices.Contains(noDraft, botID) {
+				noDraft = append(noDraft, botID)
+			}
+		}
+		add := func(raw any) {
+			for _, address := range mailRuleRecipients(raw) {
+				if !slices.Contains(allowed, address) {
+					allowed = append(allowed, address)
+				}
+			}
+		}
+		remove := func(raw any) {
+			addresses := mailRuleRecipients(raw)
+			allowed = slices.DeleteFunc(allowed, func(address string) bool { return slices.Contains(addresses, address) })
+		}
+		switch mode {
+		case "allow-recipient":
+			add(recipients)
+			setNoDraft(false)
+		case "no-draft":
+			setNoDraft(true)
+		case "require-approval":
+			setNoDraft(false)
+			remove(recipients)
+		}
+		add(body["addRecipient"])
+		remove(body["removeRecipient"])
+		if block, ok := body["noDraft"].(bool); ok {
+			setNoDraft(block)
+		}
+		mail["allowedRecipients"], mail["noDraftFor"] = anyList(allowed), anyList(noDraft)
+		connectors["mail"] = mail
+		st.touch("connectors")
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	h.r.liveChanged()
+	return h.mailView(h.saved()), nil
 }
 
 func (h *connectorHub) addMailAccount(ctx context.Context, body object) (object, error) {

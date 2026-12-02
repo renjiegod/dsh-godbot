@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -224,7 +225,7 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 		t.Fatalf("anonymous setup = %d", w.Code)
 	}
 	for _, caller := range []team.Caller{team.PhoneOwner, team.RemotePeer} {
-		for _, endpoint := range []string{"mail-account-add", "mail-account-remove", "connector-set"} {
+		for _, endpoint := range []string{"mail-account-add", "mail-account-remove", "mail-rule-set", "connector-set"} {
 			got, handled := r.Write(ctx, caller, endpoint, object{"id": "mail"})
 			if !handled || got.Error == nil || got.Error.Code != "bot/forbidden" {
 				t.Fatalf("caller %d could use %s", caller, endpoint)
@@ -239,6 +240,32 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 		t.Fatal("the Web owner could not log in")
 	}
 	owner := authed.Result().Cookies()[0]
+	if w := post(nil, "mail-rule-set", object{"addRecipient": "unauthorized@example.test"}); w.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous rule change = %d", w.Code)
+	}
+	checkRules := func(patch object, recipients []string, noDraft []string) {
+		t.Helper()
+		w := post(owner, "mail-rule-set", patch)
+		var view struct {
+			OK    bool
+			Value struct{ AllowedRecipients, NoDraftFor []string }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil || !view.OK ||
+			!slices.Equal(view.Value.AllowedRecipients, recipients) || !slices.Equal(view.Value.NoDraftFor, noDraft) {
+			t.Fatalf("mail rules = %s, expected recipients %v and blocked Bots %v (%v)", w.Body, recipients, noDraft, err)
+		}
+	}
+	checkRules(object{"mode": "no-draft", "botId": allowedID}, nil, []string{allowedID})
+	checkRules(object{"mode": "allow-recipient", "botId": allowedID,
+		"recipients": []string{"Receiver <Receiver@example.test>", "receiver@example.test; invalid", "second@example.test"}},
+		[]string{"receiver@example.test", "second@example.test"}, nil)
+	checkRules(object{"mode": "require-approval", "address": "receiver@example.test", "botId": "unknown", "noDraft": true},
+		[]string{"second@example.test"}, nil)
+	checkRules(object{"addRecipient": "third@example.test", "removeRecipient": "second@example.test", "botId": otherID, "noDraft": true},
+		[]string{"third@example.test"}, []string{otherID})
+	if imapListener.accepted.Load() != before || smtp.accepted.Load() != 0 {
+		t.Fatal("editing mail rules connected to a fixture server")
+	}
 
 	// SMTP must also accept authentication before a mailbox becomes visible.
 	denied := post(owner, "mail-account-add", body)
@@ -378,6 +405,7 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 		lookup(allowedSession, mailSearchName) != nil || lookup(allowedSession, mailReadName) != nil {
 		t.Fatal("removing the mailbox did not retire its credential and Bot tools")
 	}
+	checkRules(nil, []string{"third@example.test"}, []string{otherID})
 }
 
 func TestMailboxKeepsLegacyPasswordReferencesIsolated(t *testing.T) {
