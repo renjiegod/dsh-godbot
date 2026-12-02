@@ -741,6 +741,7 @@ func (r *Runtime) capabilitySkills(sessionID string) []object {
 				out = append(out, item)
 			}
 		}
+		out = appendOfficeSkills(out)
 	})
 	return out
 }

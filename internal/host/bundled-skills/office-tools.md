@@ -1,0 +1,14 @@
+# Office tools
+
+Run these commands through the installed `godbot office` executable. They work offline. The inspection commands accept Office archives or already unpacked package directories.
+
+- `godbot office docx read <file> [--changes]` reads paragraph and table IDs, headers, notes and comments. Use `--changes` to show tracked changes.
+- `godbot office docx fields <file>` reads simple and complex fields and their cached results.
+- `godbot office pptx inventory <file> [--slides position-or-part]` reads slides, shape locations, fonts, pictures and notes. Repeat `--slides` to select multiple slides.
+- `godbot office pptx layout <file> [--slides position-or-part] --json` reports overlap and off-slide findings from the resolved boxes. Rendering is needed to see overflow inside a text box.
+- `godbot office xlsx inventory <file>` reads sheet dimensions, formulas and cached errors.
+- `godbot office xlsx read <file> --sheet <name> [--range A1:H40]` reads cached values and formulas.
+- `godbot office check <file> [--against original]` finds structural repair risks. The optional baseline filters findings already present in the original.
+- `godbot office sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]` creates a numbered contact sheet from rendered PNG pages.
+
+Use `--json` for structured output. Exit code 0 means the command completed without findings. Exit code 1 returns findings from a completed inspection. Exit code 2 means usage or command failure. Compare against the untouched original after using any available format-specific editing tools.
