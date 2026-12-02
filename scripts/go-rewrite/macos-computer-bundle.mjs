@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -20,6 +20,9 @@ const appInfo = 'Contents/Info.plist'
 const appBinaryPath = 'Contents/MacOS/godbot'
 const appCodeResources = 'Contents/_CodeSignature/CodeResources'
 const installManifestName = 'computer-install.json'
+const releaseCatalog = 'COMPUTER-SHA256SUMS'
+const releaseSignature = releaseCatalog + '.sig'
+const releaseArchiveLimit = 160 * 1024 * 1024
 const platformCPU = new Map([['darwin-arm64', 0x0100000c], ['darwin-amd64', 0x01000007]])
 const binaryLimit = 128 * 1024 * 1024
 const sha256 = data => createHash('sha256').update(data).digest('hex')
@@ -190,10 +193,12 @@ async function readVerifiedMacEncoder({ encoder, sources, platform }) {
   }
 
   const correspondingSources = {}
+  const sourceFiles = {}
   for (const { name, sha256: expected } of encoderSources) {
     const source = await readRegular(join(sources, name), 12 * 1024 * 1024)
     if (sha256(source) !== expected) throw new Error('Invalid encoder source archive: ' + name)
     correspondingSources[name] = { bytes: source.length, sha256: expected }
+    sourceFiles[name] = source
   }
   const stage = await mkdtemp(join(tmpdir(), 'godbot-verify-ffmpeg-'))
   try {
@@ -211,7 +216,7 @@ async function readVerifiedMacEncoder({ encoder, sources, platform }) {
   const provenance = { platform, build: encoderBuild, frozenWebVersion: pins.frozenWebVersion,
     frozenWebArchiveSha256: pins.frozenWebArchiveSha256, appleIdentifier: pins.identifier,
     files: pins.files, correspondingSources, installedRelativePath: 'bundled-encoder/' + executableSha256 + '/ffmpeg' }
-  return { provenance, files: bodies }
+  return { provenance, files: bodies, sourceFiles }
 }
 
 /** Verify the frozen encoder bytes and corresponding source assets without running it. */
@@ -305,7 +310,7 @@ async function readVerifiedComputerBundle({ bundle, candidate, publisherKey, pla
       },
     }
     return { proof, app: { [appInfo]: plist, [appBinaryPath]: appBinary, [appCodeResources]: resources },
-      encoder: verifiedEncoder.files }
+      encoder: verifiedEncoder.files, sources: verifiedEncoder.sourceFiles }
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
@@ -314,6 +319,99 @@ async function readVerifiedComputerBundle({ bundle, candidate, publisherKey, pla
 /** Bind a signed graphical bundle to the separately signed host release archive. */
 export async function verifyComputerBundle(options) {
   return (await readVerifiedComputerBundle(options)).proof
+}
+
+function computerArchiveName(version, platform) {
+  return `godbot-computer-${version}-${platform}.tar.gz`
+}
+
+function archiveMembers(pins) {
+  return new Map([
+    ['proof.json', 65536],
+    [appName + '/' + appInfo, 65536],
+    [appName + '/' + appBinaryPath, binaryLimit],
+    [appName + '/' + appCodeResources, 1024 * 1024],
+    ...Object.entries(pins.files).map(([name, file]) => ['encoder/' + name, file.bytes]),
+    ...encoderSources.map(({ name }) => ['sources/' + name, 12 * 1024 * 1024]),
+  ])
+}
+
+function releaseTar(args, input, maxBuffer) {
+  return execFileSync('/usr/bin/tar', args, { input, maxBuffer, timeout: 60_000, stdio: ['pipe', 'pipe', 'pipe'],
+    env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', COPYFILE_DISABLE: '1' } })
+}
+
+async function writeReleaseAsset(root, name, bytes) {
+  const path = join(root, name)
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  await writeFile(path, bytes, { flag: 'wx', mode: name.endsWith('/godbot') || name.endsWith('/ffmpeg') ? 0o700 : 0o600 })
+}
+
+// Only verified native and encoder bytes may enter the companion release archive.
+export async function packComputerRelease(options) {
+  const verified = await readVerifiedComputerBundle(options)
+  const pins = JSON.parse(await readRegular(encoderPins, 8192))
+  const members = archiveMembers(pins)
+  const staging = await mkdtemp(join(tmpdir(), 'godbot-pack-mac-desktop-'))
+  try {
+    await writeReleaseAsset(staging, 'proof.json', JSON.stringify(verified.proof, null, 2) + '\n')
+    for (const [prefix, files] of [[appName, verified.app], ['encoder', verified.encoder], ['sources', verified.sources]]) {
+      for (const [name, bytes] of Object.entries(files)) await writeReleaseAsset(staging, prefix + '/' + name, bytes)
+    }
+    const name = computerArchiveName(verified.proof.version, verified.proof.platform)
+    const archive = releaseTar(['-C', staging, '-czf', '-', ...members.keys()], undefined, releaseArchiveLimit)
+    await writeFile(join(options.output, name), archive, { flag: 'wx', mode: 0o600 })
+    return { name, sha256: sha256(archive), proof: verified.proof }
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
+}
+
+function decodeReleaseBase64(text, length) {
+  const bytes = Buffer.from(text.trim(), 'base64')
+  if (bytes.length !== length || bytes.toString('base64') !== text.trim()) throw new Error('Invalid companion key or signature encoding')
+  return bytes
+}
+
+async function readComputerReleaseArchive(directory, filename, publisherKey) {
+  const raw = decodeReleaseBase64(publisherKey, 32)
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]), format: 'der', type: 'spki' })
+  const catalog = await readRegular(join(directory, releaseCatalog), 512)
+  const signature = await readRegular(join(directory, releaseSignature), 256)
+  if (!verify(null, catalog, key, decodeReleaseBase64(String(signature), 64))) throw new Error('Invalid companion publisher signature')
+  const row = /^([0-9a-f]{64})  ([-.a-zA-Z0-9]+)\n$/u.exec(String(catalog))
+  if (row?.[2] !== filename) throw new Error('Signed companion catalog does not name this host version and architecture')
+  const archive = await readRegular(join(directory, filename), releaseArchiveLimit)
+  if (sha256(archive) !== row[1]) throw new Error('Computer Host companion checksum mismatch')
+  return archive
+}
+
+async function readVerifiedComputerRelease(options) {
+  const { manifest } = await verifyHostManifest(options.candidate, options.publisherKey)
+  const pins = JSON.parse(await readRegular(encoderPins, 8192))
+  if (options.platform !== pins.platform) throw new Error('No audited macOS encoder for ' + options.platform)
+  const filename = computerArchiveName(manifest.version, options.platform)
+  const bytes = await readComputerReleaseArchive(options.releaseDirectory, filename, options.publisherKey)
+  const members = archiveMembers(pins)
+  const archive = (args, limit) => releaseTar(args, bytes, limit)
+  const listing = String(archive(['-tzf', '-'], 4000)).trimEnd().split('\n').sort()
+  const types = String(archive(['-tvzf', '-'], 8000)).trimEnd().split('\n')
+  if (!isDeepStrictEqual(listing, [...members.keys()].sort()) || types.length !== members.size ||
+      types.some(entry => !entry.startsWith('-'))) throw new Error('Invalid Computer Host companion archive members')
+  const staging = await mkdtemp(join(tmpdir(), 'godbot-unpack-mac-desktop-'))
+  try {
+    // Materialize bounded, known files only. No archive path is extracted to disk.
+    for (const [name, limit] of members) {
+      await writeReleaseAsset(staging, name, archive(['-xOzf', '-', name], limit))
+    }
+    const recorded = JSON.parse(await readRegular(join(staging, 'proof.json'), 65536))
+    const verified = await readVerifiedComputerBundle({ ...options, bundle: join(staging, appName),
+      encoder: join(staging, 'encoder'), sources: join(staging, 'sources') })
+    if (!isDeepStrictEqual(recorded, verified.proof)) throw new Error('Computer Host companion does not match this host candidate')
+    return verified
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
 }
 
 async function privateInstallParent(requested) {
@@ -339,7 +437,7 @@ export async function prepareComputerInstall(options) {
     if (error.code !== 'ENOENT') throw error
   })
   if (existing) throw new Error('The macOS Computer Host installation path already exists')
-  const verified = await readVerifiedComputerBundle(options)
+  const verified = await (options.releaseDirectory ? readVerifiedComputerRelease(options) : readVerifiedComputerBundle(options))
   if (!isDeepStrictEqual(await privateInstallParent(dirname(target)), parent)) {
     throw new Error('The macOS Computer Host installation parent changed')
   }
@@ -385,7 +483,7 @@ async function main() {
     binary: { type: 'string' }, output: { type: 'string' }, platform: { type: 'string' },
     bundle: { type: 'string' }, candidate: { type: 'string' }, 'go-publisher-key': { type: 'string' },
     encoder: { type: 'string' }, 'encoder-sources': { type: 'string' },
-    'service-plist': { type: 'string' }, 'install-root': { type: 'string' },
+    'service-plist': { type: 'string' }, 'install-root': { type: 'string' }, 'release-directory': { type: 'string' },
   } })
   if (process.platform !== 'darwin') throw new Error('macOS graphical bundle preparation requires the Apple verification tools')
   if (platformCPU.has(values.platform)) {
@@ -393,27 +491,47 @@ async function main() {
     const sources = values['encoder-sources'] && resolve(values['encoder-sources'])
     const servicePlist = values['service-plist'] && resolve(values['service-plist'])
     const installRoot = values['install-root'] && resolve(values['install-root'])
+    const releaseDirectory = values['release-directory'] && resolve(values['release-directory'])
     if (action === 'stage' && values.binary && values.output && !values.bundle && !values.candidate && !values['go-publisher-key'] &&
-        !encoder && !sources && !servicePlist && !installRoot) {
+        !encoder && !sources && !servicePlist && !installRoot && !releaseDirectory) {
       const result = await stageComputerBundle({ binary: resolve(values.binary), output: resolve(values.output), platform: values.platform })
       console.log(JSON.stringify(result, null, 2))
       return
     }
     let result
     if (action === 'verify' && values.bundle && values.candidate && values['go-publisher-key'] && encoder && sources &&
-        !values.binary && !servicePlist && !installRoot) {
+        !values.binary && !servicePlist && !installRoot && !releaseDirectory) {
       result = await verifyComputerBundle({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
         publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform, encoder, sources })
     }
     if (action === 'prepare-install' && values.bundle && values.candidate && values['go-publisher-key'] &&
-        encoder && sources && values.output && !values.binary && !servicePlist && !installRoot) {
+        encoder && sources && values.output && !values.binary && !servicePlist && !installRoot && !releaseDirectory) {
       const plan = await prepareComputerInstall({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
         publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform, encoder, sources,
         output: resolve(values.output) })
       process.stdout.write(JSON.stringify(plan, null, 2) + '\n')
       return
     }
-    if (action === 'encoder' && !values.binary && !values.bundle && !values.candidate && !values['go-publisher-key'] &&
+    if (action === 'pack-release' && values.bundle && values.candidate && values['go-publisher-key'] && encoder && sources &&
+        values.output && !values.binary && !servicePlist && !installRoot && !releaseDirectory) {
+      const archive = await packComputerRelease({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
+        publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform, encoder, sources,
+        output: resolve(values.output) })
+      process.stdout.write(JSON.stringify(archive, null, 2) + '\n')
+      return
+    }
+    if (releaseDirectory && values.candidate && values['go-publisher-key'] && !values.bundle && !values.binary &&
+        !encoder && !sources && !servicePlist && !installRoot) {
+      const options = { releaseDirectory, candidate: resolve(values.candidate),
+        publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform }
+      if (action === 'verify-release') result = (await readVerifiedComputerRelease(options)).proof
+      if (action === 'prepare-install' && values.output) {
+        const plan = await prepareComputerInstall({ ...options, output: resolve(values.output) })
+        process.stdout.write(JSON.stringify(plan, null, 2) + '\n')
+        return
+      }
+    }
+    if (action === 'encoder' && !values.binary && !values.bundle && !values.candidate && !values['go-publisher-key'] && !releaseDirectory &&
         Boolean(servicePlist) === Boolean(installRoot)) {
       const provenance = await verifyMacEncoderDistribution({ encoder, sources, platform: values.platform })
       const service = servicePlist && await verifyMacEncoderService({ installRoot, servicePlist, provenance })
@@ -429,6 +547,9 @@ async function main() {
   throw new Error('Usage: macos-computer-bundle.mjs stage --binary FILE --output NEW_DIR --platform darwin-arm64|darwin-amd64\n' +
     '       macos-computer-bundle.mjs verify --bundle APP --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --encoder DIR --encoder-sources DIR [--output FILE]\n' +
     '       macos-computer-bundle.mjs prepare-install --bundle APP --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --encoder DIR --encoder-sources DIR --output NEW_INSTALL_DIR\n' +
+    '       macos-computer-bundle.mjs pack-release --bundle APP --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --encoder DIR --encoder-sources DIR --output DIST\n' +
+    '       macos-computer-bundle.mjs verify-release --release-directory DIST --candidate candidate.json --go-publisher-key PUB --platform PLATFORM\n' +
+    '       macos-computer-bundle.mjs prepare-install --release-directory DIST --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --output NEW_INSTALL_DIR\n' +
     '       macos-computer-bundle.mjs encoder --platform PLATFORM --encoder DIR --encoder-sources DIR [--service-plist FILE --install-root DIR] [--output FILE]')
 }
 

@@ -23,6 +23,17 @@
 
 当前原生图形入口只运行本地 Cocoa 循环，待接入终端管理器、配对控制与编码进程。已经验收的终端 LaunchAgent 继续使用 `computer serve --headless`；离线准备结果不改变它的模式或环境。
 
+## 候选图形归档
+
+在有两份正式 Apple 签名身份的 macOS 发布机上，给 `package-host.sh` 同时传入 `GODBOT_MACOS_SIGN_IDENTITY`、`GODBOT_MACOS_GRAPHICAL_SIGN_IDENTITY`、`GODBOT_MACOS_ENCODER_DIR` 和 `GODBOT_MACOS_ENCODER_SOURCES`。后两项指向绝对路径。脚本用同一份 Darwin ARM64 原生构建生成分别签名的 CLI 和应用包。CLI 的 Mach-O 最低系统版本维持 macOS 12.0，应用包需要 macOS 14.2。脚本从验签成功的四个平台归档生成 `candidate.json`。图形归档内带同候选验证记录、原签名应用、编码器和对应源码，文件名为 `godbot-computer-VERSION-darwin-arm64.tar.gz`，由独立的 `COMPUTER-SHA256SUMS` 和 `.sig` 验证。标准安装和更新继续读取各平台 CLI 归档及其校验表。
+
+可在离线 macOS 运行以下命令核对已打包归档。准备命令另外将验过的内容写入指定的新私有目录，供 `godbot computer install --prepared-desktop DIR --check` 核对。
+
+```sh
+node scripts/go-rewrite/macos-computer-bundle.mjs verify-release --release-directory DIST --candidate DIST/candidate.json --go-publisher-key PUB --platform darwin-arm64
+node scripts/go-rewrite/macos-computer-bundle.mjs prepare-install --release-directory DIST --candidate DIST/candidate.json --go-publisher-key PUB --platform darwin-arm64 --output NEW_INSTALL_DIR
+```
+
 ## 由受管安装入口执行预检
 
 本机所有者可运行 `godbot computer install --prepared-desktop NEW_INSTALL_DIR --check --relay URL [--home DIR] [--name NAME]`。Go 宿主从准备目录重验路径、同包 encoder、当前 CLI 和图形应用各自的 Apple 证书以及去除签名后的同构建字节。预检在隔离副本执行静态检查，输出计划中的绝对路径、受管宿主设置和图形启动字段。该命令无需 Node 或外网。
@@ -33,4 +44,4 @@
 
 冻结的 `BUNDLED-COMPUTER-HOST` 要求全新安装默认关闭入站、所有者在浏览器显式开启、未授权请求被拒绝、同版 core 和 desktop manifest、固定标识的已签名 macOS 应用包、从打包目录加载的 encoder、配对、真实 PTY、宿主重启保留配对与终端、停用删除 LaunchAgent。它不打开图形会话。
 
-合入时先将同一分支的 Darwin 原生模式与验包脚本合并。发布归档构建流程需要接入已签的 CLI 文件，独立托管与候选匹配的签名应用包、encoder 和可验证清单。宿主的本机开启流程须安装这些已验证构件，保留独立 LaunchAgent 和终端。之后才能在隔离账户上跑原冻结用例。正式签名、真实窗口批准、TCC 更新连续性及媒体位于另外的真实环境验收。
+宿主的本机开启流程须安装这些已验证构件，并接通原生应用与独立 LaunchAgent 的终端服务。该接线完成后，在隔离账户执行原冻结用例。正式签名、真实窗口批准、TCC 更新连续性及媒体另需实际环境证据。
