@@ -169,6 +169,34 @@ func (e *Engine) SubagentEnded(child string) {
 
 func (e *Engine) hasSubagents(id string) bool { return len(e.subs.byParent[id]) > 0 }
 
+// ArchiveIdle serializes the host's archive commit with turn and inbox admission.
+// The callback persists the archive, and must not call the engine. A later
+// attachment will consult the host's CheckSessionAttach before opening the log.
+func (e *Engine) ArchiveIdle(ctx context.Context, id string, commit func() error) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	live := e.live[id]
+	if live != nil && live.hasTurn || e.recovering(id) || e.hasSubagents(id) || e.hooks.LocalAgentBackground(id) {
+		return remoteError(CodeAgentBusy, "Wait for the DSH Agent session to finish before archiving it.", nil)
+	}
+	a := e.agents[id]
+	if a == nil {
+		var err error
+		a, err = e.loadAgent(ctx, id)
+		if err != nil {
+			return err
+		}
+	}
+	if a.running || a.hasPending() {
+		return remoteError(CodeAgentBusy, "Wait for the DSH Agent session to finish before archiving it.", nil)
+	}
+	if err := commit(); err != nil {
+		return err
+	}
+	delete(e.agents, id)
+	return nil
+}
+
 // BackgroundTask is one item of a session's background work.
 type BackgroundTask struct {
 	ID      string `json:"id"`

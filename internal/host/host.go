@@ -317,6 +317,8 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Store:       durableStore{r},
 		ResultsDir:  filepath.Join(cfg.Home.Dir, "handoff-results"),
 		CheckOnly:   r.checkIn,
+
+		CheckSessionAttach: r.checkArchivedAgentSession,
 	})
 	r.loop.Attach(r.engine)
 	r.sched = r.newScheduler()

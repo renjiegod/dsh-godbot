@@ -391,6 +391,24 @@ func (j *Jobs) Running(owner string) []JobView {
 	return out
 }
 
+// Unsettled reports a job whose final event has not been written yet. The job
+// can already have a terminal status while its settlement is being recorded.
+func (j *Jobs) Unsettled(owner string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, entry := range j.store {
+		if entry.view.Owner != owner {
+			continue
+		}
+		select {
+		case <-entry.done:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // UpdateActivity counts detached jobs and returns the latest recorded activity.
 func (j *Jobs) UpdateActivity() (live int, last time.Time) {
 	j.mu.Lock()

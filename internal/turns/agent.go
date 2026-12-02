@@ -82,12 +82,27 @@ func (e *Engine) agentLocked(ctx context.Context, id string) (*agent, error) {
 	if e.cfg.Log == nil || id == "" {
 		return nil, remoteError(CodeNotFound, fmt.Sprintf("session %q not found", id), map[string]string{"sessionId": id})
 	}
+	if e.cfg.CheckSessionAttach != nil {
+		if err := e.cfg.CheckSessionAttach(ctx, id); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := e.cfg.Log.Open(ctx, id); err != nil {
 		if errors.Is(err, session.ErrNotFound) {
 			return nil, remoteError(CodeNotFound, fmt.Sprintf("session %q not found", id), map[string]string{"sessionId": id})
 		}
 		return nil, err
 	}
+	a, err := e.loadAgent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	e.agents[id] = a
+	return a, nil
+}
+
+// loadAgent reads the durable inbox without opening, repairing or caching it.
+func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
 	log, err := e.cfg.Log.Read(ctx, id, 0)
 	if err != nil {
 		return nil, err
@@ -123,7 +138,6 @@ func (e *Engine) agentLocked(ctx context.Context, id string) (*agent, error) {
 			a.lastEnd = &reason
 		}
 	}
-	e.agents[id] = a
 	return a, nil
 }
 

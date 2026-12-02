@@ -292,6 +292,10 @@ type Config struct {
 	// CheckOnly reports a schedule the team marked check-only
 	// (state.scheduleCheckIns), for the origin of its reminders; nil marks none.
 	CheckOnly func(scheduleID string) bool
+
+	// CheckSessionAttach may refuse a new attachment before history is opened
+	// for execution. The callback runs under the engine lock.
+	CheckSessionAttach func(context.Context, string) error
 }
 
 // Timer is a scheduled callback.

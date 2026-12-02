@@ -75,6 +75,11 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return r.sideEndpoint(ctx, caller, endpoint, body), true
 	case "background-output", "background-stop":
 		return r.backgroundTask(ctx, caller, endpoint, body)
+	case "agent-archive":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Archiving a DSH Agent session requires the profile owner."), true
+		}
+		return reply(true, r.archiveAgentSession(ctx, str(body["agentId"]), str(body["sessionId"]))), true
 	case "agent-rename":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Renaming a DSH Agent session requires the profile owner."), true
