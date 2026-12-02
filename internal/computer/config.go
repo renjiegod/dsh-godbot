@@ -61,8 +61,7 @@ func socketPath(directory string) (string, error) {
 	return filepath.Join(parent, hex.EncodeToString(id[:12])+".sock"), nil
 }
 
-func readIdentity(directory string) (map[string]json.RawMessage, error) {
-	path := filepath.Join(directory, "identity.json")
+func readPrivateFile(path string) ([]byte, error) {
 	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -75,11 +74,19 @@ func readIdentity(directory string) (map[string]json.RawMessage, error) {
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.Mode().IsRegular() || int(stat.Uid) != os.Getuid() || info.Mode().Perm()&0077 != 0 || info.Size() > 1<<20 {
-		return nil, errors.New("unsafe computer host identity file")
+		return nil, errors.New("unsafe computer host file")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
 	if err != nil || len(data) > 1<<20 {
-		return nil, errors.New("could not read computer host identity")
+		return nil, errors.New("could not read computer host file")
+	}
+	return data, nil
+}
+
+func readIdentity(directory string) (map[string]json.RawMessage, error) {
+	data, err := readPrivateFile(filepath.Join(directory, "identity.json"))
+	if err != nil {
+		return nil, err
 	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(data, &doc) != nil || doc == nil {

@@ -121,6 +121,9 @@ func bad(code, message string) error { return &link.CallError{Code: code, Messag
 var requestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, error) {
+	if h.stopPending(now) {
+		return nil, bad("HOST_STOPPING", "The owner is disabling remote access")
+	}
 	if !requestID.MatchString(p.RequestID) {
 		return nil, bad("INVALID_PARAMS", "Invalid identifier")
 	}

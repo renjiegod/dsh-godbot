@@ -34,6 +34,8 @@ type Host struct {
 
 	mu               sync.Mutex
 	closed           bool
+	stopping         string // a local service disable has sealed admission
+	stopUntil        time.Time
 	config           config
 	sessions         map[string]*session
 	terminalClosures sync.WaitGroup
@@ -321,7 +323,15 @@ func (h *Host) manage(req controlRequest) (any, error) {
 		return nil, errors.New("the computer host is stopping")
 	}
 	switch req.Method {
+	case "prepare-stop", "cancel-stop":
+		return result, h.serviceStop(req.Method, id)
 	case "pair":
+		h.mu.Lock()
+		stopping := h.stopPending(time.Now())
+		h.mu.Unlock()
+		if stopping {
+			return nil, errors.New("the computer host is being disabled")
+		}
 		code, expires, err := h.trust.OpenPairing()
 		if err != nil {
 			return nil, err

@@ -14,6 +14,8 @@ import (
 )
 
 const computerUsage = `Usage: godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
+       godbot computer install --relay URL [--home DIR] [--name NAME]
+       godbot computer uninstall [--home DIR]
        godbot computer status|pair|cancel-pair|controllers|sessions|history [--home DIR]
        godbot computer approve|deny|stop|revoke [--home DIR] ID
        godbot computer grant|ungrant [--home DIR] CONTROLLER SCOPE`
@@ -30,9 +32,11 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	opts := computer.Options{}
 	flags.StringVar(&opts.Home, "home", "", "Private computer host directory")
 	var headless bool
-	if cmd == "serve" {
+	if cmd == "serve" || cmd == "install" {
 		flags.StringVar(&opts.Relay, "relay", "", "Godbot relay URL (required for first start)")
 		flags.StringVar(&opts.Name, "name", "", "Name shown to paired controllers")
+	}
+	if cmd == "serve" {
 		flags.BoolVar(&headless, "headless", false, "Offer terminal sessions")
 	}
 	if err := flags.Parse(args[1:]); err != nil {
@@ -43,7 +47,7 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	}
 	var expected int
 	switch cmd {
-	case "serve", "status", "pair", "cancel-pair", "controllers", "sessions", "history":
+	case "serve", "install", "uninstall", "status", "pair", "cancel-pair", "controllers", "sessions", "history":
 	case "approve", "deny", "stop", "revoke":
 		expected = 1
 	case "grant", "ungrant":
@@ -70,6 +74,27 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 		}
 		defer host.Close()
 		<-ctx.Done()
+		return 0
+	}
+	if cmd == "install" || cmd == "uninstall" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		var err error
+		if cmd == "install" {
+			binary, execErr := os.Executable()
+			if execErr != nil {
+				err = execErr
+			} else {
+				err = computer.InstallService(ctx, opts, binary, os.Environ())
+			}
+		} else {
+			err = computer.UninstallService(ctx, opts.Home)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "Managed Computer Host "+map[string]string{"install": "installed", "uninstall": "uninstalled"}[cmd])
 		return 0
 	}
 	result, err := computer.Local(opts.Home, cmd, flags.Args())

@@ -41,6 +41,15 @@ type Spec struct {
 
 // FromEnvironment keeps the allowed variables of env and adds GODBOT_HOME.
 func FromEnvironment(bin, home, listen string, env []string) Spec {
+	keep := serviceEnvironment(env)
+	keep["GODBOT_HOME"] = home
+	if listen == "" {
+		listen = DefaultListen
+	}
+	return Spec{Bin: bin, Home: home, Listen: listen, Env: keep}
+}
+
+func serviceEnvironment(env []string) map[string]string {
 	keep := map[string]string{}
 	for _, kv := range env {
 		name, value, ok := strings.Cut(kv, "=")
@@ -53,11 +62,7 @@ func FromEnvironment(bin, home, listen string, env []string) Spec {
 			}
 		}
 	}
-	keep["GODBOT_HOME"] = home
-	if listen == "" {
-		listen = DefaultListen
-	}
-	return Spec{Bin: bin, Home: home, Listen: listen, Env: keep}
+	return keep
 }
 
 func (s Spec) args() []string {
@@ -67,9 +72,9 @@ func (s Spec) args() []string {
 	return []string{s.Bin, "serve", "--no-open", "--listen", s.Listen}
 }
 
-func (s Spec) names() []string {
-	names := make([]string, 0, len(s.Env))
-	for name := range s.Env {
+func environmentNames(env map[string]string) []string {
+	names := make([]string, 0, len(env))
+	for name := range env {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -78,6 +83,20 @@ func (s Spec) names() []string {
 
 // LaunchdPlist renders the user agent.
 func (s Spec) LaunchdPlist() []byte {
+	return launchdPlist(Label, s.Home, s.args(), s.Env)
+}
+
+// ComputerLaunchdPlist renders the independent terminal-only Computer Host.
+// The launcher gets only the same environment variables passed to Godbot's service.
+func ComputerLaunchdPlist(label, binary, home, relay, name string, env []string) []byte {
+	args := []string{binary, "computer", "serve", "--headless", "--home", home, "--relay", relay}
+	if name != "" {
+		args = append(args, "--name", name)
+	}
+	return launchdPlist(label, home, args, serviceEnvironment(env))
+}
+
+func launchdPlist(label, home string, args []string, env map[string]string) []byte {
 	esc := func(v string) string {
 		var b bytes.Buffer
 		xml.EscapeText(&b, []byte(v))
@@ -85,16 +104,16 @@ func (s Spec) LaunchdPlist() []byte {
 	}
 	var b strings.Builder
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n")
-	fmt.Fprintf(&b, "  <key>Label</key><string>%s</string>\n  <key>ProgramArguments</key>\n  <array>\n", Label)
-	for _, a := range s.args() {
+	fmt.Fprintf(&b, "  <key>Label</key><string>%s</string>\n  <key>ProgramArguments</key>\n  <array>\n", esc(label))
+	for _, a := range args {
 		fmt.Fprintf(&b, "    <string>%s</string>\n", esc(a))
 	}
 	b.WriteString("  </array>\n  <key>EnvironmentVariables</key>\n  <dict>\n")
-	for _, name := range s.names() {
-		fmt.Fprintf(&b, "    <key>%s</key><string>%s</string>\n", esc(name), esc(s.Env[name]))
+	for _, name := range environmentNames(env) {
+		fmt.Fprintf(&b, "    <key>%s</key><string>%s</string>\n", esc(name), esc(env[name]))
 	}
-	log := filepath.Join(s.Home, "logs", "service.log")
-	fmt.Fprintf(&b, "  </dict>\n  <key>WorkingDirectory</key><string>%s</string>\n", esc(s.Home))
+	log := filepath.Join(home, "logs", "service.log")
+	fmt.Fprintf(&b, "  </dict>\n  <key>WorkingDirectory</key><string>%s</string>\n", esc(home))
 	b.WriteString("  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n")
 	fmt.Fprintf(&b, "  <key>StandardOutPath</key><string>%s</string>\n  <key>StandardErrorPath</key><string>%s</string>\n", esc(log), esc(log))
 	b.WriteString("  <key>ProcessType</key><string>Interactive</string>\n</dict>\n</plist>\n")
@@ -114,7 +133,7 @@ func (s Spec) SystemdUnit() []byte {
 	}
 	// WorkingDirectory takes the path as written: systemd reads quotes there as part of it.
 	fmt.Fprintf(&b, "ExecStart=%s\nWorkingDirectory=%s\n", strings.Join(args, " "), strings.ReplaceAll(s.Home, "%", "%%"))
-	for _, name := range s.names() {
+	for _, name := range environmentNames(s.Env) {
 		fmt.Fprintf(&b, "Environment=%s\n", quote(name+"="+s.Env[name]))
 	}
 	b.WriteString("Restart=on-failure\nRestartSec=3\nKillSignal=SIGTERM\nTimeoutStopSec=10\n\n[Install]\nWantedBy=default.target\n")

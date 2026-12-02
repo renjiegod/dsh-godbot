@@ -89,3 +89,23 @@ func TestManagedServiceDefinitionsUseTheSupervisor(t *testing.T) {
 		t.Fatal("the managed systemd definition did not select the supervisor")
 	}
 }
+
+func TestComputerLaunchAgentUsesIndependentArgumentsAndMinimalEnvironment(t *testing.T) {
+	plist := string(ComputerLaunchdPlist("io.example.computer", "/test/bin/godbot", "/test/target", "wss://relay.example/v1/link", "Office & Studio",
+		[]string{"HOME=/test/account", "PATH=/usr/bin:/bin", "GODBOT_HOME=/test/web", "OPENAI_API_KEY=secret"}))
+	for _, want := range []string{
+		"<key>Label</key><string>io.example.computer</string>", "<string>computer</string>", "<string>serve</string>",
+		"<string>--headless</string>", "<string>--home</string>", "<string>/test/target</string>",
+		"<string>--relay</string>", "<string>wss://relay.example/v1/link</string>", "<string>Office &amp; Studio</string>",
+		"<key>HOME</key><string>/test/account</string>", "<key>RunAtLoad</key><true/>",
+	} {
+		if !strings.Contains(plist, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	for _, excluded := range []string{"GODBOT_HOME", "/test/web", "secret", "OPENAI_API_KEY", "supervise"} {
+		if strings.Contains(plist, excluded) {
+			t.Fatalf("unexpected %q", excluded)
+		}
+	}
+}
