@@ -123,3 +123,29 @@ export const goP41Cases = {
     rest: ['BOT-FAILOVER-SECTIONS.mjs the group task is a work board item (work_open, work_submit, board-view: P4.3)'] },
 }
 
+
+// P4.2 on the Go host (goals, memory, learning and skills): the frozen cases about
+// Bot goals, /goal, the memory library, section memory and Bot skills, each run
+// whole from its unchanged file. `rest` names what a case needs beyond P4.2 where
+// it is known to stop there; BOT-FAILOVER-SECTIONS stays in the P4.1 list.
+export const goP42Cases = {
+  'BOT-GOALS': { file: 'cases/BOT-GOALS.mjs', scope: 'full', frozen: 'cases/BOT-GOALS.mjs', model: 'none',
+    modelReason: 'P4.2 compares the goal lifecycle the case asserts, not the recorded prompts' },
+  'BOT-SKILLS': { file: 'cases/BOT-SKILLS.mjs', scope: 'full', frozen: 'cases/BOT-SKILLS.mjs', model: 'none',
+    modelReason: 'P4.2 compares the skill catalog and reads the case asserts, not the recorded prompts' },
+  'COMMAND-QUIET': { file: 'cases/COMMAND-QUIET.mjs', scope: 'full', frozen: 'cases/COMMAND-QUIET.mjs', model: 'none',
+    modelReason: 'P4.2 compares the commands and requests the case counts, not the recorded prompts' },
+  'BOT-MANAGEMENT': { file: 'cases/BOT-MANAGEMENT.mjs', scope: 'full', frozen: 'cases/BOT-MANAGEMENT.mjs', model: 'none',
+    modelReason: 'the recorded assignments run through the work board (P4.3)',
+    rest: [
+      'BOT-MANAGEMENT.mjs:98 (first stop) the usage page\'s 保存用量策略: usage limits and fallback models (P4 其余)',
+      'BOT-MANAGEMENT.mjs:99-157 the task board, its assignment form and workflows (P4.3)',
+      'BOT-MANAGEMENT.mjs:10-80 checkBotCapabilities (capability-save, bot-capability: P4.2) runs after them; its MCP server reaches ready through the connector client (P6)',
+    ] },
+  'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
+    modelReason: 'the recorded group task runs through the work board (P4.3)',
+    rest: [
+      'BOT-FAILOVER-SECTIONS.mjs:220 (first stop) ROOM-BACKUP: a group member\'s turn handed to backup Bots in the round (P4.1 rounds)',
+      'BOT-FAILOVER-SECTIONS.mjs:221-260 the replacement opens and reports a work item: work_open, work_submit, board-view, board-item (P4.3)',
+    ] },
+}

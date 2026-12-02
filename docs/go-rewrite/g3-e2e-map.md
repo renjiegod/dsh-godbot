@@ -58,5 +58,5 @@ ACP 的 stdio MCP 桥（`godbot mcp --bridge`）已在 P4.5 接上，见 [comman
 - P4：`message_bot` 与持久收件箱、`exchange`、`bot-deliveries`、`work.delegated`。MCP 连接器已在 P6 接上（[connectors.md](connectors.md)），ACP 的 stdio MCP 桥已在 P4.5 接上（[commands.md](commands.md)）。
 - 接管原生会话（终端与对话切换）、Codex `/review` 与 `/compact` 命令、自定义 Agent 的增删改、
   `local-agent-usage`、沙箱账号（P6）。
-- 记忆以运行时上下文送给 CLI（JS 在记忆变化时随下一条输入附上）尚未做：CLI 读的指令只有 Bot 身份与本机 Agent 段。
+- 记忆以运行时上下文送给 CLI：P4.2 已做（`internal/host/contexts.go`，`godbot-memory` 随回合第一条输入附上；分组上下文进 CLI 的说明），见 [p4-2.md](p4-2.md)。
 - 上下文过检查线后 CLI 部分的换段决策（steward 对 CLI 部分的判定）未移植：CLI 自己压缩。

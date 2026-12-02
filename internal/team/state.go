@@ -309,7 +309,7 @@ func (s *Service) state(v *readView, body object) object {
 		"permissions": permissionView(v), "prefs": nonNull(ws.fields["prefs"], object{}),
 		"browser": s.config.BrowserViews, "memory": v.memoryEnabled(),
 		"learningAvailable": learningAvailable(v), "botGoals": goalViews(v),
-		"capabilities": objects(obj(ws.fields["capabilities"])["items"]), "im": imView(ws), "computer": computerView(ws),
+		"capabilities": capabilityLibrary(ws), "im": imView(ws), "computer": computerView(ws),
 	}
 	answer["btwCards"], answer["sideChats"] = botStateFiles(v, ws)
 	for _, field := range []string{"exchangeTurns", "questions", "views", "closedCards", "secretRequests", "connectorRequests", "mailRequests"} {
@@ -399,5 +399,28 @@ func goalViews(v *readView) object {
 			}
 		}
 	}
+	return out
+}
+
+// capabilityLibrary is state.capabilities.items as a list (capabilities.js
+// libraryView): the items in the order they were first saved.
+func capabilityLibrary(ws *workspace) []object {
+	items := obj(obj(ws.fields["capabilities"])["items"])
+	if items == nil {
+		return objects(obj(ws.fields["capabilities"])["items"])
+	}
+	out := []object{}
+	for _, value := range items {
+		if item := obj(value); item != nil {
+			out = append(out, item)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := number(out[i]["createdAt"]), number(out[j]["createdAt"])
+		if a != b {
+			return a < b
+		}
+		return str(out[i]["name"]) < str(out[j]["name"])
+	})
 	return out
 }

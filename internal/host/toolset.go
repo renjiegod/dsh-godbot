@@ -38,6 +38,7 @@ func (r *Runtime) newToolSet() *tools.Set {
 		Subagent:   subagentTool{r},
 		Inbox:      engineHooks{r},
 		Images:     r.files,
+		Skills:     tools.ServiceFunc(r.loadSkill),
 		TestPolicy: tools.TestPolicyPath(r.home.Dir),
 		SpillDir:   filepath.Join(r.home.Dir, "tool-output"),
 		Now:        r.cfg.Now,
@@ -151,6 +152,14 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.connectors.requestConnector(ctx, call)
 	case "automation":
 		return t.r.automationTool(ctx, call)
+	case "report_bot_goal":
+		return t.r.goals.report(call)
+	case "read_bot_skill":
+		return t.r.readBotSkill(call)
+	case "save_bot_skill":
+		return t.r.saveBotSkill(ctx, call)
+	case "list_capabilities", "save_capability", "delete_capability", "attach_capability", "detach_capability":
+		return t.r.capabilityTool(ctx, call)
 	}
 	return agent.ToolResult{}, &agent.ToolError{Name: "ToolContextUnavailableError", Code: tools.CodeUnavailable,
 		Message: call.Name + " runs on a later Godbot host; this one runs a Bot's own chat."}

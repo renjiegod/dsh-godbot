@@ -213,6 +213,27 @@
       "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3, P4.1, P4.4 or P4.5 lists (P4.4's notes win for E4, E5 and E6).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: scheduling and automation (P4.4, go-p4-4-schedule) merged onto G3 + P4.1 + connectors + P4.5 + P7."
+    },
+    {
+      "delta": "9cd9f7660f457ee365743994b501bdb193a5058cb8abd9d38b3070ba436c5f46",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains the p4-2 suite (go-g2.mjs exports goP42Cases: BOT-GOALS, BOT-SKILLS, COMMAND-QUIET, BOT-MANAGEMENT, BOT-FAILOVER-SECTIONS with the steps where each stops). The Go web shell's composer gains the Bot goal chip and /goal; its feed client listens to a new turn-end event of the Go host. The internal/llm conformance test counts fixture calls before a case's first request.",
+      "behavior": "JS runs and the JS client are unchanged. On the Go host the web composer runs /goal through bot-goal-command, lists the goal first in the / menu, queues an Enter pressed before the previous send is answered, and the details panel re-reads run stats when a turn ends.",
+      "dataFormat": "None for the JS host; the Go host writes the JS formats (memory files and journal, state.botGoals, capabilities, bot.disabledSkills, learning/state.json).",
+      "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
+    },
+    {
+      "delta": "7ba6aeed71f4c92a295f05626cd0e8f9007ef923e4a8ac4b06b70f4cb7ff6735",
+      "contract": "No frozen case, endpoint or golden changes: go-g2.mjs records BOT-FAILOVER-SECTIONS' first stop on the Go host at line 220.",
+      "behavior": "None for the JS host; the Go host tells a Bot its learning cards (godbot-learning context) and its read path shows a started goal attempt as running.",
+      "dataFormat": "None.",
+      "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
+    },
+    {
+      "delta": "9c5aafe65f7ec4d1e58257ba1a8e6163426837b9fc1324fc642e1014c508c36d",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-2 suite (goP42Cases in test/e2e/go-g2.mjs) beside g2, g3, p4-1, p4-4 and p4-5.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3, P4.1, P4.2, P4.4 or P4.5 lists.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: goals, memory and skills (P4.2, go-p4-2-memory) merged onto G3 + P4.1 + connectors + P4.5 + P7 + P4.4."
     }
   ]
 }

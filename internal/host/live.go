@@ -141,6 +141,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		// A first message makes a fresh part talked (newSessions, emptyParts).
 		r.conversations.Add(1)
 	}
+	if r.goals != nil {
+		r.goals.observe(sessionID, e)
+	}
 	switch e.Type {
 	case session.TypeToolCall:
 		var data struct {
@@ -155,6 +158,10 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		r.mu.Lock()
 		delete(r.running, sessionID)
 		r.mu.Unlock()
+		if e.Type == session.TypeTurnEnd {
+			// A Bot conversation's turn closed: what its details panel's run stats wait for.
+			r.publish("turn-end", map[string]any{"sessionId": sessionID, "turn": eventTurn(e)})
+		}
 	}
 	switch e.Type {
 	case session.TypeUserMessage, session.TypeAssistantMessage, session.TypeAssistantAttempt, session.TypeTurnEnd,
@@ -304,10 +311,14 @@ func (r *Runtime) Live() map[string]any {
 		}
 	}
 	return map[string]any{
-		"partsRunning": partsRunning,
-		"activity":     activity,
-		"readOnly":     nil,
-		"connectors":   r.connectors.view(),
+		"partsRunning":       partsRunning,
+		"activity":           activity,
+		"readOnly":           nil,
+		"connectors":         r.connectors.view(),
+		"memoryNews":         r.memory.newsView(),
+		"capabilityStatuses": r.capabilityStatuses(),
+		"botGoalWaits":       r.goals.waitsView(),
+		"botGoals":           r.goals.viewsBySession(),
 		"work": map[string]any{"approvals": r.approvalsView(), "background": map[string]any{}, "bots": bots, "delegated": map[string]any{},
 			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}

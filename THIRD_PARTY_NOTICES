@@ -35,13 +35,23 @@ The following parts of Godbot incorporate and adapt that work:
   the context steward, the parts (checkpoints, handoffs, New session) and the
   conversation threads of src/host/team-runtime/core/{prompt,steward,parts,
   threads}.js to the Go agent loop.
-- internal/host/memory.go ports the memory file format, the frozen memory
-  prompt section and the remember, forget and recall tools of
-  src/host/team-runtime/core/{memory,memory-entries,memory-copy}.js;
-  internal/host/roster.go ports the first Main Bot and Bot creation of
-  src/host/team-runtime/roster.js; internal/host/automation.go ports the
-  conversation schedule endpoints, the reminder text a group reads and the
-  automation tool of src/host/team-runtime/core/schedules.js.
+- internal/memory/ ports the memory file format, the change publishing with
+  its pending record and change log, topics and overflow, pin, layer, move,
+  history and restore, the secret checks and the recall ranking of
+  src/host/team-runtime/core/{memory,memory-entries,memory-pending,
+  memory-search}.js; internal/host/memory.go ports the frozen memory prompt
+  section, the section context, the group snapshot, memory updates,
+  auto-recall, the remember, forget and recall tools and the memory panel of
+  core/{memory,memory-copy}.js; internal/host/roster.go ports the first Main
+  Bot and Bot creation of src/host/team-runtime/roster.js;
+  internal/host/automation.go ports the conversation schedule endpoints, the
+  reminder text a group reads and the automation tool of
+  src/host/team-runtime/core/schedules.js.
+- internal/host/goals.go ports the Bot goals and the /goal command of
+  src/host/team-runtime/core/{bot-goals,agent-commands}.js;
+  internal/host/skills.go the Bot skills and the capability library of
+  core/{bot-skills,capabilities}.js; internal/host/learning.go the answers to
+  learning cards of core/learning.js.
 - internal/cli/ (the standalone Go host's local agent drivers) ports that
   protocol handling, the Claude Code turn attribution and task book, the
   agent definitions and the local agent adapter's replay, so it remains an

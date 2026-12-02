@@ -148,7 +148,7 @@ func (s *Service) memory(v *readView, body object) Reply {
 	switch {
 	case body["sectionId"] != nil:
 		id = str(body["sectionId"])
-		if ws.entity("sections", id) == nil {
+		if !slices.ContainsFunc(objects(ws.fields["sections"]), func(section object) bool { return str(section["id"]) == id }) {
 			return Failure("bot/refused", "Unknown section")
 		}
 		result = object{"sectionId": id}

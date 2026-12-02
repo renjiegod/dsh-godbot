@@ -32,6 +32,8 @@ func (e refusal) Error() string { return e.message }
 func invalid(message string) error { return refusal{"bot/invalid", message} }
 func refused(message string) error { return refusal{"bot/refused", message} }
 
+func refusedf(format string, args ...any) error { return refused(fmt.Sprintf(format, args...)) }
+
 func reply(value any, err error) team.Reply {
 	if err == nil {
 		return team.Success(value)
@@ -157,6 +159,33 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 	case "schedules", "schedule-create", "schedule-delete":
 		value, err := r.scheduleEndpoint(ctx, endpoint, body)
 		return reply(value, err), true
+	case "bot-goal-get":
+		return team.Success(r.goals.read(str(body["botId"]), str(body["sessionId"]))), true
+	case "bot-goal-control":
+		value, err := r.goals.control(ctx, str(body["botId"]), str(body["sessionId"]), body)
+		return reply(value, err), true
+	case "bot-goal-command":
+		value, err := r.goals.command(ctx, str(body["botId"]), str(body["sessionId"]), str(body["input"]), body["requestId"])
+		return reply(value, err), true
+	case "capability-save", "capability-delete", "capability-approve", "bot-capability":
+		value, err := r.capabilityEndpoint(ctx, endpoint, body)
+		if err == nil && endpoint == "capability-delete" {
+			r.learning.forget(str(body["name"]))
+		}
+		return reply(value, err), true
+	case "learning-answer":
+		value, err := r.learning.answer(ctx, str(body["id"]), body["approve"] == true)
+		return reply(value, err), true
+	case "bot-skill-set":
+		value, err := r.setBotSkill(ctx, body)
+		return reply(value, err), true
+	case "memory-history":
+		value, err := r.memory.history50(body)
+		return reply(panelReply(value, err)), true
+	case "memory-view", "memory-add", "memory-edit", "memory-forget", "memory-pin", "memory-layer", "memory-move",
+		"memory-restore", "memory-ask", "memory-tidy-undo":
+		value, err := r.memory.endpoint(endpoint, body)
+		return reply(panelReply(value, err)), true
 	case "models":
 		// A fresh catalog: the configuration may have changed under the host.
 		if err := r.reloadModels(ctx); err != nil {

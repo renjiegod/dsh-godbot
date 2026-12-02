@@ -109,6 +109,8 @@ type Runtime struct {
 	set           *tools.Set
 	toolApprovals *tools.Approvals
 	memory        *memoryStore
+	goals         *botGoals
+	learning      *learningStore
 	// local runs the Bots on local agent CLIs (P3); history keeps their turns'
 	// execution events.
 	local   *localAgents
@@ -134,6 +136,8 @@ type Runtime struct {
 	// conversations moves when the conversation lists may read differently
 	// (team.ConversationClock): a saved team or a committed user message.
 	conversations atomic.Int64
+	// ctxCache is the runtime contexts each session last had.
+	ctxCache contextCache
 
 	// Group chats (P4.1): their rounds and the books they are written in.
 	rounds *team.Rounds
@@ -175,7 +179,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
-	r.memory = &memoryStore{r: r}
+	r.memory = newMemoryStore(r)
+	r.goals = newBotGoals(r)
+	r.learning = &learningStore{r: r}
 	r.ledger = &ledger{dir: filepath.Join(cfg.Home.Dir, "ledger")}
 	r.rounds = team.NewRounds(team.RoundsConfig{Store: roomStore{r}, Engine: roundEngine{r}, Now: cfg.Now, NewID: cfg.NewID,
 		Warn: r.warn, Language: r.uiLanguage})
@@ -197,6 +203,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	// A Bot's own model round shows which connector tools it was offered
 	// (connector-tools.js llm/stream).
 	models = observedModels{models: models, connectors: r.connectors}
+	// A Bot in a section carries its section on every conversation request
+	// (memory.js llm/stream).
+	models = sectionModels{r: r, models: models}
 	// A turn that fails over to a local agent route reaches its CLI through the
 	// local agents' executor; every other route goes to the model gateway.
 	viaLocal := &localModels{models: models}
@@ -258,6 +267,13 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	go r.local.scan()
 	r.connectors.start()
+	r.goals.start()
+	go func() {
+		// A memory change an interruption left half done is finished first.
+		if err := r.memory.lib.Recover(); err != nil {
+			r.warn("godbot: memory recovery failed: %s", err)
+		}
+	}()
 	return nil
 }
 
@@ -271,6 +287,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.goals.close()
 	r.rounds.Close()
 	r.sched.Close()
 	r.engine.Close()

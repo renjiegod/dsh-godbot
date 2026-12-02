@@ -7,6 +7,7 @@ import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-stee
 import { ArrowUpIcon, CloseIcon, PaperclipIcon } from '../../../src/client/team-ui/icons.js'
 import { ComposerPlus } from '../../../src/client/team-ui/composer.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
+import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { submitSide } from '../../../src/client/team-ui/side-model.js'
 import {
@@ -15,6 +16,9 @@ import {
   bytesToBase64,
   draftEmpty,
   enterSends,
+  goalInvocation,
+  goalNote,
+  goalSurface,
   MAX_DRAFT_IMAGES,
   MAX_STAGE_BYTES,
   mentionMenu,
@@ -208,15 +212,31 @@ function MenuRow({ row, active, onPick, onHover, roster }) {
 
 // --- the composer ---------------------------------------------------------------------------
 
-export function WritableComposer({ target, roster, rosterStore, actions, useRoster, useWork, useCards, useHeldCards, drafts, live, onSent }) {
+export function WritableComposer({ target, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSent }) {
   const sessionId = target.sessionId
   const boxRef = useRef(null)
   const fileRef = useRef(null)
   const composingRef = useRef(false)
   const [menu, setMenu] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusyState] = useState(false)
+  // A send still on its way holds the next one: Enter pressed before its answer is
+  // back submits once it is (a busy host answers a send after the model already
+  // has it). The refs see the latest state from any closure.
+  const busyRef = useRef(false)
+  const queuedRef = useRef(false)
+  const submitRef = useRef(null)
+  const setBusy = (value) => {
+    busyRef.current = value
+    setBusyState(value)
+    if (!value && queuedRef.current) {
+      queuedRef.current = false
+      setTimeout(() => { void submitRef.current?.() }, 0)
+    }
+  }
   const [stopping, setStopping] = useState(false)
   const [note, setNote] = useState('')
+  // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
+  const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(sessionId), () => drafts.get(sessionId))
   const running = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().running, () => live.store.getSnapshot().running)
   const queue = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().inbox, () => live.store.getSnapshot().inbox)
@@ -229,6 +249,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     writeBox(boxRef.current, drafts.get(sessionId).text)
     setMenu(null)
     setNote('')
+    setCommand(null)
   }, [sessionId])
 
   useEffect(() => {
@@ -263,6 +284,11 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     if (!box || !menu) return
     if (menu.trigger === '@') {
       replaceBeforeCaret(box, menu.length, row.insert)
+    } else if (row.command) {
+      replaceAll(box, '')
+      drafts.set(sessionId, { text: '' })
+      setCommand(row.command)
+      box.focus()
     } else if (row.run) {
       replaceAll(box, '')
       drafts.set(sessionId, { text: '' })
@@ -308,9 +334,40 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     live.refresh()
   }
 
+  // `/goal …` runs the Bot conversation's goal command instead of sending a message.
+  const runGoal = async (input, current) => {
+    setBusy(true)
+    drafts.clear(sessionId)
+    writeBox(boxRef.current, '')
+    setCommand(null)
+    setMenu(null)
+    try {
+      const goal = await call('bot-goal-command', { botId: target.botId, sessionId, input, requestId: newRequestId() })
+      setNote(goalNote(input, goal))
+    } catch (error) {
+      if (draftEmpty(drafts.get(sessionId))) {
+        drafts.set(sessionId, { text: current.text, images: current.images })
+        writeBox(boxRef.current, current.text)
+      }
+      actions.reportError(error, 'goal')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const submit = async () => {
-    if (busy) return
+    if (busyRef.current) {
+      queuedRef.current = true
+      return
+    }
     const current = drafts.get(sessionId)
+    if (target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
+      const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
+      if (typed !== null && current.images.length === 0) {
+        await runGoal(typed, current)
+        return
+      }
+    }
     const plan = submission(current, { sessionId, running: live.store.getSnapshot().running })
     if (plan.kind === 'empty') return
     if (plan.kind === 'side') {
@@ -365,6 +422,8 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     }
   }
 
+  submitRef.current = submit
+
   const stop = async () => {
     if (stopping) return
     setStopping(true)
@@ -394,6 +453,11 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
         pick(menu.rows[menu.index])
         return
       }
+    }
+    if (event.key === 'Backspace' && command && readBox(boxRef.current) === '') {
+      event.preventDefault()
+      setCommand(null)
+      return
     }
     if (event.key !== 'Enter') return
     if (event.isComposing || event.keyCode === 229) return
@@ -482,6 +546,13 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
             type: 'button', className: 'gb-cmp-tile-x', 'aria-label': t('Remove photo'), title: t('Remove photo'),
             onMouseDown: keepFocus, onClick: () => removePhoto(image.key),
           }, h(CloseIcon)))))) : null,
+    command ? h('div', { className: 'gb-cmp-commandline' },
+      h('span', { className: 'gb-cmp-command', 'data-composer-command': command },
+        '/' + command,
+        h('button', {
+          type: 'button', className: 'gb-cmp-command-x', 'aria-label': t('Remove'), title: t('Remove'),
+          onMouseDown: keepFocus, onClick: () => { setCommand(null); boxRef.current?.focus() },
+        }, h(CloseIcon)))) : null,
     h('div', {
       ref: boxRef,
       className: 'gb-cmp-box',
@@ -493,7 +564,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       'aria-autocomplete': 'list',
       'aria-expanded': Boolean(menu),
       spellCheck: true,
-      'data-placeholder': steerReady ? t('Press Enter to steer queued messages') : placeholder,
+      'data-placeholder': command === 'goal' ? t('Describe the goal. The Bot keeps working until it is done') : steerReady ? t('Press Enter to steer queued messages') : placeholder,
       'data-empty': draft.text === '' ? '' : undefined,
       onInput,
       onKeyDown,
@@ -509,6 +580,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
         // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
         // that opens the conversation's schedules, as in the DSH shell's composer.
         actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
+        target.kind === 'bot' && useUi ? h(BotGoalChip, { sessionId, useRoster, useUi, actions }) : null,
         h('button', {
           type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),
           onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),

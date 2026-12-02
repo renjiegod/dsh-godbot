@@ -24,6 +24,12 @@ func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) 
 	switch method {
 	case "dispatch":
 		return r.dispatch(ctx, args), true
+	case "commands/list":
+		var body struct {
+			AgentID string `json:"agentId"`
+		}
+		_ = json.Unmarshal(args, &body)
+		return team.Success(r.commandsList(body.AgentID)), true
 	case "session/prompt":
 		return r.rpcPrompt(ctx, args), true
 	case "session/updateQueue":
