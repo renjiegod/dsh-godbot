@@ -61,6 +61,9 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 		return reply(value, err)
 	}
 	switch str(req["action"]) {
+	case "budget.view", "budget.configure":
+		value, err := r.budgets.dispatch(ctx, req)
+		return reply(value, err)
 	case "team-workspace.inbox":
 		return team.Success(r.workspaceInbox())
 	case "team-workspace.routing":
@@ -256,6 +259,11 @@ func (r *Runtime) routeRoomMessage(ctx context.Context, roomID string, content [
 		defaultModel = r.defaultModel(ctx)
 	}
 	if defaultModel == "" || strings.HasPrefix(defaultModel, "local-") {
+		return content
+	}
+	// Choosing the speaker costs tokens too: not while the profile, or every member,
+	// is over its usage limit (bot-budget.js allowGodbotRouting).
+	if !r.budgets.allowRouting(strs(room["members"])) {
 		return content
 	}
 	ctx, cancel := context.WithTimeout(ctx, roomRoutingTimeout)

@@ -60,6 +60,8 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		// Test seams: a loopback GitHub API and the e2e receipt crash probe.
 		hc.GitHubAPI = os.Getenv("GODBOT_TEST_GITHUB_API")
 		hc.CommitGate = os.Getenv("GODBOT_E2E_COMMIT_GATE")
+		// The e2e fixture clock (GODBOT_E2E_EPOCH) moves the whole team's time.
+		hc.Now = testEpochClock()
 	}
 	if cfg.configure != nil {
 		cfg.configure(&hc)

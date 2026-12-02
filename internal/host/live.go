@@ -147,6 +147,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 	if r.goals != nil {
 		r.goals.observe(sessionID, e)
 	}
+	if r.budgets != nil {
+		r.budgets.observe(sessionID, e)
+	}
 	switch e.Type {
 	case session.TypeToolCall:
 		var data struct {

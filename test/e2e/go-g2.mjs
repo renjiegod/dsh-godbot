@@ -138,9 +138,8 @@ export const goP42Cases = {
   'BOT-MANAGEMENT': { file: 'cases/BOT-MANAGEMENT.mjs', scope: 'full', frozen: 'cases/BOT-MANAGEMENT.mjs', model: 'none',
     modelReason: 'the recorded assignments run through the work board (P4.3)',
     rest: [
-      'BOT-MANAGEMENT.mjs:98 (first stop) the usage page\'s 保存用量策略: usage limits and fallback models (P4 其余)',
-      'BOT-MANAGEMENT.mjs:99-157 the task board, its assignment form and workflows (P4.3)',
-      'BOT-MANAGEMENT.mjs:10-80 checkBotCapabilities (capability-save, bot-capability: P4.2) runs after them; its MCP server reaches ready through the connector client (P6)',
+      'BOT-MANAGEMENT.mjs:73 (first stop, with P4.6) checkBotCapabilities: capabilityStatuses never shows the project-tickets MCP capability ready for the second Bot (P4.2 capabilities over the P6 connector client)',
+      'BOT-MANAGEMENT.mjs:95-157 the usage page (保存用量策略, P4.6), the task board, its assignment form and workflows (P4.3) pass',
     ] },
   'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
     modelReason: 'the recorded group task runs through the work board (P4.3)',

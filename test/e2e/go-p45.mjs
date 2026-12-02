@@ -47,7 +47,8 @@ export const p45Cases = {
   E11: {
     file: 'cases/E11.mjs', scope: 'full', frozen: 'cases/E11.mjs', model: 'none',
     modelReason: 'shared workspace members through the tickets MCP connector (P4.6)',
-    rest: ['E11.mjs:11 (first stop) ticketEnvironment → ' + tickets, 'E11.mjs:20-160 member sharing, invitations and the shared export route (P4.6)'],
+    rest: ['E11.mjs:34 (first stop, with P6 connectors and the task board merged) 创建个人邀请: automation.people.invite answers that shared workspaces are not available; members, invitations, the /share/ site and OIDC are P4.6 (not done)',
+      'E11.mjs:79 task.create and the reported task the shared review answers (P4 tasks)'],
   },
   E17: {
     file: 'cases/E17.mjs', scope: 'full', frozen: 'cases/E17.mjs', model: 'none',

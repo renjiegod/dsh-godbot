@@ -35,10 +35,24 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 }
 
 func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.PreStepDecision, error) {
+	// Input a usage limit stops waits first (bot-budget.js agent/pre-step, prepended):
+	// the held input is kept and released when the limit allows.
+	held := false
+	if messages, reject := x.r.budgets.preStep(ctx, step); reject {
+		return turns.PreStepDecision{Reject: true}, nil
+	} else if len(messages) != len(step.Messages) {
+		step.Messages, held = messages, true
+	}
 	if x.r.roomOf(step.SessionID) != "" {
+		if held {
+			return turns.PreStepDecision{Messages: step.Messages}, nil
+		}
 		return turns.PreStepDecision{}, nil
 	}
 	decision, err := x.r.loop.PreStep(ctx, step)
+	if held && decision.Messages == nil && !decision.Reject {
+		decision.Messages = step.Messages
+	}
 	if err != nil || ctx.Err() != nil {
 		return decision, err
 	}

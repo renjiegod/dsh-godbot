@@ -294,6 +294,22 @@ func (f *failoverState) init() {
 	f.turns, f.pending = map[string]*failoverTurn{}, map[string]bool{}
 }
 
+// TurnFailover reports whether a session's running turn follows a failover
+// policy, and the route its failover selected ("" while it runs on its own)
+// (core/failover.js hasTurnFailover, failoverRoute).
+func (e *Engine) TurnFailover(sessionID string) (bool, string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	turn := e.failover.turns[sessionID]
+	if turn == nil || e.closed {
+		return false, ""
+	}
+	if e.turnPolicy(turn) == nil {
+		return false, ""
+	}
+	return true, turn.selected
+}
+
 // allowed: failover runs for a Bot session whose Bot is not bound to a sandbox and
 // does not run on a remote Agent.
 func (e *Engine) failoverAllowed(bot Bot, id string) bool {

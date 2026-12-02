@@ -248,6 +248,13 @@
       "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3 or a P4 step lists.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: work board and workflows (P4.3, go-p4-3-board) merged onto G3 + P4.1 + P4.2 + P4.4 + P4.5 + connectors + P7."
+    },
+    {
+      "delta": "a6a0192a51507dc1fbef82806640c31a44963f8dd07e506333b654805c5cd52e",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-6 suite (test/e2e/go-p46.mjs: E7, E15, NEW-SESSION-HANDOFF, TURN-OUTCOMES, and BOT-MANAGEMENT and E11 by name); the rest notes of BOT-MANAGEMENT (go-g2.mjs) and E11 (go-p45.mjs) name where they now stop.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that a G3 or P4 step lists; E7's fixture clock (GODBOT_E2E_EPOCH) reaches the Go host as a GODBOT_TEST=1 seam.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4.6 usage and budgets (go-p4-6-usage): usage receipts, budget.view/configure, held work, quota fallback."
     }
   ]
 }
