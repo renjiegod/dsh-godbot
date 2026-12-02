@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto'
 /** An isolated Messages endpoint. Scenarios can substitute a callback returning text or tool blocks. */
 export async function startModel(observe) {
   const model = { calls: [], reply: () => 'Fixture model acknowledged the request.' }
-  const server = createServer(async (req, res) => {
+  // The scheduler fires at six seconds. Keep fixture connections alive beyond
+  // the Node default idle close so the test measures the scheduled workflow.
+  const server = createServer({ keepAliveTimeout: 30_000 }, async (req, res) => {
     try {
       if (req.method === 'GET' && req.url?.split('?')[0].endsWith('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' })
