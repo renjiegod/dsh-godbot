@@ -82,7 +82,11 @@ func (r *Runtime) localMachineHost(ctx context.Context, action, relay string) te
 		Desktop     bool   `json:"desktop"`
 		Busy        bool   `json:"busy"`
 	}
-	raw, err := computer.Local(dir, "status", nil)
+	var raw json.RawMessage
+	_, err := os.Lstat(dir)
+	if err == nil {
+		raw, err = computer.Local(dir, "status", nil)
+	}
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
 		if action == "pair" {
 			return team.Failure("bot/unavailable", "Start the local Computer Host before creating an offer.")

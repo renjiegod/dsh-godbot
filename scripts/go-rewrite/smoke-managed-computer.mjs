@@ -25,14 +25,12 @@ if (!process.env.GODBOT_RELAY_BIN) throw new Error('Set GODBOT_RELAY_BIN to an i
 execFileSync('/bin/launchctl', ['print', 'gui/' + process.getuid()], { stdio: 'ignore' })
 
 const scratch = await realpath(await mkdtemp(join(tmpdir(), 'godbot-managed-launchd-')))
-const target = join(scratch, 'target')
 const account = join(scratch, 'account')
-const label = 'io.github.renjiegod.godbot.computer.' + createHash('sha256').update(target).digest('hex').slice(0, 16)
-const service = 'gui/' + process.getuid() + '/' + label
-const plist = join(account, 'Library', 'LaunchAgents', label + '.plist')
 await mkdir(account, { mode: 0o700 })
 
+let service
 function launchJob() {
+  if (!service) return null
   try {
     const status = execFileSync('/bin/launchctl', ['print', service], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     const match = status.match(/^\s*pid = (\d+)$/um)
@@ -64,13 +62,17 @@ let relay, browser, managing, controller, renew
 try {
   const platform = process.platform + '-' + (process.arch === 'x64' ? 'amd64' : process.arch)
   const { artifact } = await verifyHostManifest(manifest, await readFile(publisher, 'utf8'), { destination: scratch, platform })
-  assert.equal(launchJob(), null)
-  assert.equal(existsSync(plist), false)
   browser = (await openBrowser()).browser
   relay = await startRelay(scratch, () => {})
   managing = await createHost({ scratch, browser, reportDir: scratch, note }, {
-    env: { HOME: account, GODBOT_COMPUTER_HOME: target },
+    env: { HOME: account },
   }, goHostDriver)
+  const target = join(managing.godbotHome, 'computer-host')
+  const label = 'io.github.renjiegod.godbot.computer.' + createHash('sha256').update(target).digest('hex').slice(0, 16)
+  service = 'gui/' + process.getuid() + '/' + label
+  const plist = join(account, 'Library', 'LaunchAgents', label + '.plist')
+  assert.equal(launchJob(), null)
+  assert.equal(existsSync(plist), false)
   controller = await createHost({ scratch, browser, reportDir: scratch, note }, {}, goHostDriver)
   await managing.install(artifact)
   await controller.install(artifact)
@@ -80,12 +82,14 @@ try {
   const before = await manage('status')
   assert.ok(before.supported && before.headlessManage && !before.enabled && !before.running)
   assert.equal(existsSync(plist), false)
+  assert.equal(existsSync(target), false)
   const anon = await fetch(managing.url + '/api/godbot/rpc/godbot/machineHost', {
     method: 'POST', headers: { 'content-type': 'application/json', Origin: managing.url },
     body: JSON.stringify({ request: { action: 'enable', relay: relay.url } }),
   })
   assert.equal(anon.status, 401)
   assert.equal(existsSync(plist), false)
+  assert.equal(existsSync(target), false)
   let setup = await openLocalPanel(managing)
   await setup.getByLabel(title('Relay server', '中继服务器')).fill(relay.url)
   await setup.getByRole('button', { name: title('Enable remote access', '开启远程访问') }).click()

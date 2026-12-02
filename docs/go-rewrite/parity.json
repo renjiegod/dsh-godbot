@@ -710,6 +710,13 @@
       "behavior": "Wait for turns, jobs and terminals to finish. The Go browser chooses the idle-only operation and can cancel before the restart begins.",
       "dataFormat": "The response uses the current feed boot and an in-memory restart ticket. The persisted update and rollback format stays unchanged.",
       "goTask": "GB-190 managed browser restart parity and strict UPDATE coverage."
+    },
+    {
+      "delta": "3680b1eefbf37f520fe2109313b9a121ae3401f3975a7d0eb61213c76564c9b9",
+      "contract": "An owner in the current browser can continue after a managed host worker restarts.",
+      "behavior": "Reuse the browser session only through the private supervisor channel and at the fixed listening address.",
+      "dataFormat": "The supervisor keeps its browser session in memory. A full supervisor restart invalidates older cookies.",
+      "goTask": "GB-190 real browser reconnect after a managed update."
     }
   ]
 }

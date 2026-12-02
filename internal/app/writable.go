@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -43,11 +44,13 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	}
 	hc.AutomationListen = cfg.automationListen
 	hc.ComputerHostHome = strings.TrimSpace(os.Getenv("GODBOT_COMPUTER_HOME"))
-	if hc.ComputerHostHome != "" {
-		if binary, err := os.Executable(); err == nil {
-			if managed, err := computer.NewWebService(hc.ComputerHostHome, binary, os.Environ()); err == nil {
-				hc.ComputerService = managed
-			}
+	computerHome := hc.ComputerHostHome
+	if computerHome == "" {
+		computerHome = filepath.Join(cfg.home, "computer-host")
+	}
+	if binary, err := os.Executable(); err == nil {
+		if managed, err := computer.NewWebService(computerHome, binary, os.Environ()); err == nil {
+			hc.ComputerHostHome, hc.ComputerService = computerHome, managed
 		}
 	}
 	for _, origin := range strings.Split(os.Getenv("GODBOT_REMOTE_AGENT_PRIVATE_ORIGINS"), ",") {
