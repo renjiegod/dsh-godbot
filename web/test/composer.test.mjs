@@ -19,6 +19,8 @@ import {
   scaledSize,
   sendPayload,
   settleSubmissions,
+  goalInvocation,
+  goalSurface,
   slashMenu,
   submission,
   triggerAt,
@@ -127,15 +129,28 @@ test('the "/" menu lists Godbot\'s own actions for the conversation', () => {
     composeGoal: roomId => opened.push(['goal', roomId]),
   }
   const rows = slashMenu({ roster, actions, sessionId: 'bot-lead', query: '' })
-  assert.deepEqual(rows.map(row => row.label), ['/side', '/scheduled-task'])
-  assert.equal(rows[0].insert, '/side ')
-  rows[1].run()
+  // The Bot conversation's goal leads; picking it puts the goal command in the composer.
+  assert.deepEqual(rows.map(row => row.label), ['Goal', '/side', '/scheduled-task'])
+  assert.equal(rows[0].command, 'goal')
+  assert.equal(rows[1].insert, '/side ')
+  rows[2].run()
   assert.deepEqual(opened.at(-1), ['settings', 'schedules', 'bot:bot-lead'])
   assert.deepEqual(slashMenu({ roster, actions, sessionId: 'bot-lead', query: 'sc' }).map(row => row.label), ['/scheduled-task'])
+  assert.deepEqual(slashMenu({ roster, actions, sessionId: 'bot-lead', query: 'go' }).map(row => row.label), ['Goal'])
   const room = slashMenu({ roster, actions, sessionId: 'room-1', query: '' })
   assert.deepEqual(room.map(row => row.label), ['/scheduled-task', '/goal'])
   room[1].run()
   assert.deepEqual(opened.at(-1), ['goal', 'room-1'])
+})
+
+test('a typed /goal in a Bot conversation is the goal command', () => {
+  assert.equal(goalInvocation('/goal Ship the fixture'), 'Ship the fixture')
+  assert.equal(goalInvocation('/goal'), '')
+  assert.equal(goalInvocation('  /goal pause '), 'pause')
+  assert.equal(goalInvocation('/goals'), null)
+  assert.equal(goalInvocation('please /goal x'), null)
+  assert.equal(goalSurface({ byId: { b: {} }, roomsById: {} }, 'b'), true)
+  assert.equal(goalSurface({ byId: {}, roomsById: { r: {} } }, 'r'), false)
 })
 
 test('menu and Enter keys follow the composer rules', () => {

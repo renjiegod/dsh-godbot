@@ -6,6 +6,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -119,6 +120,35 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			return nil, invalid("Model options must be an object")
 		}
 	}
+	// The failover policy (roster.js updateBot, failover.js validateFailover).
+	var failover any
+	_, failoverSet := body["failover"]
+	if failoverSet && body["failover"] != nil {
+		var input turns.FailoverPolicy
+		raw, _ := json.Marshal(body["failover"])
+		if err := json.Unmarshal(raw, &input); err != nil {
+			return nil, refused("Choose at least one failover trigger")
+		}
+		self, _ := teamView{r}.Bot(id)
+		policy, err := turns.ValidateFailover(self, &input, turns.FailoverCheck{
+			Bot:         teamView{r}.Bot,
+			RemoteAgent: func(ref string) bool { return strings.HasPrefix(ref, "remote-agent/") },
+			ResolveModel: func(ref string) string {
+				resolved, err := r.resolveModel(ctx, ref)
+				if err != nil {
+					return ""
+				}
+				return resolved
+			},
+		})
+		if err != nil {
+			return nil, refused(err.Error())
+		}
+		var value any
+		raw, _ = json.Marshal(policy)
+		_ = json.Unmarshal(raw, &value)
+		failover = value
+	}
 	var name string
 	if value, ok := body["name"]; ok {
 		name = strings.TrimSpace(fmt.Sprint(value))
@@ -127,6 +157,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 	}
 	modelChanged := false
+	roleBefore, instructionsBefore := str(bot["role"]), str(bot["instructions"])
 	var out object
 	err := r.change(ctx, func(st *teamState) error {
 		live := st.bot(id)
@@ -182,6 +213,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			}
 			modelChanged = true
 		}
+		if failoverSet {
+			if failover == nil {
+				delete(live, "failover")
+			} else {
+				live["failover"] = failover
+			}
+		}
 		if clearOptions {
 			delete(live, "modelOptions")
 		} else if options != nil {
@@ -204,6 +242,15 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	})
 	if err != nil {
 		return nil, err
+	}
+	// A changed role or instructions is told in the Bot's chat as context of its
+	// next turn there (prompt.js noteProfile): the edit itself starts no turn.
+	if role, instructions := str(out["role"]) != roleBefore, str(out["instructions"]) != instructionsBefore; (role || instructions) && out["kickoff"] == nil {
+		var held bool
+		r.read(func(st *teamState) { held = st.bot(id)["kickoff"] != nil })
+		if !held {
+			r.noteProfile(id, role, instructions)
+		}
 	}
 	if modelChanged {
 		// A new model lifted what blocked the Bot; a held greeting goes out on it.

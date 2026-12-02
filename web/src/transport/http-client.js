@@ -207,7 +207,7 @@ export function installReadOnlyNavigationBridge(isReadOnly, onSelectPart) {
 
 const FEED_TOPICS = [
   'hello', 'revision', 'live', 'message', 'stream',
-  'chat-timeline', 'notice', 'room', 'work-board', 'work-board-discussion',
+  'chat-timeline', 'notice', 'room', 'work-board', 'work-board-discussion', 'turn-end',
 ]
 
 export function createFeedClient({ onUnauthorized } = {}) {

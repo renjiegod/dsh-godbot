@@ -566,6 +566,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
           rosterStore,
           actions,
           useRoster: hooks.useRoster,
+          useUi,
           useWork: hooks.useWork,
           useCards: hooks.useCards,
           useHeldCards: hooks.useHeldCards,

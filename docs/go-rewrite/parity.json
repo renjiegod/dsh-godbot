@@ -157,6 +157,13 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 runs the G2 parts; --suite g3 and --suite p4-1, or a single --case, run the frozen files that G3 or P4.1 lists (G3's entry wins for a case both list).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: P4.1 group chats and the Bot inbox merged onto the G3 host (go-p4-integration)."
+    },
+    {
+      "delta": "9cd9f7660f457ee365743994b501bdb193a5058cb8abd9d38b3070ba436c5f46",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains the p4-2 suite (go-g2.mjs exports goP42Cases: BOT-GOALS, BOT-SKILLS, COMMAND-QUIET, BOT-MANAGEMENT, BOT-FAILOVER-SECTIONS with the steps where each stops). The Go web shell's composer gains the Bot goal chip and /goal; its feed client listens to a new turn-end event of the Go host. The internal/llm conformance test counts fixture calls before a case's first request.",
+      "behavior": "JS runs and the JS client are unchanged. On the Go host the web composer runs /goal through bot-goal-command, lists the goal first in the / menu, queues an Enter pressed before the previous send is answered, and the details panel re-reads run stats when a turn ends.",
+      "dataFormat": "None for the JS host; the Go host writes the JS formats (memory files and journal, state.botGoals, capabilities, bot.disabledSkills, learning/state.json).",
+      "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
     }
   ]
 }

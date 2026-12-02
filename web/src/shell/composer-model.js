@@ -118,6 +118,11 @@ export function slashMenu({ roster, actions, sessionId, query }) {
   const needle = String(query ?? '').toLowerCase()
   const session = { sessionId }
   const rows = []
+  // A Bot conversation's own goal leads the menu: picking it puts the goal command
+  // in the composer, and what is typed after it is the objective (agent-commands.js).
+  if (goalSurface(snapshot, sessionId) && 'goal'.startsWith(needle)) {
+    rows.push({ key: 'goal', label: t('Goal'), description: t('Set or view this Bot conversation’s goal'), command: 'goal' })
+  }
   if (sideSurface(snapshot, sessionId) === 'bot' && sideQueryMatches(needle)) {
     rows.push({ key: 'side', label: '/side', description: t('Ask without interrupting'), insert: SIDE_TOKEN })
   }
@@ -131,6 +136,25 @@ export function slashMenu({ roster, actions, sessionId, query }) {
     rows.push({ key: entry.name, label: '/' + entry.name, description: t('Set a goal'), run: () => entry.ui.run(session) })
   }
   return rows
+}
+
+// Whether a composer writes to a Bot's own conversation, where /goal is the Bot's.
+export function goalSurface(snapshot, sessionId) {
+  return Boolean(snapshot?.byId?.[sessionId]) && !snapshot?.roomsById?.[sessionId]
+}
+
+// A typed `/goal …` in a Bot's conversation: the command's input, or null.
+export function goalInvocation(text) {
+  const match = /^\/goal(?:\s+([\s\S]*))?$/u.exec(String(text ?? '').trim())
+  return match ? (match[1] ?? '').trim() : null
+}
+
+// What `/goal` did, for the composer's note (agent-commands.js goalResult).
+const GOAL_DONE = { start: 'Goal started', edit: 'Goal updated', pause: 'Goal paused', resume: 'Goal resumed', stop: 'Goal ended' }
+export function goalNote(input, goal) {
+  if (!goal) return t('No goal yet. Use /goal <objective> to start one.')
+  const action = /^edit\s/iu.test(input) ? 'edit' : ['pause', 'resume', 'stop'].includes(input.trim().toLowerCase()) ? input.trim().toLowerCase() : input.trim() === '' ? '' : 'start'
+  return t(GOAL_DONE[action] ?? 'Goal')
 }
 
 // Arrow keys move, Enter and Tab pick, Escape closes; a key the menu does not own goes

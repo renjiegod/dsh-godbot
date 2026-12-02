@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -162,17 +163,24 @@ func (t teamView) LaterTarget(sessionID string) string {
 
 // NewConversation opens a fresh foreground conversation of a Bot; the one it
 // had goes on in the background.
+// The new conversation opens beside the Bot's own chat, as a background one
+// (parts.js newBotConversation): the Bot's foreground chat stays where it is.
 func (t teamView) NewConversation(ctx context.Context, botID, title string) (string, error) {
 	p := parts(t)
-	current := p.Chat(botID)
 	fresh, err := p.Create(ctx, agent.Place{BotID: botID}, title)
 	if err != nil {
 		return "", err
 	}
-	if current == "" {
-		return fresh, nil
-	}
-	return fresh, p.Open(ctx, botID, current, fresh)
+	now := t.r.now()
+	return fresh, t.r.change(ctx, func(st *teamState) error {
+		bot := st.bot(botID)
+		if bot == nil {
+			return errors.New("unknown Bot")
+		}
+		bot["openParts"] = append(listOf(bot["openParts"]), object{"sessionId": fresh, "segments": []any{}, "startedAt": now, "threadStartedAt": now})
+		st.touchEntity("bots", botID)
+		return nil
+	})
 }
 
 func (t teamView) PermissionPreset(sessionID string) string {
@@ -308,6 +316,10 @@ func (h hooks) CloseCards(sessionID string) {
 }
 
 func (h hooks) WaitsForApproval(sessionID string) bool { return h.r.toolApprovals.Waits(sessionID) }
+
+// PauseBotGoalForStop pauses the active goal of a chat the user stopped
+// (bot-goals.js pauseForStop). The engine's lock is held: the change runs after.
+func (h hooks) PauseBotGoalForStop(sessionID string) { go h.r.goals.pauseForStop(sessionID) }
 
 // NoteCutOffTurn passes each ended turn to the custodian's cutoff count.
 func (h hooks) NoteCutOffTurn(sessionID string, withoutText, premature bool) {

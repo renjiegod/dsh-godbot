@@ -132,6 +132,10 @@ func TestProtocolConformanceWithFixtureModel(t *testing.T) {
 			}
 		}},
 		{"tool call and its result", func(t *testing.T, fixture protocolFixture, client llm.Client) {
+			// The fixture reports a call after it answered it: count from before the
+			// first request, not between the two (a busy machine read the second
+			// call's index as the first one's).
+			before := len(fixture.Calls())
 			fixture.Reply(t, []map[string]any{{"type": "tool_use", "id": "toolu_1", "name": "read", "input": map[string]any{"path": "notes.md"}}})
 			tools := []llm.ToolSchema{{Name: "read", Description: "Read a file.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`)}}
 			history := []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text("Read my notes")}}}
@@ -144,7 +148,6 @@ func TestProtocolConformanceWithFixtureModel(t *testing.T) {
 			if got.finish != llm.FinishToolCalls || len(got.calls) != 1 || got.calls[0].Name != "read" || callID != "toolu_1" || got.calls[0].Arguments != `{"path":"notes.md"}` {
 				t.Fatalf("result %+v", got)
 			}
-			before := len(fixture.Calls())
 			fixture.Reply(t, "The notes say hi.")
 			history = append(history,
 				llm.Message{Role: llm.RoleAssistant, Content: got.calls, Source: got.source("fixture", "deepseek-flash")},
@@ -153,7 +156,7 @@ func TestProtocolConformanceWithFixtureModel(t *testing.T) {
 			if err != nil || got.text != "The notes say hi." {
 				t.Fatalf("result %+v, %v", got, err)
 			}
-			call := fixture.WaitCalls(t, before+1)[before]
+			call := fixture.WaitCalls(t, before+2)[before+1]
 			for _, fragment := range fixture.toolResult {
 				if !strings.Contains(string(call.Body), fragment) {
 					t.Fatalf("the fixture received %s, want %s", call.Body, fragment)
@@ -162,19 +165,25 @@ func TestProtocolConformanceWithFixtureModel(t *testing.T) {
 		}},
 		{"rate limit with retry-after", func(t *testing.T, fixture protocolFixture, client llm.Client) {
 			fixture.Fail(t, 429, "Too many requests", 3)
+			before := len(fixture.Calls())
 			_, err := run(t, client, llm.Request{Model: "deepseek-flash", Messages: []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text("x")}}}})
 			var failure *llm.Failure
 			if !errors.As(err, &failure) || failure.Code != llm.CodeRateLimit || failure.Status != 429 || failure.RetryAfter.Seconds() != 3 {
 				t.Fatalf("err %v", err)
 			}
+			// Its call is counted before the next case counts from it.
+			fixture.WaitCalls(t, before+1)
 		}},
 		{"server error", func(t *testing.T, fixture protocolFixture, client llm.Client) {
 			fixture.Fail(t, 503, "Service unavailable", 0)
+			before := len(fixture.Calls())
 			_, err := run(t, client, llm.Request{Model: "deepseek-flash", Messages: []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text("x")}}}})
 			var failure *llm.Failure
 			if !errors.As(err, &failure) || failure.Code != llm.CodeServer || failure.Message != "Service unavailable" {
 				t.Fatalf("err %v", err)
 			}
+			// Its call is counted before the next case counts from it.
+			fixture.WaitCalls(t, before+1)
 		}},
 	}
 	for _, protocol := range llm.Protocols {

@@ -469,12 +469,35 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
     },
   }
 
+  // Each conversation's newest closed turn, from the host's turn-end feed: what the
+  // details panel's run stats and the aside dock wait for (a turn closing). Only the
+  // turn number and its end are known here; a turn without a start owns no card.
+  const conversations = new Map()
+  const conversationOf = (sessionId) => {
+    let entry = conversations.get(sessionId)
+    if (!entry) {
+      entry = { chat: createObservable({ timeline: { turns: new Map([[0, { turn: 0, end: 0 }]]) } }), openTurn: createObservable(null) }
+      conversations.set(sessionId, entry)
+    }
+    return entry
+  }
+  feed?.subscribe?.(['turn-end'], (payload) => {
+    const sessionId = payload?.sessionId
+    const turn = Number(payload?.turn)
+    if (typeof sessionId !== 'string' || !Number.isFinite(turn)) return
+    const entry = conversationOf(sessionId)
+    const last = [...entry.chat.getSnapshot().timeline.turns.keys()].at(-1)
+    if (turn <= last) return
+    entry.chat.set({ timeline: { turns: new Map([[turn, { turn, end: turn }]]) } })
+  })
   const uiConversation = {
     imageUrl: (sessionId, attachment) => (attachment?.attachmentId ? `#attachment:${sessionId}:${attachment.attachmentId}` : ''),
-    binding: () => ({
-      openTurn: createObservable(null),
-      target: () => createObservable(undefined),
-    }),
+    binding: (binding) => {
+      const id = typeof binding === 'string' ? binding : binding?.id
+      if (!id) return { openTurn: createObservable(null), target: () => createObservable(undefined) }
+      const entry = conversationOf(id)
+      return { openTurn: entry.openTurn, target: name => (name === 'chat' ? entry.chat : createObservable(undefined)) }
+    },
   }
 
   const tokenStyles = new Map()

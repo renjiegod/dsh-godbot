@@ -181,14 +181,21 @@ func (l *localAgents) bind(_ context.Context, sessionID string) (cli.Binding, bo
 		picks = obj(bot["modelOptions"])
 		record = obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID])
 	})
+	// A CLI reads the Bot's identity as its instructions, and its section (the
+	// user's description and the section's memory) as a model request would carry
+	// it (memory.js llm/stream). A model Bot that fails over to a CLI reads the same.
+	instructions := ""
+	if persona, ok := (prompts{r}).Persona(sessionID); ok {
+		instructions = agent.BotPrompt(persona)
+	}
+	if section := r.memory.sectionContext(sessionID); section != "" {
+		instructions = strings.TrimSpace(instructions + "\n\n" + section)
+	}
 	if !isLocalRef(ref) {
-		return cli.Binding{}, false
+		return cli.Binding{Instructions: instructions, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID)}, false
 	}
 	route, model := splitRef(ref)
-	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID)}
-	if persona, ok := (prompts{r}).Persona(sessionID); ok {
-		b.Instructions = agent.BotPrompt(persona)
-	}
+	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID), Instructions: instructions}
 	if offered := l.offered(route, model); len(offered) > 0 {
 		b.Options = cli.NativeOptions(offered, picks)
 	}
