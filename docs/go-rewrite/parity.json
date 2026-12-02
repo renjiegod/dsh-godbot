@@ -654,6 +654,13 @@
       "behavior": "Render specific prerequisite or configuration issues and use the existing controls only when the host offers management actions.",
       "dataFormat": "Read-only setup status gains issue details without changing account or VM records.",
       "goTask": "GB-190 Lima preflight and registered VM status."
+    },
+    {
+      "delta": "e65082b5935325637031329c0cec955acf8216712b35f4bf4854c58a001aa740",
+      "contract": "The local computer panel keeps the enable, disable, and pairing actions for a supported host.",
+      "behavior": "Poll while a managed terminal service waits to stop or when a status request is temporarily busy.",
+      "dataFormat": "The standalone host persists only its own pending stop intent.",
+      "goTask": "GB-190 Web owner management of the standalone terminal service."
     }
   ]
 }
