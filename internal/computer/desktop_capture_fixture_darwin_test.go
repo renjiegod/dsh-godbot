@@ -25,25 +25,26 @@ func newMacCaptureFixture() *macCaptureFixture {
 	return &macCaptureFixture{began: make(chan struct{}), allow: make(chan struct{})}
 }
 
-func (f *macCaptureFixture) begin(ctx context.Context, _ macFrameWindow, permitted func() error, receive func(macFrameWindow, bool, unsafe.Pointer), failed func(error)) error {
+func (f *macCaptureFixture) begin(ctx context.Context, _ macFrameWindow, permitted func() error, receive func(macFrameWindow, bool, unsafe.Pointer), failed func(error)) (func() error, error) {
 	if err := permitted(); err != nil {
-		return err
+		return nil, err
 	}
 	f.received, f.failed = receive, failed
 	close(f.began)
 	select {
 	case <-f.allow:
-		return permitted()
+		return f.end, permitted()
 	case <-ctx.Done():
-		return ctx.Err()
+		return f.end, ctx.Err()
 	}
 }
 
-func (f *macCaptureFixture) end() {
+func (f *macCaptureFixture) end() error {
 	if f.drain != nil {
 		<-f.drain
 	}
 	f.ended.Add(1)
+	return nil
 }
 
 func macCaptureFixtureSelection() macCaptureSelection {

@@ -29,11 +29,11 @@ type macCaptureGrant struct {
 // macCaptureSource binds one immutable native stream to the selected window.
 // begin must return on cancellation, including while the OS starts the stream.
 // The source checks permitted before and after asynchronous native startup.
-// The sample is borrowed only for the duration of receive. end returns when the
+// The sample is borrowed only for the duration of receive. A started or partly
+// started source returns a stop function even on error. It returns when the
 // source has stopped and drained its callbacks. Source failures end the session.
 type macCaptureSource interface {
-	begin(ctx context.Context, window macFrameWindow, permitted func() error, receive func(macFrameWindow, bool, unsafe.Pointer), failed func(error)) error
-	end()
+	begin(ctx context.Context, window macFrameWindow, permitted func() error, receive func(macFrameWindow, bool, unsafe.Pointer), failed func(error)) (stop func() error, err error)
 }
 
 type macWindowCapture struct {
@@ -42,6 +42,7 @@ type macWindowCapture struct {
 	selected  macCaptureSelection
 	authorize func() macCaptureGrant
 	done      chan struct{}
+	endErr    error // Read only after done closes.
 
 	mu      sync.Mutex
 	started bool
@@ -51,8 +52,9 @@ type macWindowCapture struct {
 
 // beginMacWindowCapture uses a snapshot of an already approved session. The
 // authority callback must be safe to run concurrently and never initiate
-// approval. A renewal extends only the same selection. A different selection
-// needs a fresh capture and cannot inherit queued frames from this one.
+// approval or wait on this capture's callbacks. A renewal extends only the
+// same selection. A different selection needs a fresh capture and cannot
+// inherit queued frames from this one.
 func beginMacWindowCapture(parent context.Context, selected macCaptureSelection, authorize func() macCaptureGrant, source macCaptureSource) (*macWindowCapture, error) {
 	window := selected.window
 	if !requestID.MatchString(selected.session) || window.id == 0 || window.generation == 0 || authorize == nil || source == nil {
@@ -108,8 +110,11 @@ func (capture *macWindowCapture) run(source macCaptureSource) {
 		capture.cancel(err)
 		return
 	}
-	defer source.end()
-	if err := source.begin(capture.ctx, capture.selected.window, capture.check, capture.receive, capture.cancel); err != nil {
+	stop, err := source.begin(capture.ctx, capture.selected.window, capture.check, capture.receive, capture.cancel)
+	if stop != nil {
+		defer func() { capture.endErr = stop() }()
+	}
+	if err != nil {
 		capture.cancel(err)
 	}
 	capture.mu.Lock()
@@ -175,7 +180,7 @@ func (capture *macWindowCapture) stop(ctx context.Context) error {
 	capture.cancel(errMacCaptureStopped)
 	select {
 	case <-capture.done:
-		return nil
+		return capture.endErr
 	case <-ctx.Done():
 		return ctx.Err()
 	}
