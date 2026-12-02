@@ -15,7 +15,7 @@ func agentArchiveMember(st *teamState, agentID, id string) (object, error) {
 	if entry == nil {
 		return nil, refused("Unknown DSH Agent")
 	}
-	if id == "" || !slices.Contains(strs(entry["sessions"]), id) || st.idx.owners[id].Kind != turns.NotTeam || st.bot(id) != nil || st.room(id) != nil {
+	if id == "" || !slices.Contains(strs(entry["sessions"]), id) || agentSessionHasBotOwner(st, id) {
 		return nil, refused("Session does not belong to the DSH Agent")
 	}
 	for _, agent := range st.all("agents") {
@@ -68,15 +68,10 @@ func (r *Runtime) commitAgentArchive(ctx context.Context, agentID, id string) er
 	if err != nil {
 		return err
 	}
-	previous := entry["sessions"]
-	key := [2]string{"agents", agentID}
-	wasDirty := r.st.dirtyEntities[key]
-	entry["sessions"] = slices.DeleteFunc(strs(previous), func(member string) bool { return member == id })
-	r.st.touchEntity("agents", agentID)
-	err = r.saveLocked(ctx, func(tx *store.WriteTx) error {
+	members := slices.DeleteFunc(strs(entry["sessions"]), func(member string) bool { return member == id })
+	return r.replaceAgentMembersLocked(ctx, agentID, entry, members, func(tx *store.WriteTx) error {
 		result, err := tx.SessionTx().ExecContext(ctx, `UPDATE sessions SET archived=1
-			WHERE id=? AND origin='import' AND archived=0 AND coalesce(parent_id,'')=''
-			AND coalesce(json_extract(header,'$.origin'),'')<>'subagent'`, id)
+			WHERE id=? AND archived=0 AND `+plainAgentRoot+` AND `+agentSessionOrigin, id, agentSessionRecords)
 		if err != nil {
 			return err
 		}
@@ -86,13 +81,6 @@ func (r *Runtime) commitAgentArchive(ctx context.Context, agentID, id string) er
 		}
 		return err
 	})
-	if err != nil {
-		entry["sessions"] = previous
-		if !wasDirty {
-			delete(r.st.dirtyEntities, key)
-		}
-	}
-	return err
 }
 
 // removeAgent archives each eligible member and keeps the first refusal for
@@ -159,7 +147,7 @@ func (r *Runtime) removeEmptyAgent(ctx context.Context, agentID string) error {
 	return nil
 }
 
-// checkArchivedAgentSession keeps a migrated plain session from being reopened
+// checkArchivedAgentSession keeps an archived plain session from being reopened
 // by raw team or session RPC prompts after its Agent membership is removed.
 // Owned Bot and group parts still use their existing routing and restore rules.
 func (r *Runtime) checkArchivedAgentSession(ctx context.Context, id string) error {
@@ -168,8 +156,7 @@ func (r *Runtime) checkArchivedAgentSession(ctx context.Context, id string) erro
 	}
 	var archived bool
 	err := r.home.Main.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions
-		WHERE id=? AND origin='import' AND archived=1 AND coalesce(parent_id,'')=''
-		AND coalesce(json_extract(header,'$.origin'),'')<>'subagent')`, id).Scan(&archived)
+		WHERE id=? AND archived=1 AND `+plainAgentRoot+` AND `+agentSessionOrigin+`)`, id, agentSessionRecords).Scan(&archived)
 	if err == nil && archived {
 		return refusal{"bot/refused", "This DSH Agent session is archived."}
 	}
