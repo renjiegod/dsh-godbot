@@ -27,6 +27,7 @@ type wordEdit struct {
 	metadata map[string]bool
 	blocks   map[string]*wordEditNode
 	body     *wordEditNode
+	regex    wordRegexBudget
 }
 
 func editWordDocument(pkg *documentPackage, opts options, source string) (wordEditReport, error) {

@@ -3,10 +3,12 @@ package office
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf16"
+
+	"github.com/dlclark/regexp2/v2"
 )
 
 func wordEditablePart(name string) bool {
@@ -21,11 +23,11 @@ func (edit *wordEdit) replace(settings json.RawMessage) error {
 	if err := json.Unmarshal(settings, &args); err != nil {
 		return err
 	}
-	pattern := args.Find
-	if !args.Regex {
-		pattern = regexp.QuoteMeta(pattern)
+	re, err := compileWordRegex(args.Find, !args.Regex)
+	if err != nil {
+		return err
 	}
-	re, err := regexp.Compile(pattern)
+	template, err := compileWordReplacement(args.With)
 	if err != nil {
 		return err
 	}
@@ -38,7 +40,11 @@ func (edit *wordEdit) replace(settings json.RawMessage) error {
 			return err
 		}
 		for _, paragraph := range doc.root.descendants("p") {
-			if replaceWordParagraph(paragraph, re, args.With) {
+			found, err := replaceWordParagraph(paragraph, re, template, &edit.regex)
+			if err != nil {
+				return err
+			}
+			if found {
 				edit.mark(name)
 			}
 		}
@@ -51,8 +57,8 @@ type wordTextSpan struct {
 	start, end int
 }
 
-func wordParagraphSpans(paragraph *wordEditNode) (string, []wordTextSpan) {
-	var joined strings.Builder
+func wordParagraphSpans(paragraph *wordEditNode) ([]uint16, []wordTextSpan) {
+	var joined []uint16
 	var spans []wordTextSpan
 	paragraph.visit(func(node *wordEditNode) {
 		if !node.parent.is("r") {
@@ -77,19 +83,19 @@ func wordParagraphSpans(paragraph *wordEditNode) (string, []wordTextSpan) {
 			p = p.parent
 		}
 		if p == paragraph {
-			start := joined.Len()
-			joined.WriteString(value)
-			spans = append(spans, wordTextSpan{node, start, joined.Len()})
+			start := len(joined)
+			joined = append(joined, utf16.Encode([]rune(value))...)
+			spans = append(spans, wordTextSpan{node, start, len(joined)})
 		}
 	})
-	return joined.String(), spans
+	return joined, spans
 }
 
-func replaceWordParagraph(paragraph *wordEditNode, re *regexp.Regexp, with string) bool {
+func replaceWordParagraph(paragraph *wordEditNode, re *regexp2.Regexp, template []wordReplacementPart, budget *wordRegexBudget) (bool, error) {
 	joined, spans := wordParagraphSpans(paragraph)
-	matches := re.FindAllStringSubmatchIndex(joined, -1)
-	if len(matches) == 0 {
-		return false
+	matches, err := budget.replacements(re, joined, template)
+	if err != nil || len(matches) == 0 {
+		return false, err
 	}
 	ns := paragraph.name.Space
 	if len(spans) == 0 {
@@ -104,9 +110,14 @@ func replaceWordParagraph(paragraph *wordEditNode, re *regexp.Regexp, with strin
 		last.parent.insert(last.position()+1, text)
 		spans = append(spans, wordTextSpan{text, len(joined), len(joined)})
 	}
+	type pendingText struct {
+		value    []uint16
+		preserve bool
+	}
+	values := map[*wordEditNode]pendingText{}
 	// Reverse order keeps earlier offsets stable even after changing the length.
 	for _, match := range slices.Backward(matches) {
-		start, end := match[0], match[1]
+		start, end := match.start, match.end
 		first, _ := slices.BinarySearchFunc(spans, start, func(span wordTextSpan, at int) int {
 			if span.end <= at {
 				return -1
@@ -119,19 +130,30 @@ func replaceWordParagraph(paragraph *wordEditNode, re *regexp.Regexp, with strin
 			if i != first && span.end <= start {
 				continue
 			}
-			replacement := ""
+			var replacement []uint16
 			if i == first {
-				replacement = expandWordReplacement(with, joined, match)
+				replacement = match.text
 			}
 			if span.node.is("t") {
-				value := span.node.text()
-				before := min(len(value), max(0, start-span.start))
-				after := min(len(value), max(0, end-span.start))
-				value = value[:before] + replacement + value[after:]
-				span.node.replaceText(value, strings.TrimSpace(value) != value)
+				current, done := values[span.node]
+				if !done {
+					current.value = joined[span.start:span.end]
+				}
+				before := min(len(current.value), max(0, start-span.start))
+				after := min(len(current.value), max(0, end-span.start))
+				cost := before + len(replacement) + len(current.value) - after
+				budget.units += cost
+				if cost > wordMaxTextUnits || budget.units > wordRegexTotalUnits {
+					return false, errWordRegexBudget
+				}
+				value := make([]uint16, 0, cost)
+				value = append(value, current.value[:before]...)
+				value = append(value, replacement...)
+				value = append(value, current.value[after:]...)
+				values[span.node] = pendingText{value, current.preserve || wordOuterSpace(value)}
 			} else {
 				text := newWordEditNode(ns, "t")
-				text.replaceText(replacement, true)
+				text.replaceText(string(utf16.Decode(replacement)), true)
 				span.node.parent.insert(span.node.position(), text)
 				if end > span.start {
 					span.node.remove()
@@ -139,27 +161,17 @@ func replaceWordParagraph(paragraph *wordEditNode, re *regexp.Regexp, with strin
 			}
 		}
 	}
-	return true
+	for node, state := range values {
+		node.replaceText(string(utf16.Decode(state.value)), state.preserve)
+	}
+	return true, budget.check()
 }
 
-var wordReplaceGroup = regexp.MustCompile(`\$(\$|&|[1-9][0-9]?)`)
-
-func expandWordReplacement(with, value string, match []int) string {
-	return wordReplaceGroup.ReplaceAllStringFunc(with, func(placeholder string) string {
-		switch placeholder {
-		case "$$":
-			return "$"
-		case "$&":
-			return value[match[0]:match[1]]
-		default:
-			number, _ := strconv.Atoi(placeholder[1:])
-			group := 2 * number
-			if group < len(match) && match[group] >= 0 {
-				return value[match[group]:match[group+1]]
-			}
-			return ""
-		}
-	})
+func wordOuterSpace(value []uint16) bool {
+	space := func(ch uint16) bool {
+		return ch == 0xfeff || ch != 0x85 && unicode.IsSpace(rune(ch))
+	}
+	return len(value) != 0 && (space(value[0]) || space(value[len(value)-1]))
 }
 
 func (edit *wordEdit) setField(settings json.RawMessage) error {
@@ -170,7 +182,7 @@ func (edit *wordEdit) setField(settings json.RawMessage) error {
 	if err := json.Unmarshal(settings, &args); err != nil {
 		return err
 	}
-	re, err := regexp.Compile(args.Match)
+	re, err := compileWordRegex(args.Match, false)
 	if err != nil {
 		return err
 	}
@@ -186,7 +198,11 @@ func (edit *wordEdit) setField(settings json.RawMessage) error {
 		}
 		hit := false
 		for _, field := range doc.root.descendants("fldSimple") {
-			if !re.MatchString(field.wordAttribute("instr")) {
+			matched, err := edit.regex.contains(re, field.wordAttribute("instr"))
+			if err != nil {
+				return err
+			}
+			if !matched {
 				continue
 			}
 			var properties *wordEditNode
@@ -200,7 +216,11 @@ func (edit *wordEdit) setField(settings json.RawMessage) error {
 			field.add(wordRun(field.name.Space, properties, value))
 			hit = true
 		}
-		if setComplexWordFields(doc.root, re, value) || hit {
+		changed, err := setComplexWordFields(doc.root, re, value, &edit.regex)
+		if err != nil {
+			return err
+		}
+		if changed || hit {
 			edit.mark(name)
 			any = true
 		}
@@ -211,14 +231,22 @@ func (edit *wordEdit) setField(settings json.RawMessage) error {
 	return nil
 }
 
-func setComplexWordFields(root *wordEditNode, re *regexp.Regexp, value string) bool {
+func setComplexWordFields(root *wordEditNode, re *regexp2.Regexp, value string, budget *wordRegexBudget) (bool, error) {
 	var hit, inResult, first bool
+	var matchErr error
 	depth := 0
 	root.visit(func(node *wordEditNode) {
+		if matchErr != nil {
+			return
+		}
 		switch {
 		case node.is("instrText"):
-			if depth == 0 && re.MatchString(node.text()) {
-				depth, inResult, first = 1, false, true
+			if depth == 0 {
+				var matched bool
+				matched, matchErr = budget.contains(re, node.text())
+				if matched {
+					depth, inResult, first = 1, false, true
+				}
 			}
 		case depth == 0:
 		case node.is("fldChar"):
@@ -243,5 +271,5 @@ func setComplexWordFields(root *wordEditNode, re *regexp.Regexp, value string) b
 			first, hit = false, true
 		}
 	})
-	return hit
+	return hit, matchErr
 }

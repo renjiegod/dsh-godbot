@@ -4,6 +4,7 @@ Run these commands through the installed `godbot office` executable. They work o
 
 - `godbot office docx read <file> [--changes]` reads paragraph and table IDs, headers, notes and comments. Use `--changes` to show tracked changes.
 - `godbot office docx fields <file>` reads simple and complex fields and their cached results.
+- `godbot office docx edit <file> --ops <json|@file> -o <new-file>` applies a batch of edits using the block IDs from `docx read`. Supported operations are `replace`, `set_cell`, `set_field`, `insert`, `delete`, `comment`, `accept_changes`, and `reject_changes`. Use `--in-place` to replace the archive. The whole batch rolls back on any error, including when text matching exceeds its work limit.
 - `godbot office pptx inventory <file> [--slides position-or-part]` reads slides, shape locations, fonts, pictures and notes. Repeat `--slides` to select multiple slides.
 - `godbot office pptx layout <file> [--slides position-or-part] --json` reports overlap and off-slide findings from the resolved boxes. Add `--autofit -o <new-file>` to set normal text autofit on flagged text boxes. Rendering is needed to see overflow inside a text box.
 - `godbot office pptx slides <file> --order 3,1,1 -o <new-file>` reorders slides by their current positions, duplicates repeated positions and removes omitted slides. Use `--in-place` to replace the input archive.

@@ -82,6 +82,69 @@ func TestWordEditInvalidLastOperationDoesNotCommit(t *testing.T) {
 	}
 }
 
+func TestWordEditECMAScriptMatching(t *testing.T) {
+	fixture := editableWordFixture()
+	fixture[wordMain] = `<w:document xmlns:w="` + wordNamespace + `"><w:body>` +
+		`<w:p><w:r><w:t>Afoo</w:t></w:r><w:r><w:t>fooZ</w:t></w:r></w:p>` +
+		`<w:p><w:r><w:t>foob</w:t></w:r></w:p><w:p><w:r><w:t>🌱</w:t></w:r></w:p>` +
+		`<w:p><w:r><w:t>🌳</w:t></w:r></w:p></w:body></w:document>`
+	input := zipFixture(t, fixture)
+	output := filepath.Join(t.TempDir(), "regexp.docx")
+	ops := `[{"replace":{"find":"(?<=A)(foo)\\1(?=Z)","with":"<$1:$&>","regex":true}},
+{"replace":{"find":"foo|(?=b)","with":"[$&]","regex":true}},
+{"replace":{"find":"^..$","with":"emoji:$&","regex":true}},
+{"replace":{"find":"🌱","with":"seed","bodyOnly":true}}]`
+	checkCLI(t, []string{"docx", "edit", input, "-o", output, "--ops", ops, "--json"}, 0,
+		`{"ok":true,"data":{"file":`+strconv.Quote(output)+`,"changed":["word/document.xml"],"count":4}}`)
+	pkg, closer, err := openDocument(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	result, err := docxRead(pkg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"A<[foo]:[foo][foo]>Z", "[foo][]b", "emoji:seed", "emoji:🌳"} {
+		if got := result.Blocks[i].(docxParagraph).Text; got != want {
+			t.Fatalf("paragraph %d contains %q, want %q", i+1, got, want)
+		}
+	}
+}
+
+func TestWordEditMatchBudgetIsSharedAcrossOperations(t *testing.T) {
+	budget := wordRegexBudget{matches: wordRegexMaxMatches - 1}
+	first, err := compileWordRegex("A", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template, err := compileWordReplacement("B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches, err := budget.replacements(first, []uint16{'A'}, template); err != nil || len(matches) != 1 {
+		t.Fatalf("last available match: %v, %v", matches, err)
+	}
+	second, err := compileWordRegex("(?<=B)A", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := budget.replacements(second, []uint16{'B', 'A'}, template); err != errWordRegexBudget {
+		t.Fatalf("second operation bypassed the match budget: %v", err)
+	}
+	input := zipFixture(t, editableWordFixture())
+	raw, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := `[{"delete":{"paragraphs":["p1"]}},{"replace":{"find":"` + strings.Repeat("a", wordPatternBytes+1) + `","with":"x","regex":true}}]`
+	checkCLI(t, []string{"docx", "edit", input, "--in-place", "--ops", ops, "--json"}, 2,
+		`{"ok":false,"error":{"code":"ops","message":"op 1 (replace): Word text matching exceeded the edit batch limit"}}`)
+	if after, err := os.ReadFile(input); err != nil || !bytes.Equal(after, raw) {
+		t.Fatalf("limit failure changed the input: %v", err)
+	}
+}
+
 func TestWordEditAddsCommentRangesAndPackageParts(t *testing.T) {
 	fixture := editableWordFixture()
 	fixture[wordMain] = `<w:document xmlns:w="` + wordNamespace + `"><w:body>` +
