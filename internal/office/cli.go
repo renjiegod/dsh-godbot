@@ -14,6 +14,7 @@ const usage = `godbot office — inspect .docx, .pptx and .xlsx packages
 docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
+pptx layout <file> [--slides position-or-part]
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
 
@@ -101,6 +102,18 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
+	status := 0
+	if layout, ok := data.(layoutReport); ok && len(layout.Findings) != 0 {
+		status = 1
+		if !opts.json {
+			// The frozen CLI's plain formatter reads package part/message fields.
+			// Presentation layout findings carry geometry instead.
+			for range layout.Findings {
+				fmt.Fprintln(stdout, "undefined: undefined")
+			}
+			return status
+		}
+	}
 	if opts.json {
 		data = struct {
 			OK   bool `json:"ok"`
@@ -111,7 +124,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "office:", err)
 		return 2
 	}
-	return 0
+	return status
 }
 
 type failure struct {
@@ -136,8 +149,8 @@ func inspect(opts options) (any, error) {
 			return nil, bad("usage", "docx read|fields")
 		}
 	case "pptx":
-		if command != "inventory" {
-			return nil, bad("usage", "pptx inventory")
+		if command != "inventory" && command != "layout" {
+			return nil, bad("usage", "pptx inventory|layout")
 		}
 	case "xlsx":
 		if command != "read" && command != "inventory" {
@@ -158,6 +171,9 @@ func inspect(opts options) (any, error) {
 		return docxRead(pkg, opts.changes)
 	}
 	if format == "pptx" {
+		if command == "layout" {
+			return pptxLayout(pkg, opts.slides)
+		}
 		return pptxInventory(pkg, opts.slides)
 	}
 	if command == "read" && opts.sheet == "" {

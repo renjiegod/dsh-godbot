@@ -1,6 +1,10 @@
 package office
 
-import "testing"
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
 
 func TestPresentationInventory(t *testing.T) {
 	deck := zipFixture(t, presentationFixture())
@@ -20,6 +24,28 @@ func TestPresentationInventory(t *testing.T) {
 	 "slides":[{"position":2,"part":"ppt/slides/missing.xml","missing":true}]}`)
 	checkCLI(t, []string{"pptx", "inventory", deck, "--slides=unknown", "--slides=0"}, 0, `
 	{"slideSize":{"cx":10,"cy":7.5},"themeFonts":{"major":"Display","minor":"Body"},"slides":[]}`)
+}
+
+func TestPresentationLayoutReadOnly(t *testing.T) {
+	clean := zipFixture(t, presentationFixture())
+	checkCLI(t, []string{"pptx", "layout", clean}, 0,
+		`{"findings":[],"autofitApplied":[],"note":"Text overflowing inside a box still needs a render to see."}`)
+	fixture := presentationFixture()
+	master := "ppt/slideMasters/slideMaster1.xml"
+	fixture[master] = strings.Replace(fixture[master], `y="914400"`, `y="457200"`, 1)
+	content := "ppt/slides/slide1.xml"
+	fixture[content] = strings.Replace(fixture[content], `<p:xfrm><a:off x="0"`, `<p:xfrm><a:off x="-914400"`, 1)
+	findings := zipFixture(t, fixture)
+	checkCLI(t, []string{"pptx", "layout", "--json", findings}, 1,
+		`{"ok":true,"data":{"findings":[
+			{"slide":1,"rule":"off-slide","shape":"Fixture chart","box":{"x":-1,"y":0,"w":1,"h":1}},
+			{"slide":1,"rule":"overlap","shapes":["Layout placeholder","Master placeholder"],"area":1,"shareOfSmaller":0.5}],
+			"autofitApplied":[],"note":"Text overflowing inside a box still needs a render to see."}}`)
+	var stdout, stderr bytes.Buffer
+	status := Main([]string{"pptx", "layout", findings}, &stdout, &stderr)
+	if status != 1 || stdout.String() != "undefined: undefined\nundefined: undefined\n" || stderr.Len() != 0 {
+		t.Fatalf("plain findings status %d, stdout %q, stderr %q", status, stdout.String(), stderr.String())
+	}
 }
 
 func presentationFixture() map[string]string {

@@ -87,16 +87,19 @@ func childExtent(node *element, name string, groupSize float64) float64 {
 }
 
 func inInches(value float64) *float64 {
-	inch := value / emuPerInch
-	if math.IsNaN(inch) || math.IsInf(inch, 0) {
+	return roundedHundredth(value / emuPerInch)
+}
+
+func roundedHundredth(number float64) *float64 {
+	if math.IsNaN(number) || math.IsInf(number, 0) {
 		return nil
 	}
 	// JavaScript toFixed rounds an exact half cent away from zero. At two
 	// decimal places, binary values can be exact ties only at odd eighths.
-	if math.Mod(math.Abs(inch), .25) == .125 {
-		return finiteNumber(math.Round(inch*100) / 100)
+	if math.Mod(math.Abs(number), .25) == .125 {
+		return finiteNumber(math.Round(number*100) / 100)
 	}
-	rounded, _ := strconv.ParseFloat(strconv.FormatFloat(inch, 'f', 2, 64), 64)
+	rounded, _ := strconv.ParseFloat(strconv.FormatFloat(number, 'f', 2, 64), 64)
 	return finiteNumber(rounded)
 }
 
