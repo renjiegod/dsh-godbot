@@ -361,7 +361,7 @@ function MenuRow({ row, active, onPick, onHover, roster }) {
 
 // --- the composer ---------------------------------------------------------------------------
 
-export function WritableComposer({ target, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSent }) {
+export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSent }) {
   const sessionId = target.sessionId
   const boxRef = useRef(null)
   const fileRef = useRef(null)
@@ -386,7 +386,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
   const [note, setNote] = useState('')
   // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
   const [command, setCommand] = useState(null)
-  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(sessionId), () => drafts.get(sessionId))
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
   const running = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().running, () => live.store.getSnapshot().running)
   const queue = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().inbox, () => live.store.getSnapshot().inbox)
   const work = useWork(value => value)
@@ -396,7 +396,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
   // Each conversation keeps its own draft in the box.
   useLayoutEffect(() => {
     const box = boxRef.current
-    const saved = drafts.get(sessionId)
+    const saved = drafts.get(draftId)
     writeBox(box, saved.text)
     // Restore the editing position when returning to an unfinished draft.
     if (box && !draftEmpty(saved) && matchMedia('(pointer: fine)').matches) {
@@ -407,7 +407,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     setMenu(null)
     setNote('')
     setCommand(null)
-  }, [sessionId])
+  }, [draftId])
 
   useEffect(() => {
     if (!note) return undefined
@@ -439,7 +439,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
 
   const onInput = () => {
     markNames()
-    drafts.set(sessionId, { text: readBox(boxRef.current) })
+    drafts.set(draftId, { text: readBox(boxRef.current) })
     refreshMenu()
   }
 
@@ -450,12 +450,12 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       if (!row.bot || !insertChip(box, menu.length, row.bot.name)) replaceBeforeCaret(box, menu.length, row.insert)
     } else if (row.command) {
       replaceAll(box, '')
-      drafts.set(sessionId, { text: '' })
+      drafts.set(draftId, { text: '' })
       setCommand(row.command)
       box.focus()
     } else if (row.run) {
       replaceAll(box, '')
-      drafts.set(sessionId, { text: '' })
+      drafts.set(draftId, { text: '' })
       row.run()
     } else if (row.insert) {
       replaceAll(box, row.insert)
@@ -466,12 +466,12 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
   const addPhotos = async (files) => {
     const list = [...(files ?? [])]
     if (list.length === 0) return
-    const room = MAX_DRAFT_IMAGES - drafts.get(sessionId).images.length
+    const room = MAX_DRAFT_IMAGES - drafts.get(draftId).images.length
     if (room <= 0) { setNote(`一条消息最多附 ${MAX_DRAFT_IMAGES} 张照片。`); return }
     for (const file of list.slice(0, room)) {
       try {
         const photo = await preparePhoto(file)
-        drafts.set(sessionId, prev => ({ images: [...prev.images, photo] }))
+        drafts.set(draftId, prev => ({ images: [...prev.images, photo] }))
       } catch (error) {
         setNote(hostText(error?.message ?? 'This is not a photo Godbot can send'))
       }
@@ -479,7 +479,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
   }
 
   const removePhoto = (key) => {
-    drafts.set(sessionId, prev => {
+    drafts.set(draftId, prev => {
       const gone = prev.images.find(image => image.key === key)
       if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
       return { images: prev.images.filter(image => image.key !== key) }
@@ -501,7 +501,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
   // `/goal …` runs the Bot conversation's goal command instead of sending a message.
   const runGoal = async (input, current) => {
     setBusy(true)
-    drafts.clear(sessionId)
+    drafts.clear(draftId)
     writeBox(boxRef.current, '')
     setCommand(null)
     setMenu(null)
@@ -509,8 +509,8 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       const goal = await call('bot-goal-command', { botId: target.botId, sessionId, input, requestId: newRequestId() })
       setNote(goalNote(input, goal))
     } catch (error) {
-      if (draftEmpty(drafts.get(sessionId))) {
-        drafts.set(sessionId, { text: current.text, images: current.images })
+      if (draftEmpty(drafts.get(draftId))) {
+        drafts.set(draftId, { text: current.text, images: current.images })
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'goal')
@@ -524,7 +524,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       queuedRef.current = true
       return
     }
-    const current = drafts.get(sessionId)
+    const current = drafts.get(draftId)
     if (target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
       const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
       if (typed !== null && current.images.length === 0) {
@@ -541,7 +541,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
           call, roster: rosterStore.getSnapshot(), sessionId, args: plan.args, attachments: plan.attachments,
           open: chatId => actions.openSideChat?.(sessionId, chatId),
         })
-        drafts.clear(sessionId)
+        drafts.clear(draftId)
         writeBox(boxRef.current, '')
       } catch (error) {
         actions.reportError(error, 'side')
@@ -560,7 +560,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       attachments: plan.images.map(image => ({ type: 'image', value: { previewUrl: image.previewUrl } })),
     }
     live.addPending(entry)
-    drafts.clear(sessionId)
+    drafts.clear(draftId)
     writeBox(boxRef.current, '')
     setMenu(null)
     setBusy(true)
@@ -576,8 +576,8 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     } catch (error) {
       live.dropPending(requestId)
       // The words and photos come back unless the user already started another draft.
-      if (draftEmpty(drafts.get(sessionId))) {
-        drafts.set(sessionId, { text: current.text, images: current.images })
+      if (draftEmpty(drafts.get(draftId))) {
+        drafts.set(draftId, { text: current.text, images: current.images })
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'send')
@@ -633,7 +633,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       return
     }
     event.preventDefault()
-    const current = drafts.get(sessionId)
+    const current = drafts.get(draftId)
     const input = { phase: 'plain', draft: current.text, attachmentIds: current.images.map(image => image.key), queue: queue?.['next-turn'] ?? [] }
     if (running && enterSteers(event, input)) {
       void steer()

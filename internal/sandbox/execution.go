@@ -34,14 +34,8 @@ func (t Target) Open(ctx context.Context, endpoint, token string) (*Execution, e
 	if err != nil {
 		return nil, err
 	}
-	guest, err := t.Account.guest(t.Kind, t.Binding.HostCwd)
+	guest, err := t.prepare(ctx)
 	if err != nil {
-		return nil, err
-	}
-	if guest.binding != t.Binding {
-		return nil, errors.New("sandbox workspace binding changed")
-	}
-	if err := guest.prepare(ctx); err != nil {
 		return nil, err
 	}
 	tunnel, err := openTunnel(ctx, t.Account, port)
@@ -49,6 +43,36 @@ func (t Target) Open(ctx context.Context, endpoint, token string) (*Execution, e
 		return nil, err
 	}
 	return &Execution{guest: guest, tunnel: tunnel}, nil
+}
+
+func (t Target) prepare(ctx context.Context) (guest, error) {
+	g, err := t.Account.guest(t.Kind, t.Binding.HostCwd)
+	if err != nil {
+		return guest{}, err
+	}
+	if g.binding != t.Binding {
+		return guest{}, errors.New("sandbox workspace binding changed")
+	}
+	return g, g.prepare(ctx)
+}
+
+// Terminal validates the guest and prepares a TTY command for its pinned
+// provider. Cleanup confirms that the guest unit let go of the native session.
+func (t Target) Terminal(ctx context.Context, args []string) (*exec.Cmd, func() error, error) {
+	guest, err := t.prepare(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	unit := "godbot-agent-" + uuid.NewString() + ".service"
+	cmd, err := guest.command(context.Background(), "-tt", "terminal", append([]string{unit}, args...))
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanup := func() error {
+		_, err := guest.run(context.Background(), 25*time.Second, "stop", unit)
+		return err
+	}
+	return cmd, cleanup, nil
 }
 
 func mcpPort(endpoint, token string) (string, error) {

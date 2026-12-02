@@ -2,8 +2,13 @@ package host
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 	"strings"
 
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/store"
 )
@@ -235,7 +240,7 @@ func (r *Runtime) sandboxConversation(id string) bool {
 	return protected
 }
 
-func (l *localAgents) closeSandboxParts(ctx context.Context) {
+func (l *localAgents) closeSandboxParts(ctx context.Context) error {
 	var ids []string
 	l.r.read(func(st *teamState) {
 		for part, place := range st.idx.places {
@@ -244,7 +249,158 @@ func (l *localAgents) closeSandboxParts(ctx context.Context) {
 			}
 		}
 	})
+	var err error
 	for _, id := range ids {
+		if !l.r.terminals.closeSandboxPart(id) {
+			err = errors.Join(err, refused("Could not confirm that the sandbox terminal closed"))
+		}
 		l.exec.Runner().Close(ctx, id, "Sandbox accounts are disabled")
 	}
+	return err
+}
+
+func (l *localAgents) bindSandboxBot(ctx context.Context, request object) (object, error) {
+	r := l.r
+	botID, kind := str(request["botId"]), str(request["kind"])
+	accountValue, supplied := request["accountProfileId"]
+	if !supplied || (accountValue != nil && str(accountValue) == "") {
+		return nil, invalid("Choose a sandbox or the local account")
+	}
+	accountID := str(accountValue)
+	var bot object
+	var active map[string]agent.Place
+	r.read(func(st *teamState) {
+		bot = maps.Clone(st.bot(botID))
+		active = botParts(st, botID)
+	})
+	if bot == nil {
+		return nil, refused("Unknown Bot")
+	}
+	before := firstString(bot["model"], bot["appliedModel"])
+	beforeRoute, _ := splitRef(before)
+	previousKind, previousAccount, _ := sandbox.RouteInfo(beforeRoute)
+	if previousKind == "" {
+		for _, entry := range accountKinds {
+			if entry.route == beforeRoute {
+				previousKind = entry.kind
+			}
+		}
+	}
+	if kind == "" {
+		kind = previousKind
+	}
+	route := sandbox.BaseRoute(kind)
+	if route == "" {
+		return nil, refused("Choose a supported sandbox provider")
+	}
+	cwd, cwdSet := request["cwd"].(string)
+	var target *sandboxBotSelection
+	if accountID != "" {
+		route = sandbox.Route(kind, accountID)
+		var err error
+		target, err = l.sandboxBotForCreation(ctx, route+"/default", cwd)
+		if err != nil {
+			return nil, err
+		}
+		if target == nil || target.kind != "antigravity" {
+			return nil, refused("This provider has no sandbox chat transport")
+		}
+		cwd = target.binding.HostCwd
+		cwdSet = true
+		if previousAccount == accountID && previousKind == kind {
+			if target.binding == sandboxBindingOf(bot["sandboxBinding"]) {
+				return bot, nil
+			}
+			route += "_w_" + target.binding.Tag()
+		}
+	} else if !sandboxBound(bot) && beforeRoute == route {
+		return bot, nil
+	}
+	if cwdSet {
+		var err error
+		if cwd, err = realDir(strings.TrimSpace(cwd)); err != nil {
+			return nil, refused("Choose a valid working directory")
+		}
+	}
+
+	ids := slices.Sorted(maps.Keys(active))
+	claims := map[string]*terminalClaim{}
+	defer func() {
+		for id, claim := range claims {
+			r.terminals.releaseClaim(id, claim)
+		}
+	}()
+	for _, id := range ids {
+		claim, err := r.terminals.reserve(id)
+		if err != nil {
+			return nil, err
+		}
+		claims[id] = claim
+		if err := r.terminals.idle(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range ids {
+		l.exec.Runner().Close(ctx, id, cli.TextSessionClosed)
+	}
+
+	var out object
+	err := r.change(ctx, func(st *teamState) error {
+		live := st.bot(botID)
+		if live == nil || firstString(live["model"], live["appliedModel"]) != before ||
+			str(live["workDir"]) != str(bot["workDir"]) || !maps.Equal(active, botParts(st, botID)) {
+			return refused("Bot settings changed. Choose the runtime again")
+		}
+		marks := st.objectField("switching")
+		for _, id := range ids {
+			if marks[id] != nil {
+				return refused("The Bot already has a session switch in progress")
+			}
+		}
+		for _, id := range ids {
+			mark := object{"botId": botID}
+			if roomID := active[id].RoomID; roomID != "" {
+				mark["roomId"] = roomID
+			}
+			marks[id] = mark
+		}
+		st.touch("switching")
+		ref := route + "/default"
+		live["model"], live["appliedModel"] = ref, ref
+		delete(live, "blocked")
+		delete(live, "effort")
+		delete(live, "modelOptions")
+		if cwdSet {
+			live["workDir"] = cwd
+		}
+		if target == nil {
+			delete(live, "accountProfileId")
+			delete(live, "sandboxKind")
+			delete(live, "sandboxBinding")
+		} else {
+			live["accountProfileId"], live["sandboxKind"] = target.accountID, target.kind
+			live["sandboxBinding"] = sandboxBindingObject(target.binding)
+			delete(live, "failover")
+		}
+		st.touchEntity("bots", botID)
+		out = maps.Clone(live)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		r.loop.MoveEngine(ctx, id)
+	}
+	return out, nil
+}
+
+func botParts(st *teamState, botID string) map[string]agent.Place {
+	parts := map[string]agent.Place{}
+	for id, place := range st.idx.places {
+		if place.BotID == botID {
+			parts[id] = place
+		}
+	}
+	return parts
 }

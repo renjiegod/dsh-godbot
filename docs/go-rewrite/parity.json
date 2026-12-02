@@ -479,6 +479,20 @@
       "behavior": "Expose the shared work capsule in standalone Web and use managed startup for the standalone installer.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 UPGRADE-PREVIOUS and PHONE-MEMBER-WORK"
+    },
+    {
+      "delta": "f4c3036a9cca98daa5e709a0521b15b4804b3d175ab6759cab7e4aea83f33f7c",
+      "contract": "Runs the unchanged SANDBOX-ACCOUNT-SWITCH case on a writable Go host.",
+      "behavior": "In the isolated sandbox fixtures, the Go test driver projects committed Bot and native session rows into the JS state file and applies the stopped fixture’s account and switch-mark edits directly to SQLite. The production host verifies native terminal ownership, keeps prior history, and starts the selected account on a new part.",
+      "dataFormat": "The test-only state.json view keeps legacy Bot, native binding and switch-marker spelling. The running host reads and writes its existing SQLite rows.",
+      "goTask": "P6 external Antigravity sandbox chat, terminal handoff, owner account changes and interrupted-switch recovery."
+    },
+    {
+      "delta": "999e16bef44550d462778ef0aed33d2a593a5a0472c1d6a4df40ee099ba7f371",
+      "contract": "Use the durable SQLite runtime rows for the sandbox switch fixture.",
+      "behavior": "Keep the Web draft in the same conversation during a sandbox account change while preserving focus and work controls.",
+      "dataFormat": "No data format changes outside the sandbox runtime records.",
+      "goTask": "GB-186 SANDBOX-ACCOUNT-SWITCH"
     }
   ]
 }

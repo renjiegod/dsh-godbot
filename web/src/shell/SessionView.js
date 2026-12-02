@@ -1,6 +1,7 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow } from '../../../src/client/team-ui/cells.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
+import { conversationOfPart } from '../../../src/client/team-ui/bot-sessions.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess, ExecutionRows, useExecutionTools } from '../../../src/client/execution-history.js'
 import { ChevronDownIcon, ChevronRightIcon } from '../../../src/client/team-ui/icons.js'
@@ -182,6 +183,9 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
   const showReasoning = target?.kind === 'bot' && layoutOf(roster.prefs) === 'conversation' && thinkingShown(roster.prefs)
   const writable = mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
   const writeTarget = useMemo(() => (writable ? composerTarget(target) : null), [writable, target?.kind, target?.sessionId, target?.botId, target?.roomId])
+  const draftId = writeTarget?.kind === 'bot'
+    ? conversationOfPart(roster.byId?.[writeTarget.botId], writeTarget.sessionId)?.id ?? writeTarget.sessionId
+    : writeTarget?.roomId ?? writeTarget?.sessionId
 
   const scrollerRef = useRef(null)
   const topSentinelRef = useRef(null)
@@ -604,8 +608,9 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       }) : null,
       writeTarget && live
         ? h(WritableComposer, {
-          key: writeTarget.sessionId,
+          key: draftId,
           target: writeTarget,
+          draftId,
           roster,
           rosterStore,
           actions,

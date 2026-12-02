@@ -23,6 +23,9 @@ func (l *localAgents) dispatch(ctx context.Context, request map[string]any) (any
 	case "sandbox-settings", "sandbox-settings-set", "sandbox-setup", "sandbox-create", "sandbox-manage":
 		value, err := l.sandboxSettingsAction(ctx, request)
 		return value, true, err
+	case "sandbox-bot-bind":
+		value, err := l.bindSandboxBot(ctx, request)
+		return value, true, err
 	case "provider-accounts":
 		value, err := l.providerAccounts(ctx)
 		return value, true, err

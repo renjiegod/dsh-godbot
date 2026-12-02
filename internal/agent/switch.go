@@ -140,6 +140,12 @@ type noteResult struct {
 	attempts int
 }
 
+// MoveEngine moves a current part to the Bot's saved engine. The host records
+// the account settings and switch mark together before calling this.
+func (x *Executor) MoveEngine(ctx context.Context, sessionID string) {
+	x.cust.startSwitch(ctx, sessionID, &job{engine: true})
+}
+
 // moveOn is parts.js moveOn.
 func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 	p := c.parts()
@@ -162,8 +168,16 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 	number := len(earlier) + 1
 	budget := c.budget(lines)
 	group := place.RoomID != ""
+	accountChanged := false
+	if j.engine {
+		previous, _, _, _, _, _ := lastRoute(log)
+		if engines, ok := c.engines(); ok {
+			accountChanged = strings.HasPrefix(previous, "local-sandbox-") ||
+				strings.HasPrefix(engines.BotEngine(place.BotID), "local-sandbox-")
+		}
+	}
 	readLines := func() handoffLines {
-		if j.bare || j.manual {
+		if j.bare || j.manual || accountChanged {
 			return handoffLines{complete: true}
 		}
 		return linesOf(log, budget, group, number, x.cfg.TimeZone)
@@ -222,7 +236,7 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 		default:
 			segment.Fallback = "failed"
 		}
-		if n := len(earlier); n > 0 && earlier[n-1].Note != "" && !j.manual {
+		if n := len(earlier); n > 0 && earlier[n-1].Note != "" && !j.manual && !accountChanged {
 			segment.Note, segment.NoteFrom = earlier[n-1].Note, noteFrom(earlier[n-1], n)
 		}
 	}

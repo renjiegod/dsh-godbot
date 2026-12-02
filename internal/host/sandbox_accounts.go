@@ -143,7 +143,7 @@ func (l *localAgents) sandboxSettingsAction(ctx context.Context, request object)
 		err := l.r.home.Write(ctx, func(tx *store.WriteTx) error { return tx.PutSettings(sandboxSettingsKey, raw) })
 		if err == nil {
 			if !enabled {
-				l.closeSandboxParts(ctx)
+				err = l.closeSandboxParts(ctx)
 			}
 			l.publish()
 			l.r.liveChanged()

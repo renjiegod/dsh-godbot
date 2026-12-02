@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -67,7 +68,8 @@ type terminalEntry struct {
 	term                   *cli.NativeTerminal
 	lease                  *terminalLease
 	requestedWork, workRef string
-	release                sync.Once
+	release                sync.Mutex
+	cleanup                func() error
 	released               chan struct{}
 }
 
@@ -77,6 +79,7 @@ type terminalLease struct {
 	part, route, cwd, nativeID string
 	model, effort, preset      string
 	claim                      *terminalClaim
+	sandbox                    *sandbox.Target
 	stillCurrent               func() bool
 }
 
@@ -168,8 +171,10 @@ func (b *botTerminals) releaseClaim(part string, claim *terminalClaim) {
 // --- taking a chat over ------------------------------------------------------------
 
 type terminalOwner struct {
-	route, nativeID, cwd string
-	model, effort        string
+	route, nativeID, cwd   string
+	model, effort          string
+	sandboxKind, sandboxID string
+	sandboxBinding         sandbox.Binding
 }
 
 // owner checks that the chat is a writable Bot's own current chat on a CLI with a
@@ -188,11 +193,20 @@ func (b *botTerminals) owner(botID, part string) (terminalOwner, error) {
 		route, model := splitRef(ref)
 		sessions := obj(obj(st.fields["localAgents"])["sessions"])
 		record := obj(sessions[part])
-		if strings.HasPrefix(route, "local-sandbox-") || str(bot["accountProfileId"]) != "" || str(record["accountProfileId"]) != "" {
-			err = refused("沙箱账号的原生终端尚未在此宿主上提供。")
-			return
+		terminalRoute := route
+		if sandboxBound(bot) || sandboxBound(record) {
+			kind, id, tag := sandbox.RouteInfo(route)
+			binding := sandboxBindingOf(bot["sandboxBinding"])
+			if kind != "antigravity" || id != str(bot["accountProfileId"]) || id != str(record["accountProfileId"]) ||
+				kind != str(bot["sandboxKind"]) || binding != sandboxBindingOf(record["sandboxBinding"]) ||
+				(tag != "" && tag != binding.Tag()) {
+				err = refused("The terminal requires the current sandbox account and workspace binding")
+				return
+			}
+			out.sandboxKind, out.sandboxID, out.sandboxBinding = kind, id, binding
+			terminalRoute = sandbox.BaseRoute(kind)
 		}
-		if terminalCommands[route] == "" || (record != nil && str(record["route"]) != route) {
+		if terminalCommands[terminalRoute] == "" || (record != nil && str(record["route"]) != route) {
 			err = refused("Bot 的原生 Agent 已切换，无法接管此会话。")
 			return
 		}
@@ -207,7 +221,7 @@ func (b *botTerminals) owner(botID, part string) (terminalOwner, error) {
 				return
 			}
 		}
-		out = terminalOwner{route: route, nativeID: id, cwd: str(record["cwd"]), model: model, effort: str(bot["effort"])}
+		out.route, out.nativeID, out.cwd, out.model, out.effort = terminalRoute, id, str(record["cwd"]), model, str(bot["effort"])
 	})
 	return out, err
 }
@@ -328,6 +342,13 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 	}
 	lease := &terminalLease{part: part, route: owner.route, cwd: bound, nativeID: owner.nativeID, model: owner.model,
 		effort: owner.effort, preset: preset, claim: claim}
+	if owner.sandboxID != "" {
+		target, err := b.sandboxTarget(ctx, owner)
+		if err != nil {
+			return nil, err
+		}
+		lease.sandbox = target
+	}
 	lease.stillCurrent = func() bool {
 		now, err := b.owner(botID, part)
 		if err != nil || now != owner {
@@ -337,9 +358,32 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 			return false
 		}
 		dir, err := realDir(r.cwdFor(part))
-		return err == nil && dir == bound
+		if err != nil || dir != bound {
+			return false
+		}
+		if lease.sandbox != nil {
+			_, err := b.sandboxTarget(r.ctx, owner)
+			return err == nil
+		}
+		return true
 	}
 	return lease, nil
+}
+
+func (b *botTerminals) sandboxTarget(ctx context.Context, owner terminalOwner) (*sandbox.Target, error) {
+	enabled, err := b.r.local.sandboxSettings(ctx)
+	if err != nil || !enabled {
+		return nil, refused("Sandbox accounts are disabled")
+	}
+	account, err := sandbox.Read(owner.sandboxID)
+	if err != nil || sandbox.Reserved(owner.sandboxID) {
+		return nil, refused("The sandbox account is unavailable")
+	}
+	pin, err := account.Select(owner.sandboxKind, owner.cwd)
+	if err != nil || pin.Binding != owner.sandboxBinding {
+		return nil, refused("The sandbox workspace binding changed")
+	}
+	return &sandbox.Target{Account: account, Kind: owner.sandboxKind, Binding: pin.Binding}, nil
 }
 
 // launch is how the terminal starts the Bot's CLI on its native session
@@ -548,18 +592,36 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 		b.releaseClaim(lease.part, lease.claim)
 		return nil, refused("Bot 的运行引擎已改变，请重新打开终端。")
 	}
-	path, args, env, err := b.launch(lease)
-	if err != nil {
-		b.releaseClaim(lease.part, lease.claim)
-		return nil, err
+	var path, dir string
+	var args, env []string
+	var cleanup func() error
+	dir = lease.cwd
+	if lease.sandbox != nil {
+		nativeArgs, planErr := terminalArgsFor(lease)
+		if planErr != nil {
+			b.releaseClaim(lease.part, lease.claim)
+			return nil, planErr
+		}
+		cmd, stop, planErr := lease.sandbox.Terminal(ctx, nativeArgs)
+		if planErr != nil || !lease.stillCurrent() {
+			b.releaseClaim(lease.part, lease.claim)
+			return nil, refused("The sandbox terminal binding could not be verified")
+		}
+		path, args, env, dir, cleanup = cmd.Path, cmd.Args[1:], cmd.Env, cmd.Dir, stop
+	} else {
+		path, args, env, err = b.launch(lease)
+		if err != nil {
+			b.releaseClaim(lease.part, lease.claim)
+			return nil, err
+		}
 	}
 	entry := &terminalEntry{key: key, id: uuid.NewString(), agent: lease.route, cwd: lease.cwd, nativeID: lease.nativeID,
-		botID: req.BotID, sessionID: req.SessionID, lease: lease, requestedWork: req.WorkItemID, released: make(chan struct{})}
+		botID: req.BotID, sessionID: req.SessionID, lease: lease, requestedWork: req.WorkItemID, cleanup: cleanup, released: make(chan struct{})}
 	trust := ""
 	if lease.route == "local-claude-code" {
 		trust = lease.cwd
 	}
-	term, err := cli.StartNativeTerminal(cli.NativeTerminalOptions{Path: path, Args: args, Dir: lease.cwd, Env: env,
+	term, err := cli.StartNativeTerminal(cli.NativeTerminalOptions{Path: path, Args: args, Dir: dir, Env: env,
 		Cols: cols, Rows: rows, TrustFolder: trust, OnExit: func() { go b.release(entry) }})
 	if err != nil {
 		b.releaseClaim(lease.part, lease.claim)
@@ -584,6 +646,9 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 func (e *terminalEntry) view(info cli.TerminalInfo, reused bool) object {
 	out := object{"terminalId": e.id, "cols": info.Cols, "rows": info.Rows, "cursor": info.Cursor, "exit": info.Exit,
 		"closing": info.Closing, "agent": e.agent, "cwd": e.cwd, "nativeId": e.nativeID, "reused": reused}
+	if e.lease.sandbox != nil {
+		out["accountProfileId"], out["guestCwd"] = e.lease.sandbox.Account.ID, e.lease.sandbox.Binding.GuestCwd
+	}
 	if work := firstString(e.workRef, e.requestedWork); work != "" {
 		out["workItemId"] = work
 	}
@@ -655,15 +720,40 @@ func (b *botTerminals) resize(id string, cols, rows int) error {
 
 // release hands a chat back once its terminal ended: a work item it ran waits for
 // the Bot's report, and the chat's waiting turn goes on.
-func (b *botTerminals) release(entry *terminalEntry) {
-	entry.release.Do(func() {
-		if entry.workRef != "" {
-			b.r.board.endTerminal(entry.id)
+func (b *botTerminals) release(entry *terminalEntry) bool {
+	entry.release.Lock()
+	defer entry.release.Unlock()
+	select {
+	case <-entry.released:
+		return true
+	default:
+	}
+	if entry.cleanup != nil {
+		if err := entry.cleanup(); err != nil {
+			b.r.warn("could not confirm sandbox terminal cleanup")
+			return false
 		}
-		b.releaseClaim(entry.lease.part, entry.lease.claim)
-		close(entry.released)
-		b.r.liveChanged()
-	})
+	}
+	if entry.workRef != "" {
+		b.r.board.endTerminal(entry.id)
+	}
+	b.releaseClaim(entry.lease.part, entry.lease.claim)
+	close(entry.released)
+	b.r.liveChanged()
+	return true
+}
+
+func (b *botTerminals) closeSandboxPart(part string) bool {
+	var terminalID string
+	b.mu.Lock()
+	for _, entry := range b.byChat {
+		if entry.sessionID == part && entry.lease.sandbox != nil {
+			terminalID = entry.id
+			break
+		}
+	}
+	b.mu.Unlock()
+	return terminalID == "" || b.close(terminalID)
 }
 
 // close ends a terminal and hands its chat back.
@@ -673,7 +763,9 @@ func (b *botTerminals) close(id string) bool {
 		return true
 	}
 	entry.term.Close()
-	b.release(entry)
+	if !b.release(entry) {
+		return false
+	}
 	b.mu.Lock()
 	if b.byChat[entry.key] == entry {
 		delete(b.byChat, entry.key)

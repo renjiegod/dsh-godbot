@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -34,9 +34,9 @@ import { workspaceHome } from '../../src/host/workspace-home.js'
 //   driver keeps that file as a view of the row while the host runs, and a file a
 //   case wrote while the host was stopped goes into the row before the next start.
 // - <home>/godbot/web/team-workspace/state.json: the Go host keeps the team's
-//   fields in godbot.db (team_fields). A stopped host leaves the file as a view of
-//   those fields, and a field a case changed in it while the host was stopped goes
-//   into the row before the next start (a case recreating an older host's marker).
+//   fields in godbot.db. The driver projects them when the host stops. Sandbox
+//   fixtures also observe actual native records while it runs, and edit Bot rows
+//   and switch marks while it is stopped to reproduce a legacy restart.
 //
 // - <home>/profiles/web/node_modules/dsh-godbot/bin/godbot.mjs: the frozen cases run
 //   the installed `godbot` command from the JS install (automation-client.mjs, E8).
@@ -144,16 +144,22 @@ function writeInflight(db, doc) {
   }
 }
 
-// The team's fields of a stopped host (team_fields), as the JS host's state.json
-// holds them.
-function readTeamFields(db) {
+// Project durable rows in state.json's spelling. The frozen sandbox switch fixture
+// edits existing Bot rows in addition to plain team fields.
+function readTeamFields(db, includeBots = false) {
   if (!existsSync(db)) return undefined
   let handle
   try {
     handle = new DatabaseSync(db, { readOnly: true })
     handle.exec('PRAGMA busy_timeout = 2000')
-    return Object.fromEntries(handle.prepare('SELECT name, value FROM team_fields ORDER BY name').all()
+    handle.exec('BEGIN')
+    const fields = Object.fromEntries(handle.prepare('SELECT name, value FROM team_fields ORDER BY name').all()
       .map(row => [row.name, JSON.parse(row.value)]))
+    if (includeBots) {
+      fields.bots = Object.fromEntries(handle.prepare("SELECT id, data FROM entities WHERE kind = 'bots' ORDER BY position").all()
+        .map(row => [row.id, JSON.parse(row.data)]))
+    }
+    return fields
   } catch {
     return undefined
   } finally {
@@ -161,12 +167,23 @@ function readTeamFields(db) {
   }
 }
 
-function writeTeamFields(db, fields) {
+function writeTeamFields(db, fields, includeBots = false) {
   const handle = new DatabaseSync(db)
   try {
     handle.exec('PRAGMA busy_timeout = 2000')
+    handle.exec('BEGIN IMMEDIATE')
     const write = handle.prepare('INSERT INTO team_fields(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value')
-    for (const [name, value] of Object.entries(fields)) write.run(name, JSON.stringify(value))
+    const updateBot = handle.prepare("UPDATE entities SET data = ? WHERE kind = 'bots' AND id = ?")
+    for (const [name, value] of Object.entries(fields)) {
+      if (name === 'bots' && includeBots) {
+        for (const [id, bot] of Object.entries(value)) {
+          if (updateBot.run(JSON.stringify(bot), id).changes !== 1) throw new Error('Sandbox fixture edited an unknown Bot')
+        }
+      } else {
+        write.run(name, JSON.stringify(value))
+      }
+    }
+    handle.exec('COMMIT')
   } finally {
     handle.close()
   }
@@ -214,7 +231,18 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   page.on('pageerror', error => warnings.push(redact(error.stack || error.message).slice(0, 2600)))
   let child, exited, output = '', loginUrl, closeFeed
   let bootLinks = [], openedBoot = 0
-  let mirrored, mirror, stateView
+  let mirrored, mirror, stateMirror, stateView, stateJob, mirroredState
+  const sandboxFixture = () => !!host.env.GODBOT_SANDBOX_ACCOUNTS_DIR
+  const syncState = () => stateJob ??= (async () => {
+    const fields = readTeamFields(mainDb, true)
+    if (fields === undefined) return
+    const text = JSON.stringify(fields)
+    if (text === mirroredState) return
+    const temp = stateFile + '.tmp'
+    await writeFile(temp, text)
+    await rename(temp, stateFile)
+    mirroredState = text
+  })().finally(() => { stateJob = undefined })
   const syncJournal = async () => {
     const doc = readInflight(mainDb)
     if (doc === undefined) return
@@ -243,7 +271,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         if (text !== stateView.text) {
           const edited = JSON.parse(text)
           writeTeamFields(mainDb, Object.fromEntries(Object.entries(edited)
-            .filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(stateView.fields[name]))))
+            .filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(stateView.fields[name]))), sandboxFixture())
         }
       }
       stateView = undefined
@@ -297,6 +325,10 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         if (trace) closeFeed = await openFeed(context, url, trace)
         await syncJournal()
         mirror = setInterval(() => { syncJournal().catch(() => {}) }, 40)
+        if (sandboxFixture()) {
+          await syncState()
+          stateMirror = setInterval(() => { syncState().catch(() => {}) }, 250)
+        }
         note('started', { buildId: snapshot.buildId, clientSha256: snapshot.clientSha256, workspaceMode: snapshot.workspaceRuntime.rawMode,
           version: snapshot.version })
       } catch (error) { throw new Error(redact(error.message) + '\n' + redact(output.slice(-3500))) }
@@ -338,6 +370,12 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       })
       const reply = await res.json().catch(() => undefined)
       if (!reply?.ok) throw new Error('Bot ' + endpoint + ': ' + (reply?.error?.message ?? 'HTTP ' + res.status()))
+      // The frozen fixture reads the native binding immediately after the chat
+      // shows a reply. Project the rows committed before that response.
+      if (sandboxFixture() && endpoint === 'chat') {
+        await stateJob
+        await syncState()
+      }
       return reply.value
     },
     async stop(signal = 'SIGTERM') {
@@ -345,6 +383,9 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       closeFeed = undefined
       clearInterval(mirror)
       mirror = undefined
+      clearInterval(stateMirror)
+      stateMirror = undefined
+      await stateJob?.catch(() => {})
       if (!child) return
       const owned = child
       if (owned.exitCode === null && owned.signalCode === null) {
@@ -358,7 +399,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       child = undefined
       // What the stopped host left is what the case reads until the next start.
       await syncJournal().catch(() => {})
-      const fields = readTeamFields(mainDb)
+      const fields = readTeamFields(mainDb, sandboxFixture())
       if (fields !== undefined) {
         const text = JSON.stringify(fields)
         await writeFile(stateFile, text).then(() => { stateView = { text, fields } }).catch(() => {})
