@@ -98,21 +98,19 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 | 用例 | 结果 | 停在哪里 |
 |---|---|---|
-| E4 | 未通过 | `E4.mjs:11` → `tickets.mjs:84` `connector-add`：MCP 连接器（P4/P6） |
-| E4-FULL | 未通过 | `E4-FULL.mjs:9` → `tickets.mjs:84` `connector-add` |
-| E5 | 未通过 | `E5.mjs:10` → `automation-client.mjs:25` → `native-ui.mjs:40`：设置里的任务板页（“分配任务”）与 CI 凭据（P4.3、P4.4） |
-| E6 | 未通过 | `E6.mjs:12` → 同上 |
-| E8 | 未通过 | `E8.mjs:18` `dispatch` `task.create`：主人的任务接口（P4 任务）。之后的备份、恢复、回滚由 E8-WORKSPACE 跑通 |
+| E4 | 通过 | — |
+| E4-FULL | 未通过 | `E4-FULL.mjs:64`：绑定到 Bot 的凭据 `godbot run` 答 503，整队 CI 运行未实现 |
+| E5 | 通过 | — |
+| E6 | 通过 | — |
+| E8 | 通过 | — |
 | E8-WORKSPACE | 通过 | `test/e2e/go/E8.mjs`：E8 去掉任务分配，改为 Bot 在私聊里回复证据，其余照冻结文件 |
 | E10 | 环境失败 | `E10.mjs:204` 缺 Docker 镜像 `dsh-godbot-browser:1`；用例不用命令行，测的是 Bot 浏览器（P4/P6） |
-| E11 | 未通过 | `E11.mjs:11` → `tickets.mjs:84` `connector-add` |
-| E17 | 未通过 | `E17.mjs:79` → `automation-client.mjs:25` → `native-ui.mjs:40` 任务板页 |
-| WORKSPACE-CAPABILITIES | 未通过 | `WORKSPACE-CAPABILITIES.mjs:331` → `automation-client.mjs:25` → `native-ui.mjs:40` 任务板页 |
-
-这些用例里命令行本身只在 `ciTeam` 之后用到；`/runs` 自动化接口、CI 凭据和任务属 P4.4 与 P4 任务，接口就绪后用例会走到命令行这一步。
+| E11 | 未通过 | `E11.mjs:34`：任务板页的「多人共享与审计」邀请（`automation.people.*`，P4.6） |
+| E17 | 通过 | — |
+| WORKSPACE-CAPABILITIES | 未通过 | `WORKSPACE-CAPABILITIES.mjs:333` → `:95`：业务组件（`components.*`）未实现，「保存草稿」不可用 |
 
 ## 5. 还没做
 
 - `godbot sandbox list|login`（P6 沙箱账号）。
-- 宿主侧的自动化 API（`/runs`、`/hooks`、CI 凭据），任务与工作流（P4.4、P4.3）：命令行已对照 JS 命令，但 Go 宿主还没有可连的接口。
+- 整队 CI 运行（绑定到 Bot 或群的凭据）：Go 宿主答 503（见 p4-4-schedule.md §6）。
 - Go 主目录不在 JS 团队目录位置时，Go 备份给 JS 恢复，主目录内的路径映射到 JS profile 目录（见 §3）。

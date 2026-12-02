@@ -668,7 +668,7 @@ func (w *botTasks) dispatchNext(botID string) {
 	}
 	w.mu.Unlock()
 	env := b.env()
-	var task, original, bot object
+	var task, original, bot, run object
 	again, failed := false, ""
 	err := b.transact(func(t *btx) {
 		next := t.get("botTaskDeliveries", id)
@@ -677,6 +677,7 @@ func (w *botTasks) dispatchNext(botID string) {
 			return
 		}
 		task = t.get("tasks", str(next["taskId"]))
+		run = t.get("automationRuns", str(task["runId"]))
 		original = t.get("messages", str(next["messageId"]))
 		if original == nil {
 			failed = "找不到原派工记录。"
@@ -718,13 +719,13 @@ func (w *botTasks) dispatchNext(botID string) {
 	if bot == nil {
 		return
 	}
-	if err := w.send(botID, id, task, original); err != nil && !b.isClosed() {
+	if err := w.send(botID, id, task, original, run); err != nil && !b.isClosed() {
 		w.failed(id, "unknown", err.Error())
 	}
 }
 
 // send opens the task's conversation and delivers the assignment.
-func (w *botTasks) send(botID, id string, task, original object) error {
+func (w *botTasks) send(botID, id string, task, original, run object) error {
 	b := w.b
 	r := b.r
 	ctx := context.WithoutCancel(r.ctx)
@@ -765,7 +766,7 @@ func (w *botTasks) send(botID, id string, task, original object) error {
 		return err
 	}
 	r.engine.OpenWork(id, turns.Work{To: botID})
-	initiator := runOriginFor(task, original)
+	initiator := runOriginFor(task, original, run)
 	if _, err := r.engine.Deliver(ctx, turns.Delivery{Role: "request", FromName: "任务编排", To: botID, SessionID: sessionID,
 		ExchangeID: id, Text: str(original["text"]), Initiator: initiator}); err != nil {
 		return err
@@ -781,9 +782,9 @@ func (w *botTasks) send(botID, id string, task, original object) error {
 	return nil
 }
 
-func runOriginFor(task, original object) *turns.Origin {
-	if str(task["runId"]) != "" {
-		return &turns.Origin{Kind: "workflow", Actor: "owner", TriggerID: str(task["runId"])}
+func runOriginFor(task, original, run object) *turns.Origin {
+	if id := str(task["runId"]); id != "" {
+		return runInitiator(run, id)
 	}
 	if from := str(original["from"]); from != "" && from != "user" {
 		return &turns.Origin{Kind: "handoff", Actor: "owner", Unattended: true, RootKind: "unknown", DelegatedBy: from}

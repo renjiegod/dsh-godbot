@@ -162,3 +162,8 @@ func (w *WriteTx) DeleteCredentialRef(ref string) error {
 func (w *WriteTx) Exec(query string, args ...any) (sql.Result, error) {
 	return w.tx.Exec(query, args...)
 }
+
+// WithTx writes through a transaction another writer of the host opened on the
+// main database (the work board's), so a request receipt commits with the rows it
+// stands for.
+func WithTx(tx *sql.Tx) *WriteTx { return &WriteTx{tx: tx} }

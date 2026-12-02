@@ -50,8 +50,11 @@ cron 用 Vixie 规则，rrule 用 rrule-go）；例程到期只派一次，`dueA
 - 同一（发起者，请求 ID）只建一个运行：重复请求答第一次的结果，内容不同答 409；并发的同一请求串行处理。回执
   （`automationRequests`）与运行在同一事务里提交。
 
-**运行本身**（给 Bot 派工、运行工作流、查看运行状态）通过 `schedule.Runs` 接口交给工作看板步骤（P4.3）。在它合入前，宿主用
-`noRuns`：`/runs` 与 Webhook 答 503，例程的每次运行在历史里记为失败。
+**运行本身**（给 Bot 派工、运行工作流、查看运行状态）通过 `schedule.Runs` 接口交给工作看板：可写宿主的实现在
+`internal/host/board_automation.go`（automation-runs.js `assignRun`、`inspectRun`，workflows.js `startWorkflowSnapshot`）。派工、运行
+（`automationRuns`，`initiator` 为触发来源）与触发者的回执在同一个看板事务里提交；派工投递时用运行记下的来源（例程的 `schedule`、
+CI 的 `ci`、Webhook 的 `webhook`，只检查的例程带 `readOnly`）。`schedule` 包单独使用、不给 `Runs` 时仍是
+`noRuns`：`/runs` 与 Webhook 答 503。整队 CI 运行（绑定到一个 Bot 或群的凭据，`automation.fullReview`）还没有实现：这类凭据的 `/runs` 答 503。
 
 测试接缝（仅 `GODBOT_TEST=1`）：`GODBOT_TEST_GITHUB_API` 把 GitHub 指向本机假服务；`GODBOT_E2E_COMMIT_GATE` 是 e2e 崩溃探针的闸门文件，
 命中时在回执提交前或提交后、答复前自杀（与 receipt-crash.mjs 对 Node 宿主的做法相同）。Go 宿主 e2e 驱动把本仓的 `bin/godbot.mjs`
@@ -63,13 +66,13 @@ cron 用 Vixie 规则，rrule 用 rrule-go）；例程到期只派一次，`dueA
 
 | 用例 | 本分支结果 | 停在哪里 |
 |---|---|---|
-| CONVERSATION-SCHEDULES | 未通过（P4.1） | `CONVERSATION-SCHEDULES.mjs:25` create-room。在本分支临时合入 `go-p4-1-groups`（未提交）后整个文件通过 |
-| E14 | 未通过（P4.1、P4.3） | `full-team-routines.mjs` 全部通过（建 cron 任务、暂停、编辑、重启、立即运行、打开会话、恢复、删除）；`E14.mjs:16` create-room。合入 P4.1 后到 `E14.mjs:64`「立即运行」：例程派工需要 P4.3 |
-| E6 | 未通过（P4.3） | CI 凭据界面、建 Webhook、错误签名 401 通过；`E6.mjs:32` 正确签名的投递答 503（需要派工运行） |
-| E5 | 未通过（P4.3） | `E5.mjs:13` → `receipt-probe.mjs:20`：`godbot run` 在提交前答 503，闸门不触发 |
-| E4 | 未通过（P4） | `E4.mjs:11` → `tickets.mjs:84` connector-add（MCP 连接器），其后要派工运行（P4.3） |
+| CONVERSATION-SCHEDULES | 通过 | — |
+| E14 | 未通过 | 「立即运行」已派工（历史有 `runId`、`rootTaskId`）；停在 `E14.mjs:68`：冻结客户端的「查看任务」自 0.2.35（`ff69fc2`）起打开工作看板，用例等的是设置任务页的 `#gb-task-<id>`，JS 0.2.71 的客户端相同 |
+| E6 | 通过 | — |
+| E5 | 通过 | 提交前、提交后两次崩溃探针与 SIGKILL 后续跑 |
+| E4 | 通过 | — |
 
-E17（定时运行工作流）、WORKSPACE-CAPABILITIES 的自动化部分、PHONE-AUTOMATION 依次需要工作流（P4.3）、执行策略审计与真实中继，未在本步跑。
+E17（定时运行工作流，`--case E17`）通过。PHONE-AUTOMATION 需要真实中继，未跑。
 L-TEAM-ROUTINES、L-BOT-WORKFLOW 是真实环境用例，未跑。
 
 ## 5. Go 入口
@@ -82,7 +85,7 @@ node scripts/e2e.mjs --host go --suite p4-4
 
 ## 6. 还没做
 
-- 派工运行（`schedule.Runs` 的实现）、工作流运行与整队 CI 运行属 P4.3；合入后 E5、E6、E14 的派工部分才能跑通。
+- 整队 CI 运行（full-team-runs.js：绑定凭据的 `/runs`、`automation.fullReview`、CI 页的待验收列表、看板运行卡片的验收与重试）未实现，E4-FULL 停在 `E4-FULL.mjs:64`。
 - 群的定时任务投递要等 P4.1：合入时把 `groupRoundsRun()` 改为真，并在 P4.1 的 `dispatch` 里调用 `automationDispatch`。
 - dsh 的 `new_once`、`new` 目标（为新会话投递）只保留不投递；Godbot 只建 `session` 目标。
 - 时区名不做 Intl 的规范化（`Asia/Calcutta` 不会改成 `Asia/Kolkata`）；rrule 在夏令时缺口处沿用 rrule-go 的处理，与 dsh 跳过缺口略有不同。
