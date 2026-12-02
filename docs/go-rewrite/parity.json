@@ -731,6 +731,13 @@
       "behavior": "Show Stop for eligible registered instances and explain that creation and startup are unavailable.",
       "dataFormat": "The page continues to read the existing per-instance actions field.",
       "goTask": "GB-190 expose the guarded stop action for registered Lima instances."
+    },
+    {
+      "delta": "b7629a65c9a2097bb31faf58d81bc2a5bb5c3bf01c02760c101d94814fad9ebd",
+      "contract": "The sandbox settings page explains startup for registered Lima instances.",
+      "behavior": "Offer Start for eligible registered Apple Silicon VZ instances and report the verified guest state after startup.",
+      "dataFormat": "The page continues to read the existing per-instance actions and runtime status.",
+      "goTask": "GB-190 expose guarded startup for registered Lima instances."
     }
   ]
 }
