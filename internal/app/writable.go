@@ -63,7 +63,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	config.Writer = rt
 	service := team.NewService(team.NewRepository(home, dir), config)
 	rt.SetTeam(service)
-	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck)
+	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck, cfg.restartAfterUpdate)
 	if updateErr == nil {
 		rt.SetUpdater(updater)
 	} else {

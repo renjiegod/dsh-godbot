@@ -30,7 +30,8 @@ import (
 const hostCommands = `godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate discover|snapshot|import|verify|check|preview
 godbot update check|apply|rollback|status
-godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090]
+godbot service install|uninstall|restart|print [--managed] [--listen 127.0.0.1:3090]
+godbot service supervise [--listen 127.0.0.1:3090]
 godbot sandbox login <account-id> <antigravity|claude|codex>
 godbot --version`
 
@@ -50,6 +51,9 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		return update.Main(args[1:], version, stdout, stderr)
 	}
 	if args[0] == "service" {
+		if len(args) > 1 && args[1] == "supervise" {
+			return superviseMain(args[2:], version, stdout, stderr)
+		}
 		return service.Main(args[1:], stdout, stderr)
 	}
 	if args[0] == "sandbox" {
@@ -97,9 +101,17 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		ctx, restarting, closeWorker := managedChild(ctx, &cfg)
+		defer closeWorker()
 		if err := serve(ctx, cfg, version, stdout, logger); err != nil {
+			if cfg.managedReady != nil && errors.Is(err, errHomeLocked) {
+				return managedHomeBusy
+			}
 			logger.Error("Godbot serve", "error", err.Error())
 			return 1
+		}
+		if restarting() {
+			return managedRestart
 		}
 		return 0
 	}
@@ -147,5 +159,5 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	// Phones stop before the workspace closes under their calls.
 	defer phone.Close()
 	phone.Serve(ctx, service, events)
-	return runHTTP(ctx, cfg, service, events, stdout, logger)
+	return runHTTP(ctx, cfg, service, events, stdout, logger, version)
 }

@@ -161,7 +161,9 @@ func terminalState(state string) bool { return state == RowReplied || state == R
 
 func (e *Engine) inboxOn() bool { return e.inboxEnabled }
 
-func (e *Engine) inboxWritable() bool { return !e.inbox.stopped && !e.closed && !e.readOnly() }
+func (e *Engine) inboxWritable() bool {
+	return !e.inbox.stopped && !e.closed && !e.updateDraining && !e.readOnly()
+}
 
 func (e *Engine) currentRow(row *InboxRow) bool {
 	return row != nil && e.inbox.rows[row.ID] == row && e.inboxWritable()

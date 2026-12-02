@@ -56,7 +56,6 @@ const goMigrationCases = Object.fromEntries(['E12', 'UPGRADE-PREVIOUS'].map(id =
 }))
 const goReleaseBlockers = {
   'UPGRADE-PREVIOUS': 'P7 must verify the previous public package and bridge migration to Go',
-  UPDATE: 'P7 needs automatic installed-service restart and rollback after failed starts',
   'REMOTE-COMPUTERS': 'P6 needs the standalone remote computer runtime',
   'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',
 }
@@ -74,9 +73,9 @@ const goRelease = values.host === 'go' && values.suite === 'release'
 if (goRelease) {
   for (const id of release) {
     const entry = goCases[id]
-    const file = entry?.frozen ?? 'cases/' + id + '.mjs'
+    const file = entry?.scope === 'go-update' ? entry.file : entry?.frozen ?? 'cases/' + id + '.mjs'
     const reason = goReleaseBlockers[id] ?? (!entry && 'The frozen scenario has no Go host registration')
-    goCases[id] = { ...entry, file, frozen: file, scope: 'full', ...(reason ? { reason } : {}) }
+    goCases[id] = { ...entry, file, frozen: entry?.frozen ?? file, scope: 'full', ...(reason ? { reason } : {}) }
   }
 }
 if (values.help) {
@@ -182,7 +181,7 @@ if (values.help) {
     process.on('SIGTERM', interrupt)
   }
   try {
-    const updatePublisher = goHost && !goRelease && cases.includes('UPDATE') ? generateKeyPairSync('ed25519') : undefined
+    const updatePublisher = goHost && cases.includes('UPDATE') ? generateKeyPairSync('ed25519') : undefined
     const publisherKey = updatePublisher?.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64')
     const candidate = goHost ? await buildGoHost(scratch, { publisherKey }) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
     report[goHost ? 'goBuild' : 'archive'] = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version, ...(goHost ? { clientSha256: candidate.clientSha256 } : {}) }

@@ -14,11 +14,40 @@ func (r *Runtime) SetUpdater(controller *update.Controller) { r.updater = contro
 
 // UpdateGate serializes activation with turn admission and native terminal
 // acquisition. The executable is staged and verified before acquiring the gate.
-func (r *Runtime) UpdateGate(delay time.Duration, action func() error) (waiting []update.Waiting, ran bool, err error) {
-	r.engine.WithUpdateActivity(func(activity turns.UpdateActivity) {
+func (r *Runtime) UpdateGate(delay time.Duration, action func() error) ([]update.Waiting, bool, error) {
+	return r.updateGate(delay, action, false)
+}
+
+// ManagedUpdateGate also drains scheduler and external admissions after a
+// successful activation, leaving the old process ready to exit gracefully.
+func (r *Runtime) ManagedUpdateGate(delay time.Duration, action func() error) (waiting []update.Waiting, ran bool, err error) {
+	if !r.updateDrain.TryLock() {
+		return []update.Waiting{{Kind: "requests", Count: 1}}, false, nil
+	}
+	defer r.updateDrain.Unlock()
+	if !r.sched.WithUpdateDrain(func() bool {
+		waiting, ran, err = r.updateGate(delay, action, true)
+		r.updateDraining = ran && err == nil
+		return r.updateDraining
+	}) {
+		return []update.Waiting{{Kind: "automation", Count: 1}}, false, nil
+	}
+	return waiting, ran, err
+}
+
+func (r *Runtime) updateGate(delay time.Duration, action func() error, managed bool) (waiting []update.Waiting, ran bool, err error) {
+	r.engine.WithUpdateActivity(func(activity turns.UpdateActivity) bool {
 		terminals := r.terminals
 		terminals.mu.Lock()
 		defer terminals.mu.Unlock()
+		last := activity.LastActivity
+		if r.set != nil {
+			background, at := r.set.Jobs().UpdateActivity()
+			activity.Background += background
+			if at.After(last) {
+				last = at
+			}
+		}
 		for _, reason := range []update.Waiting{
 			{Kind: "turns", Count: activity.Turns},
 			{Kind: "background", Count: activity.Background},
@@ -29,19 +58,23 @@ func (r *Runtime) UpdateGate(delay time.Duration, action func() error) (waiting 
 			}
 		}
 		if len(waiting) != 0 {
-			return
+			return false
 		}
-		last := activity.LastActivity
 		if terminals.updateActivityAt.After(last) {
 			last = terminals.updateActivityAt
 		}
 		if r.cfg.Now().Sub(last) < delay {
 			waiting = append(waiting, update.Waiting{Kind: "idle"})
-			return
+			return false
 		}
 		if action != nil {
 			ran, err = true, action()
 		}
+		if managed && ran && err == nil {
+			terminals.stopping = true
+			return true
+		}
+		return false
 	})
 	return waiting, ran, err
 }

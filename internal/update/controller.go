@@ -217,7 +217,7 @@ func (c *Controller) fetch() {
 		c.mu.Unlock()
 		return
 	}
-	if candidate == nil || !Newer(candidate.Version, c.cfg.Current) {
+	if candidate == nil || candidate.Version == c.cfg.ReadState().Rejected || !Newer(candidate.Version, c.cfg.Current) {
 		if c.candidate != nil {
 			c.candidate, c.phase, c.blocked, c.note, c.requested = nil, "idle", false, "", false
 		}
@@ -237,6 +237,10 @@ func (c *Controller) fetch() {
 	staged, err := c.cfg.stage(c.ctx, *candidate)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if errors.Is(err, errUpdateBusy) {
+		c.phase, c.fresh = "idle", true
+		return
+	}
 	if err != nil {
 		c.phase, c.note, c.blocked = "failed", "Godbot could not verify the release archive.", true
 		return

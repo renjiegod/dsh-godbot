@@ -38,6 +38,12 @@ The service runs `godbot serve --no-open --listen 127.0.0.1:3090`, logs to
 `HOME`, `PATH`, `LANG`/`LC_*`, `TMPDIR`, `SHELL`, `USER`, `LOGNAME` and `TERM`, never the
 installer's other variables.
 
+`godbot service install --managed` selects a writable worker supervised from the installed
+binary's fixed path. The supervisor retains ownership of the service while its worker restarts.
+`godbot service print --managed` renders the definition without installing it. `godbot service
+supervise --listen 127.0.0.1:3090` runs the same supervisor directly against `GODBOT_HOME`.
+This is the managed launcher that a verified migration cutover can select.
+
 ## Update
 
 `godbot update check|apply [--version V]|rollback|status [--bin PATH] [--prerelease]`:
@@ -73,13 +79,19 @@ check. A build with no embedded publisher key can save a preference and reports 
 The host counts active turns, background work and native terminal claims. Turn activity and
 terminal handback start a new idle interval. The final decision holds the same locks used to
 admit turns and open terminals. Downloading and signature verification occur before activation.
-The served process keeps its running build and conversation receipts until it restarts.
+A managed activation atomically closes turn, terminal, scheduler and request admission. The
+worker then releases its listeners and home lock before returning a restart request to the
+supervisor. The new worker confirms readiness by answering its loopback HTTP session probe and
+sending its version over the supervisor's private readiness pipe. The startup receipt is
+cleared only after this check. After two failed unconfirmed starts, the supervisor restores the
+previous executable and records the failed version so it cannot be selected automatically again.
+For an unmanaged writable host, the served build remains unchanged until an explicit restart.
 
-`node scripts/e2e.mjs --host go --case UPDATE --strict` exercises this path using a temporary
-Ed25519 publisher and an isolated loopback feed. The case verifies persisted modes, signature
-rejection, staged bytes, the idle interval, an explicit supervised restart, manual rollback,
-and retained workspace history. Managed automatic restart and rollback after two failed boots
-are separate release requirements.
+`node scripts/e2e.mjs --host go --case UPDATE --strict` exercises the unmanaged and managed paths
+using a temporary Ed25519 publisher and a loopback feed. It verifies persisted modes, signature
+rejection, the idle interval, exact activated bytes, explicit restart and manual rollback,
+managed HTTP-confirmed restart, and automatic rollback after two failed starts. The browser
+reads the same saved conversation after upgrade and rollback.
 
 ## Smoke test
 

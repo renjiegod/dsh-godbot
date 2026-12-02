@@ -278,6 +278,9 @@ func (e *Engine) claimLocked(a *agent, target Target, turn int64) ([]Message, er
 // running turn is being aborted goes to next-turn, and the wake is latched until
 // the driver is idle.
 func (e *Engine) sendLocked(a *agent, m Message, target Target, wake bool) error {
+	if e.updateDraining {
+		return remoteError(CodeAgentBusy, "Godbot is restarting after an update", nil)
+	}
 	afterAbort := wake && a.running && a.cause != nil
 	if afterAbort {
 		target = NextTurn
@@ -316,7 +319,7 @@ func (e *Engine) wakeLocked(a *agent, afterAbort bool) {
 		}
 		return
 	}
-	if e.closed {
+	if e.closed || e.updateDraining {
 		return
 	}
 	a.running = true

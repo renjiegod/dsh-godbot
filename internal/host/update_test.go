@@ -1,9 +1,12 @@
 package host
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/schedule"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -34,5 +37,34 @@ func TestUpdateGateWaitsAfterNativeTerminalHandsBack(t *testing.T) {
 	waiting, ran, err = r.UpdateGate(delay, action)
 	if err != nil || !ran || len(waiting) != 0 || called != 1 {
 		t.Fatalf("quiescent gate: %v %t %v", waiting, ran, err)
+	}
+}
+
+func TestManagedUpdateStopsAdmissionAfterCurrentRequests(t *testing.T) {
+	now := time.Now()
+	clock := func() time.Time { return now }
+	r := &Runtime{cfg: Config{Now: clock}, engine: turns.New(turns.Config{Now: clock}), sched: schedule.New(schedule.Config{Now: clock})}
+	t.Cleanup(r.sched.Close)
+	r.terminals = newBotTerminals(r)
+	delay := 2 * time.Minute
+	now = now.Add(delay)
+	called := 0
+	action := func() error { called++; return nil }
+	r.updateDrain.RLock()
+	waiting, ran, err := r.ManagedUpdateGate(delay, action)
+	r.updateDrain.RUnlock()
+	if err != nil || ran || len(waiting) != 1 || waiting[0].Kind != "requests" || called != 0 {
+		t.Fatalf("request in progress: %v %t %v", waiting, ran, err)
+	}
+	waiting, ran, err = r.ManagedUpdateGate(delay, action)
+	if err != nil || !ran || len(waiting) != 0 || called != 1 {
+		t.Fatalf("managed activation: %v %t %v", waiting, ran, err)
+	}
+	reply, handled := r.Write(context.Background(), team.BrowserOwner, "send", nil)
+	if !handled || reply.OK || reply.Error == nil || reply.Error.Code != "bot/refused" {
+		t.Fatal("the draining host admitted a team write")
+	}
+	if _, err := r.terminals.reserve("new"); err == nil {
+		t.Fatal("the draining host admitted a terminal")
 	}
 }

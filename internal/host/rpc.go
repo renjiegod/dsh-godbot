@@ -21,6 +21,11 @@ const maxEventRecords = 5000
 // session/prompt, session/updateQueue, session/state and session/events, with
 // their {request} parameter), over the turn engine.
 func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) (team.Reply, bool) {
+	r.updateDrain.RLock()
+	defer r.updateDrain.RUnlock()
+	if r.updateDraining {
+		return team.Failure("bot/refused", "Godbot is restarting after an update."), true
+	}
 	switch method {
 	case "dispatch":
 		return r.dispatch(ctx, args), true

@@ -76,3 +76,16 @@ func TestInstallRunsThePlatformManager(t *testing.T) {
 		})
 	}
 }
+
+func TestManagedServiceDefinitionsUseTheSupervisor(t *testing.T) {
+	spec := FromEnvironment("/test/bin/godbot", "/test/home", "127.0.0.1:3098", nil)
+	spec.Managed = true
+	plist := string(spec.LaunchdPlist())
+	if !strings.Contains(plist, "<string>service</string>\n    <string>supervise</string>") {
+		t.Fatal("the managed launchd definition did not select the supervisor")
+	}
+	unit := string(spec.SystemdUnit())
+	if !strings.Contains(unit, `ExecStart="/test/bin/godbot" "service" "supervise" "--listen" "127.0.0.1:3098"`) {
+		t.Fatal("the managed systemd definition did not select the supervisor")
+	}
+}

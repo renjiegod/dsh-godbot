@@ -391,6 +391,23 @@ func (j *Jobs) Running(owner string) []JobView {
 	return out
 }
 
+// UpdateActivity counts detached jobs and returns the latest recorded activity.
+func (j *Jobs) UpdateActivity() (live int, last time.Time) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var latest int64
+	for _, entry := range j.store {
+		if entry.view.Status.live() {
+			live++
+		}
+		latest = max(latest, entry.view.StartedAt, entry.view.FinishedAt)
+	}
+	if latest != 0 {
+		last = time.UnixMilli(latest)
+	}
+	return live, last
+}
+
 // Read takes the output the model has not read yet.
 func (j *Jobs) Read(id, owner string) (JobRead, error) {
 	j.mu.Lock()

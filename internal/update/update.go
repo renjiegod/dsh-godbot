@@ -422,11 +422,15 @@ func checkVersion(ctx context.Context, path, version string) error {
 
 // State records which installed versions activation moved between.
 type State struct {
-	Current  string `json:"current"`
-	Previous string `json:"previous,omitempty"`
-	Bin      string `json:"bin"`
-	Pending  string `json:"pending,omitempty"`
-	Digest   string `json:"pendingSha256,omitempty"`
+	Current       string `json:"current"`
+	Previous      string `json:"previous,omitempty"`
+	Bin           string `json:"bin"`
+	Pending       string `json:"pending,omitempty"`
+	Digest        string `json:"pendingSha256,omitempty"`
+	PendingHealth bool   `json:"pendingHealth,omitempty"`
+	BootPending   bool   `json:"bootPending,omitempty"`
+	BootFailures  int    `json:"bootFailures,omitempty"`
+	Rejected      string `json:"rejected,omitempty"`
 }
 
 func (c Config) versions() string { return filepath.Join(c.Home, "versions") }
@@ -441,8 +445,9 @@ func (c Config) ReadState() State {
 					s.Previous = s.Current
 				}
 				s.Current = s.Pending
+				s.BootPending, s.BootFailures = s.PendingHealth, 0
 			}
-			s.Pending, s.Digest = "", ""
+			s.Pending, s.Digest, s.PendingHealth = "", "", false
 		}
 		return s
 	}
@@ -477,7 +482,7 @@ func (c Config) activateStaged(value stagedRelease, requireNewer bool) (State, e
 	if sha256.Sum256(data) != value.digest {
 		return state, fmt.Errorf("%w: staged executable changed after verification", ErrRefused)
 	}
-	return c.activate(state, value.version, data)
+	return c.activate(state, value.version, data, true)
 }
 
 func (c Config) activateVersion(ctx context.Context, version string, rollback bool) (State, error) {
@@ -501,10 +506,10 @@ func (c Config) activateVersion(ctx context.Context, version string, rollback bo
 	if err != nil {
 		return state, err
 	}
-	return c.activate(state, version, data)
+	return c.activate(state, version, data, !rollback)
 }
 
-func (c Config) activate(state State, version string, data []byte) (State, error) {
+func (c Config) activate(state State, version string, data []byte, pendingBoot bool) (State, error) {
 	if state.Current != "" && state.Current != version && CleanVersion(state.Current) == state.Current {
 		keep := filepath.Join(c.versions(), state.Current, "godbot")
 		if err := os.MkdirAll(filepath.Dir(keep), 0o700); err != nil {
@@ -521,14 +526,14 @@ func (c Config) activate(state State, version string, data []byte) (State, error
 	// Seal the intent before replacing the executable. After a crash, the
 	// digest identifies whether the rename committed and preserves rollback.
 	pending := state
-	pending.Pending, pending.Digest = version, executableDigest(data)
+	pending.Pending, pending.Digest, pending.PendingHealth = version, executableDigest(data), pendingBoot
 	if err := c.writeState(pending); err != nil {
 		return state, err
 	}
 	if err := writeExecutable(c.Bin, data); err != nil {
 		return state, err
 	}
-	next := State{Current: version, Bin: c.Bin}
+	next := State{Current: version, Bin: c.Bin, BootPending: pendingBoot, Rejected: state.Rejected}
 	if state.Current != version {
 		next.Previous = state.Current
 	} else {

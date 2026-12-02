@@ -308,6 +308,7 @@ type Engine struct {
 	changed *sync.Cond
 
 	updateActivityAt time.Time
+	updateDraining   bool
 
 	agents map[string]*agent
 	live   map[string]*liveEntry

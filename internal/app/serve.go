@@ -37,7 +37,9 @@ type serveConfig struct {
 	writable bool
 	// configure adjusts a writable host before it starts (tests inject tools and
 	// clocks through it).
-	configure func(*host.Config)
+	configure          func(*host.Config)
+	managedReady       func(context.Context, string, string) error
+	restartAfterUpdate func()
 }
 
 func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
@@ -125,7 +127,7 @@ func loopbackAddress(address string) (string, error) {
 
 // runHTTP uses the command's context for all requests, including open SSE
 // connections. A busy or disconnected client cannot hold process shutdown.
-func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, events *httpapi.Hub, stdout io.Writer, logger *slog.Logger) error {
+func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, events *httpapi.Hub, stdout io.Writer, logger *slog.Logger, version string) error {
 	listener, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
@@ -163,6 +165,11 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 	for _, server := range servers {
 		go func() { done <- server.Serve(server.listener) }()
 		defer server.Close()
+	}
+	if cfg.managedReady != nil {
+		if err := cfg.managedReady(ctx, address, version); err != nil {
+			return fmt.Errorf("publish worker readiness: %w", err)
+		}
 	}
 	if _, err := fmt.Fprintln(stdout, "Godbot listening at", loginURL); err != nil {
 		return errors.New("could not print the login link")

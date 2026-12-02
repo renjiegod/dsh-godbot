@@ -32,10 +32,11 @@ var passed = []string{"HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES
 
 // Spec is one service definition.
 type Spec struct {
-	Bin    string
-	Home   string // GODBOT_HOME
-	Listen string
-	Env    map[string]string
+	Bin     string
+	Home    string // GODBOT_HOME
+	Listen  string
+	Env     map[string]string
+	Managed bool // supervise a writable worker and its updates
 }
 
 // FromEnvironment keeps the allowed variables of env and adds GODBOT_HOME.
@@ -59,7 +60,12 @@ func FromEnvironment(bin, home, listen string, env []string) Spec {
 	return Spec{Bin: bin, Home: home, Listen: listen, Env: keep}
 }
 
-func (s Spec) args() []string { return []string{s.Bin, "serve", "--no-open", "--listen", s.Listen} }
+func (s Spec) args() []string {
+	if s.Managed {
+		return []string{s.Bin, "service", "supervise", "--listen", s.Listen}
+	}
+	return []string{s.Bin, "serve", "--no-open", "--listen", s.Listen}
+}
 
 func (s Spec) names() []string {
 	names := make([]string, 0, len(s.Env))
@@ -211,7 +217,7 @@ func (m Manager) Uninstall() error {
 
 // Main runs `godbot service install|uninstall|restart|print`.
 func Main(args []string, stdout, stderr io.Writer) int {
-	usage := "Usage: godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090] [--bin PATH]"
+	usage := "Usage: godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090] [--bin PATH] [--managed]"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(stdout, usage)
 		return 0
@@ -220,6 +226,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 	listen := flags.String("listen", DefaultListen, "loopback address the service listens on")
 	bin := flags.String("bin", "", "the godbot executable the service runs")
+	managed := flags.Bool("managed", false, "supervise the writable host and its updates")
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -246,6 +253,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 	home, _ = filepath.Abs(home)
 	spec := FromEnvironment(*bin, home, *listen, os.Environ())
+	spec.Managed = *managed
 	m, err := Default()
 	if err != nil {
 		fmt.Fprintln(stderr, "godbot service:", err)

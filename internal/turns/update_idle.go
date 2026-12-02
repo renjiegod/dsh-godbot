@@ -11,8 +11,9 @@ type UpdateActivity struct {
 
 // WithUpdateActivity keeps admissions serialized while the host samples other
 // activity sources and activates a candidate. The callback must not call back
-// into the engine or perform network requests.
-func (e *Engine) WithUpdateActivity(fn func(UpdateActivity)) {
+// into the engine or perform network requests. Its true result stops further
+// admissions until a new process opens the engine.
+func (e *Engine) WithUpdateActivity(fn func(UpdateActivity) bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	activity := UpdateActivity{LastActivity: e.updateActivityAt}
@@ -31,5 +32,7 @@ func (e *Engine) WithUpdateActivity(fn func(UpdateActivity)) {
 		e.updateActivityAt = e.cfg.Now()
 		activity.LastActivity = e.updateActivityAt
 	}
-	fn(activity)
+	if fn(activity) {
+		e.updateDraining = true
+	}
 }

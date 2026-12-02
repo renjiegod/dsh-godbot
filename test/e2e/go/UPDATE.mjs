@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { chmod, copyFile, mkdir, readFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -16,20 +16,30 @@ const updateAPI = '/repos/renjiegod/godbot/releases'
 export default async function goUpdate({ candidate, makeHost, note, scratch, updatePublisher, publisherKey }) {
   assert.ok(updatePublisher && publisherKey, 'Go update verification requires the one-time fixture publisher')
   const next = await buildGoHost(scratch, { publisherKey, version: '1.0.1-go-update.1', buildId: candidate.buildId + '-update' })
-  const packageDir = join(scratch, 'archive')
-  await mkdir(packageDir, { mode: 0o700 })
-  await copyFile(next.path, join(packageDir, 'godbot'))
-  await chmod(join(packageDir, 'godbot'), 0o700)
+  const wrongPublisher = generateKeyPairSync('ed25519').privateKey
   const platform = process.platform
   const arch = process.arch === 'x64' ? 'amd64' : process.arch
-  const archiveName = `godbot-${next.version}-${platform}-${arch}.tar.gz`
-  await run('tar', ['-czf', join(scratch, archiveName), '-C', packageDir, 'godbot'])
-  const archive = await readFile(join(scratch, archiveName))
-  const sums = Buffer.from(`${sha256(archive)}  ${archiveName}\n`)
-  const badPublisher = generateKeyPairSync('ed25519').privateKey
-  const goodSignature = sign(null, sums, updatePublisher.privateKey).toString('base64')
-  const badSignature = sign(null, sums, badPublisher).toString('base64')
-  let published = false, signed = false, checked = 0
+  async function pack(version, binary) {
+    const packageDir = join(scratch, version)
+    await mkdir(packageDir, { mode: 0o700 })
+    await writeFile(join(packageDir, 'godbot'), binary, { mode: 0o700 })
+    const name = `godbot-${version}-${platform}-${arch}.tar.gz`
+    await run('tar', ['-czf', join(scratch, name), '-C', packageDir, 'godbot'])
+    const archive = await readFile(join(scratch, name))
+    const digest = sha256(archive)
+    const sums = Buffer.from(`${digest}  ${name}\n`)
+    return { version, name, archive, digest, sums,
+      goodSignature: sign(null, sums, updatePublisher.privateKey).toString('base64'),
+      badSignature: sign(null, sums, wrongPublisher).toString('base64') }
+  }
+  const passing = await pack(next.version, await readFile(next.path))
+  const failureVersion = '1.0.2-go-update.1'
+  const failing = await pack(failureVersion, `#!/bin/sh
+if [ "$1" = "--version" ]; then printf '%s\n' 'godbot ${failureVersion}'; exit 0; fi
+printf '%s\n' 'failed-before-http' >> "$GODBOT_HOME/failed-update-starts.txt"
+exit 27
+`)
+  let published = false, signed = false, checked = 0, offered = passing
   const feed = createServer((req, res) => {
     const send = (body, contentType = 'application/octet-stream') => {
       res.writeHead(200, { 'content-type': contentType })
@@ -38,14 +48,14 @@ export default async function goUpdate({ candidate, makeHost, note, scratch, upd
     if (req.url?.split('?')[0] === updateAPI) {
       checked += 1
       const assets = [
-        { name: archiveName, size: archive.length, digest: 'sha256:' + sha256(archive) },
+        { name: offered.name, size: offered.archive.length, digest: 'sha256:' + offered.digest },
         { name: 'SHA256SUMS' }, { name: 'SHA256SUMS.sig' },
       ].map(asset => ({ ...asset, browser_download_url: origin + '/assets/' + asset.name }))
-      return send(JSON.stringify(published ? [{ tag_name: 'v' + next.version, prerelease: true, body: 'Fixture release notes', assets }] : []), 'application/json')
+      return send(JSON.stringify(published ? [{ tag_name: 'v' + offered.version, prerelease: true, body: 'Fixture release notes', assets }] : []), 'application/json')
     }
-    if (req.url === '/assets/SHA256SUMS') return send(sums)
-    if (req.url === '/assets/SHA256SUMS.sig') return send(signed ? goodSignature : badSignature)
-    if (req.url === '/assets/' + archiveName) return send(archive)
+    if (req.url === '/assets/SHA256SUMS') return send(offered.sums)
+    if (req.url === '/assets/SHA256SUMS.sig') return send(signed ? offered.goodSignature : offered.badSignature)
+    if (req.url === '/assets/' + offered.name) return send(offered.archive)
     res.writeHead(404).end()
   })
   await new Promise((resolve, reject) => feed.once('error', reject).listen(0, '127.0.0.1', resolve))
@@ -154,6 +164,65 @@ export default async function goUpdate({ candidate, makeHost, note, scratch, upd
     assert.equal((await check(false)).mode, 'off')
     note('go-update-verified', { fromBuild: candidate.buildId, toBuild: next.buildId, rejectedUntrustedPublisher: true,
       persistedModes: ['off', 'notify', 'auto'], deniedDuringTurn: true, idleThresholdMs: idleMs, rolledBack: true, manualInstallWithOff: true })
+
+    published = false
+    const managed = await makeHost({ managed: true, env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: origin,
+      GODBOT_TEST_UPDATE_IDLE_MS: String(idleMs), GODBOT_TEST_RESUME_DELAY_MS: '300' } })
+    const managedBin = join(managed.bin, 'godbot-managed-fixture')
+    await copyFile(candidate.path, managedBin)
+    await managed.install({ ...candidate, path: managedBin })
+    await managed.start()
+    await assert.rejects(run(managedBin, ['service', 'supervise', '--listen', '127.0.0.1:0'], {
+      env: { HOME: managed.root, PATH: process.env.PATH, GODBOT_HOME: managed.godbotHome },
+    }), /another supervisor is using this GODBOT_HOME/u)
+    const managedBot = (await managed.bot('state')).mainBotId
+    const marker = 'Retain this message while the supervisor restarts the worker.'
+    let waitingTurn = false
+    const finish = new Promise(resolve => { releaseTurn = resolve })
+    managed.model.reply = async body => {
+      if (JSON.stringify(body.messages.at(-1)?.content ?? '').includes(marker)) {
+        waitingTurn = true
+        await finish
+      }
+      return 'The managed worker saved the reply before draining.'
+    }
+    await managed.bot('send', { sessionId: managedBot, text: marker })
+    await until(() => waitingTurn, 'managed worker turn to be active')
+    published = true
+    await managed.bot('update-check', { fresh: true })
+    await until(async () => (await managed.bot('update-check')).waiting.some(item => item.kind === 'turns'), 'managed updater to see the active turn')
+    await delay(idleMs + 200)
+    assert.equal((await managed.snapshot()).buildId, candidate.buildId)
+    assert.equal(sha256(await readFile(managedBin)), candidate.sha256)
+    releaseTurn()
+    const upgraded = await managed.nextManagedBoot(next)
+    assert.equal(upgraded.version, next.version)
+    assert.equal(sha256(await readFile(managedBin)), next.sha256)
+    const statePath = join(managed.godbotHome, 'versions', 'state.json')
+    const receipt = async () => JSON.parse(await readFile(statePath, 'utf8'))
+    await until(async () => (await receipt()).current === next.version && !(await receipt()).bootPending, 'HTTP-confirmed candidate boot')
+    history = (await managed.bot('chat', { botId: managedBot })).items
+    assert.equal(history.filter(item => item.text === marker).length, 1)
+    assert.equal(history.filter(item => item.text === 'The managed worker saved the reply before draining.').length, 1)
+
+    offered = failing
+    await managed.bot('update-check', { fresh: true })
+    await managed.nextManagedBoot(next)
+    const attempts = (await readFile(join(managed.godbotHome, 'failed-update-starts.txt'), 'utf8')).trim().split('\n')
+    assert.deepEqual(attempts, ['failed-before-http', 'failed-before-http'])
+    assert.equal(sha256(await readFile(managedBin)), next.sha256)
+    const rolledBack = await receipt()
+    assert.equal(rolledBack.current, next.version)
+    assert.equal(rolledBack.rejected, failureVersion)
+    assert.equal(Boolean(rolledBack.bootPending), false)
+    await managed.bot('update-check', { fresh: true })
+    await delay(idleMs + 400)
+    assert.equal((await managed.bot('update-check')).available, false)
+    assert.equal((await managed.snapshot()).buildId, next.buildId)
+    history = (await managed.bot('chat', { botId: managedBot })).items
+    assert.equal(history.filter(item => item.text === marker).length, 1)
+    note('managed-update-verified', { installed: next.version, failedVersion: failureVersion, failedStarts: attempts.length,
+      httpConfirmed: true, activeTurnDrained: true, rejectedVersionNotReinstalled: true, retainedChat: true })
   } finally {
     releaseTurn?.()
     await new Promise(resolve => { feed.close(resolve); feed.closeAllConnections() })

@@ -14,7 +14,7 @@ import (
 	"github.com/renjiegod/godbot/internal/update"
 )
 
-func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, version string, enabled bool) (*update.Controller, error) {
+func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, version string, enabled bool, restart func()) (*update.Controller, error) {
 	cfg, err := (update.Config{Home: home.Dir, Prerelease: strings.Contains(version, "-")}).Defaults(version)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,17 @@ func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, v
 			delay = time.Duration(ms) * time.Millisecond
 		}
 	}
-	return update.NewController(ctx, cfg, enabled, mode, delay, runtime.UpdateGate, func(ctx context.Context, mode string) error {
+	gate := runtime.UpdateGate
+	if restart != nil {
+		gate = func(delay time.Duration, activate func() error) ([]update.Waiting, bool, error) {
+			waiting, ran, err := runtime.ManagedUpdateGate(delay, activate)
+			if ran && err == nil {
+				restart()
+			}
+			return waiting, ran, err
+		}
+	}
+	return update.NewController(ctx, cfg, enabled, mode, delay, gate, func(ctx context.Context, mode string) error {
 		settings["mode"] = mode
 		data, err := json.Marshal(settings)
 		if err != nil {

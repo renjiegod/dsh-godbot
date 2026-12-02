@@ -213,6 +213,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   const warnings = []
   page.on('pageerror', error => warnings.push(redact(error.stack || error.message).slice(0, 2600)))
   let child, exited, output = '', loginUrl, closeFeed
+  let bootLinks = [], openedBoot = 0
   let mirrored, mirror, stateView
   const syncJournal = async () => {
     const doc = readInflight(mainDb)
@@ -267,11 +268,17 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       }
       output = ''
       loginUrl = undefined
-      child = spawn(host.artifact.path, ['serve', '--writable', '--no-open', '--listen', '127.0.0.1:' + port],
-        { env, cwd: workspace, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      bootLinks = []
+      openedBoot = 0
+      const args = options.managed ? ['service', 'supervise', '--listen', '127.0.0.1:' + port]
+        : ['serve', '--writable', '--no-open', '--listen', '127.0.0.1:' + port]
+      child = spawn(host.artifact.path, args, { env, cwd: workspace, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
       const collect = chunk => {
         output = (output + chunk).slice(-192_000)
-        loginUrl ??= output.match(new RegExp('Godbot listening at (http://127\\.0\\.0\\.1:' + port + '/\\?token=[^\\s]+)'))?.[1]
+        for (const match of output.matchAll(new RegExp('Godbot listening at (http://127\\.0\\.0\\.1:' + port + '/\\?token=[A-Za-z0-9_-]{43})(?:\\s|$)', 'gu'))) {
+          if (!bootLinks.includes(match[1])) bootLinks.push(match[1])
+        }
+        loginUrl ??= bootLinks[0]
       }
       child.stdout.on('data', collect)
       child.stderr.on('data', collect)
@@ -280,6 +287,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         await until(() => loginUrl || child.exitCode !== null || child.signalCode !== null, 'the Go host listener', 50_000)
         if (!loginUrl) throw new Error('The Go host exited before it printed its login link')
         await page.goto(loginUrl, { waitUntil: 'domcontentloaded' })
+        openedBoot = 1
         const snapshot = await until(async () => {
           const value = await host.snapshot()
           return value.workspaceRuntime?.mode === 'embedded' && value
@@ -292,6 +300,19 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         note('started', { buildId: snapshot.buildId, clientSha256: snapshot.clientSha256, workspaceMode: snapshot.workspaceRuntime.rawMode,
           version: snapshot.version })
       } catch (error) { throw new Error(redact(error.message) + '\n' + redact(output.slice(-3500))) }
+    },
+    async nextManagedBoot(artifact) {
+      if (!options.managed || !child) throw new Error('Start a managed Go host first')
+      const login = await until(() => bootLinks[openedBoot], 'the managed worker to reboot', 60_000)
+      await page.goto(login, { waitUntil: 'domcontentloaded' })
+      openedBoot++
+      const snapshot = await host.snapshot()
+      if (snapshot.buildId !== artifact.buildId || snapshot.clientSha256 !== artifact.clientSha256) {
+        throw new Error('The rebooted worker did not load the expected build and Web shell')
+      }
+      note('started', { buildId: snapshot.buildId, clientSha256: snapshot.clientSha256, workspaceMode: snapshot.workspaceRuntime.rawMode,
+        version: snapshot.version })
+      return snapshot
     },
     async rpc(method, args = {}, { timeout = 12_000 } = {}) {
       const res = await host.post('/api/godbot/rpc/' + method, args, { timeout })

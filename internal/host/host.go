@@ -99,15 +99,17 @@ type Config struct {
 
 // Runtime is a writable team host.
 type Runtime struct {
-	cfg     Config
-	home    *store.Home
-	db      *session.DB
-	files   *session.Attachments
-	engine  *turns.Engine
-	updater *update.Controller
-	loop    *agent.Executor
-	models  *gatewaySwitch
-	tools   agent.Toolset
+	cfg            Config
+	home           *store.Home
+	db             *session.DB
+	files          *session.Attachments
+	engine         *turns.Engine
+	updateDrain    sync.RWMutex
+	updateDraining bool
+	updater        *update.Controller
+	loop           *agent.Executor
+	models         *gatewaySwitch
+	tools          agent.Toolset
 	// set is the tools.Set when the host offers its own toolset.
 	set           *tools.Set
 	toolApprovals *tools.Approvals

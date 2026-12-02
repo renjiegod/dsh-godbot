@@ -458,6 +458,20 @@
       "behavior": "The frozen E12 and UPGRADE-PREVIOUS checks migrate an actual staged JS profile with the Go CLI before exercising the new writable host.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 archived migration"
+    },
+    {
+      "delta": "90862a771c6d703d131c0c55fcb11e015d2c910b609df133ec9731167eede669",
+      "contract": "The strict Go release suite selects the rewritten native UPDATE case. The frozen JS UPDATE case and team API shape are unchanged. The service CLI supports an opt-in managed launcher.",
+      "behavior": "A managed update drains admission and returns a worker restart request. A supervisor confirms the version at a live HTTP boundary. Two failed starts before that boundary restore the previous binary and suppress the failed release.",
+      "dataFormat": "The version receipt tracks pending boot health, attempt counts and the rejected version. The private readiness and lifetime pipes carry no workspace contents.",
+      "goTask": "P7 isolated managed activation, verified boot, automatic two-failure rollback and retained-workspace E2E."
+    },
+    {
+      "delta": "f5a5a17885b5576e0548936380280e610c01396b9ecc2986a3d34283a9dd32eb",
+      "contract": "Go-managed update checks exercise the standalone host supervisor and its signed fixtures.",
+      "behavior": "Drain active work, restart after activation, and roll back after two unconfirmed starts.",
+      "dataFormat": "Record boot confirmation and bounded rollback attempts.",
+      "goTask": "GB-186 managed Go host UPDATE"
     }
   ]
 }

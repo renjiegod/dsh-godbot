@@ -72,17 +72,18 @@ type Scheduler struct {
 
 	fifo chan struct{} // the management and delivery FIFO, a one-slot semaphore
 
-	mu        sync.Mutex
-	timer     Timer
-	running   bool
-	requested bool
-	closed    bool
-	started   bool
-	watchers  sync.WaitGroup
-	notices   chan notice
-	noticesWG sync.WaitGroup
-	ctx       context.Context
-	cancel    context.CancelFunc
+	mu             sync.Mutex
+	timer          Timer
+	running        bool
+	requested      bool
+	closed         bool
+	updateDraining bool
+	started        bool
+	watchers       sync.WaitGroup
+	notices        chan notice
+	noticesWG      sync.WaitGroup
+	ctx            context.Context
+	cancel         context.CancelFunc
 }
 
 type notice struct {
@@ -172,7 +173,7 @@ func (s *Scheduler) changed() { s.cfg.Changed() }
 func (s *Scheduler) stopping() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.closed
+	return s.closed || s.updateDraining
 }
 
 // ErrClosed refuses work after Close.
@@ -231,7 +232,7 @@ func (s *Scheduler) deliverNotices() {
 func (s *Scheduler) requestDrive() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || !s.started {
+	if s.closed || s.updateDraining || !s.started {
 		return
 	}
 	s.requested = true
@@ -249,7 +250,7 @@ func (s *Scheduler) requestDrive() {
 func (s *Scheduler) driveLoop() {
 	for {
 		s.mu.Lock()
-		if !s.requested || s.closed {
+		if !s.requested || s.closed || s.updateDraining {
 			s.running = false
 			s.mu.Unlock()
 			return
@@ -289,7 +290,7 @@ func (s *Scheduler) drive(ctx context.Context) (int64, bool) {
 func (s *Scheduler) arm(next int64, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.requested {
+	if s.closed || s.updateDraining || s.requested {
 		return
 	}
 	delay := maxWake

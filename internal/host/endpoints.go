@@ -53,9 +53,15 @@ func reply(value any, err error) team.Reply {
 // Write serves the team channel's write endpoints (core/channel.js handle). It
 // reports false for an endpoint the read path answers.
 func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
-	switch endpoint {
-	case "update-check", "update-settings", "update-install":
+	if endpoint == "update-check" || endpoint == "update-settings" || endpoint == "update-install" {
 		return r.update(ctx, caller, endpoint, body)
+	}
+	r.updateDrain.RLock()
+	defer r.updateDrain.RUnlock()
+	if r.updateDraining {
+		return team.Failure("bot/refused", "Godbot is restarting after an update."), true
+	}
+	switch endpoint {
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":
 		return r.board.endpoint(ctx, endpoint, body)
 	case "send":
