@@ -116,22 +116,7 @@ func (r *Runtime) changeExecutionRule(ctx context.Context, req object) error {
 	if rule.BotID != "" && st.bot(rule.BotID) == nil {
 		return refused("请输入有效的规则名称、来源、工具及决定")
 	}
-	previous, present := st.fields[policyField]
-	wasDirty := st.dirtyFields[policyField]
-	st.fields[policyField] = rules
-	st.touch(policyField)
-	if err := r.saveLocked(ctx); err != nil {
-		if present {
-			st.fields[policyField] = previous
-		} else {
-			delete(st.fields, policyField)
-		}
-		if !wasDirty {
-			delete(st.dirtyFields, policyField)
-		}
-		return err
-	}
-	return nil
+	return r.replaceTeamFieldLocked(ctx, policyField, rules)
 }
 
 func (r *Runtime) executionAudit(ctx context.Context, req object, limit int) ([]json.RawMessage, error) {

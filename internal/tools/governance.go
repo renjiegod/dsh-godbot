@@ -198,17 +198,22 @@ type ask func(ctx context.Context, reason string) (Outcome, error)
 // judges it again (authorize). run is the call's body.
 func (g *Governance) authorize(ctx context.Context, sessionID, botID, tool string, args json.RawMessage, approve ask,
 	run func() (bool, error)) error {
+	origin := turns.Origin{Kind: "unknown", Actor: "owner", Unattended: true}
+	if g.Origin != nil {
+		origin = g.Origin(sessionID)
+	}
+	action := Action{SessionID: sessionID, BotID: botID, Origin: origin, Name: tool, Target: g.target(tool, args), ReadOnly: IsReadTool(tool, args)}
+	return g.AuthorizeAction(ctx, action, approve, run)
+}
+
+// AuthorizeAction applies workspace policy to a typed action outside a tool body.
+func (g *Governance) AuthorizeAction(ctx context.Context, action Action, approve func(context.Context, string) (Outcome, error), run func() (bool, error)) error {
 	rules := func() []Rule {
 		if g.Rules == nil {
 			return nil
 		}
 		return g.Rules()
 	}
-	origin := turns.Origin{Kind: "unknown", Actor: "owner", Unattended: true}
-	if g.Origin != nil {
-		origin = g.Origin(sessionID)
-	}
-	action := Action{SessionID: sessionID, BotID: botID, Origin: origin, Name: tool, Target: g.target(tool, args), ReadOnly: IsReadTool(tool, args)}
 	decision := Decide(rules(), action)
 	if err := g.audit(action, decision, "decision", ""); err != nil {
 		return err
@@ -220,7 +225,7 @@ func (g *Governance) authorize(ctx context.Context, sessionID, botID, tool strin
 		if approve == nil {
 			return toolError("PolicyError", CodePolicyDenied, "该操作需要工作区审批，请从可审批的 Bot 会话执行")
 		}
-		outcome, err := approve(ctx, decision.Reason+" · "+origin.Kind+" · "+tool)
+		outcome, err := approve(ctx, decision.Reason+" · "+action.Origin.Kind+" · "+action.Name)
 		if err != nil {
 			return err
 		}

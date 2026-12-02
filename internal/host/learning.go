@@ -136,7 +136,7 @@ func (l *learningStore) applySkill(ctx context.Context, state, proposal map[stri
 	if bot == nil {
 		return refused("The Bot that learned this skill is gone")
 	}
-	if ref := firstString(bot["model"], bot["appliedModel"]); isLocalRef(ref) || strings.HasPrefix(ref, "remote-agent/") {
+	if ref := firstString(bot["model"], bot["appliedModel"]); isLocalRef(ref) || remoteRef(ref) {
 		return refusedf("%s runs on an agent that does not read team skills. Decline this proposal, or move the Bot back to one of Godbot's models first.", str(bot["name"]))
 	}
 	name := str(proposal["name"])
@@ -329,7 +329,7 @@ func (l *learningStore) context(sessionID string) string {
 	l.r.read(func(st *teamState) {
 		ref := firstString(st.bot(owner.BotID)["model"], st.bot(owner.BotID)["appliedModel"])
 		switch {
-		case strings.HasPrefix(ref, "remote-agent/"):
+		case remoteRef(ref):
 			outside = "a remote agent"
 		case isLocalRef(ref):
 			outside = "a local agent"

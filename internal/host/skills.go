@@ -196,7 +196,7 @@ func (r *Runtime) skillsBot(sessionID string) (string, []string, bool) {
 		}
 		botID = owner.BotID
 		disabled = strs(bot["disabledSkills"])
-		ok = !strings.HasPrefix(firstString(bot["model"], bot["appliedModel"]), "remote-agent/")
+		ok = !remoteRef(firstString(bot["model"], bot["appliedModel"]))
 	})
 	return botID, disabled, ok
 }
@@ -379,7 +379,7 @@ func (r *Runtime) setBotSkill(ctx context.Context, body map[string]any) (any, er
 	r.read(func(st *teamState) {
 		bot := st.bot(botID)
 		known = bot != nil
-		remote = known && strings.HasPrefix(firstString(bot["model"], bot["appliedModel"]), "remote-agent/")
+		remote = known && remoteRef(firstString(bot["model"], bot["appliedModel"]))
 	})
 	if !known {
 		return nil, refused("Unknown Bot.")

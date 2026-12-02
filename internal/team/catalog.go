@@ -81,6 +81,11 @@ func (v *readView) catalog() ([]object, string) {
 	for _, route := range v.nativeCatalog() {
 		add(route.id, route.name, route.models, false)
 	}
+	for _, remote := range objects(v.workspace().fields["remoteAgents"]) {
+		if id, name := str(remote["id"]), str(remote["name"]); id != "" && name != "" {
+			add("ag-ui-"+id, name, []any{object{"id": "default", "name": name, "inputModalities": []string{"text"}}}, false)
+		}
+	}
 	stored := v.setting("model-catalog")
 	for _, model := range objects(stored["models"]) {
 		ref := str(model["ref"])

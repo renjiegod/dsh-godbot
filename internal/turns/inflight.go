@@ -911,7 +911,8 @@ func (e *Engine) resumeTurn(ctx context.Context, id string, record TurnRecord, e
 	if record.Turn != nil {
 		turnNo = *record.Turn
 	}
-	if !ok {
+	// A disconnected remote execution may have effects even after our process exits.
+	if !ok || strings.HasPrefix(bot.Model, "ag-ui-") || strings.HasPrefix(bot.Model, "remote-agent/") {
 		e.hooks.MarkRestartNeedsRetry(id, turnNo)
 		return nil
 	}

@@ -179,6 +179,9 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		bot["kickoff"] = greeting
 	}
 	err := r.change(ctx, func(st *teamState) error {
+		if !st.modelStillAvailable(model) {
+			return refused("远程 Agent 已移除或模型不存在")
+		}
 		if o.copyName != "" {
 			stem := name
 			for n := 2; botNameTaken(st, name); n++ {

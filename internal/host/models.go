@@ -380,5 +380,11 @@ func (rt routes) Resolve(ctx context.Context, provider, model string) (agent.Rou
 	if isLocalRef(provider + "/" + model) {
 		return rt.r.local.route(provider, model), nil
 	}
+	if strings.HasPrefix(provider, remoteProvider) {
+		if entry, ok := rt.r.remoteEntry(provider); ok && model == remoteModel {
+			return agent.Route{Provider: provider, Model: model, Info: remoteModelInfo(provider, model, entry)}, nil
+		}
+		return agent.Route{}, refused("远程 Agent 已移除或模型不存在")
+	}
 	return agent.CatalogRoutes{Catalog: rt.r.currentCatalog()}.Resolve(ctx, provider, model)
 }

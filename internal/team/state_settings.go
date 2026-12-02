@@ -41,7 +41,7 @@ func learningViews(v *readView, ws *workspace) (pending, settled object) {
 			if str(row["kind"]) != "agents" {
 				if strings.HasPrefix(ref, "local-") {
 					row["unreachable"] = "local"
-				} else if strings.HasPrefix(ref, "remote-agent/") {
+				} else if strings.HasPrefix(ref, "ag-ui-") || strings.HasPrefix(ref, "remote-agent/") {
 					row["unreachable"] = "remote"
 				}
 			}

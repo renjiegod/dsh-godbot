@@ -48,6 +48,8 @@ type Config struct {
 	BrowserLeaseTime time.Duration
 	// BrowserContainerImage enables a dedicated browser on the local Docker daemon.
 	BrowserContainerImage string
+	// RemotePrivateOrigins admits specific HTTP or private DNS/IP AG-UI origins.
+	RemotePrivateOrigins []string
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.
@@ -133,6 +135,7 @@ type Runtime struct {
 	connectors  *connectorHub
 	browsers    *browserViews
 	secretStore secretCache
+	remoteMu    sync.Mutex // serializes agent registration with credential rotation
 	// sched is the one scheduler: conversation schedules, routines, GitHub polls
 	// and the automation API (P4.4).
 	sched   *schedule.Scheduler
@@ -395,6 +398,28 @@ func (r *Runtime) saveLocked(ctx context.Context, effects ...func(*store.WriteTx
 		if r.board != nil {
 			r.board.teamSaved()
 		}
+	}
+	return nil
+}
+
+// replaceTeamFieldLocked commits a field replacement under r.mu. A failed save
+// keeps the previous configuration available to running sessions.
+func (r *Runtime) replaceTeamFieldLocked(ctx context.Context, field string, value any) error {
+	st := r.st
+	previous, present := st.fields[field]
+	wasDirty := st.dirtyFields[field]
+	st.fields[field] = value
+	st.touch(field)
+	if err := r.saveLocked(ctx); err != nil {
+		if present {
+			st.fields[field] = previous
+		} else {
+			delete(st.fields, field)
+		}
+		if !wasDirty {
+			delete(st.dirtyFields, field)
+		}
+		return err
 	}
 	return nil
 }

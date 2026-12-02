@@ -41,6 +41,11 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		Sandbox: tools.DetectRunner(),
 	}
 	hc.AutomationListen = cfg.automationListen
+	for _, origin := range strings.Split(os.Getenv("GODBOT_REMOTE_AGENT_PRIVATE_ORIGINS"), ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			hc.RemotePrivateOrigins = append(hc.RemotePrivateOrigins, origin)
+		}
+	}
 	hc.BrowserContainerImage = strings.TrimSpace(os.Getenv("GODBOT_BROWSER_CONTAINER_IMAGE"))
 	if os.Getenv("GODBOT_TEST") == "1" {
 		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_RESUME_DELAY_MS"), 10, 64); err == nil && ms > 0 {

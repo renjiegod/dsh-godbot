@@ -195,7 +195,7 @@ func (l *learningStore) proposeDemonstration(ctx context.Context, botID string, 
 		return object{"proposalId": prior, "existing": true}, nil
 	}
 	bot, ok := (teamView{l.r}).Bot(botID)
-	if !ok || isLocalRef(bot.Model) || strings.HasPrefix(bot.Model, "remote-agent/") {
+	if !ok || isLocalRef(bot.Model) || remoteRef(bot.Model) {
 		return nil, refused("这个 Bot 暂时无法生成团队 Skill 提案")
 	}
 	trace, err := json.Marshal(recording["steps"])

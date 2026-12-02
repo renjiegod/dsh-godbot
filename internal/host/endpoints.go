@@ -783,6 +783,13 @@ func (r *Runtime) resolveModel(ctx context.Context, wanted string) (string, erro
 	if isLocalRef(wanted) {
 		return r.local.resolveLocalModel(ctx, wanted)
 	}
+	if remoteRef(wanted) {
+		provider, model := splitRef(wanted)
+		if _, ok := r.remoteEntry(provider); ok && model == remoteModel {
+			return wanted, nil
+		}
+		return "", refused("远程 Agent 已移除或模型不存在")
+	}
 	catalog := r.currentCatalog()
 	type entry struct{ ref, id, name string }
 	var entries []entry
@@ -795,6 +802,11 @@ func (r *Runtime) resolveModel(ctx context.Context, wanted string) (string, erro
 			entries = append(entries, entry{provider.ID + "/" + model.ID, model.ID, model.Name})
 		}
 	}
+	r.read(func(st *teamState) {
+		for _, remote := range st.remoteAgents() {
+			entries = append(entries, entry{remote.ref(), remoteModel, remote.Name})
+		}
+	})
 	var refs, named []string
 	for _, e := range entries {
 		if e.ref == wanted {

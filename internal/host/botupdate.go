@@ -26,7 +26,7 @@ func engineOf(ref string) string {
 	if ref == "" {
 		return ""
 	}
-	if isLocalRef(ref) {
+	if isLocalRef(ref) || remoteRef(ref) {
 		provider, _ := splitRef(ref)
 		return provider
 	}
@@ -164,7 +164,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 		policy, err := turns.ValidateFailover(self, &input, turns.FailoverCheck{
 			Bot:         teamView{r}.Bot,
-			RemoteAgent: func(ref string) bool { return strings.HasPrefix(ref, "remote-agent/") },
+			RemoteAgent: remoteRef,
 			ResolveModel: func(ref string) string {
 				resolved, err := r.resolveModel(ctx, ref)
 				if err != nil {
@@ -196,6 +196,9 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		live := st.bot(id)
 		if live == nil {
 			return refused("Unknown Bot")
+		}
+		if modelRef != nil && !st.modelStillAvailable(*modelRef) {
+			return refused("远程 Agent 已移除或模型不存在")
 		}
 		if privacySet {
 			if yes(private) {

@@ -230,7 +230,7 @@ func botSkills(v *readView, id string) Reply {
 	if bot == nil {
 		return Failure("bot/refused", "Unknown Bot.")
 	}
-	if strings.HasPrefix(firstString(bot["model"], bot["appliedModel"]), "remote-agent/") {
+	if ref := firstString(bot["model"], bot["appliedModel"]); strings.HasPrefix(ref, "ag-ui-") || strings.HasPrefix(ref, "remote-agent/") {
 		return Failure("bot/refused", "This Bot uses a remote Agent’s skills.")
 	}
 	key := id
