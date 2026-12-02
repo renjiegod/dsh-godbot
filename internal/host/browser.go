@@ -364,6 +364,21 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 		entry.lease = ""
 		return object{"released": true}, nil
 	case "browser.input":
+		if str(req["surface"]) == "desktop" {
+			window, err := entry.desktopWindow(str(req["frameId"]))
+			if err != nil {
+				return nil, err
+			}
+			action, err := browserDesktopAction(req)
+			if err != nil {
+				return nil, err
+			}
+			if err := entry.container.DesktopInput(ctx, window, action); err != nil {
+				return nil, err
+			}
+			entry.leaseUntil = time.Now().Add(v.leaseTime)
+			return object{"delivered": true}, nil
+		}
 		if surface := str(req["surface"]); surface != "" && surface != "browser" {
 			return nil, errors.New("所选环境只提供浏览器视图")
 		}
@@ -388,15 +403,24 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 }
 
 func (v *browserViews) frame(ctx context.Context, entry *browserView, req object, mine bool) (object, error) {
-	if surface := str(req["surface"]); surface != "" && surface != "browser" {
-		return nil, errors.New("所选环境只提供浏览器视图")
-	}
 	control := "agent"
 	switch {
 	case mine:
 		control, entry.leaseUntil = "mine", time.Now().Add(v.leaseTime)
 	case entry.lease != "":
 		control = "other"
+	}
+	if surface := str(req["surface"]); surface != "" && surface != "browser" {
+		if surface != "desktop" || entry.container == nil {
+			return nil, errors.New("所选环境只提供浏览器视图")
+		}
+		frame, err := entry.container.DesktopFrame(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return object{"epoch": entry.epoch, "target": entry.target, "surface": "desktop", "control": control,
+			"expired": entry.expired, "recording": nil, "frameId": entry.epoch + "/" + frame.Window,
+			"data": frame.Data, "title": frame.Title, "viewport": object{"width": browser.Width, "height": browser.Height}}, nil
 	}
 	page, err := entry.chrome.Page(ctx, false)
 	if err != nil {

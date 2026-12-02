@@ -115,9 +115,11 @@ type Config struct {
 	// Jobs is the job registry; nil makes a fresh one.
 	Jobs *Jobs
 	// Sandbox confines shell commands (DetectRunner); zero runs them unconfined.
-	Sandbox    SandboxRunner
-	Secrets    Secrets
-	Team       Team
+	Sandbox SandboxRunner
+	Secrets Secrets
+	Team    Team
+	// Desktop are the expected tools for a configured dedicated virtual display.
+	Desktop    []agent.Tool
 	Connectors Connectors
 	// Subagent is the subagent hook (agent.Executor.SubagentTool) offered to
 	// sessions outside the team.
@@ -210,6 +212,11 @@ func (s *Set) Tools(ctx context.Context, sessionID string) ([]agent.Tool, error)
 	}
 	var out []agent.Tool
 	for _, name := range ToolNames(info.Kind, info.Local, s.cfg.Subagent != nil) {
+		if info.Private() && name == "browser_status" {
+			for _, tool := range s.cfg.Desktop {
+				out = append(out, s.wrapTool(tool))
+			}
+		}
 		out = append(out, s.tool(name))
 	}
 	if s.cfg.Connectors != nil && info.Kind != Relay {

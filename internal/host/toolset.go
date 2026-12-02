@@ -34,6 +34,7 @@ func (r *Runtime) newToolSet() *tools.Set {
 		Sandbox:    r.cfg.Sandbox,
 		Secrets:    hostSecrets{r},
 		Team:       teamTools{r},
+		Desktop:    r.desktopToolset(),
 		Connectors: r.connectors,
 		Subagent:   subagentTool{r},
 		Inbox:      engineHooks{r},
