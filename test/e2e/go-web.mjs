@@ -33,11 +33,7 @@ export const webCases = {
       'E13.mjs:87-106, 109-119 (sandbox accounts beside the host account), 135-172, 174-183, 190, 197-239: sandbox accounts, their provider defaults and Bot bindings (P6)',
     ] },
   'BACKGROUND-REPLY': { file: 'cases/BACKGROUND-REPLY.mjs', scope: 'full', frozen: 'cases/BACKGROUND-REPLY.mjs', model: 'none',
-    modelReason: 'the replies are the fake Claude Code CLI\'s',
-    rest: [
-      'BACKGROUND-REPLY.mjs:58 (first stop) notices: the Go host keeps no notice ring (core/mobile.js addNotice, `notices` answers none), so the phone never hears of the answer',
-      'BACKGROUND-REPLY.mjs:59-183 the unread mark, "后台任务有了新消息", the status line and background task dialog in the Go shell (Web shell)',
-    ] },
+    modelReason: 'the replies are the fake Claude Code CLI\'s' },
   E2: { file: 'cases/E2.mjs', scope: 'full', frozen: 'cases/E2.mjs', model: 'none',
     modelReason: 'the recorded sessions read the tickets MCP connector (P6)' },
   'SANDBOX-ACCOUNT-SWITCH': { file: 'cases/SANDBOX-ACCOUNT-SWITCH.mjs', scope: 'full', frozen: 'cases/SANDBOX-ACCOUNT-SWITCH.mjs', model: 'none',

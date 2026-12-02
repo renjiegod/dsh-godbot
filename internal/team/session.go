@@ -118,7 +118,7 @@ func chatCursor(body object) object {
 }
 
 type pageOptions struct {
-	inline, statuses, room, steps bool
+	inline, statuses, room, steps, background bool
 }
 
 func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
@@ -135,7 +135,7 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	if options.room {
 		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id)
 	} else {
-		items = v.chatItems(events, part.id, owner, seed, options.inline, options.statuses)
+		items = v.chatItems(events, part.id, owner, seed, options)
 		if index < len(parts)-1 {
 			for _, item := range items {
 				kind := str(item["kind"])
@@ -194,7 +194,7 @@ func chat(v *readView, body object) Reply {
 	}
 	inline := yes(body["inlineTools"])
 	page := v.partPage(parts, index, floor, cursor, id,
-		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"])})
+		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"]), background: yes(body["backgroundEvents"])})
 	page["sessionId"] = parts[len(parts)-1].id
 	if inline {
 		page["inlineTools"] = true
@@ -309,11 +309,11 @@ func (v *readView) hiddenTurn(id string, turn int64) bool {
 	return false
 }
 
-func (v *readView) chatItems(events []object, partID, owner string, turn int64, inline, statuses bool) []object {
+func (v *readView) chatItems(events []object, partID, owner string, turn int64, options pageOptions) []object {
 	items := []object{}
 	presented := map[int64][]object{}
 	var toolRows map[toolAnchor][]object
-	if inline {
+	if options.inline {
 		toolRows = v.inlineTools(events, partID, owner, turn)
 	}
 	// The private requests whose turn the profile owner may inspect from this chat:
@@ -331,7 +331,7 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		stamp := func(item object) {
 			if seq := event["seq"]; seq != nil {
 				item["seq"] = seq
-			} else if inline && kind == "assistant/message" {
+			} else if options.inline && kind == "assistant/message" {
 				item["live"] = true
 			}
 			if t := event["time"]; t != nil {
@@ -348,6 +348,10 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		hidden := v.hiddenTurn(partID, turn)
 		switch kind {
 		case "user/message":
+			if source := obj(data["source"]); options.background && str(source["kind"]) == "bot" && str(source["role"]) == "background" {
+				stamp(object{"kind": "event", "role": "background"})
+				continue
+			}
 			if item := projectUser(data); item != nil {
 				if opened, ok := openings[number(event["seq"])]; ok && str(item["kind"]) == "event" && v.hiddenTurn(partID, opened) {
 					item["delegatedTools"] = object{"botId": owner, "sessionId": partID, "turn": opened}
@@ -376,13 +380,13 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 					continue
 				}
 				item := object{"kind": "bot", "text": text}
-				if inline {
+				if options.inline {
 					item["timelineId"] = timelineID(partID, turn, "text", nonNull(data["step"], event["seq"]), i)
 				}
 				stamp(item)
 			}
 		case "turn/end":
-			if statuses && !hidden {
+			if options.statuses && !hidden {
 				if outcome := turnOutcome(obj(data["reason"])); outcome != nil && outcome["status"] != "completed" {
 					outcome["kind"] = "turn-status"
 					outcome["timelineId"] = timelineID(partID, turn, "outcome")

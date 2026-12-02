@@ -42,7 +42,7 @@ export function splitRenderSegments(items) {
   return segments
 }
 
-export function paginateRequestFor({ target, cursor }) {
+export function paginateRequestFor({ target, cursor, backgroundEvents = false }) {
   if (target.kind === 'room') {
     return {
       endpoint: 'room-chat',
@@ -62,6 +62,7 @@ export function paginateRequestFor({ target, cursor }) {
         ...(cursor?.beforeSeq !== undefined ? { cursor: { beforeSeq: cursor.beforeSeq } } : {}),
         inlineTools: true,
         turnStatuses: true,
+        ...(backgroundEvents ? { backgroundEvents } : {}),
       },
     }
   }
@@ -81,6 +82,7 @@ export function paginateRequestFor({ target, cursor }) {
       ...(cursor ? { cursor } : {}),
       inlineTools: true,
       turnStatuses: true,
+      ...(backgroundEvents ? { backgroundEvents } : {}),
     },
   }
 }

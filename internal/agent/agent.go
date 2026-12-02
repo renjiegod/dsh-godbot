@@ -60,6 +60,7 @@ type Engine interface {
 	Remove(ctx context.Context, sessionID, messageID string) (bool, error)
 	Pending(ctx context.Context, sessionID string) (nextStep, nextTurn []turns.Message, err error)
 	Running(sessionID string) bool
+	BackgroundWork(sessionID string) bool
 	WaitIdle(ctx context.Context, sessionID string) error
 	SubagentSettledNotice(ctx context.Context, parentID string, notice turns.Message, teardown bool) error
 	SubagentStarted(child, parent string)

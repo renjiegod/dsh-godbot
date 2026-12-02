@@ -813,7 +813,7 @@ func (x *Executor) NewSession(ctx context.Context, sessionID string) (bool, erro
 	if !talked || p.Chat(place.BotID) != sessionID || c.switching(sessionID) {
 		return false, nil
 	}
-	if !x.engine.Running(sessionID) {
+	if !x.engine.Running(sessionID) && !x.engine.BackgroundWork(sessionID) {
 		c.startSwitch(ctx, sessionID, &job{manual: true})
 		return true, nil
 	}

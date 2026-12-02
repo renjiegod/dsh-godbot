@@ -15,6 +15,7 @@ import {
   SlotOutlet,
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
+import { resolveSessionTarget } from './session-helpers.js'
 import { isWorkBoardHash } from '../../../src/team/workspace-routes.js'
 
 // A work board deep link (#/godbot/work[/GB-n[/comment/<id>]|/view/<id>]) as the
@@ -174,6 +175,18 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
     sync()
     return workStore.subscribe(sync)
   }, [ctx, workStore, roster?.ready])
+
+  const viewedPart = resolveSessionTarget(roster, activeTarget)?.sessionId
+  useEffect(() => { ctx.sessions.setCompletionUnread(viewedPart, false) }, [ctx, viewedPart])
+
+  useEffect(() => {
+    if (!feed || !useRosterHook.rosterStore) return undefined
+    return feed.subscribe('notice', (notice) => {
+      if (notice?.kind !== 'message' && notice?.kind !== 'group') return
+      const selected = resolveSessionTarget(useRosterHook.rosterStore.getSnapshot(), ctx.sessions.activeTarget.getSnapshot())
+      if (notice.sessionId !== selected?.sessionId) ctx.sessions.setCompletionUnread(notice.sessionId, true)
+    })
+  }, [ctx, feed, useRosterHook.rosterStore])
 
   useEffect(() => {
     if (!feed || !roster?.ready) return undefined

@@ -311,6 +311,13 @@
       "behavior": "Each Go release case runs its complete file or records a blocking reason.",
       "dataFormat": "Reports retain candidate and per-case provenance.",
       "goTask": "P4 and P8 verification."
+    },
+    {
+      "delta": "c7afba2c67e339a07c43fc46b1d191590e25d5af0162602786381e5388eab872",
+      "contract": "The Go host reports live task summaries under work.background, reads live task output, and accepts background-stop from profile owners. The Web shell opts into backgroundEvents on bot chat. The BACKGROUND-REPLY frozen case is unchanged.",
+      "behavior": "The Go shell marks notices unread when their part is away, labels autonomous task replies, and lists, tails and stops background tasks through the shared task controls. Opening or starting a conversation preserves a different part with background work.",
+      "dataFormat": "No schema change. The task summary converts the native task timestamp to epoch milliseconds.",
+      "goTask": "P4 Web shell background-reply, task output and stop parity (GB-181)."
     }
   ]
 }

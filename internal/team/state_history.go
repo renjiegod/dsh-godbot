@@ -107,7 +107,7 @@ func (v *readView) tail(sessionID, botID string) (time int64, text string) {
 	before := int64(math.MaxInt64)
 	for range 10 {
 		events, more, seed := v.eventPage(sessionID, before)
-		items := v.chatItems(events, sessionID, botID, seed, false, false)
+		items := v.chatItems(events, sessionID, botID, seed, pageOptions{})
 		for i := len(items) - 1; i >= 0; i-- {
 			item := items[i]
 			switch str(item["kind"]) {

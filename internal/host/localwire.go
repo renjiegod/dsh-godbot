@@ -290,10 +290,10 @@ func (h hooks) LocalAgentBackground(sessionID string) bool {
 func (h hooks) LocalAgentBackgroundTasks(sessionID string) ([]turns.BackgroundTask, error) {
 	var out []turns.BackgroundTask
 	for _, task := range h.r.local.exec.Runner().BackgroundTasks(sessionID) {
-		var row turns.BackgroundTask
-		if decode(mustJSON(task), &row) == nil {
-			out = append(out, row)
-		}
+		out = append(out, turns.BackgroundTask{
+			ID: task.ID, Kind: task.Kind, Title: task.Title, Since: task.Since.UnixMilli(),
+			Command: task.Command, Output: task.Output, Stop: true,
+		})
 	}
 	return out, nil
 }

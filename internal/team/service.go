@@ -114,7 +114,8 @@ type BoardLive interface {
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
-	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
+	"background-stop": true,
+	"set-main":        true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 	"delete-room": true,
 }
 
@@ -210,6 +211,9 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	}
 	if caller == RemotePeer && request.Endpoint == "folder-pick" {
 		return Failure("bot/refused", "Choosing a folder requires the profile browser.")
+	}
+	if caller != BrowserOwner {
+		delete(body, "backgroundEvents")
 	}
 	if !caller.IsOwner() {
 		switch request.Endpoint {

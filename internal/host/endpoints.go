@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
@@ -59,6 +60,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(true, r.send(ctx, body)), true
 	case "stage-image":
 		return r.stageImage(body), true
+	case "background-output", "background-stop":
+		return r.backgroundTask(ctx, caller, endpoint, body)
 	case "bot-new-part":
 		// New session in a Bot's own chat (parts.js newPart): false when its
 		// conversation has no talk yet, so the fresh part it has is reused.
@@ -215,6 +218,26 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return team.Reply{}, false
 	}
 	return team.Reply{}, false
+}
+
+func (r *Runtime) backgroundTask(ctx context.Context, caller team.Caller, endpoint string, body object) (team.Reply, bool) {
+	if !caller.IsOwner() {
+		return team.Failure("bot/refused", "Background tasks require the profile owner."), true
+	}
+	part, task := str(body["sessionId"]), str(body["taskId"])
+	if endpoint == "background-output" {
+		out, err := r.local.exec.Runner().TaskOutput(ctx, part, task)
+		if errors.Is(err, cli.ErrTaskEnded) {
+			return team.Reply{}, false // The read path can still have an imported receipt.
+		}
+		return reply(out, err), true
+	}
+	err := r.local.exec.Runner().StopTask(ctx, part, task)
+	if errors.Is(err, cli.ErrTaskEnded) {
+		return team.Failure("bot/stale", err.Error()), true
+	}
+	r.liveChanged()
+	return reply(true, err), true
 }
 
 // KeyPresent reports a provider credential reference that resolves, for the
