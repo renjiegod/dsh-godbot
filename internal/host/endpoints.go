@@ -303,6 +303,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		value, err := r.connectors.mailEndpoint(ctx, endpoint, body)
 		return reply(value, err), true
+	case "mail-send-answer":
+		value, err := r.connectors.answerMailSend(ctx, caller, body)
+		return reply(value, err), true
 	case "connector-connect", "connector-disconnect", "connector-retry", "connector-sign-in-code", "connector-cancel",
 		"connector-client", "connector-set", "connector-add", "connector-remove", "connector-import-scan", "connector-import",
 		"connector-request-cancel":

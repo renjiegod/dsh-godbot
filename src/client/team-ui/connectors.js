@@ -553,7 +553,11 @@ function mailView(request, roster, settled = false) {
   const attachments = request.attachmentDetails?.length
     ? t('Attachments: {names}', { names: request.attachmentDetails.map(a => a.size !== undefined ? `${a.name} (${humanSize(a.size)})` : a.name).join(', ') })
     : ''
-  const done = request.status === 'sent' ? t('Sent') : request.status === 'failed' ? t('Failed') : t('Send')
+  const deliveryUnconfirmed = request.status === 'delivery-unknown'
+  const done = deliveryUnconfirmed ? t('Delivery unconfirmed') : request.status === 'sent' ? t('Sent') : request.status === 'failed' ? t('Failed') : t('Send')
+  const deliveryNote = deliveryUnconfirmed
+    ? t('Check the mail provider before sending again. Message-ID: {id}', { id: request.deliveryMessageId ?? '' })
+    : ''
   const fields = [
     { id: 'subject', label: '', value: String(request.subject ?? ''), placeholder: t('Subject') },
     { id: 'from', label: t('From'), value: String(from), readOnly: true },
@@ -573,6 +577,7 @@ function mailView(request, roster, settled = false) {
         fields,
       },
       attachments ? { type: 'text', tone: 'muted', text: literal(attachments) } : null,
+      deliveryNote ? { type: 'text', tone: 'muted', text: literal(deliveryNote) } : null,
     ].filter(Boolean),
   }
 }
@@ -592,7 +597,9 @@ export function MailSendCard({ sessionId, bot, request, roster, actions, inline 
     sessionId, kind: 'mail', request, actions, inline, busy,
     title: t('Mail'),
     icon: h(MailIcon),
-    footStart: h(MailApprovalMenu, { bot, request, rule, onPick: setRule, actions, disabled: busy }),
+    footStart: roster.connectors?.mail?.rulesAvailable === false
+      ? undefined
+      : h(MailApprovalMenu, { bot, request, rule, onPick: setRule, actions, disabled: busy }),
     view: mailView(request, roster),
     onAnswer: answer,
   })
@@ -600,7 +607,7 @@ export function MailSendCard({ sessionId, bot, request, roster, actions, inline 
 
 function SettledMail({ request, roster }) {
   const from = mailFrom(request, roster)
-  const sent = request.status === 'sent' || request.status === 'failed'
+  const answered = ['sent', 'failed', 'delivery-unknown'].includes(request.status)
   return h(ViewCard, {
     title: t('Mail'),
     icon: h(MailIcon),
@@ -608,7 +615,7 @@ function SettledMail({ request, roster }) {
     settled: true,
     answer: {
       action: 'send',
-      values: sent
+      values: answered
         ? { fields: { subject: String(request.subject ?? ''), from: String(from), to: String(request.to ?? ''), cc: String(request.cc ?? ''), bcc: String(request.bcc ?? ''), body: String(request.body ?? '') } }
         : { canceled: true },
     },
@@ -635,9 +642,13 @@ export function MailDock({ sessionId, useRoster, useCards, useHeldCards, actions
   const bot = roster.byId[sessionId]
   if (!bot || currentPart(bot) !== sessionId) return null
   const drawn = entry => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey('mail', entry.id)] > 0)
-  const waiting = (roster.mailRequests?.[bot.id] ?? []).filter(entry => entry.status === 'pending' && !drawn(entry))
+  const waiting = (roster.mailRequests?.[bot.id] ?? []).filter(entry =>
+    (entry.status === 'pending' || entry.status === 'delivery-unknown') && !drawn(entry))
   if (waiting.length === 0) return null
-  return h('div', { className: 'bt-q-dock bt-secret-dock' }, waiting.map(request => h(MailSendCard, { key: request.id, sessionId, bot, request, roster, actions })))
+  return h('div', { className: 'bt-q-dock bt-secret-dock' }, waiting.map(request =>
+    request.status === 'pending'
+      ? h(MailSendCard, { key: request.id, sessionId, bot, request, roster, actions })
+      : h(SettledMail, { key: request.id, request, roster })))
 }
 
 export const CONNECTOR_CSS = `

@@ -3,12 +3,18 @@ package host
 import (
 	"bufio"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
@@ -16,6 +22,34 @@ import (
 func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
 	r, _ := openConnectorRuntime(t)
 	ctx := t.Context()
+	root, err := os.OpenRoot(r.home.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	const origin = "http://127.0.0.1:34567"
+	service := team.NewService(team.NewRepository(r.home, root), team.Config{Writer: r})
+	browser, login, err := httpapi.New("127.0.0.1:34567", service, httpapi.NewHub())
+	if err != nil {
+		t.Fatal(err)
+	}
+	loggedIn := httptest.NewRecorder()
+	browser.ServeHTTP(loggedIn, httptest.NewRequest("GET", login, nil))
+	cookies := loggedIn.Result().Cookies()
+	if loggedIn.Code != http.StatusSeeOther || len(cookies) != 1 {
+		t.Fatal("fixture owner login failed")
+	}
+	browserRequest := func(endpoint string, body object, cookie *http.Cookie) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", origin+"/api/godbot/team", strings.NewReader(string(mustJSON(object{"endpoint": endpoint, "payload": body}))))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		browser.ServeHTTP(w, req)
+		return w
+	}
 	row, err := r.createBot(ctx, botOptions{name: "Migrated mail fixture"})
 	if err != nil {
 		t.Fatal(err)
@@ -74,12 +108,31 @@ func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
 		for k, value := range extra {
 			body[k] = value
 		}
-		return r.connectors.answerMailSend(ctx, caller, body)
+		var reply team.Reply
+		if caller == team.BrowserOwner {
+			w := browserRequest("mail-send-answer", body, cookies[0])
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+				return false, err
+			}
+		} else {
+			var handled bool
+			reply, handled = r.Write(ctx, caller, "mail-send-answer", body)
+			if !handled || reply.Error == nil || reply.Error.Code != "bot/forbidden" {
+				return false, nil
+			}
+		}
+		if reply.Error != nil {
+			return false, errors.New(reply.Error.Message)
+		}
+		return reply.OK && reply.Value != nil && *reply.Value == true, nil
 	}
 	if _, err := r.connectors.setMailRules(ctx, object{"addRecipient": "original@example.test", "botId": botID, "noDraft": true}); err != nil {
 		t.Fatal(err)
 	}
 	before := smtp.accepted.Load()
+	if w := browserRequest("mail-send-answer", object{"requestId": "accept", "choice": "send"}, nil); w.Code != http.StatusUnauthorized {
+		t.Fatal("an anonymous HTTP request reached the mail approval")
+	}
 	for _, caller := range []team.Caller{0, team.PhoneOwner, team.RemotePeer} {
 		if ok, err := answer(caller, "accept", "send", nil); ok || err == nil {
 			t.Fatalf("caller %d approved the browser's mail card", caller)
@@ -170,6 +223,26 @@ func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
 			}
 			if card := persisted(test.id); card["status"] != test.want || card["deliveryMessageId"] != messageID {
 				t.Fatalf("outcome %s was not persisted with its Message-ID", test.want)
+			}
+			state := browserRequest("state", object{}, cookies[0])
+			var view struct {
+				OK    bool
+				Value struct{ MailRequests map[string][]object }
+			}
+			if err := json.Unmarshal(state.Body.Bytes(), &view); err != nil || !view.OK {
+				t.Fatalf("browser state refresh failed: %v", err)
+			}
+			var refreshed bool
+			for _, row := range view.Value.MailRequests[botID] {
+				if row["id"] == test.id && row["status"] == test.want && row["deliveryMessageId"] == messageID {
+					refreshed = true
+				}
+			}
+			if !refreshed {
+				t.Fatal("browser state refresh lost the persisted outcome or reconciliation ID")
+			}
+			if ok, err := answer(team.BrowserOwner, test.id, "send", nil); ok || err == nil {
+				t.Fatal("a repeated browser answer was accepted")
 			}
 		})
 	}

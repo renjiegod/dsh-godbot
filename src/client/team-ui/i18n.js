@@ -2268,6 +2268,8 @@ const ZH = {
   'Write a message…': '写邮件正文…',
   'Discard': '丢弃',
   'Discarded': '已丢弃',
+  'Delivery unconfirmed': '投递未确认',
+  'Check the mail provider before sending again. Message-ID: {id}': '再次发送前请向邮箱服务商核对。Message-ID：{id}',
   'Allow recipient': '允许收件人',
   'Allow this Bot to send directly': '允许此 Bot 直接发送',
   'Manage rules': '管理规则',

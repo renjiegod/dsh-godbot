@@ -16,12 +16,11 @@ import (
 
 const unknownMailDelivery = "SMTP acceptance is unconfirmed. Check the provider using the Message-ID before approving another message."
 
-// answerMailSend handles an explicit decision on an imported approval card.
-// A recipient policy does not stand in for this decision. The HTTP endpoint is
-// enabled separately, once clients can represent the unconfirmed outcome.
+// answerMailSend handles an explicit browser decision on an imported card.
+// A recipient policy does not stand in for this decision.
 func (h *connectorHub) answerMailSend(ctx context.Context, caller team.Caller, body object) (bool, error) {
 	if caller != team.BrowserOwner {
-		return false, &turns.Error{Code: "bot/forbidden", Message: "Answering mail cards requires the profile browser."}
+		return false, refusal{code: "bot/forbidden", message: "Answering mail cards requires the profile browser."}
 	}
 	id, choice := str(body["requestId"]), str(body["choice"])
 	if len(id) == 0 || len(id) > 128 || (choice != "send" && choice != "cancel") {
