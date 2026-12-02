@@ -17,6 +17,7 @@ unpack <file> <directory>
 sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
 docx read <file> [--changes]
 docx fields <file>
+docx edit <file> --ops <json|@file> (-o <new-file>|--in-place)
 pptx inventory <file> [--slides position-or-part]
 pptx layout <file> [--slides position-or-part] [--autofit -o <new-file>|--in-place]
 pptx slides <file> --order 3,1,1,5 (-o <new-file>|--in-place)
@@ -37,6 +38,7 @@ type options struct {
 	width     string
 	slides    []string
 	order     string
+	ops       string
 	sheet     string
 	cellRange *string
 	args      []string
@@ -74,7 +76,7 @@ func parseOptions(args []string) (options, error) {
 			case "--in-place":
 				out.inPlace = true
 			}
-		case "--sheet", "--range", "--slides", "--order", "--against", "-o", "--o", "--cols", "--width":
+		case "--sheet", "--range", "--slides", "--order", "--ops", "--against", "-o", "--o", "--cols", "--width":
 			if !supplied {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
 					return options{}, bad("usage", "%s requires a value", flag)
@@ -91,6 +93,8 @@ func parseOptions(args []string) (options, error) {
 				out.slides = append(out.slides, value)
 			case "--order":
 				out.order = value
+			case "--ops":
+				out.ops = value
 			case "--against":
 				out.against = value
 			case "-o", "--o":
@@ -195,8 +199,8 @@ func inspect(opts options) (any, error) {
 	format, command, name := opts.args[0], opts.args[1], opts.args[2]
 	switch format {
 	case "docx":
-		if command != "read" && command != "fields" {
-			return nil, bad("usage", "docx read|fields")
+		if command != "read" && command != "fields" && command != "edit" {
+			return nil, bad("usage", "docx read|fields|edit")
 		}
 	case "pptx":
 		switch command {
@@ -217,10 +221,14 @@ func inspect(opts options) (any, error) {
 	}
 	defer file.Close()
 	if format == "docx" {
-		if command == "fields" {
+		switch command {
+		case "fields":
 			return docxFields(pkg)
+		case "edit":
+			return editWordDocument(pkg, opts, name)
+		default:
+			return docxRead(pkg, opts.changes)
 		}
-		return docxRead(pkg, opts.changes)
 	}
 	if format == "pptx" {
 		switch command {
