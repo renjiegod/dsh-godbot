@@ -310,12 +310,24 @@ func TestTelegramIMOwnerHTTPPollingAndPrivateRouting(t *testing.T) {
 	r = open()
 	service = telegramIMTeam(r)
 	post = telegramIMBrowser(t, service)
+	disabled := connection()
+	if disabled["enabled"] != false || status() != "" {
+		t.Fatal("disabled connection was not preserved after restart")
+	}
+	providerChecks := checks.Load()
+	for range 2 {
+		if got := change("im-retry", object{}, ""); got != true {
+			t.Fatalf("retrying a disabled connection returned %v, want true", got)
+		}
+	}
 	select {
 	case <-polls:
-		t.Fatal("disabled registration polled after restart")
+		t.Fatal("retry started polling a disabled connection")
 	case <-time.After(100 * time.Millisecond):
 	}
-	change("im-retry", object{}, "bot/unavailable")
+	if checks.Load() != providerChecks || status() != "" || !bytes.Equal(mustJSON(disabled), mustJSON(connection())) {
+		t.Fatal("retry contacted the provider or changed the disabled connection")
+	}
 	change("im-update", object{"enabled": true}, "")
 	poll = waitPoll(103)
 	poll.answer <- "conflict"

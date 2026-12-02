@@ -254,6 +254,9 @@ func (h *telegramWorkers) retryLocked(ctx context.Context, id string) error {
 	if id == "" || str(connection["id"]) != id {
 		return refused("No such IM bot")
 	}
+	if connection["enabled"] == false {
+		return nil
+	}
 	if !activeTelegram(connection) && !activeWeixin(connection) {
 		return refusal{"bot/unavailable", "Retry requires an enabled IM connection."}
 	}
