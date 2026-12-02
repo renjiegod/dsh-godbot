@@ -104,10 +104,12 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 | E6 | 通过 | — |
 | E8 | 通过 | — |
 | E8-WORKSPACE | 通过 | `test/e2e/go/E8.mjs`：E8 去掉任务分配，改为 Bot 在私聊里回复证据，其余照冻结文件 |
-| E10 | 本地阶段通过 | 两个 Bot 分别保留登录状态，接管时拦住模型操作，过期与重启后拒绝旧接管权。使用本机 Docker 镜像摘要越过预检后，`E10.mjs:216` → `:65` 容器执行环境未接入 |
+| E10 | 通过 | 本地与 Docker 阶段原样通过，包括两个 Bot 登录状态隔离、接管、过期与重启、虚拟桌面逐操作审批、崩溃后收回容器及原数据卷重开。专用云端 Docker 未执行 |
 | E11 | 未通过 | `E11.mjs:34`：任务板页的「多人共享与审计」邀请（`automation.people.*`，P4.6） |
 | E17 | 通过 | — |
 | WORKSPACE-CAPABILITIES | 部分通过 | 已通过组件发布与回复、浏览器接管与电脑设置、录制网页示范和审核 Skill。`WORKSPACE-CAPABILITIES.mjs:339` → `:200`：执行策略中「规则名称」不可编辑 |
+
+本机 Docker 容器浏览器由宿主环境变量 `GODBOT_BROWSER_CONTAINER_IMAGE` 指向本机已安装镜像后启用，仅使用本机 Unix socket。运行冻结 E10 时可以用 `GODBOT_E2E_BROWSER_IMAGE` 指定本机镜像摘要。
 
 ## 5. 还没做
 

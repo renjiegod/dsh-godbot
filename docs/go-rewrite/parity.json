@@ -549,6 +549,20 @@
       "behavior": "The evidence registry tracks the previously verified local browser, desktop settings and demonstration phases.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 G6 frozen phase observations."
+    },
+    {
+      "delta": "1131236e7e8893fc499ace9b057ce3d46c6e89f064690428bf4ec780e0c40b74",
+      "contract": "No frozen JavaScript paths are changed.",
+      "behavior": "The Go-only E10 fixture passes the selected local container image to the host.",
+      "dataFormat": "No stored data format changes.",
+      "goTask": "GB-186 G6 container browser and virtual desktop."
+    },
+    {
+      "delta": "8909a5c643bb88d246de056491dea0f0fbc1955ab3d2cf633eb32d6917d69659",
+      "contract": "Frozen cases unchanged.",
+      "behavior": "Record completed local and Docker browser coverage in the Go fixture registry.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 G6 E10 evidence."
     }
   ]
 }

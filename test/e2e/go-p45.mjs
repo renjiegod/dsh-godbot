@@ -36,7 +36,7 @@ export const p45Cases = {
   E10: {
     file: 'cases/E10.mjs', scope: 'full', frozen: 'cases/E10.mjs', model: 'none',
     modelReason: 'the Bot browser through the model (P4, P6)',
-    rest: ['E10.mjs:216 → :65 (first stop) the local-browser scenario passed and browser.open rejects the unconfigured container provider; isolated desktop tools and cloud remain (P6)'],
+    rest: ['E10.mjs:218 cloud is optional and was not run. The Go provider uses a local Docker Unix socket.'],
   },
   E11: {
     file: 'cases/E11.mjs', scope: 'full', frozen: 'cases/E11.mjs', model: 'none',
