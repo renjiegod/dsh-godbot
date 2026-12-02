@@ -2,7 +2,7 @@
 
 MCP 连接器在可写 Go 宿主上的实现，行为参照冻结 JS 0.2.71 的 `src/host/team-runtime/core/connectors/`（`index.js`、`gateway.js`、
 `oauth.js`、`catalog.js`）与 `connector-tools.js`，MCP 客户端参照 dsh 0.2.2-rc.5 的 `dsh-mcp-client` 与 `dsh-mcp-resources`。
-邮箱账号配置和只读搜索由 GB-190 接入。
+邮箱账号配置、只读搜索与按 UID 读信由 GB-190 接入。
 
 ## 1. 包结构
 
@@ -55,7 +55,8 @@ node scripts/e2e.mjs --host go --case E1 --report-dir <目录>       # 冻结 E1
 
 - Web 所有者可新增、替换和移除应用密码账号。保存前验证 IMAP 与 SMTP 登录，口令只进 vault。自定义外部服务器使用 TLS，或者先升级 STARTTLS。
 - Bot 的 `mail_search` 只读查询邮件标题和地址，沿用 `connector-set` 的 `offFor` 授权。已提供的工具每次执行仍检查会话归属与当前授权。
-- `go test -race ./internal/host -run '^TestMailbox'` 使用回环 IMAP/SMTP 验证认证、搜索、撤权和移除。SMTP 用例只校验登录。
-- `mail-rule-set`、`mail-send-answer`、`mail-sign-in-code`、`mail_read`、`mail_draft`、`mail_send` 和 `mail_update` 待实现。当前 IMAP 搜索每次连接，真实服务商与 Google OAuth 尚待验收。
+- `mail_read` 用同一授权按目录和 UID 读取单封邮件。IMAP 以 `EXAMINE` 选目录，读取邮件头、正文结构及最多 64 KiB 的纯文本 MIME 段，`BODY.PEEK` 保留原未读状态。结果正文最多 16 KiB，附件仅列最多 20 个名称和 MIME 字节数。
+- `go test -race ./internal/mailbox ./internal/host -run 'Test(ReadMail|Mailbox|SearchFetches)'` 使用回环 IMAP/SMTP 验证认证、搜索、按 UID 读信、未读状态、限幅、撤权和移除。SMTP 用例只校验登录。
+- 邮件线程、保存附件、HTML 正文及 UTF-8/ASCII/ISO-8859-1 之外的正文编码待实现。`mail-rule-set`、`mail-send-answer`、`mail-sign-in-code`、`mail_draft`、`mail_send` 和 `mail_update` 待实现。当前 IMAP 搜索和读信各自连接，真实服务商与 Google OAuth 尚待验收。
 - 团队密钥面板的写端点（`secret-set` 等）仍属 P4；连接器自己的凭据经本文件的密钥存储写入。
 - 真实 CLI 的 L-CLAUDE、L-CODEX 未运行（需要用户本机登录）；连接器部分与 E1 用的是同一条路径。

@@ -301,7 +301,7 @@ func (h *connectorHub) requestConnector(ctx context.Context, call agent.ToolCall
 	off := slices.Contains(offFor(saved, id), botID)
 	if connected && !signIn && !off {
 		if id == "mail" {
-			return agent.TextResult("The mailbox is already connected. Use mail_search."), nil
+			return agent.TextResult("The mailbox is already connected. Use mail_search or mail_read."), nil
 		}
 		return agent.TextResult(entry.Name + " is already connected; use its tools (mcp__" + id + "__*)."), nil
 	}

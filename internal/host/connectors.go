@@ -684,7 +684,7 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 	saved := h.saved()
 	var out tools.Connector
 	if info.BotID != "" && !slices.Contains(offFor(saved, "mail"), info.BotID) && h.mailAvailable(saved) {
-		out.Tools = append(out.Tools, h.mailSearchTool())
+		out.Tools = append(out.Tools, h.mailSearchTool(), h.mailReadTool())
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -721,7 +721,7 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 
 // isTool reports a name of a mounted connector's tool.
 func (h *connectorHub) isTool(name string) bool {
-	if name == mailSearchName {
+	if name == mailSearchName || name == mailReadName {
 		return true
 	}
 	h.mu.Lock()

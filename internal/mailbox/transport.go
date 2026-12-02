@@ -1,4 +1,4 @@
-// Package mailbox verifies configured mail accounts and reads IMAP envelopes.
+// Package mailbox verifies configured mail accounts and reads IMAP messages.
 package mailbox
 
 import (
@@ -46,7 +46,7 @@ func Verify(ctx context.Context, address, password string, imapServer, smtpServe
 	defer cancel()
 	results := make(chan error, 2)
 	go func() {
-		client, closeMail, err := loginIMAP(ctx, imapServer, address, password)
+		client, closeMail, err := loginIMAP(ctx, imapServer, address, password, 0)
 		if err == nil {
 			defer closeMail()
 			defer client.Close()
@@ -96,10 +96,13 @@ func needsStartTLS(conn net.Conn, server Server) bool {
 	return server.StartTLS || !conn.RemoteAddr().(*net.TCPAddr).IP.IsLoopback()
 }
 
-func loginIMAP(ctx context.Context, server Server, username, password string) (*imapclient.Client, func(), error) {
+func loginIMAP(ctx context.Context, server Server, username, password string, readBudget int64) (*imapclient.Client, func(), error) {
 	conn, stop, err := dial(ctx, server)
 	if err != nil {
 		return nil, nil, err
+	}
+	if readBudget > 0 {
+		conn = &boundedReadConn{Conn: conn, remaining: readBudget}
 	}
 	var client *imapclient.Client
 	switch {
@@ -200,7 +203,7 @@ type Message struct {
 func Search(ctx context.Context, address, password string, server Server, query Query) ([]Message, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	client, stop, err := loginIMAP(ctx, server, address, password)
+	client, stop, err := loginIMAP(ctx, server, address, password, 0)
 	if err != nil {
 		return nil, err
 	}

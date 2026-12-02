@@ -323,10 +323,9 @@ func (h *connectorHub) mailSearchTool() agent.Tool {
 }
 
 func (h *connectorHub) mailSearch(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-	bot := h.r.botOfSession(call.SessionID)
-	saved := h.saved()
-	if bot == "" || slices.Contains(offFor(saved, "mail"), bot) {
-		return agent.ToolResult{}, &agent.ToolError{Name: "PolicyError", Code: tools.CodePolicyDenied, Message: "The mailbox is turned off for this Bot."}
+	saved, err := h.mailForSession(call.SessionID)
+	if err != nil {
+		return agent.ToolResult{}, err
 	}
 	var args struct {
 		Account, Folder, From, To, Subject, Text, Since, Before string
@@ -378,6 +377,15 @@ func (h *connectorHub) mailSearch(ctx context.Context, call agent.ToolCall) (age
 		lines = append(lines, label)
 	}
 	return agent.TextResult(strings.Join(lines, "\n")), nil
+}
+
+func (h *connectorHub) mailForSession(sessionID string) (object, error) {
+	bot := h.r.botOfSession(sessionID)
+	saved := h.saved()
+	if bot == "" || slices.Contains(offFor(saved, "mail"), bot) {
+		return nil, &agent.ToolError{Name: "PolicyError", Code: tools.CodePolicyDenied, Message: "The mailbox is turned off for this Bot."}
+	}
+	return saved, nil
 }
 
 func mailSearchDate(value string) (time.Time, bool) {

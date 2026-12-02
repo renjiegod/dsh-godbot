@@ -59,8 +59,10 @@ func beginFixtureIMAP(t *testing.T) (*mailListener, imap.UID) {
 	listening := loopbackMailListener(t)
 	memory := imapmemserver.New()
 	user := imapmemserver.NewUser(testMailAddress, testMailPassword)
-	if err := user.Create("INBOX", nil); err != nil {
-		t.Fatal(err)
+	for _, folder := range []string{"INBOX", "Receipts"} {
+		if err := user.Create(folder, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	memory.AddUser(user)
 	s := imapserver.New(&imapserver.Options{InsecureAuth: true, NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
@@ -83,21 +85,37 @@ func beginFixtureIMAP(t *testing.T) (*mailListener, imap.UID) {
 		if i == 0 {
 			options.Flags = []imap.Flag{imap.FlagSeen}
 		}
-		cmd := client.Append("INBOX", int64(message.Len()), options)
-		if _, err := message.WriteTo(cmd); err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := cmd.Wait(); err != nil {
-			t.Fatal(err)
-		}
+		appendFixtureMail(t, client, "INBOX", message, options)
 	}
+	receipt := strings.Join([]string{
+		"From: colleague@example.test", "To: " + testMailAddress, "Cc: witness@example.test",
+		"Subject: Fixture receipt", "Date: Tue, 01 Dec 2026 01:02:03 +0000",
+		"MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="fixture"`, "",
+		"--fixture", `Content-Type: text/plain; charset="UTF-8"`, "Content-Transfer-Encoding: base64", "",
+		base64.StdEncoding.EncodeToString([]byte("Synthetic café receipt.")),
+		"--fixture", "Content-Type: application/octet-stream", "Content-Transfer-Encoding: base64",
+		`Content-Disposition: attachment; filename="receipt.txt"`, "",
+		base64.StdEncoding.EncodeToString([]byte("SYNTHETIC-ATTACHMENT-CONTENT")), "--fixture--", "",
+	}, "\r\n")
+	appendFixtureMail(t, client, "Receipts", strings.NewReader(receipt), nil)
 	if err := client.Logout().Wait(); err != nil {
 		t.Fatal(err)
 	}
 	return listening, 2
+}
+
+func appendFixtureMail(t *testing.T, client *imapclient.Client, folder string, message *strings.Reader, options *imap.AppendOptions) {
+	t.Helper()
+	cmd := client.Append(folder, int64(message.Len()), options)
+	if _, err := message.WriteTo(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 type fixtureSMTP struct {
@@ -256,55 +274,85 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	lookup := func(session string) agent.Tool {
+	lookup := func(session, name string) agent.Tool {
 		t.Helper()
 		tools, err := r.tools.Tools(ctx, session)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, tool := range tools {
-			if tool.Definition().Name == mailSearchName {
+			if tool.Definition().Name == name {
 				return tool
 			}
 		}
 		return nil
 	}
-	if lookup(allowedSession) == nil || lookup(otherSession) == nil {
-		t.Fatal("configured mail absent from a Bot's tools")
+	for _, name := range []string{mailSearchName, mailReadName} {
+		if lookup(allowedSession, name) == nil || lookup(otherSession, name) == nil {
+			t.Fatalf("configured mail tool %s absent from a Bot's tools", name)
+		}
 	}
 	rawConnector, err := r.connectors.Connector(ctx, otherSession)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stale agent.Tool
+	stale := make(map[string]agent.Tool)
 	for _, tool := range rawConnector.Tools {
-		if tool.Definition().Name == mailSearchName {
-			stale = tool
-		}
+		stale[tool.Definition().Name] = tool
 	}
-	if stale == nil {
-		t.Fatal("could not capture the offered mail search tool")
+	if stale[mailSearchName] == nil || stale[mailReadName] == nil {
+		t.Fatal("could not capture the offered mail tools")
 	}
 	change := post(owner, "connector-set", object{"id": "mail", "offFor": []string{otherID}})
-	if !strings.Contains(change.Body.String(), otherID) || lookup(otherSession) != nil {
+	if !strings.Contains(change.Body.String(), otherID) || lookup(otherSession, mailSearchName) != nil ||
+		lookup(otherSession, mailReadName) != nil {
 		t.Fatal("mail grant was not removed from the other Bot")
 	}
 	before = imapListener.accepted.Load()
 	searchText := json.RawMessage(`{"unread":true,"subject":"Fixture","limit":1}`)
+	readText := json.RawMessage(`{"uid":"1","folder":"Receipts"}`)
 	deniedTool := agent.ToolCall{SessionID: otherSession, Name: mailSearchName,
 		Arguments: json.RawMessage(`{"account":"` + accounts[0].ID + `","botId":"` + allowedID + `"}`)}
-	_, err = stale.Execute(ctx, deniedTool)
-	var policy *agent.ToolError
-	if !errors.As(err, &policy) || imapListener.accepted.Load() != before {
-		t.Fatal("previously offered search ignored the later Bot permission")
+	for _, name := range []string{mailSearchName, mailReadName} {
+		deniedTool.Name = name
+		if name == mailReadName {
+			deniedTool.Arguments = json.RawMessage(`{"uid":"1","folder":"Receipts","account":"` + accounts[0].ID + `","botId":"` + allowedID + `"}`)
+		}
+		_, err = stale[name].Execute(ctx, deniedTool)
+		var policy *agent.ToolError
+		if !errors.As(err, &policy) || imapListener.accepted.Load() != before {
+			t.Fatalf("previously offered %s ignored the later Bot permission", name)
+		}
 	}
 	allowedTool := agent.ToolCall{SessionID: allowedSession, Name: mailSearchName, Arguments: searchText}
-	result, err := stale.Execute(ctx, allowedTool)
+	result, err := stale[mailSearchName].Execute(ctx, allowedTool)
 	content := string(mustJSON(result.Content))
 	if err != nil || imapListener.accepted.Load() != before+1 ||
 		!strings.Contains(content, fmt.Sprintf("[%d]", lastUID)) || !strings.Contains(content, "Fixture second unread") ||
 		strings.Contains(content, "Fixture first seen") || strings.Contains(content, testMailPassword) {
 		t.Fatalf("authorized search did not read the fixture envelope: %s %v", content, err)
+	}
+	result, err = stale[mailReadName].Execute(ctx, agent.ToolCall{SessionID: allowedSession, Name: mailReadName, Arguments: readText})
+	content = string(mustJSON(result.Content))
+	if err != nil || imapListener.accepted.Load() != before+2 || !strings.Contains(content, "Subject: Fixture receipt") ||
+		!strings.Contains(content, "Synthetic café receipt.") || !strings.Contains(content, "receipt.txt") ||
+		!strings.Contains(content, "Cc: witness@example.test") || strings.Contains(content, "SYNTHETIC-ATTACHMENT-CONTENT") ||
+		strings.Contains(content, "Fixture first seen") || strings.Contains(content, testMailPassword) {
+		t.Fatalf("mail_read did not return the requested message and bounded metadata: %s %v", content, err)
+	}
+	allowedTool.Arguments = json.RawMessage(`{"unread":true,"folder":"Receipts"}`)
+	result, err = stale[mailSearchName].Execute(ctx, allowedTool)
+	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Fixture receipt") || smtp.auths.Load() != 2 || smtp.unexpected.Load() != 0 {
+		t.Fatalf("mail_read changed the unread state or contacted SMTP: %s %v", mustJSON(result.Content), err)
+	}
+	for _, args := range []string{
+		`{"uid":"1","folder":"Receipts","thread":true}`,
+		`{"uid":"1","folder":"Receipts","save_attachments":true}`,
+	} {
+		result, err = stale[mailReadName].Execute(ctx, agent.ToolCall{SessionID: allowedSession, Name: mailReadName, Arguments: json.RawMessage(args)})
+		if err != nil || !strings.Contains(string(mustJSON(result.Content)), "one message at a time") || imapListener.accepted.Load() != before+3 {
+			t.Fatal("mail_read attempted to request a thread or save attachments")
+		}
 	}
 	old := accounts[0]
 	smtp.allow.Store(false)
@@ -326,8 +374,9 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 	}
 	drop := post(owner, "mail-account-remove", object{"id": current[0].ID})
 	password, stillStored := r.secretValue(mailSecret(current[0]))
-	if !strings.Contains(drop.Body.String(), `"accounts":[]`) || password != "" || stillStored || lookup(allowedSession) != nil {
-		t.Fatal("removing the mailbox did not retire its credential and Bot search")
+	if !strings.Contains(drop.Body.String(), `"accounts":[]`) || password != "" || stillStored ||
+		lookup(allowedSession, mailSearchName) != nil || lookup(allowedSession, mailReadName) != nil {
+		t.Fatal("removing the mailbox did not retire its credential and Bot tools")
 	}
 }
 
