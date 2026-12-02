@@ -626,6 +626,13 @@
       "behavior": "Use the explicitly selected emulator and shared ADB resolver for those assertions.",
       "dataFormat": "No stored data changes.",
       "goTask": "GB-190 isolated Android smoke device selection."
+    },
+    {
+      "delta": "269e64999cf77856ecaebe559a7c34b14c2563186eac52d8664cd6e3254e388c",
+      "contract": "The owner computer panel also handles an externally managed headless host.",
+      "behavior": "Display status and let the owner copy a new pairing offer. Existing locally managed installs keep their controls.",
+      "dataFormat": "Local management status can include running, headless and managed fields.",
+      "goTask": "GB-190 owner view of a configured headless computer host."
     }
   ]
 }

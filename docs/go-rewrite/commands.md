@@ -117,7 +117,15 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 盘点只识别显式分派。已注册名称仍可能有关闭态、占位返回或不同的可用范围。权限、错误码、响应和推送要通过对应的跨端测试验证。
 
-## 6. 还没做
+要比较冻结 SSE 清单，运行 `node scripts/go-rewrite/compare-feed.mjs --baseline dsh-godbot-0.2.71.tgz --candidate candidate.json --go-publisher-key PUBLIC_KEY --output FILE`。脚本从实际启动的两个包读取公开流，对比十种事件的代表样本，包括聊天流的开始、累计文本和结束。Web 独有的 `turn-end` 需要通过 `view=standalone` 订阅。
+
+## 6. 无图形远程电脑
+
+`godbot computer serve --headless --home DIR --relay URL` 可单独运行有用户审批的远程终端。目录须由当前用户独占。同一目录重新启动可继续使用已保存的身份和配对。首次配对由目标电脑的所有者执行 `godbot computer pair --home DIR` 生成一次性链接。用 `godbot computer sessions --home DIR` 查询审批请求，再执行 `godbot computer approve --home DIR SESSION_ID` 或 `deny`。用 `godbot computer controllers --home DIR` 查已配对设备及授权，`revoke` 可撤销设备并关闭其终端。
+
+若同机的 Web 进程设置 `GODBOT_COMPUTER_HOME=DIR`，所有者可在 Web 远程电脑面板查看目标状态并复制配对链接。终端宿主由独立进程管理。
+
+## 7. 还没做
 
 - `godbot sandbox list|login`（P6 沙箱账号）。
 - 整队 CI 运行（绑定到 Bot 或群的凭据）：Go 宿主答 503（见 p4-4-schedule.md §6）。
