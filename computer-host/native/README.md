@@ -15,6 +15,14 @@ Open **Screen Recording** to allow viewing and **Accessibility** to allow pointe
 
 The build signs the app using the account’s single valid Apple Development identity if available. To select a specific identity, set `GODBOT_MAC_SIGNING_IDENTITY`. A local ad-hoc build is possible if no identity is available. A signed and notarized release for other Macs requires the publisher's distribution credentials. macOS grants are associated with the helper’s identity. Run `codesign --verify --strict` against the installed app when verifying an installation.
 
+For standalone Go installations, the local diagnostic can read the signed macOS helper's permission state from the pinned desktop archive:
+
+```sh
+godbot computer desktop-status --archive godbot-computer-desktop-0.1.2-darwin-arm64.tar.gz
+```
+
+The diagnostic checks the screen and Accessibility permissions for the helper in the current graphical session. It creates no remote session and does not request permissions.
+
 ## Linux
 
 Install Go, FFmpeg with libvpx, and the desktop dependencies on the target, then build under the logged-in user. On Debian-family distributions the packages for the runtime include:

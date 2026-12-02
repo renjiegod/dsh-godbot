@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 )
 
 const computerUsage = `Usage: godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
+       godbot computer desktop-status --archive FILE
        godbot computer install --relay URL [--home DIR] [--name NAME]
        godbot computer uninstall [--home DIR]
        godbot computer status|pair|cancel-pair|controllers|sessions|history [--home DIR]
@@ -30,7 +32,12 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, computerUsage) }
 	opts := computer.Options{}
-	flags.StringVar(&opts.Home, "home", "", "Private computer host directory")
+	var archive string
+	if cmd == "desktop-status" {
+		flags.StringVar(&archive, "archive", "", "Pinned macOS Computer Host desktop archive")
+	} else {
+		flags.StringVar(&opts.Home, "home", "", "Private computer host directory")
+	}
 	var headless bool
 	if cmd == "serve" || cmd == "install" {
 		flags.StringVar(&opts.Relay, "relay", "", "Godbot relay URL (required for first start)")
@@ -47,7 +54,7 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	}
 	var expected int
 	switch cmd {
-	case "serve", "install", "uninstall", "status", "pair", "cancel-pair", "controllers", "sessions", "history":
+	case "serve", "desktop-status", "install", "uninstall", "status", "pair", "cancel-pair", "controllers", "sessions", "history":
 	case "approve", "deny", "stop", "revoke":
 		expected = 1
 	case "grant", "ungrant":
@@ -59,6 +66,21 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 	if flags.NArg() != expected {
 		flags.Usage()
 		return 2
+	}
+	if cmd == "desktop-status" {
+		if archive == "" {
+			flags.Usage()
+			return 2
+		}
+		report, err := computer.ProbeDesktopPermissions(context.Background(), archive)
+		if err == nil {
+			err = json.NewEncoder(stdout).Encode(report)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
 	}
 	if cmd == "serve" {
 		if !headless {
