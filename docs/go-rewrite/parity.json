@@ -262,6 +262,13 @@
       "behavior": "JS runs are unchanged. On --host go the g3 suite runs the G3 closeout's frozen cases beside the P4 suites.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: G3 closeout (go-g3-closeout, CLI Bots and the Bot inbox, E9 mention chip) merged onto G3 + P4.1–P4.5 + connectors + P7."
+    },
+    {
+      "delta": "99ae134be7c8ebf384eb00034eb452038b6425230af3c6ab88685160d66e1ff6",
+      "contract": "No frozen case, endpoint or golden changes; only E1's note in test/e2e/go-g3.mjs changes.",
+      "behavior": "JS runs are unchanged. On --host go E1 still runs its frozen file; the note names its new first stop (E1.mjs:182).",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: record E1's stop after the connectors and the G3 closeout merged."
     }
   ]
 }

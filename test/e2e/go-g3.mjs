@@ -21,7 +21,7 @@ export const g3Cases = {
     file: 'cases/E1.mjs', scope: 'full', frozen: 'cases/E1.mjs', model: 'none',
     modelReason: 'the recorded model session of the DSH member goes on into the delegations (P4)',
     rest: [
-      'E1.mjs:59 → E1.mjs:152 Codex delegates through message_bot and the exchange view; the tickets MCP connector part (E1.mjs:10-58) runs (P6); the delegation runs since the G3 closeout (to be re-checked on the integration branch)',
+      'E1.mjs:59 → E1.mjs:182 (first stop) the Web shell asks no tool receipts (dispatch onlyTools) when the delegated Claude chat opens; the tickets MCP connector part (E1.mjs:10-58, P6) and the Codex delegation through message_bot (G3 closeout) pass',
     ],
   },
   'DELEGATED-TOOL-DETAILS': {

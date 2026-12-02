@@ -35,7 +35,7 @@ G3 套件 `test/e2e/go-g3.mjs` 原样运行冻结文件；单独 `--case` 也跑
 | AGENT-MODEL-OPTIONS | 通过 | — |
 | LOCAL-SIGNIN | 通过（Claude Code 卡片与设置页登录、Codex 设备码、Gemini 页面终端） | — |
 | BOT-RESTART-RESUME | 通过（模型路由，冻结文件本身）；CLI 路由由 `TestG3CLIRestartResume` 覆盖 | — |
-| E1 | 见集成分支 | 连接器部分（P6，[connectors.md](connectors.md)）通过：`connector-add`、`offFor` 的成员看不到工具、DSH/Claude/Codex 三个成员各读一次、`connector.tools` 回执与抽屉“最近调用成功”、终端按钮与改名。停在 `E1.mjs:59` → `E1.mjs:152`：Codex 经 `message_bot` 委派，`exchange`（P4 收件箱） |
+| E1 | 未通过 | 连接器部分（P6，[connectors.md](connectors.md)）与 Codex 经 `message_bot` 的委派（G3 收口）通过；停在 `E1.mjs:59` → `E1.mjs:182`：打开委派的 Claude 会话时，Go Web 外壳不发工具回执请求（`dispatch` 的 `onlyTools`），之后是工具步骤的顺序、分组与状态 |
 | DELEGATED-TOOL-DETAILS | 通过（Web；Android 部分需 `GODBOT_ANDROID_E2E`） | — |
 | BOT-DELIVERY-INBOX | 通过 | — |
 | BOT-USER-FOLLOWUP | 通过（Web；Android 部分需 `GODBOT_ANDROID_E2E`） | — |
