@@ -897,7 +897,8 @@
       ],
       "callers": [
         "web",
-        "app"
+        "app",
+        "e2e"
       ]
     },
     {
