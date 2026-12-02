@@ -121,7 +121,7 @@ func newTelegramLoopback(t *testing.T, token string) (http.RoundTripper, <-chan 
 
 func TestTelegramIMOwnerHTTPPollingAndPrivateRouting(t *testing.T) {
 	ctx := t.Context()
-	transport, polls, checks, _ := newTelegramLoopback(t, fixtureOldIMToken)
+	transport, polls, checks, sends := newTelegramLoopback(t, fixtureOldIMToken)
 	first := telegramIMFixture(t, transport)
 	cfg := first.cfg
 	const migrated = "im_11223344"
@@ -245,6 +245,16 @@ func TestTelegramIMOwnerHTTPPollingAndPrivateRouting(t *testing.T) {
 		return result(request(endpoint, args), code)
 	}
 	change("im-pair", object{"senderId": "42", "allow": true}, "")
+	select {
+	case sent := <-sends:
+		if sent.ChatID != "42" || sent.Text != "Connected — you can talk to "+fixtureTelegramBotA+" now." {
+			t.Fatalf("unexpected welcome destination or text: %+v", sent)
+		}
+		sent.answer <- "407"
+	case <-time.After(5 * time.Second):
+		t.Fatal("the Telegram provider received no welcome after approval")
+	}
+	change("im-pair", object{"senderId": "42", "allow": true}, "bot/refused")
 	change("im-chat", object{"chatKey": "42", "target": object{"botId": fixtureTelegramBotB}}, "")
 	// Reject the dispatch acknowledgement after Prompt accepts the delivery.
 	// Explicit retry can finish the same operation in the same Bot part.

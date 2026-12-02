@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
@@ -28,6 +29,7 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 	}
 	connection := maps.Clone(existing)
 	var result any = true
+	var effects []func(*store.WriteTx) error
 	switch endpoint {
 	case "im-update":
 		if err := r.updateMigratedIMConnection(connection, body); err != nil {
@@ -47,6 +49,10 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 			if err := approveTelegramDirect(connection, obj(requests[index]), r.now()); err != nil {
 				return nil, err
 			}
+			link := r.telegramWelcomeLocked(connection, sender)
+			effects = append(effects, func(tx *store.WriteTx) error {
+				return tx.PutRecord(telegramOutboxRecords(id), link.Welcome.ID, mustJSON(link))
+			})
 		}
 		connection["requests"] = slices.Delete(slices.Clone(requests), index, index+1)
 	case "im-unpair":
@@ -71,7 +77,7 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 			changeIMRouteEpoch(connection)
 		}
 	}
-	if err := r.replaceTeamFieldLocked(ctx, "im", withIMConnection(saved, id, connection)); err != nil {
+	if err := r.replaceTeamFieldLocked(ctx, "im", withIMConnection(saved, id, connection), effects...); err != nil {
 		return nil, err
 	}
 	return result, nil

@@ -7,8 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/renjiegod/godbot/internal/im/telegram"
 	"github.com/renjiegod/godbot/internal/llm"
@@ -37,6 +40,45 @@ type telegramReplyLink struct {
 	AdmissionHash string
 	State         string
 	RetryAt       int64
+	Welcome       *telegramPairWelcome `json:",omitempty"`
+}
+
+type telegramPairWelcome struct {
+	ID      string
+	ChatID  string
+	Account string
+	Text    string
+}
+
+func (link telegramReplyLink) delivery() (id, sender, chat string) {
+	if welcome := link.Welcome; welcome != nil {
+		return welcome.ID, welcome.ChatID, welcome.ChatID
+	}
+	return link.Receipt.RequestID, link.Receipt.SenderID, link.Receipt.ChatKey
+}
+
+// telegramWelcomeLocked is called while saving an owner-approved direct pairing.
+func (r *Runtime) telegramWelcomeLocked(connection object, sender string) telegramReplyLink {
+	chat := obj(obj(connection["chats"])[sender])
+	target := obj(chat["target"])
+	botID := str(connection["botId"])
+	if target != nil {
+		botID = str(target["botId"])
+	}
+	text := "This IM bot is not bound to a Bot yet; pick one in Godbot Settings → IM."
+	if name := str(r.st.bot(botID)["name"]); name != "" {
+		text = "Connected — you can talk to " + name + " now."
+	}
+	return telegramReplyLink{
+		Binding: telegramReplyConsent(connection, sender),
+		State:   "queued",
+		Welcome: &telegramPairWelcome{
+			ID:      "im:telegram:welcome:" + uuid.NewString(),
+			ChatID:  sender,
+			Account: str(obj(connection["account"])["id"]),
+			Text:    text,
+		},
+	}
 }
 
 type telegramSendReceipt struct {
@@ -114,7 +156,11 @@ func (h *telegramWorkers) flushReply(ctx context.Context, id, requestID string, 
 		return err
 	}
 	var link telegramReplyLink
-	if err := json.Unmarshal(current, &link); err != nil || link.Receipt.RequestID != requestID {
+	if err := json.Unmarshal(current, &link); err != nil {
+		return telegram.ErrInvalid
+	}
+	linkID, _, chat := link.delivery()
+	if linkID != requestID {
 		return telegram.ErrInvalid
 	}
 	if link.State == "sending" {
@@ -132,26 +178,9 @@ func (h *telegramWorkers) flushReply(ctx context.Context, id, requestID string, 
 	if link.State == "failed" {
 		return nil
 	}
-	events, err := h.host.db.Read(ctx, link.SessionID, link.FromSeq)
-	if errors.Is(err, session.ErrNotFound) {
-		// The ingress claim and the new Bot part may be committed separately.
-		return nil
-	}
-	if err != nil {
+	text, settled, err := h.replyText(ctx, link)
+	if err != nil || !settled {
 		return err
-	}
-	admittedHash := link.AdmissionHash
-	if admittedHash == "" {
-		admittedHash = originalIMInputDigest(events, requestID)
-		if admittedHash == "" {
-			// A legacy link may still be waiting for the original queue
-			// append. Keep it instead of treating edited text as authority.
-			return nil
-		}
-	}
-	text, settled := imPrivateAnswer(events, requestID, admittedHash)
-	if !settled {
-		return nil
 	}
 	if text == "" {
 		return h.finishReply(ctx, id, link, "no-reply", 0)
@@ -174,7 +203,7 @@ func (h *telegramWorkers) flushReply(ctx context.Context, id, requestID string, 
 		return err
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	messageID, err := client.SendText(sendCtx, link.Receipt.ChatKey, text, nil)
+	messageID, err := client.SendText(sendCtx, chat, text, nil)
 	cancel()
 	state := "sent"
 	if err != nil {
@@ -193,24 +222,60 @@ func (h *telegramWorkers) flushReply(ctx context.Context, id, requestID string, 
 	return h.finishReply(saveCtx, id, link, state, messageID)
 }
 
-func (h *telegramWorkers) replyBound(ctx context.Context, id string, link telegramReplyLink, inbox *telegram.Inbox) (bool, error) {
-	owner := (teamView{h.host}).Owner(link.SessionID)
-	if owner.Kind != turns.PrivateChat || owner.BotID != link.Receipt.Target.BotID {
-		return false, nil
+func (h *telegramWorkers) replyText(ctx context.Context, link telegramReplyLink) (string, bool, error) {
+	if link.Welcome != nil {
+		return link.Welcome.Text, true, nil
 	}
-	var current telegramReplyBinding
+	events, err := h.host.db.Read(ctx, link.SessionID, link.FromSeq)
+	if errors.Is(err, session.ErrNotFound) {
+		// The ingress claim and the new Bot part may be committed separately.
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	requestID := link.Receipt.RequestID
+	admittedHash := link.AdmissionHash
+	if admittedHash == "" {
+		admittedHash = originalIMInputDigest(events, requestID)
+		if admittedHash == "" {
+			// A legacy link may still be waiting for the original queue
+			// append. Keep it instead of treating edited text as authority.
+			return "", false, nil
+		}
+	}
+	text, settled := imPrivateAnswer(events, requestID, admittedHash)
+	return text, settled, nil
+}
+
+func (h *telegramWorkers) replyBound(ctx context.Context, id string, link telegramReplyLink, inbox *telegram.Inbox) (bool, error) {
+	_, sender, chat := link.delivery()
+	var allowed bool
 	h.host.read(func(st *teamState) {
 		connection := obj(obj(obj(st.fields["im"])["connections"])[id])
-		current = telegramReplyConsent(connection, link.Receipt.SenderID)
+		current := telegramReplyConsent(connection, sender)
+		allowed = current.Epoch != "" && current.Grant != "" && current == link.Binding
+		if allowed && link.Welcome != nil {
+			allowed = link.Welcome.Account == str(obj(connection["account"])["id"]) &&
+				str(obj(obj(connection["chats"])[chat])["kind"]) == "direct" &&
+				slices.ContainsFunc(listOf(connection["paired"]), func(entry any) bool {
+					return str(obj(entry)["id"]) == sender
+				})
+		}
 	})
-	if current.Epoch == "" || current.Grant == "" || current != link.Binding {
+	if !allowed || link.Welcome != nil {
+		return allowed, nil
+	}
+	owner := (teamView{h.host}).Owner(link.SessionID)
+	if owner.Kind != turns.PrivateChat || owner.BotID != link.Receipt.Target.BotID {
 		return false, nil
 	}
 	return inbox.Bound(ctx, link.Receipt)
 }
 
 func (h *telegramWorkers) finishReply(ctx context.Context, id string, link telegramReplyLink, state string, messageID int64) error {
-	row := telegramSendReceipt{RequestID: link.Receipt.RequestID, State: state, MessageID: messageID, At: h.host.now()}
+	requestID, _, chat := link.delivery()
+	row := telegramSendReceipt{RequestID: requestID, State: state, MessageID: messageID, At: h.host.now()}
 	saved := false
 	if err := h.host.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
 		raw, found, err := tx.Record(telegramOutboxRecords(id), row.RequestID)
@@ -224,7 +289,7 @@ func (h *telegramWorkers) finishReply(ctx context.Context, id string, link teleg
 		if stored.State != link.State || stored.Binding != link.Binding {
 			return nil
 		}
-		if err := tx.PutRecord(telegramSendReceipts(id), link.Receipt.ChatKey, mustJSON(row)); err != nil {
+		if err := tx.PutRecord(telegramSendReceipts(id), chat, mustJSON(row)); err != nil {
 			return err
 		}
 		saved = true
@@ -282,7 +347,11 @@ func (h *telegramWorkers) retryFailedReplies(ctx context.Context, id string) err
 		}
 		for _, row := range rows {
 			var link telegramReplyLink
-			if err := json.Unmarshal(row.Data, &link); err != nil || link.Receipt.RequestID != row.ID {
+			if err := json.Unmarshal(row.Data, &link); err != nil {
+				return telegram.ErrInvalid
+			}
+			linkID, _, _ := link.delivery()
+			if linkID != row.ID {
 				return telegram.ErrInvalid
 			}
 			if link.State == "failed" && link.RetryAt <= h.host.now() {

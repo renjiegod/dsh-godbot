@@ -464,13 +464,13 @@ func (r *Runtime) announceTeamSaved() {
 
 // replaceTeamFieldLocked commits a field replacement under r.mu. A failed save
 // keeps the previous configuration available to running sessions.
-func (r *Runtime) replaceTeamFieldLocked(ctx context.Context, field string, value any) error {
+func (r *Runtime) replaceTeamFieldLocked(ctx context.Context, field string, value any, effects ...func(*store.WriteTx) error) error {
 	st := r.st
 	previous, present := st.fields[field]
 	wasDirty := st.dirtyFields[field]
 	st.fields[field] = value
 	st.touch(field)
-	if err := r.saveLocked(ctx); err != nil {
+	if err := r.saveLocked(ctx, effects...); err != nil {
 		if present {
 			st.fields[field] = previous
 		} else {

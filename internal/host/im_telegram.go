@@ -242,6 +242,13 @@ func (h *telegramWorkers) change(ctx context.Context, caller team.Caller, endpoi
 		}
 		h.reapWeixinRouteLocked(ctx, id)
 		h.syncRoutes()
+		if endpoint == "im-pair" && yes(body["allow"]) {
+			h.mu.Lock()
+			if worker := h.workers[id]; worker != nil {
+				notifyTelegramReplies(worker)
+			}
+			h.mu.Unlock()
+		}
 		return value, nil
 	}
 	h.syncRoutes()
