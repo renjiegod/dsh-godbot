@@ -1,0 +1,392 @@
+package host
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/mail"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/mailbox"
+	"github.com/renjiegod/godbot/internal/tools"
+)
+
+type mailAccount struct {
+	ID               string         `json:"id"`
+	Address          string         `json:"address"`
+	Provider         string         `json:"provider"`
+	Auth             string         `json:"auth"`
+	IMAP             mailbox.Server `json:"imap"`
+	SMTP             mailbox.Server `json:"smtp"`
+	CreatedAt        int64          `json:"createdAt"`
+	PasswordRevision string         `json:"passwordRevision,omitempty"`
+	Error            string         `json:"error,omitempty"`
+}
+
+type mailPreset struct {
+	name       string
+	domains    []string
+	imap, smtp mailbox.Server
+}
+
+var mailPresets = []mailPreset{
+	{"qq", []string{"qq.com", "foxmail.com"}, implicitMail("imap.qq.com", 993), implicitMail("smtp.qq.com", 465)},
+	{"163", []string{"163.com"}, implicitMail("imap.163.com", 993), implicitMail("smtp.163.com", 465)},
+	{"126", []string{"126.com"}, implicitMail("imap.126.com", 993), implicitMail("smtp.126.com", 465)},
+	{"gmail", []string{"gmail.com", "googlemail.com"}, implicitMail("imap.gmail.com", 993), implicitMail("smtp.gmail.com", 465)},
+	{"icloud", []string{"icloud.com", "me.com", "mac.com"}, implicitMail("imap.mail.me.com", 993), mailbox.Server{Host: "smtp.mail.me.com", Port: 587, StartTLS: true}},
+}
+
+func implicitMail(host string, port int) mailbox.Server {
+	return mailbox.Server{Host: host, Port: port, Secure: true}
+}
+
+func configuredMail(saved object) []mailAccount {
+	accounts := obj(obj(saved["mail"])["accounts"])
+	out := make([]mailAccount, 0, len(accounts))
+	for id, row := range accounts {
+		var account mailAccount
+		if json.Unmarshal(mustJSON(row), &account) == nil && account.ID == id && account.Address != "" {
+			out = append(out, account)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt == out[j].CreatedAt {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].CreatedAt < out[j].CreatedAt
+	})
+	return out
+}
+
+func selectMail(accounts []mailAccount, ref string) (mailAccount, bool) {
+	if ref == "" && len(accounts) == 1 {
+		return accounts[0], true
+	}
+	for _, account := range accounts {
+		if account.ID == ref || strings.EqualFold(account.Address, ref) {
+			return account, true
+		}
+	}
+	return mailAccount{}, false
+}
+
+var (
+	mailRevision         = regexp.MustCompile(`^[A-F0-9]{16}$`)
+	legacyMailCharacters = regexp.MustCompile(`[^A-Z0-9]`)
+)
+
+func legacyMailSecret(address, kind string) string {
+	safe := legacyMailCharacters.ReplaceAllString(strings.ToUpper(address), "_")
+	if len("MAIL_"+safe+"_"+kind) > 64 {
+		safe = safe[:40]
+	}
+	return "MAIL_" + safe + "_" + kind
+}
+
+func mailSecret(account mailAccount) string {
+	if account.PasswordRevision == "" {
+		return legacyMailSecret(account.Address, "PASSWORD")
+	}
+	if !mailRevision.MatchString(account.PasswordRevision) {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(account.Address)))
+	return "MAIL_" + strings.ToUpper(hex.EncodeToString(sum[:12])) + "_" + account.PasswordRevision + "_PASSWORD"
+}
+
+func shareMailSecret(accounts []mailAccount, ignored string, secret func(mailAccount) string) bool {
+	account, ok := selectMail(accounts, ignored)
+	if !ok {
+		return false
+	}
+	name := secret(account)
+	for _, other := range accounts {
+		if other.ID != ignored && name == secret(other) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *connectorHub) mailPassword(account mailAccount, accounts []mailAccount) (string, bool) {
+	if account.Auth != "password" || !account.IMAP.Valid() || !account.SMTP.Valid() {
+		return "", false
+	}
+	name := mailSecret(account)
+	if name == "" {
+		return "", false
+	}
+	for _, other := range accounts {
+		if !strings.EqualFold(account.Address, other.Address) && mailSecret(other) == name {
+			return "", false
+		}
+	}
+	return h.r.secretValue(name)
+}
+
+func (h *connectorHub) mailAvailable(saved object) bool {
+	accounts := configuredMail(saved)
+	for _, account := range accounts {
+		if _, ok := h.mailPassword(account, accounts); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *connectorHub) mailView(saved object) object {
+	mail := obj(saved["mail"])
+	accounts := configuredMail(saved)
+	rows := make([]any, 0, len(accounts))
+	for _, account := range accounts {
+		row := object{"id": account.ID, "address": account.Address, "provider": account.Provider, "auth": account.Auth, "state": "off"}
+		if account.Error != "" {
+			row["state"], row["error"] = "error", account.Error
+		} else if _, ok := h.mailPassword(account, accounts); ok {
+			row["state"] = "ready"
+		}
+		rows = append(rows, row)
+	}
+	return object{"accounts": rows, "google": false, "offFor": anyList(strs(mail["offFor"])),
+		"rulesAvailable": false, "allowedRecipients": anyList(strs(mail["allowedRecipients"])), "noDraftFor": anyList(strs(mail["noDraftFor"]))}
+}
+
+func parseMailSetup(body object) (mailAccount, string, error) {
+	if yes(body["google"]) {
+		return mailAccount{}, "", refused("Google sign-in is not available on this standalone host.")
+	}
+	address := strings.ToLower(strings.TrimSpace(str(body["address"])))
+	parsed, err := mail.ParseAddress(address)
+	_, domain, _ := strings.Cut(address, "@")
+	if err != nil || parsed.Name != "" || parsed.Address != address || !strings.Contains(domain, ".") || len(address) > 254 {
+		return mailAccount{}, "", invalid("Enter an email address.")
+	}
+	password := strings.TrimSpace(str(body["password"]))
+	if password == "" || len(password) > 2048 || strings.ContainsAny(password, "\r\n\x00") {
+		return mailAccount{}, "", invalid("Enter the authorization code or app password.")
+	}
+	account := mailAccount{Address: address, Provider: "other", Auth: "password"}
+	provider := str(body["provider"])
+	for _, preset := range mailPresets {
+		if provider == preset.name || provider == "" && slices.Contains(preset.domains, domain) {
+			account.Provider, account.IMAP, account.SMTP = preset.name, preset.imap, preset.smtp
+			return account, password, nil
+		}
+	}
+	var ok bool
+	for _, server := range []struct {
+		key   string
+		value *mailbox.Server
+		port  int
+	}{{"imap", &account.IMAP, 993}, {"smtp", &account.SMTP, 465}} {
+		server.value.Host = strings.TrimSpace(str(body[server.key+"Host"]))
+		server.value.Port, ok = mailPort(body[server.key+"Port"], server.port)
+		server.value.Secure = body[server.key+"Tls"] != false
+		if !ok || !server.value.Valid() {
+			return mailAccount{}, "", invalid("Enter valid IMAP and SMTP hosts and ports.")
+		}
+	}
+	return account, password, nil
+}
+
+func mailPort(input any, defaultPort int) (int, bool) {
+	if input == nil || input == "" {
+		return defaultPort, true
+	}
+	if text, ok := input.(string); ok {
+		port, err := strconv.Atoi(text)
+		return port, err == nil
+	}
+	port, ok := integer(input)
+	return int(port), ok && port >= 1 && port <= 65535
+}
+
+func (h *connectorHub) mailEndpoint(ctx context.Context, endpoint string, body object) (object, error) {
+	switch endpoint {
+	case "mail-account-add":
+		return h.addMailAccount(ctx, body)
+	case "mail-account-remove":
+		return h.removeMailAccount(ctx, body)
+	default:
+		return nil, refused("This Godbot host does not support that mailbox operation.")
+	}
+}
+
+func (h *connectorHub) addMailAccount(ctx context.Context, body object) (object, error) {
+	account, password, err := parseMailSetup(body)
+	if err != nil {
+		return nil, err
+	}
+	if h.r.cfg.Vault == nil {
+		return nil, refused("This Godbot home has no secret vault.")
+	}
+	if err := mailbox.Verify(ctx, account.Address, password, account.IMAP, account.SMTP); err != nil {
+		return nil, refused(err.Error())
+	}
+	h.mailMu.Lock()
+	defer h.mailMu.Unlock()
+	saved := h.saved()
+	accounts := configuredMail(saved)
+	at := slices.IndexFunc(accounts, func(candidate mailAccount) bool {
+		return strings.EqualFold(candidate.Address, account.Address)
+	})
+	if at >= 0 {
+		account.ID, account.CreatedAt = accounts[at].ID, accounts[at].CreatedAt
+	} else {
+		account.ID = "m" + uuid.NewString()
+		account.CreatedAt = h.r.now()
+	}
+	account.PasswordRevision = strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])
+	name := mailSecret(account)
+	if err := h.r.setSecret(ctx, name, password, "Mailbox "+account.Address); err != nil {
+		return nil, err
+	}
+	rows := mailAccountRows(saved)
+	rows[account.ID] = account
+	if err := h.saveConnector(ctx, "mail", object{"accounts": rows}); err != nil {
+		h.discardMailSecret(name)
+		return nil, err
+	}
+	if at >= 0 {
+		h.discardMailAccountSecrets(accounts[at], accounts)
+	}
+	h.r.liveChanged()
+	return h.mailView(h.saved()), nil
+}
+
+func (h *connectorHub) removeMailAccount(ctx context.Context, body object) (object, error) {
+	h.mailMu.Lock()
+	defer h.mailMu.Unlock()
+	saved := h.saved()
+	accounts := configuredMail(saved)
+	account, ok := selectMail(accounts, firstString(body["id"], body["address"]))
+	if !ok {
+		return nil, refused("No such account.")
+	}
+	rows := mailAccountRows(saved)
+	delete(rows, account.ID)
+	if err := h.saveConnector(ctx, "mail", object{"accounts": rows}); err != nil {
+		return nil, err
+	}
+	h.discardMailAccountSecrets(account, accounts)
+	h.r.liveChanged()
+	return h.mailView(h.saved()), nil
+}
+
+func mailAccountRows(saved object) object {
+	if rows := obj(obj(saved["mail"])["accounts"]); rows != nil {
+		return rows
+	}
+	return object{}
+}
+
+func (h *connectorHub) discardMailAccountSecrets(account mailAccount, accounts []mailAccount) {
+	if !shareMailSecret(accounts, account.ID, mailSecret) {
+		h.discardMailSecret(mailSecret(account))
+	}
+	// The standalone host doesn't use these OAuth tokens. Removing a migrated
+	// account should release unshared legacy credentials as before.
+	for _, kind := range []string{"TOKEN", "REFRESH"} {
+		secret := func(a mailAccount) string { return legacyMailSecret(a.Address, kind) }
+		if !shareMailSecret(accounts, account.ID, secret) {
+			h.discardMailSecret(secret(account))
+		}
+	}
+}
+
+func (h *connectorHub) discardMailSecret(name string) {
+	if name != "" {
+		if err := h.r.deleteSecret(h.r.ctx, name); err != nil {
+			h.r.warn("godbot: could not remove an unused mailbox credential")
+		}
+	}
+}
+
+const mailSearchName = "mail_search"
+
+func (h *connectorHub) mailSearchTool() agent.Tool {
+	return agent.ToolFunc{Schema: llm.ToolSchema{
+		Name: mailSearchName, Description: "Search mail in a connected mailbox. Returns matching messages with uid, from, to, subject, and date.",
+		Parameters: json.RawMessage(`{"type":"object","properties":{"account":{"type":"string","description":"Address or ID of the connected mailbox"},"from":{"type":"string"},"to":{"type":"string"},"subject":{"type":"string"},"text":{"type":"string"},"since":{"type":"string","description":"ISO date"},"before":{"type":"string","description":"ISO date"},"unread":{"type":"boolean"},"folder":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}}`),
+	}, Run: h.mailSearch, Safe: true}
+}
+
+func (h *connectorHub) mailSearch(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+	bot := h.r.botOfSession(call.SessionID)
+	saved := h.saved()
+	if bot == "" || slices.Contains(offFor(saved, "mail"), bot) {
+		return agent.ToolResult{}, &agent.ToolError{Name: "PolicyError", Code: tools.CodePolicyDenied, Message: "The mailbox is turned off for this Bot."}
+	}
+	var args struct {
+		Account, Folder, From, To, Subject, Text, Since, Before string
+		Unread                                                  bool
+		Limit                                                   int
+	}
+	if err := json.Unmarshal(call.Arguments, &args); err != nil {
+		return agent.TextResult("Invalid mailbox search arguments."), nil
+	}
+	accounts := configuredMail(saved)
+	account, ok := selectMail(accounts, args.Account)
+	if !ok {
+		return agent.TextResult("Name a connected mailbox account."), nil
+	}
+	password, ok := h.mailPassword(account, accounts)
+	if !ok {
+		return agent.TextResult("Reconnect this mailbox in Settings before searching."), nil
+	}
+	since, sinceOK := mailSearchDate(args.Since)
+	before, beforeOK := mailSearchDate(args.Before)
+	if !sinceOK || !beforeOK || len(args.Folder) > 512 || len(args.From)+len(args.To)+len(args.Subject)+len(args.Text) > 4096 {
+		return agent.TextResult("Invalid mailbox search arguments."), nil
+	}
+	if args.Folder == "" {
+		args.Folder = "INBOX"
+	}
+	if args.Limit == 0 {
+		args.Limit = 20
+	}
+	messages, err := mailbox.Search(ctx, account.Address, password, account.IMAP, mailbox.Query{
+		Folder: args.Folder, From: args.From, To: args.To, Subject: args.Subject, Text: args.Text,
+		Since: since, Before: before, Unread: args.Unread, Limit: args.Limit,
+	})
+	if err != nil {
+		return agent.TextResult("Could not search the mailbox. Check the account settings and folder."), nil
+	}
+	if len(messages) == 0 {
+		return agent.TextResult("No matching mail."), nil
+	}
+	lines := make([]string, 0, len(messages))
+	for _, message := range messages {
+		label := fmt.Sprintf("- [%d] %s %s → %s — %s", message.UID, message.Date, message.From, message.To, message.Subject)
+		if !message.Seen {
+			label += " (unread)"
+		}
+		if message.Flagged {
+			label += " ★"
+		}
+		lines = append(lines, label)
+	}
+	return agent.TextResult(strings.Join(lines, "\n")), nil
+}
+
+func mailSearchDate(value string) (time.Time, bool) {
+	if value == "" {
+		return time.Time{}, true
+	}
+	if date, err := time.Parse(time.DateOnly, value); err == nil {
+		return date, true
+	}
+	date, err := time.Parse(time.RFC3339, value)
+	return date, err == nil
+}

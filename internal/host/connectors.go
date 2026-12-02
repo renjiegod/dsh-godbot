@@ -118,6 +118,7 @@ type connectorHub struct {
 	catalog func() []connectors.Entry
 
 	syncMu sync.Mutex // one reconcile at a time (the JS queue)
+	mailMu sync.Mutex // serializes account and vault changes
 
 	mu        sync.Mutex
 	mounts    map[string]*mount
@@ -681,6 +682,10 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 		return tools.Connector{}, err
 	}
 	saved := h.saved()
+	var out tools.Connector
+	if info.BotID != "" && !slices.Contains(offFor(saved, "mail"), info.BotID) && h.mailAvailable(saved) {
+		out.Tools = append(out.Tools, h.mailSearchTool())
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ids := make([]string, 0, len(h.mounts))
@@ -690,7 +695,6 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 		}
 	}
 	sort.Strings(ids)
-	var out tools.Connector
 	for _, id := range ids {
 		m := h.mounts[id]
 		if m.capability != nil {
@@ -717,6 +721,9 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 
 // isTool reports a name of a mounted connector's tool.
 func (h *connectorHub) isTool(name string) bool {
+	if name == mailSearchName {
+		return true
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, m := range h.mounts {
@@ -897,7 +904,7 @@ func (h *connectorHub) view() object {
 		rows = append(rows, h.rowLocked(saved, entry, connected[entry.ID]))
 	}
 	h.mu.Unlock()
-	return object{"connectors": rows, "mail": mailView(saved)}
+	return object{"connectors": rows, "mail": h.mailView(saved)}
 }
 
 func (h *connectorHub) rowLocked(saved object, entry connectorEntry, connected bool) object {
@@ -937,29 +944,4 @@ func (h *connectorHub) rowLocked(saved object, entry connectorEntry, connected b
 		row["pending"] = pending.row
 	}
 	return row
-}
-
-// mailView is the mailbox part of the view: the saved accounts, none running
-// (the mailbox connector is not on this host yet).
-func mailView(saved object) object {
-	mail := obj(saved["mail"])
-	accounts := []any{}
-	for _, account := range objects(mail["accounts"]) {
-		row := object{"state": "off"}
-		for _, key := range []string{"id", "address", "provider", "auth", "error"} {
-			if value, ok := account[key]; ok {
-				row[key] = value
-			}
-		}
-		accounts = append(accounts, row)
-	}
-	allowed := mail["allowedRecipients"]
-	if allowed == nil {
-		allowed = []any{}
-	}
-	noDraft := mail["noDraftFor"]
-	if noDraft == nil {
-		noDraft = []any{}
-	}
-	return object{"accounts": accounts, "google": false, "allowedRecipients": allowed, "noDraftFor": noDraft}
 }

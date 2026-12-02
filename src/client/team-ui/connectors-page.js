@@ -154,7 +154,7 @@ export function ConnectorsPage({ roster, actions }) {
         accounts.map(account => h(MailAccount, { key: account.id, account, actions, run })),
         (mail.pending ?? []).map(p => h(MailPending, { key: p.address ?? 'google', pending: p })),
         h(MailCatalogRow, { mail, actions }),
-        h(MailRules, { mail, bots: roster?.bots, actions, run })))
+        mail.rulesAvailable !== false ? h(MailRules, { mail, bots: roster?.bots, actions, run }) : null))
   }
   const shown = view?.app ? apps.find(app => app.id === view.app) : null
   if (shown) {
@@ -170,7 +170,7 @@ export function ConnectorsPage({ roster, actions }) {
         rows.map(app => h(ConnectorRow, { key: app.id, connector: app, actions })),
         accounts.map(account => h(MailAccount, { key: account.id, account, actions, run })),
         (mail.pending ?? []).map(p => h(MailPending, { key: p.address ?? 'google', pending: p })),
-        h(MailRules, { mail, bots: roster?.bots, actions, run })))
+        mail.rulesAvailable !== false ? h(MailRules, { mail, bots: roster?.bots, actions, run }) : null))
   }
   if (view === 'custom') {
     return h(Subview, { title: t('Other MCP server'), onBack: back }, banner,

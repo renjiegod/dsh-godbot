@@ -235,12 +235,13 @@ export function MailAccount({ account, actions, run }) {
     void Promise.resolve(run(actions.mailAccountRemove(account.id))).finally(() => setBusy(false))
   }
   const markId = `mail-${account.provider}`
-  return h('div', { className: 'bt-connector', 'data-state': account.error ? 'error' : 'ready' },
+  const state = account.error ? 'error' : account.state ?? 'ready'
+  return h('div', { className: 'bt-connector', 'data-state': state },
     h('div', { className: 'bt-connector-head' },
       h('span', { className: 'bt-connector-mark' }, h(ConnectorMark, { connector: { id: markId, name: account.address } })),
       h('span', { className: 'bt-connector-text' },
         h('span', { className: 'bt-connector-name' }, account.address),
-        h('span', { className: 'bt-connector-status' }, account.error ? hostText(account.error) : t('Connected'))),
+        h('span', { className: 'bt-connector-status' }, account.error ? hostText(account.error) : t(state === 'off' ? 'Not connected' : 'Connected'))),
       h('span', { className: 'bt-connector-actions' },
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: busy, onClick: remove }, t('Remove')))))
 }

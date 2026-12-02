@@ -89,11 +89,13 @@ func connectorView(v *readView, ws *workspace) object {
 	}
 	mail := obj(saved["mail"])
 	accounts := []object{}
-	for _, row := range objects(mail["accounts"]) {
-		item := selectKeys(row, "id", "address", "provider", "auth", "error")
+	mailAccounts := obj(mail["accounts"])
+	for _, id := range jsKeys(mailAccounts, nil) {
+		item := selectKeys(obj(mailAccounts[id]), "id", "address", "provider", "auth", "error")
 		item["state"] = "off"
 		accounts = append(accounts, item)
 	}
 	return object{"connectors": catalog, "mail": object{"accounts": accounts, "google": false,
+		"offFor": nonNull(mail["offFor"], []any{}), "rulesAvailable": false,
 		"allowedRecipients": nonNull(mail["allowedRecipients"], []any{}), "noDraftFor": nonNull(mail["noDraftFor"], []any{})}}
 }

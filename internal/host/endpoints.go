@@ -297,9 +297,18 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)
 		return reply(value, err), true
+	case "mail-account-add", "mail-account-remove":
+		if caller != team.BrowserOwner {
+			return team.Failure("bot/forbidden", "Mailbox settings require the profile browser."), true
+		}
+		value, err := r.connectors.mailEndpoint(ctx, endpoint, body)
+		return reply(value, err), true
 	case "connector-connect", "connector-disconnect", "connector-retry", "connector-sign-in-code", "connector-cancel",
 		"connector-client", "connector-set", "connector-add", "connector-remove", "connector-import-scan", "connector-import",
 		"connector-request-cancel":
+		if str(body["id"]) == "mail" && caller != team.BrowserOwner {
+			return team.Failure("bot/forbidden", "Mailbox settings require the profile browser."), true
+		}
 		value, err := r.connectors.endpoint(ctx, endpoint, body)
 		return reply(value, err), true
 	case "schedules", "schedule-create", "schedule-delete":

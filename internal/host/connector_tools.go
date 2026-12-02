@@ -227,7 +227,7 @@ func (h *connectorHub) listConnectors(call agent.ToolCall) (agent.ToolResult, er
 		return agent.TextResult("Only Bots on the team can use list_connectors."), nil
 	}
 	saved := h.saved()
-	mailAccounts := len(objects(obj(saved["mail"])["accounts"])) > 0
+	mailAccounts := h.mailAvailable(saved)
 	var lines []string
 	entries := h.entries(saved)
 	credentials := map[string]bool{}
@@ -293,13 +293,16 @@ func (h *connectorHub) requestConnector(ctx context.Context, call agent.ToolCall
 	}
 	connected := h.hasCredential(saved, entry)
 	if id == "mail" {
-		connected = len(objects(obj(saved["mail"])["accounts"])) > 0
+		connected = h.mailAvailable(saved)
 	}
 	h.mu.Lock()
 	signIn := h.statuses[id].state == "needs-sign-in"
 	h.mu.Unlock()
 	off := slices.Contains(offFor(saved, id), botID)
 	if connected && !signIn && !off {
+		if id == "mail" {
+			return agent.TextResult("The mailbox is already connected. Use mail_search."), nil
+		}
 		return agent.TextResult(entry.Name + " is already connected; use its tools (mcp__" + id + "__*)."), nil
 	}
 	if off {
