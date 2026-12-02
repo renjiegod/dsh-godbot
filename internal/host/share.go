@@ -120,6 +120,7 @@ type people struct {
 	cfg  shareConfig
 	oidc *sharedOIDC
 
+	grants  sync.Mutex
 	mu      sync.Mutex
 	streams map[*shareStream]bool
 }
@@ -157,14 +158,14 @@ func (p *people) origin() (string, error) {
 	if p.cfg.PublicURL == "" {
 		return p.apiURL(), nil
 	}
-	u, err := url.Parse(p.cfg.PublicURL)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "/" && u.Path != "") {
+	u := sharedPublicURL(p.cfg.PublicURL)
+	if u == nil {
 		return "", badShare(400, "共享公网地址须为 HTTPS 站点来源")
 	}
 	return u.Scheme + "://" + u.Host, nil
 }
 
-func (p *people) audit(t *btx, actor, action, resource, target string) {
+func (p *people) auditRecord(actor, action, resource, target string) object {
 	row := object{"id": p.r.cfg.NewID(), "createdAt": isoMillis(p.r.now()), "actor": actor, "teamId": botWorkspaceID, "action": action}
 	if resource != "" {
 		row["resource"] = resource
@@ -172,7 +173,11 @@ func (p *people) audit(t *btx, actor, action, resource, target string) {
 	if target != "" {
 		row["target"] = target
 	}
-	t.put("humanAudit", row)
+	return row
+}
+
+func (p *people) audit(t *btx, actor, action, resource, target string) {
+	t.put("humanAudit", p.auditRecord(actor, action, resource, target))
 }
 
 func isoMillis(ms int64) string { return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z") }
@@ -256,26 +261,56 @@ func (p *people) list(person object) []any {
 	out := []any{}
 	permissions := obj(person["permissions"])
 	for _, key := range permissionKeys(person) {
-		if res, ok := p.resource(key); ok {
-			out = append(out, res.view(str(permissions[key])))
+		granted := str(permissions[key])
+		if res, ok := p.resource(key); ok && slices.Contains(shareRoles, granted) {
+			out = append(out, res.view(granted))
 		}
 	}
 	return out
 }
 
+func activeSharePerson(person object, id string) bool {
+	return id != "" && str(person["id"]) == id && str(person["teamId"]) == botWorkspaceID && !yes(person["revoked"])
+}
+
+// The frozen JS invites and sessions did not store a teamId. Their caller
+// must resolve a valid person in this team before accepting the legacy record.
+func shareCredentialBelongs(record object, id string) bool {
+	return id != "" && str(record["id"]) == id && (record["teamId"] == nil || record["teamId"] == "" || record["teamId"] == botWorkspaceID)
+}
+
+func sharePermission(person object, key, role string) error {
+	granted := slices.Index(shareRoles, str(obj(person["permissions"])[key]))
+	minimum := slices.Index(shareRoles, role)
+	if granted == -1 || minimum == -1 {
+		return shareDenied()
+	}
+	if granted < minimum {
+		return badShare(403, "权限不足")
+	}
+	return nil
+}
+
+func requireSharePermission(t *btx, personID, key, role string) {
+	person := t.get("humanPeople", personID)
+	if !activeSharePerson(person, personID) {
+		throw(shareNoAuth())
+	}
+	must(sharePermission(person, key, role))
+}
+
 // rights checks a person's grant on a resource, at least role.
 func (p *people) rights(personID, key, role string) (object, shareResource, error) {
 	person := p.r.record("humanPeople", personID)
-	if person == nil || yes(person["revoked"]) {
+	if !activeSharePerson(person, personID) {
 		return nil, shareResource{}, shareNoAuth()
 	}
 	res, ok := p.resource(key)
-	granted := str(obj(person["permissions"])[key])
-	if !ok || !slices.Contains(shareRoles, granted) {
+	if !ok {
 		return nil, shareResource{}, shareDenied()
 	}
-	if slices.Index(shareRoles, granted) < slices.Index(shareRoles, role) {
-		return nil, shareResource{}, badShare(403, "权限不足")
+	if err := sharePermission(person, key, role); err != nil {
+		return nil, shareResource{}, err
 	}
 	return person, res, nil
 }
@@ -327,17 +362,17 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 		}
 		return object{"sso": p.oidc.enabled(), "resources": p.choices(), "people": peopleRows, "audit": auditRows}, nil
 	}
+	// A grant change and a shared mutation cannot pass one another after the
+	// actor's permission has been checked.
+	p.grants.Lock()
+	defer p.grants.Unlock()
 	id := str(req["id"])
-	var existing object
-	if id != "" {
-		existing = p.r.record("humanPeople", id)
-		if existing == nil || str(existing["teamId"]) != botWorkspaceID || yes(existing["revoked"]) {
-			return nil, shareDenied()
-		}
-	}
 	const actor = "owner"
 	switch action {
 	case "automation.people.invite":
+		if id != "" && !activeSharePerson(p.r.record("humanPeople", id), id) {
+			return nil, shareDenied()
+		}
 		if p.apiURL() == "" {
 			if _, err := p.r.sched.API.Start(ctx); err != nil {
 				return nil, err
@@ -350,8 +385,12 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 		key := opaqueToken()
 		var out object
 		err = p.r.transact(func(t *btx) {
-			person := existing
-			if person == nil {
+			person := t.get("humanPeople", id)
+			if id != "" {
+				if !activeSharePerson(person, id) {
+					throw(shareDenied())
+				}
+			} else {
 				name, err := cleanName(req["name"])
 				if err != nil {
 					throw(err)
@@ -371,7 +410,7 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 			}
 			expires := p.r.now() + inviteLifetime.Milliseconds()
 			invite := t.put("humanInvites", object{"id": p.r.cfg.NewID(), "createdAt": isoMillis(p.r.now()),
-				"personId": person["id"], "hash": digestHex([]byte(key)), "expires": expires})
+				"teamId": botWorkspaceID, "personId": person["id"], "hash": digestHex([]byte(key)), "expires": expires})
 			p.audit(t, actor, "invite", "", str(person["id"]))
 			out = object{"id": person["id"], "expires": expires, "url": origin + "/share/#invite=" + str(invite["id"]) + "." + key}
 		})
@@ -380,7 +419,7 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 		}
 		return out, nil
 	}
-	if existing == nil {
+	if id == "" {
 		return nil, shareDenied()
 	}
 	switch action {
@@ -397,7 +436,10 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 			permissions[key] = role
 		}
 		err := p.r.transact(func(t *btx) {
-			current := t.get("humanPeople", str(existing["id"]))
+			current := t.get("humanPeople", id)
+			if !activeSharePerson(current, id) {
+				throw(shareDenied())
+			}
 			revision, _ := integer(current["revision"])
 			if expected, ok := req["revision"]; ok && expected != nil {
 				if n, isNumber := integer(expected); !isNumber || n != revision {
@@ -420,8 +462,9 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 			t.update("humanPeople", str(current["id"]), patch)
 			if email != before {
 				for _, session := range t.all("humanSessions") {
-					if str(session["personId"]) == str(current["id"]) && str(session["method"]) == "oidc" {
-						t.remove("humanSessions", str(session["id"]))
+					sessionID := str(session["id"])
+					if shareCredentialBelongs(session, sessionID) && str(session["personId"]) == id && str(session["method"]) == "oidc" {
+						t.remove("humanSessions", sessionID)
 					}
 				}
 				p.audit(t, actor, "sso-mapping", "", str(current["id"]))
@@ -453,8 +496,11 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 		}
 	case "automation.people.revoke":
 		err := p.r.transact(func(t *btx) {
-			t.update("humanPeople", str(existing["id"]), object{"revoked": true, "permissions": object{}})
-			p.audit(t, actor, "revoke", "", str(existing["id"]))
+			if !activeSharePerson(t.get("humanPeople", id), id) {
+				throw(shareDenied())
+			}
+			t.update("humanPeople", id, object{"revoked": true, "permissions": object{}})
+			p.audit(t, actor, "revoke", "", id)
 		})
 		if err != nil {
 			return nil, err
@@ -667,7 +713,15 @@ func (p *people) handle(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		_ = p.r.transact(func(t *btx) { p.audit(t, personID, "export", key, "") })
+		if err := p.r.transact(func(t *btx) {
+			requireSharePermission(t, personID, key, "view")
+			p.audit(t, personID, "export", key, "")
+		}); err != nil {
+			return err
+		}
+		if _, _, err := p.rights(personID, key, "view"); err != nil {
+			return err
+		}
 		shareJSON(w, 200, view)
 		return nil
 	case r.Method == http.MethodGet && action == "files" && item != "":
@@ -685,7 +739,7 @@ func (p *people) handle(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		result, err := p.mutate(r.Context(), personID, key, action, input)
+		result, err := p.mutate(r, key, action, input)
 		if err != nil {
 			return err
 		}
@@ -735,11 +789,12 @@ func (p *people) user(r *http.Request) (object, error) {
 	}
 	session := p.r.record("humanSessions", id)
 	expires, _ := integer(session["expires"])
-	if session == nil || expires <= p.r.now() || !matchesHash(token, str(session["hash"])) {
+	if !shareCredentialBelongs(session, id) || expires <= p.r.now() || !matchesHash(token, str(session["hash"])) {
 		return nil, shareNoAuth()
 	}
-	person := p.r.record("humanPeople", str(session["personId"]))
-	if person == nil || yes(person["revoked"]) {
+	personID := str(session["personId"])
+	person := p.r.record("humanPeople", personID)
+	if !activeSharePerson(person, personID) {
 		return nil, shareNoAuth()
 	}
 	return person, nil
@@ -753,20 +808,23 @@ func (p *people) redeem(w http.ResponseWriter, input object) error {
 	}
 	key := opaqueToken()
 	var sessionID string
+	p.grants.Lock()
+	defer p.grants.Unlock()
 	err = p.r.transact(func(t *btx) {
 		invite := t.get("humanInvites", id)
 		expires, _ := integer(invite["expires"])
-		if invite == nil || yes(invite["used"]) || expires <= p.r.now() || !matchesHash(token, str(invite["hash"])) {
+		if !shareCredentialBelongs(invite, id) || yes(invite["used"]) || expires <= p.r.now() || !matchesHash(token, str(invite["hash"])) {
 			throw(shareNoAuth())
 		}
-		person := t.get("humanPeople", str(invite["personId"]))
-		if person == nil || yes(person["revoked"]) {
+		personID := str(invite["personId"])
+		person := t.get("humanPeople", personID)
+		if !activeSharePerson(person, personID) {
 			throw(shareNoAuth())
 		}
 		t.update("humanInvites", id, object{"hash": nil, "used": true})
 		p.audit(t, str(person["id"]), "redeem", "", str(person["id"]))
 		sessionID = p.r.cfg.NewID()
-		t.put("humanSessions", object{"id": sessionID, "createdAt": isoMillis(p.r.now()), "personId": person["id"],
+		t.put("humanSessions", object{"id": sessionID, "createdAt": isoMillis(p.r.now()), "teamId": botWorkspaceID, "personId": person["id"],
 			"hash": digestHex([]byte(key)), "expires": p.r.now() + sessionLifetime.Milliseconds()})
 	})
 	if err != nil {
@@ -786,10 +844,12 @@ func (p *people) signIn(w http.ResponseWriter, r *http.Request) error {
 	}
 	key := opaqueToken()
 	var sessionID string
+	p.grants.Lock()
+	defer p.grants.Unlock()
 	err = p.r.transact(func(t *btx) {
 		var matches []object
 		for _, person := range t.all("humanPeople") {
-			if str(person["teamId"]) == botWorkspaceID && !yes(person["revoked"]) && str(person["oidcEmail"]) == identity.email {
+			if activeSharePerson(person, str(person["id"])) && str(person["oidcEmail"]) == identity.email {
 				matches = append(matches, person)
 			}
 		}
@@ -805,7 +865,7 @@ func (p *people) signIn(w http.ResponseWriter, r *http.Request) error {
 		}
 		p.audit(t, str(person["id"]), "sso-sign-in", "", str(person["id"]))
 		sessionID = p.r.cfg.NewID()
-		t.put("humanSessions", object{"id": sessionID, "createdAt": isoMillis(p.r.now()), "personId": person["id"],
+		t.put("humanSessions", object{"id": sessionID, "createdAt": isoMillis(p.r.now()), "teamId": botWorkspaceID, "personId": person["id"],
 			"hash": digestHex([]byte(key)), "method": "oidc", "expires": p.r.now() + sessionLifetime.Milliseconds()})
 	})
 	if err != nil {
@@ -823,6 +883,10 @@ func (p *people) signIn(w http.ResponseWriter, r *http.Request) error {
 
 type shareRows struct {
 	messages, tasks, approvals, offered []any
+}
+
+func sharedTaskBelongs(task object, res shareResource) bool {
+	return res.Kind == "bot" && str(task["teamId"]) == botWorkspaceID && str(task["ownerId"]) == res.Subject
 }
 
 // sessionOf is the session a resource's conversation goes on in.
@@ -919,7 +983,7 @@ func (p *people) botRows(ctx context.Context, res shareResource, full bool) (sha
 	}
 	if res.Kind != "room" {
 		for _, task := range p.r.records("tasks") {
-			if str(task["ownerId"]) == res.Subject {
+			if sharedTaskBelongs(task, res) {
 				out.tasks = append(out.tasks, pickFields(task, "id", "title", "status", "criteria", "evidence", "evidenceRevision", "revision"))
 			}
 		}
@@ -980,7 +1044,8 @@ func (p *people) shareablePath(ctx context.Context, res shareResource, sessionID
 	}
 	owner := teamView{p.r}.Owner(sessionID)
 	switch {
-	case res.Kind == "bot" && owner.BotID != res.Subject:
+	case res.Kind == "bot" && (owner.BotID != res.Subject || owner.RoomID != "" ||
+		(owner.Kind != turns.PrivateChat && owner.Kind != turns.PastPart)):
 		return "", shareDenied()
 	case res.Kind == "room" && owner.RoomID != res.Subject:
 		return "", shareDenied()
@@ -1145,7 +1210,16 @@ func encodeURIComponent(value string) string {
 
 // mutate is what a person does in a resource: chat and upload (chat), answer
 // approvals and review tasks (manage).
-func (p *people) mutate(ctx context.Context, personID, key, action string, input object) (any, error) {
+func (p *people) mutate(r *http.Request, key, action string, input object) (any, error) {
+	p.grants.Lock()
+	defer p.grants.Unlock()
+	// Recheck the credential inside the grant lock so an owner can invalidate
+	// a pending request's session as part of a permission change.
+	person, err := p.user(r)
+	if err != nil {
+		return nil, err
+	}
+	personID, ctx := str(person["id"]), r.Context()
 	role := "chat"
 	if action == "approve" || action == "review" {
 		role = "manage"
@@ -1171,6 +1245,7 @@ func (p *people) mutate(ctx context.Context, personID, key, action string, input
 		meta := object{"id": p.r.cfg.NewID(), "createdAt": isoMillis(p.r.now()), "resource": key, "teamId": botWorkspaceID,
 			"name": name, "bytes": float64(len(data)), "sha256": digestHex(data)}
 		err = p.r.transact(func(t *btx) {
+			requireSharePermission(t, personID, key, role)
 			t.put("humanFileMeta", meta)
 			t.put("humanFileBytes", object{"id": meta["id"], "data": encoded})
 			p.audit(t, personID, "file", key, str(meta["id"]))
@@ -1181,7 +1256,7 @@ func (p *people) mutate(ctx context.Context, personID, key, action string, input
 		return pickFields(meta, "id", "name", "bytes", "sha256"), nil
 	case "review":
 		task := p.r.record("tasks", str(input["id"]))
-		if res.Kind != "bot" || task == nil || str(task["ownerId"]) != res.Subject || str(task["teamId"]) != botWorkspaceID {
+		if !sharedTaskBelongs(task, res) {
 			return nil, shareDenied()
 		}
 		approve, isBool := input["approve"].(bool)
@@ -1201,16 +1276,24 @@ func (p *people) mutate(ctx context.Context, personID, key, action string, input
 			}
 			req["evidence"] = reason
 		}
-		value, err := p.r.board.tasks.mutate(ctx, req)
-		if err != nil {
-			return nil, err
-		}
-		result := obj(value)
 		decision := "review.reject"
 		if approve {
 			decision = "review.accept"
 		}
-		_ = p.r.transact(func(t *btx) { p.audit(t, personID, decision, key, str(result["reviewMessageId"])) })
+		tasks := p.r.board.tasks
+		value, err := tasks.mutateWith(ctx, req, func(t *btx, env *boardEnv, req object) object {
+			requireSharePermission(t, personID, key, role)
+			if !sharedTaskBelongs(t.get("tasks", str(task["id"])), res) {
+				throw(shareDenied())
+			}
+			result := tasks.apply(t, env, req)
+			p.audit(t, personID, decision, key, str(result["reviewMessageId"]))
+			return result
+		})
+		if err != nil {
+			return nil, err
+		}
+		result := obj(value)
 		return object{"id": task["id"], "status": result["status"]}, nil
 	case "approve":
 		choice := str(input["choice"])
@@ -1231,10 +1314,29 @@ func (p *people) mutate(ctx context.Context, personID, key, action string, input
 		if request == nil {
 			return nil, shareDenied()
 		}
-		if answer := p.r.answerApproval(str(request["id"]), choice); !answer.OK {
+		// The in-memory approval consumes the card outside SQLite. Persist the
+		// intent first so a failed receipt cannot erase the attempted decision.
+		audit := p.auditRecord(personID, "approval."+choice, key, str(request["id"]))
+		audit["status"] = "pending"
+		if err := p.r.transact(func(t *btx) {
+			requireSharePermission(t, personID, key, role)
+			t.put("humanAudit", audit)
+		}); err != nil {
+			return nil, err
+		}
+		answer := p.r.answerApproval(str(request["id"]), choice)
+		status := "applied"
+		if !answer.OK {
+			status = "stale"
+		}
+		if err := p.r.transact(func(t *btx) {
+			t.update("humanAudit", str(audit["id"]), object{"status": status})
+		}); err != nil {
+			return nil, err
+		}
+		if !answer.OK {
 			return nil, shareDenied()
 		}
-		_ = p.r.transact(func(t *btx) { p.audit(t, personID, "approval."+choice, key, str(input["id"])) })
 		return object{"ok": true}, nil
 	case "chat":
 		text, ok := input["text"].(string)
@@ -1251,9 +1353,11 @@ func (p *people) mutate(ctx context.Context, personID, key, action string, input
 		fingerprint := digestHex(jsonText([]any{key, text}))
 		var sent bool
 		err := p.r.transact(func(t *btx) {
+			requireSharePermission(t, personID, key, role)
 			previous := t.get("humanAudit", id)
 			switch {
-			case previous != nil && str(previous["fingerprint"]) != fingerprint:
+			case previous != nil && (str(previous["teamId"]) != botWorkspaceID || str(previous["actor"]) != personID ||
+				str(previous["resource"]) != key || str(previous["fingerprint"]) != fingerprint):
 				throw(badShare(409, "请求编号已被使用"))
 			case previous != nil && str(previous["status"]) == "sent":
 				sent = true
@@ -1276,7 +1380,9 @@ func (p *people) mutate(ctx context.Context, personID, key, action string, input
 			Content: []llm.Block{llm.Text(labeled)}}); err != nil {
 			return nil, err
 		}
-		_ = p.r.transact(func(t *btx) { t.update("humanAudit", id, object{"status": "sent"}) })
+		if err := p.r.transact(func(t *btx) { t.update("humanAudit", id, object{"status": "sent"}) }); err != nil {
+			return nil, err
+		}
 		return object{"ok": true}, nil
 	}
 	return nil, shareDenied()

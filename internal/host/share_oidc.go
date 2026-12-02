@@ -51,12 +51,8 @@ type sharedIdentity struct {
 }
 
 func newSharedOIDC(settings shareConfig, lookup func(string) (string, bool), now func() time.Time) *sharedOIDC {
-	public := shareHTTPS(settings.PublicURL)
-	if public != nil && public.Path != "" && public.Path != "/" {
-		public = nil
-	}
 	return &sharedOIDC{
-		settings: settings, issuer: shareHTTPS(settings.OIDC.Issuer), publicURL: public, now: now, lookup: lookup,
+		settings: settings, issuer: shareHTTPS(settings.OIDC.Issuer), publicURL: sharedPublicURL(settings.PublicURL), now: now, lookup: lookup,
 		http: &http.Client{
 			Timeout: 10 * time.Second,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
@@ -71,6 +67,14 @@ func shareHTTPS(raw string) *url.URL {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Opaque != "" || u.User != nil ||
 		u.Fragment != "" || u.ForceQuery || u.RawQuery != "" {
+		return nil
+	}
+	return u
+}
+
+func sharedPublicURL(raw string) *url.URL {
+	u := shareHTTPS(raw)
+	if u == nil || (u.Path != "" && u.Path != "/") {
 		return nil
 	}
 	return u

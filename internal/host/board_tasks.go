@@ -547,6 +547,12 @@ func (w *botTasks) apply(t *btx, env *boardEnv, req object) object {
 
 // mutate is BotTaskWorkspace.mutate: apply with the request receipt.
 func (w *botTasks) mutate(ctx context.Context, request object) (any, error) {
+	return w.mutateWith(ctx, request, w.apply)
+}
+
+// mutateWith lets shared reviews check their grant and write their audit in
+// the same transaction as the task decision.
+func (w *botTasks) mutateWith(ctx context.Context, request object, apply func(*btx, *boardEnv, object) object) (any, error) {
 	if team := str(request["teamId"]); request["teamId"] != nil && team != botWorkspaceID {
 		return nil, refused("请选择当前 Bot 团队。")
 	}
@@ -578,7 +584,7 @@ func (w *botTasks) mutate(ctx context.Context, request object) (any, error) {
 				return
 			}
 		}
-		value := w.apply(t, env, req)
+		value := apply(t, env, req)
 		result = value
 		if operation != "" {
 			t.put("receipts", object{"id": operation, "fingerprint": digest, "result": value})
