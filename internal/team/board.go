@@ -423,7 +423,7 @@ func (b boardRead) view(body object) Reply {
 		columns = append(columns, object{"phase": phase, "items": items, "total": total, "next": next})
 	}
 	revision := first(b.rowMap(b.db, "SELECT revision FROM board_version WHERE id = 1"))
-	return Success(object{"columns": columns, "counts": counts, "readOnly": true, "revision": number(revision["revision"]),
+	return Success(object{"columns": columns, "counts": counts, "readOnly": b.boardLive == nil, "revision": number(revision["revision"]),
 		"bots": boardPeople(b.access.bots), "rooms": boardPeople(b.access.rooms), "catalog": b.catalog()})
 }
 
@@ -590,6 +590,9 @@ func (b boardRead) detail(row boardRow, body object) object {
 		item["children"] = children
 	}
 	item["conversations"] = b.conversations(row, execution)
+	if b.boardLive != nil {
+		return b.boardLive.BoardDetail(item)
+	}
 	return item
 }
 

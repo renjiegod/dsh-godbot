@@ -36,7 +36,20 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 	if x.r.roomOf(step.SessionID) != "" {
 		return turns.PreStepDecision{}, nil
 	}
-	return x.r.loop.PreStep(ctx, step)
+	decision, err := x.r.loop.PreStep(ctx, step)
+	if err != nil || decision.Reject {
+		return decision, err
+	}
+	// The work board binds the step's input to its cards (agent/pre-step, after
+	// the custodian's decision).
+	messages := step.Messages
+	if decision.Messages != nil {
+		messages = decision.Messages
+	}
+	if bound, changed := x.r.board.prepareStep(step.SessionID, step.Turn, step.Number, messages); changed {
+		decision.Messages = bound
+	}
+	return decision, nil
 }
 
 // localModels is turns.Models with the local agent routes: a model turn failing

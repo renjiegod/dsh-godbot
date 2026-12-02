@@ -168,6 +168,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.memory.forget(ctx, call)
 	case "recall":
 		return t.r.memory.recall(ctx, call)
+	case "work_context", "work_open", "work_link", "work_progress", "work_submit":
+		return t.r.workTool(ctx, call, call.Name[len("work_"):])
 	}
 	return agent.ToolResult{}, &agent.ToolError{Name: "ToolContextUnavailableError", Code: tools.CodeUnavailable,
 		Message: call.Name + " runs on a later Godbot host; this one runs a Bot's own chat."}

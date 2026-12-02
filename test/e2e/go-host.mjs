@@ -153,6 +153,10 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
     '-c', 'commit.gpgSign=false', 'commit', '-q', '--allow-empty', '-m', 'fixture workspace'])
   const journalFile = join(godbotHome, 'inflight.json')
   const mainDb = join(godbotHome, 'godbot.db')
+  // The JS host kept its records and board in <home>/godbot/web/godbot.sqlite3; a
+  // case that seeds them while the host is stopped (WORK-BOARD-SCALE seedHistory)
+  // writes the Go host's godbot.db through this link, the same tables.
+  await symlink(mainDb, join(home, 'godbot', 'web', 'godbot.sqlite3'))
   const port = await freePort()
   const model = await startModel(trace?.model)
   const url = 'http://127.0.0.1:' + port

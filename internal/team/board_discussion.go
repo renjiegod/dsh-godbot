@@ -94,8 +94,12 @@ func (b boardRead) discussion(row boardRow, body object) Reply {
 			bots = append(bots, selectKeys(bot, "id", "name"))
 		}
 	}
-	return Success(object{"entries": found, "next": next, "root": projectedRoot, "focusThread": focusThread, "focusFound": focus != nil,
-		"bots": bots, "assignee": assignee, "readOnly": true})
+	answer := object{"entries": found, "next": next, "root": projectedRoot, "focusThread": focusThread, "focusFound": focus != nil,
+		"bots": bots, "assignee": assignee, "readOnly": b.boardLive == nil}
+	if b.boardLive != nil {
+		answer["activeRuns"] = b.boardLive.ActiveRuns(row.id)
+	}
+	return Success(answer)
 }
 
 func sampleCommentAllowed(row object, allowed map[string]object, field string) []object {
@@ -291,6 +295,13 @@ func (b boardRead) boardRuns(row boardRow) []object {
 		}
 		return iTime > jTime
 	})
+	if b.boardLive != nil {
+		runs := make([]map[string]any, len(result))
+		for i, run := range result {
+			runs[i] = run
+		}
+		b.boardLive.Runs(row.id, runs)
+	}
 	return result
 }
 

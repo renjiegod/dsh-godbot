@@ -127,6 +127,9 @@ func eventTurn(e session.Event) int64 {
 // a session's running tool is, and the chat timeline the feed announces. It runs
 // under the engine's lock and must not call the engine.
 func (r *Runtime) onEvent(sessionID string, e session.Event) {
+	if r.board != nil {
+		r.board.observe(sessionID, e)
+	}
 	if r.set != nil {
 		// A user steer wakes the session's foreground shell (core/steer.js).
 		r.set.Observe(sessionID, e)

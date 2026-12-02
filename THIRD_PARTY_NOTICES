@@ -40,6 +40,10 @@ The following parts of Godbot incorporate and adapt that work:
   src/host/team-runtime/core/{memory,memory-entries,memory-copy}.js;
   internal/host/roster.go ports the first Main Bot and Bot creation of
   src/host/team-runtime/roster.js.
+- internal/host/board_discussion.go reads the "@Name" calls in work item
+  comments with the rule of src/team/mentions.js (from
+  ds-bot/src/shared/mentions.js), and internal/host/board_lifecycle.go uses the
+  message source kinds of src/host/team-runtime/core/constants.js.
 - internal/cli/ (the standalone Go host's local agent drivers) ports that
   protocol handling, the Claude Code turn attribution and task book, the
   agent definitions and the local agent adapter's replay, so it remains an

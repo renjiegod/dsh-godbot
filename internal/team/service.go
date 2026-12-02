@@ -69,6 +69,20 @@ type NativeTurn struct {
 	Events    []map[string]any
 }
 
+// BoardLive is optional on a Writer: what a work item's detail holds only on a
+// host that runs the team (work-board.js detailFor with readOnly false): its
+// actions, the questions and approvals its execution waits on, whether review is
+// blocked. The read path draws the rest from the stored board.
+type BoardLive interface {
+	BoardDetail(item map[string]any) map[string]any
+	// Runs completes a card's runs (board-runs) with their live state: the turn
+	// running now, whether a run can be stopped or retried.
+	Runs(id string, runs []map[string]any) []map[string]any
+	// ActiveRuns is board-discussion's activeRuns: per Bot, the run a comment can
+	// join or restart.
+	ActiveRuns(id string) map[string]any
+}
+
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
@@ -200,6 +214,9 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		v.keyPresent = s.keyPresent
 		if native, ok := s.config.Writer.(NativeHistory); ok {
 			v.nativeTurns = func(sessionID string) []NativeTurn { return native.NativeTurns(ctx, sessionID) }
+		}
+		if live, ok := s.config.Writer.(BoardLive); ok {
+			v.boardLive = live
 		}
 		return s.endpoint(v, caller, request.Endpoint, body)
 	})

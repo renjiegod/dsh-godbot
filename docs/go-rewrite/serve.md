@@ -63,7 +63,9 @@ Write endpoints (frozen shapes, `contracts/team-channel.json`): `send`,
 `provider-key`, `provider-add`, `provider-models-save`, `provider-remove`;
 `models`, `efforts`, `thinking`, `providers` and `provider-models` answer from
 the live configuration. Other write endpoints answer `bot/unavailable` until the
-step that owns them lands. Group chats (`send` to a group) are P4.
+step that owns them lands. Group chats (`send` to a group) are P4. The work board
+(`board-action`, `board-comment`, the live parts of the `board-*` reads) and the
+workflow and task actions of `godbot/dispatch` are P4.3 ([board.md](board.md)).
 
 Bots on local agent CLIs (G3, [g3-e2e-map.md](g3-e2e-map.md)): the host finds the
 CLIs on its PATH and runs a Bot whose model is `local-…/…` through `internal/cli`.

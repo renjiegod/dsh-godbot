@@ -157,6 +157,13 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 runs the G2 parts; --suite g3 and --suite p4-1, or a single --case, run the frozen files that G3 or P4.1 lists (G3's entry wins for a case both list).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: P4.1 group chats and the Bot inbox merged onto the G3 host (go-p4-integration)."
+    },
+    {
+      "delta": "f4662581cfa24a92fb35bd594cdc6381b3bb41afe1c602658f485c929c4e90f0",
+      "contract": "No frozen case, endpoint, golden or JS host change. The e2e runner gains the p4-3 suite on --host go (test/e2e/go-p43.mjs); the Go host driver links <home>/godbot/web/godbot.sqlite3 to the Go home's godbot.db so a case that seeds the JS tables while the host is stopped (WORK-BOARD-SCALE) writes the same tables.",
+      "behavior": "JS runs are unchanged. On --host go, --suite p4-3 or a single board or workflow --case runs the frozen files on the writable Go host.",
+      "dataFormat": "None; the Go host writes records and board_* rows in the JS formats and no fixtures or golden traces change.",
+      "goTask": "P4.3 work board and workflows (go-p4-3-board)."
     }
   ]
 }

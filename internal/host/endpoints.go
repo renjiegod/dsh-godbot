@@ -48,6 +48,8 @@ func reply(value any, err error) team.Reply {
 // reports false for an endpoint the read path answers.
 func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
 	switch endpoint {
+	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":
+		return r.board.endpoint(ctx, endpoint, body)
 	case "send":
 		return reply(true, r.send(ctx, body)), true
 	case "stage-image":
