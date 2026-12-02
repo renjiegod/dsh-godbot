@@ -832,7 +832,7 @@ func (e *Engine) finishFailoverTurn(id string, in finishInput) bool {
 		return false
 	}
 	input := turn.inputs[0]
-	original := e.origin.messageSource(input.source)
+	original := e.origin.messageSource(input.source, nil)
 	if root := original.root(); root != "person" && root != "schedule" {
 		return false
 	}

@@ -289,6 +289,9 @@ type Config struct {
 	// ResultsDir keeps long work results whole (handoff-results); empty keeps only
 	// their start.
 	ResultsDir string
+	// CheckOnly reports a schedule the team marked check-only
+	// (state.scheduleCheckIns), for the origin of its reminders; nil marks none.
+	CheckOnly func(scheduleID string) bool
 }
 
 // Timer is a scheduled callback.
@@ -375,6 +378,7 @@ func New(cfg Config) *Engine {
 	}
 	e.changed = sync.NewCond(&e.mu)
 	e.origin.init()
+	e.origin.checkOnly = cfg.CheckOnly
 	e.resume.init()
 	e.failover.init()
 	e.subs.init()
@@ -461,6 +465,14 @@ func (e *Engine) WaitIdle(ctx context.Context, sessionID string) error {
 		}
 		e.changed.Wait()
 	}
+}
+
+// Loaded reports whether a session's Agent is attached (dsh ctx.agents.get): a
+// schedule change notice reaches only those.
+func (e *Engine) Loaded(sessionID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.agents[sessionID] != nil
 }
 
 // Running reports whether a session's Agent is running a turn.

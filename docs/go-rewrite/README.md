@@ -22,6 +22,8 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
 
 ## P4：团队协作与业务功能
 
+- [p4-4-schedule.md](p4-4-schedule.md)：调度与自动化（P4.4）——一个调度器驱动会话定时任务、例程和 GitHub 事件轮询，宕机后只补一次；
+  Webhook、自动化 API 与令牌、Bot 的 automation 工具，以及冻结用例在 Go 上停在哪里。
 - [commands.md](commands.md)：命令行与工作区备份（P4.5）——`run`、`wait`、`inspect`、`export`、`mcp` 对照 `bin/godbot.mjs` 的输出与退出码，ACP 的 stdio MCP 桥 `godbot mcp --bridge`，读写 `dsh-godbot-workspace/v2` 备份包
 
 ## P6：连接器

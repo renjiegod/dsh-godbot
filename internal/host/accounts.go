@@ -46,8 +46,6 @@ func (l *localAgents) dispatch(ctx context.Context, request map[string]any) (any
 	case "provider-usage":
 		return object{"accountId": nil, "checkedAt": nil, "credits": nil, "kind": request["kind"], "plan": nil, "reason": nil,
 			"source": str(request["kind"]) + "-usage", "status": "unchecked", "updatedAt": nil, "windows": []any{}}, true, nil
-	case "automation.setup.view":
-		return object{"available": true, "items": []any{}, "version": 1, "workflows": []any{}}, true, nil
 	}
 	return nil, false, nil
 }

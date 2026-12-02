@@ -104,6 +104,8 @@ type g2Host struct {
 	model *fakemessages.Model
 	// tools builds the toolset the host offers (nil: the built-in one).
 	tools func(r *host.Runtime) agent.Toolset
+	// now is the in-process host's clock (nil: the wall clock).
+	now func() time.Time
 
 	keyring *secrets.MemoryKeyring
 	// bin goes first on a child host's PATH and env joins its environment: the
@@ -139,6 +141,9 @@ func (h *g2Host) configure(c *host.Config) {
 	c.ResumeDelay = 200 * time.Millisecond
 	c.HeldBackDelay = 200 * time.Millisecond
 	c.Tools = h.tools
+	if h.now != nil {
+		c.Now = h.now
+	}
 }
 
 type testLog struct{ t *testing.T }

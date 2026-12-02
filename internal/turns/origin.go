@@ -1,8 +1,12 @@
 package turns
 
 import (
+	"encoding/json"
+	"regexp"
 	"slices"
+	"strings"
 
+	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 )
 
@@ -73,21 +77,89 @@ func (o *Origin) root() string {
 // governance is stage 1 of the pipeline (core/governance.js): the origin of each
 // turn, for execution policies, approvals, failover and recovery.
 type governance struct {
-	active  map[string]*Origin
-	pending map[string]*Origin
-	last    map[string]*Origin
-	prompts map[string]*Origin // requestId → origin a prompt registered
+	// checkOnly reports a schedule the team marked check-only (state.scheduleCheckIns).
+	checkOnly func(scheduleID string) bool
+	active    map[string]*Origin
+	pending   map[string]*Origin
+	last      map[string]*Origin
+	prompts   map[string]*Origin // requestId → origin a prompt registered
 }
 
 func (g *governance) init() {
 	g.active, g.pending, g.last, g.prompts = map[string]*Origin{}, map[string]*Origin{}, map[string]*Origin{}, map[string]*Origin{}
 }
 
+// CheckOnlyMarker opens the prompt of a schedule that only checks and reports
+// (run-origin.js checkOnlyScheduleMarker).
+const CheckOnlyMarker = "[GODBOT CHECK-ONLY]\n"
+
+var (
+	reminderHead   = regexp.MustCompile(`^\[SCHEDULE REMINDER(?: BATCH)?\]`)
+	directSchedule = regexp.MustCompile(`(?m)^schedule_id_json: ("schedule-[0-9a-f-]{36}")$`)
+	scheduleID     = regexp.MustCompile(`^schedule-[0-9a-f-]{36}$`)
+)
+
+// scheduleOrigin is the origin of a scheduled reminder (governance.js
+// scheduleOrigin): the task that sent it, read-only when that task only checks
+// and reports.
+func scheduleOrigin(content []llm.Block, checkOnly func(string) bool) *Origin {
+	text := textOf(content)
+	if !reminderHead.MatchString(text) {
+		return runOrigin("schedule", "", "")
+	}
+	field := func(name string, into any) bool {
+		for _, line := range strings.Split(text, "\n") {
+			if rest, ok := strings.CutPrefix(line, name); ok {
+				return json.Unmarshal([]byte(rest), into) == nil
+			}
+		}
+		return false
+	}
+	type reminder struct {
+		ID     string `json:"schedule_id"`
+		Prompt any    `json:"reminder_prompt"`
+	}
+	var reminders []reminder
+	if m := directSchedule.FindStringSubmatch(text); m != nil {
+		var id string
+		_ = json.Unmarshal([]byte(m[1]), &id)
+		var prompt any
+		field("reminder_prompt_json: ", &prompt)
+		reminders = []reminder{{ID: id, Prompt: prompt}}
+	} else {
+		var batch []reminder
+		if field("reminders_json: ", &batch) {
+			for _, row := range batch {
+				if scheduleID.MatchString(row.ID) {
+					reminders = append(reminders, row)
+				}
+			}
+		}
+	}
+	var restricted *reminder
+	for i, row := range reminders {
+		prompt, _ := row.Prompt.(string)
+		if (checkOnly != nil && checkOnly(row.ID)) || strings.HasPrefix(prompt, CheckOnlyMarker) {
+			restricted = &reminders[i]
+			break
+		}
+	}
+	trigger := ""
+	if restricted != nil {
+		trigger = restricted.ID
+	} else if len(reminders) > 0 {
+		trigger = reminders[0].ID
+	}
+	origin := runOrigin("schedule", trigger, "")
+	origin.ReadOnly = restricted != nil
+	return origin
+}
+
 // messageSource is the origin a message brings (governance.js messageSource).
-func (g *governance) messageSource(source Source) *Origin {
+func (g *governance) messageSource(source Source, content []llm.Block) *Origin {
 	switch source.Kind {
 	case KindSchedule:
-		return runOrigin("schedule", "", "")
+		return scheduleOrigin(content, g.checkOnly)
 	case KindUser:
 		if origin := g.prompts[source.RPCID]; source.RPCID != "" && origin != nil {
 			return origin
@@ -152,7 +224,8 @@ func (e *Engine) governanceStage(id string, owner Owner, event session.Event, ru
 		g.keep(id, g.pending[id])
 		delete(g.pending, id)
 	case session.TypeUserMessage:
-		origin := g.messageSource(decodeSource(userMessageOf(event).Source))
+		message := userMessageOf(event)
+		origin := g.messageSource(decodeSource(message.Source), message.Content)
 		if origin == nil {
 			return
 		}

@@ -11,13 +11,14 @@ import { buildGoHost, goHostDriver } from '../test/e2e/go-host.mjs'
 import { goCases as g2Cases, goSuite, goP41Cases } from '../test/e2e/go-g2.mjs'
 import { g3Cases, g3Suite } from '../test/e2e/go-g3.mjs'
 import { p45Cases } from '../test/e2e/go-p45.mjs'
+import { p44Cases, p44Suite } from '../test/e2e/go-p4-4.mjs'
 
 import { compareGolden, compareModelRequests } from '../test/e2e/compare-golden.mjs'
 import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
 import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
-const goSuites = { g2: goSuite, g3: g3Suite, 'p4-1': Object.keys(goP41Cases), 'p4-5': Object.keys(p45Cases) }
-const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|g3|p4-1|p4-5] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
+const goSuites = { g2: goSuite, g3: g3Suite, 'p4-1': Object.keys(goP41Cases), 'p4-4': p44Suite, 'p4-5': Object.keys(p45Cases) }
+const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|g3|p4-1|p4-4|p4-5] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
   '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir>]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
@@ -28,7 +29,8 @@ const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|al
   '--host go     run the cases on the Go host (godbot serve --writable, test/e2e/go-host.mjs) built from this\n' +
   '              checkout: the G2 suite (test/e2e/go-g2.mjs) runs each frozen case whole or its G2 part, and\n' +
   '              --replay-golden compares the model requests against the JS traces; --suite g3 runs the G3\n' +
-  '              cases (test/e2e/go-g3.mjs), Bots on the fake local agent CLIs, from their frozen files\n' +
+  '              cases (test/e2e/go-g3.mjs), Bots on the fake local agent CLIs, from their frozen files; --suite\n' +
+  '              p4-4 runs the scheduling and automation cases (test/e2e/go-p4-4.mjs) from their frozen files\n' +
   '--go-frozen   with --host go, run the unchanged frozen files of the G2 parts, to show where each stops'
 
 const { values } = parseArgs({ options: {
@@ -38,9 +40,9 @@ const { values } = parseArgs({ options: {
   jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
 } })
 // The G2 suite runs its cases' G2 parts; any other run, or a single case, runs a
-// case's frozen file where G3, P4.1 or P4.5 lists it (test/e2e/go-g3.mjs,
-// go-g2.mjs goP41Cases, go-p45.mjs).
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...g3Cases, ...p45Cases }
+// case's frozen file where G3, P4.1, P4.4 or P4.5 lists it (test/e2e/go-g3.mjs,
+// go-g2.mjs goP41Cases, go-p4-4.mjs, go-p45.mjs).
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...g3Cases, ...p45Cases, ...p44Cases }
 if (values.help) {
   console.log(usage)
 } else {

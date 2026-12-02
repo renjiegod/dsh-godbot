@@ -24,11 +24,13 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/schedule"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
@@ -79,6 +81,18 @@ type Config struct {
 	ResumeDelay time.Duration
 	// HeldBackDelay is the custodian's delay for kept input (3 s).
 	HeldBackDelay time.Duration
+
+	// Runs starts the Bot task and workflow runs routines, webhooks, GitHub events
+	// and the automation API ask for; nil answers that they are not available yet.
+	Runs schedule.Runs
+	// GitHubAPI is the GitHub REST root GitHub event sources poll (tests point it
+	// at a loopback fake); empty uses https://api.github.com.
+	GitHubAPI string
+	// AutomationListen is a fixed loopback address for the automation API;
+	// empty starts it on first use, on the port it used before.
+	AutomationListen string
+	// CommitGate is the e2e crash probe's gate file (schedule.Config.CommitGate).
+	CommitGate string
 }
 
 // Runtime is a writable team host.
@@ -103,6 +117,10 @@ type Runtime struct {
 	// connectors mounts the MCP connectors (P6).
 	connectors  *connectorHub
 	secretStore secretCache
+	// sched is the one scheduler: conversation schedules, routines, GitHub polls
+	// and the automation API (P4.4).
+	sched   *schedule.Scheduler
+	creates setupCreates
 
 	mu      sync.Mutex
 	st      *teamState
@@ -113,6 +131,9 @@ type Runtime struct {
 	running map[string]string // the tool each session runs now, for activity
 
 	feed feedState
+	// conversations moves when the conversation lists may read differently
+	// (team.ConversationClock): a saved team or a committed user message.
+	conversations atomic.Int64
 
 	// Group chats (P4.1): their rounds and the books they are written in.
 	rounds *team.Rounds
@@ -215,8 +236,10 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Home:        cfg.UserHome,
 		Store:       durableStore{r},
 		ResultsDir:  filepath.Join(cfg.Home.Dir, "handoff-results"),
+		CheckOnly:   r.checkIn,
 	})
 	r.loop.Attach(r.engine)
+	r.sched = r.newScheduler()
 	return r, nil
 }
 
@@ -230,6 +253,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		return err
 	}
 	r.loop.Start()
+	if err := r.sched.Start(ctx); err != nil {
+		return err
+	}
 	go r.local.scan()
 	r.connectors.start()
 	return nil
@@ -246,6 +272,7 @@ func (r *Runtime) Close() {
 	r.closed = true
 	r.mu.Unlock()
 	r.rounds.Close()
+	r.sched.Close()
 	r.engine.Close()
 	r.local.close()
 	r.connectors.close()
@@ -255,6 +282,9 @@ func (r *Runtime) Close() {
 	r.cancel()
 	r.feed.stop()
 }
+
+// ConversationVersion is team.ConversationClock.
+func (r *Runtime) ConversationVersion() int64 { return r.conversations.Load() }
 
 // Engine is the turn engine (tests and the e2e driver read its notes).
 func (r *Runtime) Engine() *turns.Engine { return r.engine }
@@ -277,6 +307,7 @@ func (r *Runtime) saveLocked(ctx context.Context) error {
 		return err
 	}
 	if saved {
+		r.conversations.Add(1)
 		r.publish("revision", map[string]any{"revision": r.st.revision})
 	}
 	return nil

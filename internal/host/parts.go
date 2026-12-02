@@ -184,8 +184,13 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 	})
 }
 
-// Archive archives an earlier part the way dsh's workspace list did.
+// Archive archives an earlier part the way dsh's workspace list did. Its
+// schedules move first to the part its thread goes on in, and what is left on
+// it stops (the archive's stopActivity); a move that fails keeps the part.
 func (p parts) Archive(ctx context.Context, sessionID string) error {
+	if err := p.r.moveSchedules(ctx, sessionID); err != nil {
+		return err
+	}
 	_, err := p.r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", sessionID)
 	return err
 }

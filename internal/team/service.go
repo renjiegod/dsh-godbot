@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -361,10 +362,27 @@ func (s *Service) snapshot(v *readView) Reply {
 	teams := v.records("teams")
 	main := first(stringsOf(ws.fields["mainBotIds"]))
 	models, defaultModel := v.catalog()
+	var workspace, teamID any = first(teams), ws.fields["workspaceId"]
+	if s.writable() {
+		// A running team is the one Bot team (bot-task-workspace.js team): its lead is
+		// the first public Main Bot, else the first public Bot.
+		lead := any(nil)
+		for _, id := range stringsOf(ws.fields["mainBotIds"]) {
+			if slices.ContainsFunc(bots, func(b object) bool { return str(b["id"]) == id }) {
+				lead = id
+				break
+			}
+		}
+		if lead == nil && len(bots) > 0 {
+			lead = bots[0]["id"]
+		}
+		workspace = object{"id": "godbot-workspace", "name": "Bot 团队", "leadId": lead, "stopped": false}
+		teamID = "godbot-workspace"
+	}
 	return Success(object{
 		"buildId": s.config.BuildID, "clientSha256": s.config.ClientSHA256, "version": s.config.Version,
 		"workspaceRuntime": object{"mode": "standalone", "version": s.config.Version},
-		"workspace":        first(teams), "teamId": ws.fields["workspaceId"],
+		"workspace":        workspace, "teamId": teamID,
 		"mainBotId": textOrNil(main), "bots": bots, "rooms": rooms, "tasks": tasks, "messages": v.records("messages"),
 		"dshModels": models, "dshDefault": textOrNil(defaultModel), "readOnly": s.snapshotReadOnly(),
 	})

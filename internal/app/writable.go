@@ -52,10 +52,14 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		// (sandbox-exec or bwrap), as dsh-bash-sandbox ran them.
 		Sandbox: tools.DetectRunner(),
 	}
+	hc.AutomationListen = cfg.automationListen
 	if os.Getenv("GODBOT_TEST") == "1" {
 		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_RESUME_DELAY_MS"), 10, 64); err == nil && ms > 0 {
 			hc.ResumeDelay = time.Duration(ms) * time.Millisecond
 		}
+		// Test seams: a loopback GitHub API and the e2e receipt crash probe.
+		hc.GitHubAPI = os.Getenv("GODBOT_TEST_GITHUB_API")
+		hc.CommitGate = os.Getenv("GODBOT_E2E_COMMIT_GATE")
 	}
 	if cfg.configure != nil {
 		cfg.configure(&hc)

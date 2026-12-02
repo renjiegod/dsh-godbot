@@ -18,7 +18,10 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
-var _ team.Writer = (*Runtime)(nil)
+var (
+	_ team.Writer            = (*Runtime)(nil)
+	_ team.ConversationClock = (*Runtime)(nil)
+)
 
 // refusal is an error with the team channel code it answers with
 // (core/channel.js errorCode: bot/* codes pass through, others are refusals).
@@ -150,6 +153,9 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 		"connector-client", "connector-set", "connector-add", "connector-remove", "connector-import-scan", "connector-import",
 		"connector-request-cancel":
 		value, err := r.connectors.endpoint(ctx, endpoint, body)
+		return reply(value, err), true
+	case "schedules", "schedule-create", "schedule-delete":
+		value, err := r.scheduleEndpoint(ctx, endpoint, body)
 		return reply(value, err), true
 	case "models":
 		// A fresh catalog: the configuration may have changed under the host.

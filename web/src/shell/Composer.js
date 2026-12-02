@@ -5,6 +5,7 @@ import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
 import { ArrowUpIcon, CloseIcon, PaperclipIcon } from '../../../src/client/team-ui/icons.js'
+import { ComposerPlus } from '../../../src/client/team-ui/composer.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { submitSide } from '../../../src/client/team-ui/side-model.js'
@@ -505,6 +506,9 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     }),
     h('div', { className: 'gb-cmp-row' },
       h('div', { className: 'gb-cmp-left' },
+        // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
+        // that opens the conversation's schedules, as in the DSH shell's composer.
+        actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
         h('button', {
           type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),
           onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),

@@ -39,7 +39,9 @@ The following parts of Godbot incorporate and adapt that work:
   prompt section and the remember, forget and recall tools of
   src/host/team-runtime/core/{memory,memory-entries,memory-copy}.js;
   internal/host/roster.go ports the first Main Bot and Bot creation of
-  src/host/team-runtime/roster.js.
+  src/host/team-runtime/roster.js; internal/host/automation.go ports the
+  conversation schedule endpoints, the reminder text a group reads and the
+  automation tool of src/host/team-runtime/core/schedules.js.
 - internal/cli/ (the standalone Go host's local agent drivers) ports that
   protocol handling, the Claude Code turn attribution and task book, the
   agent definitions and the local agent adapter's replay, so it remains an
@@ -77,8 +79,9 @@ The standalone Go host's local agent drivers (internal/cli) follow LoopForge's
 process groups and stall and timeout watchdog (internal/runtime/process.go,
 internal/procwatch), its private home per account (internal/runtime/
 command_binding.go) and the shape of its Codex app-server and ACP clients
-(internal/httpapi/assistant_engine_codex.go, assistant_engine_acp.go). No brand
-assets are used. The MIT license text is in licenses/LoopForge-MIT.txt.
+(internal/httpapi/assistant_engine_codex.go, assistant_engine_acp.go), and the
+scheduler's cron parser follows its internal/cronexpr. No brand assets are used.
+The MIT license text is in licenses/LoopForge-MIT.txt.
 
 Mac desktop encoder
 The managed Mac host invokes the separate FFmpeg 8.0.1 executable (LGPL 2.1
@@ -138,6 +141,16 @@ policy of @deepseek-ai/dsh-mcp-client, the resource tools' rendering of
 @deepseek-ai/dsh-mcp-resources and the scrubbed child environment of
 @deepseek-ai/dsh-subprocess, all 0.2.2-rc.5.
 Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+
+DeepSeek Harness schedule
+The standalone Go scheduler (internal/schedule) adapts the task storage format,
+timing records, latest-only catch-up, delivery floor, execution slots, reminder
+and change-notice texts, management API and delivery history of
+@deepseek-ai/dsh-schedule, and the Cron syntax, canonical spelling and bounded
+occurrence search and the local wall-clock resolution of @deepseek-ai/dsh-util-time,
+both 0.2.2-rc.5. Copyright (c) 2026 DeepSeek. MIT license text in licenses/dsh-MIT.txt.
+RRULE occurrences are computed with github.com/teambition/rrule-go (MIT,
+Copyright (c) 2017-2023 Teambition), a Go module dependency.
 
 DeepSeek Harness approvals
 The standalone Go host's approval cards adapt the approval request, outcomes and

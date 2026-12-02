@@ -44,8 +44,9 @@ exec ` + node + ` ` + fixture + ` --no-http-mcp "$@"
 		}
 		return false
 	})
-	// The host's own answer for message_bot (the Bot inbox is P4.1) came back.
-	if !strings.HasPrefix(reply, "tool said: ") || !strings.Contains(reply, "message_bot") {
+	// The host's own answer came back: the fake CLI messages "GodBot", a name this
+	// team does not have, and message_bot (the Bot inbox, P4.1) says so.
+	if !strings.HasPrefix(reply, "tool said: ") || !strings.Contains(reply, "No Bot named GodBot") {
 		t.Fatalf("the team tool did not come back through the bridge: %q", reply)
 	}
 }

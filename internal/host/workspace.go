@@ -60,6 +60,10 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 			return reply(value, err)
 		}
 	}
+	// The Automation page and the task board's read view (P4.4).
+	if value, handled, err := r.automationDispatch(ctx, req); handled {
+		return reply(value, err)
+	}
 	return team.Failure("bot/unavailable", "This Godbot host does not run "+str(req["action"])+" yet.")
 }
 
