@@ -11,7 +11,7 @@ enum {
 
 // parent is a retained NSWindow supplied by an explicit local owner action.
 // Cocoa owns its main loop. The Go worker waits for the asynchronous sheet.
-void *gbMacOwnerPickOpen(uintptr_t token, void *parent);
+void *gbMacOwnerPickOpen(uintptr_t token, void *parent, const char *bot);
 void gbMacOwnerPickClose(void *handle);
 void gbMacOwnerPickRelease(void *handle);
 

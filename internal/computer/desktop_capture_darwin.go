@@ -37,12 +37,13 @@ type macCaptureSource interface {
 }
 
 type macWindowCapture struct {
-	ctx       context.Context
-	cancel    context.CancelCauseFunc
-	selected  macCaptureSelection
-	authorize func() macCaptureGrant
-	done      chan struct{}
-	endErr    error // Read only after done closes.
+	ctx        context.Context
+	cancel     context.CancelCauseFunc
+	selected   macCaptureSelection
+	authorize  func() macCaptureGrant
+	done       chan struct{}
+	frameReady chan struct{}
+	endErr     error // Read only after done closes.
 
 	mu      sync.Mutex
 	started bool
@@ -64,7 +65,8 @@ func beginMacWindowCapture(parent context.Context, selected macCaptureSelection,
 		return nil, errMacFrameData
 	}
 	ctx, cancel := context.WithCancelCause(parent)
-	capture := &macWindowCapture{ctx: ctx, cancel: cancel, selected: selected, authorize: authorize, done: make(chan struct{})}
+	capture := &macWindowCapture{ctx: ctx, cancel: cancel, selected: selected, authorize: authorize,
+		done: make(chan struct{}), frameReady: make(chan struct{}, 1)}
 	if err := capture.check(); err != nil {
 		cancel(err)
 		return nil, err
@@ -157,6 +159,24 @@ func (capture *macWindowCapture) receive(window macFrameWindow, complete bool, s
 		capture.cancel(err)
 	} else if capture.started {
 		capture.latest = frame
+		select {
+		case capture.frameReady <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (capture *macWindowCapture) waitFrame() (macWindowFrame, error) {
+	for {
+		frame, err := capture.take()
+		if err != nil || frame.bgra != nil {
+			return frame, err
+		}
+		select {
+		case <-capture.ctx.Done():
+			return macWindowFrame{}, context.Cause(capture.ctx)
+		case <-capture.frameReady:
+		}
 	}
 }
 

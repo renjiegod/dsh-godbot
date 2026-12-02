@@ -41,12 +41,42 @@ int gbMacSCKSameWindow(GBSCKWindowIdentity first, GBSCKWindowIdentity second) {
         first.width == second.width && first.height == second.height;
 }
 
+int gbMacSCKBotApplicationAllowed(int32_t owner) {
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:owner];
+    if (!app || app.terminated || !app.executableURL) {
+        return 0;
+    }
+    static NSSet<NSString *> *protectedIDs, *protectedNames, *protectedExecutables;
+    static dispatch_once_t initialized;
+    dispatch_once(&initialized, ^{
+        protectedIDs = [NSSet setWithArray:@[@"io.github.fei2411.dsbot", @"io.github.renjiegod.godbot",
+            @"io.github.renjiegod.godbot.computerhost", @"com.deepseek.harness.computer-use",
+            @"com.deepseek.harness.computer-use.dev", @"com.apple.systempreferences", @"com.apple.settings",
+            @"com.apple.keychainaccess", @"com.apple.passwords"]];
+        protectedNames = [NSSet setWithArray:@[@"godbot", @"godbot computer host", @"dsh godbot", @"ds bot",
+            @"deepseek harness", @"deepseek bot", @"dsh", @"dsh desktop", @"dsh computer use",
+            @"dsh computer use dev", @"system settings", @"settings", @"keychain access", @"passwords",
+            @"credential manager", @"control panel"]];
+        protectedExecutables = [NSSet setWithArray:@[@"godbot", @"dsbot", @"dsh", @"dsh-desktop",
+            @"dsh-cua-native", @"dsh computer use", @"deepseek-bot", @"deepseek-bot-engine", @"systemsettings",
+            @"keychain access", @"passwords", @"credentialmanager", @"credwiz", @"control"]];
+    });
+    NSString *name = [[app.localizedName ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    NSString *executable = app.executableURL.lastPathComponent.lowercaseString;
+    if ([executable hasSuffix:@".app"] || [executable hasSuffix:@".exe"]) {
+        executable = executable.stringByDeletingPathExtension;
+    }
+    return ![protectedIDs containsObject:app.bundleIdentifier.lowercaseString ?: @""] &&
+        ![protectedNames containsObject:name] && ![protectedExecutables containsObject:executable];
+}
+
 API_AVAILABLE(macos(14.2))
 @interface GBSelectedWindowStream : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(nonatomic) uintptr_t token;
 @property(nonatomic) GBSCKWindowIdentity selected;
 @property(nonatomic) NSInteger width;
 @property(nonatomic) NSInteger height;
+@property(nonatomic) BOOL botObservation;
 @property(nonatomic, strong) SCStream *stream;
 @property(nonatomic, strong) NSStatusItem *indicator;
 @property(nonatomic, strong) NSTimer *permissionTimer;
@@ -73,7 +103,8 @@ API_AVAILABLE(macos(14.2))
 
 - (BOOL)selectedWindowRemainsOnScreen {
     GBSCKWindowIdentity current;
-    return gbMacSCKReadWindow(self.selected.window, &current) && gbMacSCKSameWindow(self.selected, current);
+    return gbMacSCKReadWindow(self.selected.window, &current) && gbMacSCKSameWindow(self.selected, current) &&
+        (!self.botObservation || gbMacSCKBotApplicationAllowed(current.owner));
 }
 
 - (void)fail:(int)reason {
@@ -312,13 +343,14 @@ int gbMacSCKSupported(void) {
     return 0;
 }
 
-void *gbMacSCKBegin(uintptr_t token, GBSCKWindowIdentity selected, int width, int height) {
+void *gbMacSCKBegin(uintptr_t token, GBSCKWindowIdentity selected, int width, int height, int botObservation) {
     if (@available(macOS 14.2, *)) {
         GBSelectedWindowStream *capture = [[GBSelectedWindowStream alloc] init];
         capture.token = token;
         capture.selected = selected;
         capture.width = width;
         capture.height = height;
+        capture.botObservation = botObservation != 0;
         void *retained = (__bridge_retained void *)capture;
         dispatch_async(dispatch_get_main_queue(), ^{ [capture begin]; });
         return retained;

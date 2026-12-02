@@ -57,6 +57,7 @@ type macOwnerPickDriver func(context.Context, func(macOwnerPickResult)) (closePi
 type macOwnerSelection struct {
 	capture  macCaptureSelection
 	identity macSCKWindowIdentity
+	scope    string
 }
 
 // macOwnerPicker owns the single view-only approval for a local application.
@@ -71,7 +72,7 @@ type macOwnerPicker struct {
 }
 
 func (picker *macOwnerPicker) pick(parent context.Context, req macOwnerPickRequest, driver macOwnerPickDriver) (macOwnerSelection, error) {
-	if req.scope != "desktop.view" || !requestID.MatchString(req.session) {
+	if (req.scope != "desktop.view" && req.scope != macBotObserveScope) || !requestID.MatchString(req.session) {
 		return macOwnerSelection{}, errMacOwnerScope
 	}
 	if req.width < 1 || req.height < 1 || req.width > macFrameMaxSide || req.height > macFrameMaxSide {
@@ -144,6 +145,7 @@ func (picker *macOwnerPicker) pick(parent context.Context, req macOwnerPickReque
 			id: result.confirmed.id, generation: generation, width: req.width, height: req.height,
 		}},
 		identity: result.confirmed,
+		scope:    req.scope,
 	}
 	picker.approved = selection
 	return selection, nil
@@ -159,6 +161,14 @@ func (picker *macOwnerPicker) revoke() <-chan struct{} {
 	return picker.drained
 }
 
+func (picker *macOwnerPicker) cancelPending() {
+	picker.mu.Lock()
+	defer picker.mu.Unlock()
+	if picker.pending != nil {
+		picker.pending(errMacOwnerStopped)
+	}
+}
+
 func (picker *macOwnerPicker) grant(selection macOwnerSelection, sessionGrant macCaptureGrant) macCaptureGrant {
 	picker.mu.Lock()
 	defer picker.mu.Unlock()
@@ -171,7 +181,7 @@ func (picker *macOwnerPicker) grant(selection macOwnerSelection, sessionGrant ma
 // beginCapture intersects the local choice with the independent live session
 // grant. Revoking either source of authority stops the view-only capture.
 func (picker *macOwnerPicker) beginCapture(parent context.Context, selection macOwnerSelection, sessionGrant func() macCaptureGrant) (*macWindowCapture, error) {
-	if sessionGrant == nil {
+	if selection.scope != "desktop.view" || sessionGrant == nil {
 		return nil, errMacCaptureAuthority
 	}
 	return beginMacWindowCapture(parent, selection.capture, func() macCaptureGrant {

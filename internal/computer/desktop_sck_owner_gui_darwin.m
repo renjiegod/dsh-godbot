@@ -12,6 +12,7 @@ API_AVAILABLE(macos(14.2))
 @property(nonatomic, strong) NSAlert *alert;
 @property(nonatomic, strong) NSPopUpButton *choices;
 @property(nonatomic, strong) NSButton *confirm;
+@property(nonatomic, copy) NSString *bot;
 @property(nonatomic) BOOL closing;
 - (void)open;
 - (void)close;
@@ -33,7 +34,8 @@ API_AVAILABLE(macos(14.2))
     NSInteger ownerWindow = self.owner.windowNumber;
     for (NSDictionary *window in windows) {
         GBSCKWindowIdentity selected;
-        if (!gbMacSCKWindowSnapshot(window, &selected) || selected.window == ownerWindow) {
+        if (!gbMacSCKWindowSnapshot(window, &selected) || selected.window == ownerWindow ||
+            (self.bot && !gbMacSCKBotApplicationAllowed(selected.owner))) {
             continue;
         }
         NSString *app = window[(__bridge NSString *)kCGWindowOwnerName] ?: @"Application";
@@ -81,10 +83,16 @@ API_AVAILABLE(macos(14.2))
 
     NSAlert *alert = [[NSAlert alloc] init];
     self.alert = alert;
-    alert.messageText = @"Share one window?";
-    alert.informativeText = @"The paired controller can view the selected window. Keyboard and pointer control are disabled.";
+    if (self.bot) {
+        alert.messageText = @"Allow one window observation?";
+        alert.informativeText = [NSString stringWithFormat:
+            @"Bot %@ can read one image of the selected window. The Bot cannot use the keyboard or pointer.", self.bot];
+    } else {
+        alert.messageText = @"Share one window?";
+        alert.informativeText = @"The paired controller can view the selected window. Keyboard and pointer control are disabled.";
+    }
     alert.accessoryView = self.choices;
-    self.confirm = [alert addButtonWithTitle:@"Share Window"];
+    self.confirm = [alert addButtonWithTitle:self.bot ? @"Allow Once" : @"Share Window"];
     self.confirm.enabled = NO;
     [alert addButtonWithTitle:@"Cancel"];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(ownerClosed:)
@@ -111,7 +119,8 @@ API_AVAILABLE(macos(14.2))
     }
     GBSCKWindowIdentity listed, confirmed;
     [choice getValue:&listed size:sizeof(listed)];
-    if (!gbMacSCKReadWindow(listed.window, &confirmed) || !gbMacSCKSameWindow(listed, confirmed)) {
+    if (!gbMacSCKReadWindow(listed.window, &confirmed) || !gbMacSCKSameWindow(listed, confirmed) ||
+        (self.bot && !gbMacSCKBotApplicationAllowed(confirmed.owner))) {
         [self deny:GBOwnerPickChanged];
         return;
     }
@@ -157,11 +166,15 @@ API_AVAILABLE(macos(14.2))
 }
 @end
 
-void *gbMacOwnerPickOpen(uintptr_t token, void *parent) {
+void *gbMacOwnerPickOpen(uintptr_t token, void *parent, const char *bot) {
     if (@available(macOS 14.2, *)) {
         GBMacOwnerPickSheet *sheet = [[GBMacOwnerPickSheet alloc] init];
         sheet.token = token;
         sheet.owner = (__bridge NSWindow *)parent;
+        if (bot) {
+            sheet.bot = [NSString stringWithUTF8String:bot];
+            if (sheet.bot.length == 0) return NULL;
+        }
         void *retained = (__bridge_retained void *)sheet;
         dispatch_async(dispatch_get_main_queue(), ^{ [sheet open]; });
         return retained;

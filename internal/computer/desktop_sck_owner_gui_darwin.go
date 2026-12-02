@@ -3,6 +3,7 @@
 package computer
 
 /*
+#include <stdlib.h>
 #include "desktop_sck_owner_gui_darwin.h"
 */
 import "C"
@@ -28,6 +29,10 @@ func (picker *macOwnerPicker) pickFromCocoa(ctx context.Context, request macOwne
 // native caller holds the Cocoa parent window until the driver has opened or
 // returned. The open handle then retains the parent through sheet cleanup.
 func macCocoaOwnerWindowDriver(retainedParent unsafe.Pointer) macOwnerPickDriver {
+	return macCocoaWindowPicker(retainedParent, "")
+}
+
+func macCocoaWindowPicker(retainedParent unsafe.Pointer, bot string) macOwnerPickDriver {
 	return func(ctx context.Context, result func(macOwnerPickResult)) (func(), error) {
 		if retainedParent == nil || C.gbMacSCKSupported() == 0 {
 			return nil, errMacOwnerNoGUI
@@ -37,7 +42,12 @@ func macCocoaOwnerWindowDriver(retainedParent unsafe.Pointer) macOwnerPickDriver
 		}
 		picker := &macCocoaOwnerPick{ctx: ctx, result: result, closed: make(chan struct{})}
 		token := cgo.NewHandle(picker)
-		handle := C.gbMacOwnerPickOpen(C.uintptr_t(token), retainedParent)
+		var label *C.char
+		if bot != "" {
+			label = C.CString(bot)
+			defer C.free(unsafe.Pointer(label))
+		}
+		handle := C.gbMacOwnerPickOpen(C.uintptr_t(token), retainedParent, label)
 		if handle == nil {
 			token.Delete()
 			return nil, errMacOwnerNoGUI
@@ -49,6 +59,14 @@ func macCocoaOwnerWindowDriver(retainedParent unsafe.Pointer) macOwnerPickDriver
 			token.Delete()
 		}), nil
 	}
+}
+
+// The local owner action must call observeBotFromCocoa on a worker. The picker
+// and capture both process their callbacks on Cocoa's main queue.
+func (owner *macGraphicalOwner) observeBotFromCocoa(ctx context.Context, req macBotObservationRequest,
+	authorize func() macBotObservationGrant, retainedOwnerWindow unsafe.Pointer) (macWindowFrame, error) {
+	return owner.botObserver.observe(ctx, req, authorize, macCocoaWindowPicker(retainedOwnerWindow, req.bot),
+		func(selection macOwnerSelection) macCaptureSource { return newMacScreenCaptureKitSource(selection) })
 }
 
 func macCocoaOwnerPickForToken(token C.uintptr_t) *macCocoaOwnerPick {

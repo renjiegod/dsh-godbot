@@ -82,20 +82,19 @@ func runMacGraphicalLoop(parent context.Context, loop macGraphicalLoop, owner ma
 }
 
 type macGraphicalOwner struct {
-	picker macOwnerPicker
-	mu     sync.Mutex
-	active *macWindowCapture
+	picker      macOwnerPicker
+	botObserver macBotObserver
+	mu          sync.Mutex
+	active      *macWindowCapture
 }
 
 func (owner *macGraphicalOwner) cancelSelection() {
-	owner.picker.mu.Lock()
-	defer owner.picker.mu.Unlock()
-	if owner.picker.pending != nil {
-		owner.picker.pending(errMacOwnerStopped)
-	}
+	owner.picker.cancelPending()
+	owner.botObserver.picker.cancelPending()
 }
 
 func (owner *macGraphicalOwner) stopSharing(ctx context.Context) error {
+	observation := owner.botObserver.cancelActive()
 	selectionClosed := owner.picker.revoke()
 	owner.mu.Lock()
 	active := owner.active
@@ -118,5 +117,5 @@ func (owner *macGraphicalOwner) stopSharing(ctx context.Context) error {
 			stopErr = errors.Join(stopErr, ctx.Err())
 		}
 	}
-	return stopErr
+	return errors.Join(stopErr, observation.wait(ctx))
 }

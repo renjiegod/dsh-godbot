@@ -27,25 +27,28 @@ var (
 )
 
 type macSCKCallbacks struct {
-	permitted func() error
-	ready     func()
-	output    func(unsafe.Pointer)
-	failed    func(error)
+	botObservation bool
+	permitted      func() error
+	ready          func()
+	output         func(unsafe.Pointer)
+	failed         func(error)
 }
 
 type macSCKDriver func(window macFrameWindow, identity macSCKWindowIdentity, callbacks macSCKCallbacks) (stop func() error, err error)
 
 type macScreenCaptureKitSource struct {
-	window   macFrameWindow
-	identity macSCKWindowIdentity
-	launch   macSCKDriver
-	used     atomic.Bool
+	botObservation bool
+	window         macFrameWindow
+	identity       macSCKWindowIdentity
+	launch         macSCKDriver
+	used           atomic.Bool
 }
 
 // newMacScreenCaptureKitSource receives the confirmed local picker choice.
 // Its authority must still be maintained by the picker and the live session.
 func newMacScreenCaptureKitSource(approved macOwnerSelection) *macScreenCaptureKitSource {
-	return &macScreenCaptureKitSource{window: approved.capture.window, identity: approved.identity, launch: launchMacSCK}
+	return &macScreenCaptureKitSource{window: approved.capture.window, identity: approved.identity,
+		botObservation: approved.scope == macBotObserveScope, launch: launchMacSCK}
 }
 
 func (source *macScreenCaptureKitSource) begin(ctx context.Context, window macFrameWindow, permitted func() error,
@@ -64,7 +67,8 @@ func (source *macScreenCaptureKitSource) begin(ctx context.Context, window macFr
 	signalReady := sync.OnceFunc(func() { close(ready) })
 	acceptSample := macScreenCaptureKitOutput(window, receive, failed)
 	stop, err := source.launch(window, source.identity, macSCKCallbacks{
-		permitted: permitted, ready: signalReady, failed: failed,
+		botObservation: source.botObservation,
+		permitted:      permitted, ready: signalReady, failed: failed,
 		output: func(sample unsafe.Pointer) {
 			if err := permitted(); err != nil {
 				failed(err)
@@ -100,7 +104,11 @@ func launchMacSCK(window macFrameWindow, identity macSCKWindowIdentity, callback
 	token := cgo.NewHandle(state)
 	selected := C.GBSCKWindowIdentity{window: C.uint32_t(identity.id), owner: C.int32_t(identity.pid),
 		x: C.double(identity.bounds.x), y: C.double(identity.bounds.y), width: C.double(identity.bounds.width), height: C.double(identity.bounds.height)}
-	handle := C.gbMacSCKBegin(C.uintptr_t(token), selected, C.int(window.width), C.int(window.height))
+	var botObservation C.int
+	if callbacks.botObservation {
+		botObservation = 1
+	}
+	handle := C.gbMacSCKBegin(C.uintptr_t(token), selected, C.int(window.width), C.int(window.height), botObservation)
 	if handle == nil {
 		token.Delete()
 		return nil, errMacSCKStart

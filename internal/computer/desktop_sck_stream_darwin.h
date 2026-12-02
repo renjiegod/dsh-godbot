@@ -22,13 +22,14 @@ typedef struct {
 // The retained stream is dispatched on a running Cocoa main queue. It has
 // drained all callbacks using the Go token before reporting completion.
 int gbMacSCKSupported(void);
-void *gbMacSCKBegin(uintptr_t token, GBSCKWindowIdentity selected, int width, int height);
+void *gbMacSCKBegin(uintptr_t token, GBSCKWindowIdentity selected, int width, int height, int botObservation);
 void gbMacSCKEnd(void *stream);
 void gbMacSCKRelease(void *stream);
 
 #ifdef __OBJC__
 @class NSDictionary;
 int gbMacSCKWindowSnapshot(NSDictionary *window, GBSCKWindowIdentity *identity);
+int gbMacSCKBotApplicationAllowed(int32_t owner);
 #endif
 int gbMacSCKReadWindow(uint32_t window, GBSCKWindowIdentity *identity);
 int gbMacSCKSameWindow(GBSCKWindowIdentity first, GBSCKWindowIdentity second);
