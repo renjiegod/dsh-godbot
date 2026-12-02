@@ -83,9 +83,14 @@ go test -race -run TestP44 -v ./internal/app                       # 可写宿�
 node scripts/e2e.mjs --host go --suite p4-4
 ```
 
-## 6. 还没做
+## 6. 整队 CI 运行
 
-- 整队 CI 运行（full-team-runs.js：绑定凭据的 `/runs`、`automation.fullReview`、CI 页的待验收列表、看板运行卡片的验收与重试）未实现，E4-FULL 停在 `E4-FULL.mjs:64`。
+绑定到 Bot 或群的凭据可调用 `/runs`，宿主记录同一运行的根任务、派工与群成员子任务、证据和验收记录。
+所有者可从 CI 页或看板验收指定证据版本。重做保留运行 ID 并开始下一次尝试，宿主硬中断后的原生续跑沿用原尝试。
+冻结 `E4-FULL` 通过严格验证。
+
+## 7. 还没做
+
 - 群的定时任务投递要等 P4.1：合入时把 `groupRoundsRun()` 改为真，并在 P4.1 的 `dispatch` 里调用 `automationDispatch`。
 - dsh 的 `new_once`、`new` 目标（为新会话投递）只保留不投递；Godbot 只建 `session` 目标。
 - 时区名不做 Intl 的规范化（`Asia/Calcutta` 不会改成 `Asia/Kolkata`）；rrule 在夏令时缺口处沿用 rrule-go 的处理，与 dsh 跳过缺口略有不同。

@@ -13,8 +13,6 @@ export const p45Cases = {
   'E4-FULL': {
     file: 'cases/E4-FULL.mjs', scope: 'full', frozen: 'cases/E4-FULL.mjs', model: 'none',
     modelReason: 'the recorded sessions are automation tasks through the tickets MCP connector (P4)',
-    rest: ['E4-FULL.mjs:64 (first stop) `godbot run` with a grant bound to a Bot answers 503: full-team CI runs (full-team-runs.js, automation.fullReview, the board\'s run cards) are not on the Go host yet',
-      'E4-FULL.mjs:121-165 group-bound runs need the round and ledger receipts of those runs'],
   },
   E5: {
     file: 'cases/E5.mjs', scope: 'full', frozen: 'cases/E5.mjs', model: 'none',

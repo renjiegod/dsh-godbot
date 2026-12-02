@@ -416,6 +416,13 @@
       "behavior": "The writable Go host retains update mode, stages a signed archive, checks work and terminal activity before activation, and keeps a recoverable fixed binary receipt. The standalone case verifies explicit restart and rollback.",
       "dataFormat": "The imported update-settings document stores mode. versions/state.json accepts a pending version and SHA-256 to recover an interrupted activation.",
       "goTask": "P7 signed in-process updater, persistent options, activation gate and local restart/rollback evidence."
+    },
+    {
+      "delta": "eed26e4768635facfa9d54b81f6f4442668e9756156005ba914d7d3d64616c71",
+      "contract": "No frozen case, JS runtime, endpoint, golden or CLI contract changes.",
+      "behavior": "The Go-host acceptance registry removes the obsolete E4-FULL stop after the frozen Bot- and group-bound full-team CI case passes.",
+      "dataFormat": "No data format change.",
+      "goTask": "G4 full-team CI runs and the Work Board (GB-186)."
     }
   ]
 }
