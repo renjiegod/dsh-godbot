@@ -1,0 +1,260 @@
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/tools"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+// How the work board hears the engine: session events (observe), each step's
+// input before it runs (prepareStep), the works it opened closing or dropping
+// (WorkObserver) and Bot-to-Bot requests with a work intent (WorkTracker); and the
+// work tools Bots call.
+
+var (
+	_ turns.WorkObserver = hooks{}
+	_ turns.WorkTracker  = hooks{}
+)
+
+// observe takes a session event in the engine's order. It runs with the engine's
+// lock held: the live mirror is updated at once, the rest on the board's queue.
+func (b *board) observe(sessionID string, event session.Event) {
+	switch event.Type {
+	case session.TypeTurnStart:
+		var data struct {
+			Turn int64 `json:"turn"`
+		}
+		_ = json.Unmarshal(event.Data, &data)
+		b.liveMu.Lock()
+		b.live[sessionID] = &liveTurn{turn: data.Turn}
+		b.liveMu.Unlock()
+	case session.TypeUserMessage:
+		var data messageEvent
+		_ = json.Unmarshal(event.Data, &data)
+		source := decodeSourceOf(llm.Message{Source: data.Source})
+		if work := workOfSource(source); work != "" {
+			b.liveMu.Lock()
+			if turn := b.live[sessionID]; turn != nil {
+				if turn.work == "" {
+					turn.work = work
+				}
+				if !slices.Contains(turn.works, work) {
+					turn.works = append(turn.works, work)
+				}
+			}
+			b.liveMu.Unlock()
+		}
+	case session.TypeAssistantMessage, session.TypeToolCall, session.TypeTurnEnd:
+	default:
+		return
+	}
+	live, _ := b.liveOf(sessionID)
+	if event.Type == session.TypeTurnEnd {
+		b.liveMu.Lock()
+		delete(b.live, sessionID)
+		b.liveMu.Unlock()
+	}
+	b.async(func() { b.handle(sessionID, event, live) })
+}
+
+// handle is an event on the board's queue.
+func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
+	b.mu.Lock()
+	env := b.env()
+	if event.Type == session.TypeTurnEnd {
+		env.live[sessionID] = live
+	}
+	b.life.observe(env, sessionID, event)
+	b.mu.Unlock()
+	switch event.Type {
+	case session.TypeUserMessage:
+		var data messageEvent
+		_ = json.Unmarshal(event.Data, &data)
+		source := decodeSourceOf(llm.Message{Source: data.Source})
+		if work := workOfSource(source); isCommentRun(work) {
+			b.talk.observe(env, sessionID, "input", work, nil, live.turn, nil)
+		}
+	case session.TypeTurnEnd:
+		var data struct {
+			Turn   int64           `json:"turn"`
+			Reason turns.EndReason `json:"reason"`
+		}
+		_ = json.Unmarshal(event.Data, &data)
+		if isCommentRun(live.work) || slices.ContainsFunc(live.works, isCommentRun) {
+			b.talk.observe(env, sessionID, "end", live.work, live.works, data.Turn, &data.Reason)
+		}
+		message := ""
+		if data.Reason.Error != nil {
+			message = data.Reason.Error.Message
+		}
+		b.tasks.turnEnded(sessionID, data.Turn, live.works, string(data.Reason.Kind), message, restartCut(data.Reason) || data.Reason.Kind == turns.EndInterrupted)
+	}
+	b.schedule()
+}
+
+// prepareStep binds a step's input to its cards; changed false keeps the input.
+func (b *board) prepareStep(sessionID string, turn, step int64, messages []llm.Message) ([]llm.Message, bool) {
+	b.flush()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.life.prepareStep(b.env(), sessionID, turn, step, messages)
+}
+
+// WorkClosed: a delivery or a comment run was answered.
+func (h hooks) WorkClosed(id, text string) {
+	b := h.r.board
+	if b == nil {
+		return
+	}
+	// The turn that answers is still running: note it for the delivery's receipt.
+	var turn int64
+	running := map[string]int64{}
+	b.liveMu.Lock()
+	for sessionID, live := range b.live {
+		running[sessionID] = live.turn
+		if live.work == id || slices.Contains(live.works, id) {
+			turn = live.turn
+		}
+	}
+	b.liveMu.Unlock()
+	b.async(func() {
+		if isCommentRun(id) {
+			b.talk.reply(id, text, running)
+			return
+		}
+		b.tasks.replied(id, text, turn)
+	})
+}
+
+// WorkDropped: a delivery or a comment run ended without an answer.
+func (h hooks) WorkDropped(id string) {
+	b := h.r.board
+	if b == nil {
+		return
+	}
+	b.async(func() {
+		if isCommentRun(id) {
+			b.talk.update(id, "unknown", "")
+			return
+		}
+		b.tasks.failed(id, "unknown", "Bot 已结束此派工，尚无结果回执。")
+	})
+}
+
+// TrackDelegation opens the child work item of a delegated request.
+func (h hooks) TrackDelegation(d turns.Delivery, senderSession, criteria, workItemID, intent string) (bool, error) {
+	b := h.r.board
+	if b == nil || (intent != "delegate" && intent != "follow-up") {
+		return false, nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	env := b.env()
+	var tracked bool
+	err := b.transact(func(t *btx) {
+		tracked = b.life.delegate(t, env, d, senderSession, criteria, workItemID, intent) != nil
+	})
+	return tracked, err
+}
+
+// FollowUpPart is the conversation of the work item a follow-up continues
+// (work-board-lifecycle.js followup).
+func (h hooks) FollowUpPart(workItemID, from, to string) (string, error) {
+	b := h.r.board
+	if b == nil {
+		return "", nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var part string
+	err := b.transact(func(t *btx) {
+		bound := b.life.scoped(t, workItemID, to, "", false)
+		var meta object
+		if bound != nil {
+			meta = b.life.state(t.card(bound.number))
+		}
+		if meta == nil || str(workOfMeta(meta)["requester"]) != from {
+			throw(refusal{"bot/not-found", "This work item is unavailable in this conversation."})
+		}
+		work := workOfMeta(meta)
+		if !slices.Contains([]string{"queued", "running", "waiting"}, str(work["state"])) {
+			throw(refusal{"bot/stale", "This work item or its evidence has changed. Refresh and try again."})
+		}
+		part = firstString(obj(work["execution"])["sessionId"], work["sessionId"])
+		if part == "" {
+			throw(refusal{"bot/stale", "This work item or its evidence has changed. Refresh and try again."})
+		}
+	})
+	return part, err
+}
+
+// TrackAdmissionFailed blocks the card of a request that could not be stored.
+func (h hooks) TrackAdmissionFailed(exchangeID string) {
+	b := h.r.board
+	if b == nil {
+		return
+	}
+	b.async(func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		env := b.env()
+		_ = b.transact(func(t *btx) {
+			key := sourceKey("exchange", exchangeID)
+			bound := b.life.fromAlias(t, key)
+			if bound == nil {
+				return
+			}
+			row := t.card(bound.number)
+			meta := b.life.state(row)
+			if meta == nil || row.source != key || str(workOfMeta(meta)["state"]) != "queued" {
+				return
+			}
+			b.life.block(t, env, row.number, meta, "failed", "The request could not be recorded for delivery.")
+		})
+	})
+}
+
+// workTool runs work_context, work_open, work_link, work_progress and work_submit.
+func (r *Runtime) workTool(ctx context.Context, call agent.ToolCall, op string) (agent.ToolResult, error) {
+	b := r.board
+	var args object
+	_ = json.Unmarshal(call.Arguments, &args)
+	if args == nil {
+		args = object{}
+	}
+	b.flush()
+	b.mu.Lock()
+	env := b.env()
+	if env.ownerOf(call.SessionID) == "" {
+		b.mu.Unlock()
+		return agent.ToolResult{}, &agent.ToolError{Name: "ToolError", Code: tools.CodeUnavailable, Message: "This tool is available to team Bots."}
+	}
+	result, err := b.life.tool(env, call.SessionID, op, args, call.CallID)
+	if op == "progress" && err == nil && result == nil {
+		var progressed string
+		err = b.transact(func(t *btx) {
+			progressed = b.tasks.progress(t, env, call.SessionID, env.ownerOf(call.SessionID), str(args["text"]), args["blocked"] == true)
+		})
+		b.mu.Unlock()
+		b.schedule()
+		if err != nil {
+			return agent.ToolResult{}, &agent.ToolError{Name: "ToolError", Code: "TOOL_FAILED", Message: err.Error()}
+		}
+		return agent.ToolResult{Content: []llm.Block{llm.Text(progressed)}}, nil
+	}
+	b.mu.Unlock()
+	b.schedule()
+	if err != nil {
+		return agent.ToolResult{}, &agent.ToolError{Name: "ToolError", Code: "TOOL_FAILED", Message: err.Error()}
+	}
+	if result == nil {
+		result = object{"error": "The work board is unavailable."}
+	}
+	return agent.ToolResult{Content: []llm.Block{llm.Text(string(jsonText(result)))}}, nil
+}

@@ -67,8 +67,11 @@ Write endpoints (frozen shapes, `contracts/team-channel.json`): `send`,
 `models`, `efforts`, `thinking`, `providers` and `provider-models` answer from
 the live configuration. `schedules`, `schedule-create` and `schedule-delete`, and
 the Automation page's `godbot/dispatch` actions, run on the one scheduler
-(`internal/schedule`, [p4-4-schedule.md](p4-4-schedule.md)). Other write endpoints answer `bot/unavailable` until the
-step that owns them lands. Group chats (`send` to a group) are P4.
+(`internal/schedule`, [p4-4-schedule.md](p4-4-schedule.md)). The work board
+(`board-action`, `board-comment`, the live parts of the `board-*` reads) and the
+workflow and task actions of `godbot/dispatch` are P4.3 ([board.md](board.md)).
+Other write endpoints answer `bot/unavailable` until the step that owns them
+lands.
 
 Bots on local agent CLIs (G3, [g3-e2e-map.md](g3-e2e-map.md)): the host finds the
 CLIs on its PATH and runs a Bot whose model is `local-…/…` through `internal/cli`.

@@ -234,6 +234,20 @@
       "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3, P4.1, P4.2, P4.4 or P4.5 lists.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: goals, memory and skills (P4.2, go-p4-2-memory) merged onto G3 + P4.1 + connectors + P4.5 + P7 + P4.4."
+    },
+    {
+      "delta": "f4662581cfa24a92fb35bd594cdc6381b3bb41afe1c602658f485c929c4e90f0",
+      "contract": "No frozen case, endpoint, golden or JS host change. The e2e runner gains the p4-3 suite on --host go (test/e2e/go-p43.mjs); the Go host driver links <home>/godbot/web/godbot.sqlite3 to the Go home's godbot.db so a case that seeds the JS tables while the host is stopped (WORK-BOARD-SCALE) writes the same tables.",
+      "behavior": "JS runs are unchanged. On --host go, --suite p4-3 or a single board or workflow --case runs the frozen files on the writable Go host.",
+      "dataFormat": "None; the Go host writes records and board_* rows in the JS formats and no fixtures or golden traces change.",
+      "goTask": "P4.3 work board and workflows (go-p4-3-board)."
+    },
+    {
+      "delta": "4bb40d88ec0fc869f84c2ffbbac26b3f3dd10226810b5baa3b9cb227163cb63f",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-3 suite (test/e2e/go-p43.mjs) beside g2, g3, p4-1, p4-2, p4-4 and p4-5.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3 or a P4 step lists.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: work board and workflows (P4.3, go-p4-3-board) merged onto G3 + P4.1 + P4.2 + P4.4 + P4.5 + connectors + P7."
     }
   ]
 }

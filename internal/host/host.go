@@ -143,6 +143,11 @@ type Runtime struct {
 	rounds *team.Rounds
 	ledger *ledger
 
+	// The work board and workflows (P4.3); teamService answers board-item after a
+	// board write, as the read path draws it.
+	board       *board
+	teamService *team.Service
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	closed bool
@@ -249,8 +254,12 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	})
 	r.loop.Attach(r.engine)
 	r.sched = r.newScheduler()
+	r.board = newBoard(r)
 	return r, nil
 }
+
+// SetTeam gives the runtime the team service that reads its board.
+func (r *Runtime) SetTeam(service *team.Service) { r.teamService = service }
 
 // Start runs the engine: it reads what the last run left in the inflight
 // document and schedules its recovery, and hands on input the custodian kept.
@@ -265,6 +274,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if err := r.sched.Start(ctx); err != nil {
 		return err
 	}
+	r.board.start()
 	go r.local.scan()
 	r.connectors.start()
 	r.goals.start()
@@ -290,6 +300,7 @@ func (r *Runtime) Close() {
 	r.goals.close()
 	r.rounds.Close()
 	r.sched.Close()
+	r.board.close()
 	r.engine.Close()
 	r.local.close()
 	r.connectors.close()
@@ -326,6 +337,9 @@ func (r *Runtime) saveLocked(ctx context.Context) error {
 	if saved {
 		r.conversations.Add(1)
 		r.publish("revision", map[string]any{"revision": r.st.revision})
+		if r.board != nil {
+			r.board.teamSaved()
+		}
 	}
 	return nil
 }

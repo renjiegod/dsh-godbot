@@ -160,6 +160,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.saveBotSkill(ctx, call)
 	case "list_capabilities", "save_capability", "delete_capability", "attach_capability", "detach_capability":
 		return t.r.capabilityTool(ctx, call)
+	case "work_context", "work_open", "work_link", "work_progress", "work_submit":
+		return t.r.workTool(ctx, call, call.Name[len("work_"):])
 	}
 	return agent.ToolResult{}, &agent.ToolError{Name: "ToolContextUnavailableError", Code: tools.CodeUnavailable,
 		Message: call.Name + " runs on a later Godbot host; this one runs a Bot's own chat."}

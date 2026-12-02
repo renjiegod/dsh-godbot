@@ -52,6 +52,10 @@ The following parts of Godbot incorporate and adapt that work:
   internal/host/skills.go the Bot skills and the capability library of
   core/{bot-skills,capabilities}.js; internal/host/learning.go the answers to
   learning cards of core/learning.js.
+- internal/host/board_discussion.go reads the "@Name" calls in work item
+  comments with the rule of src/team/mentions.js (from
+  ds-bot/src/shared/mentions.js), and internal/host/board_lifecycle.go uses the
+  message source kinds of src/host/team-runtime/core/constants.js.
 - internal/cli/ (the standalone Go host's local agent drivers) ports that
   protocol handling, the Claude Code turn attribution and task book, the
   agent definitions and the local agent adapter's replay, so it remains an

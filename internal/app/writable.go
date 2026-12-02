@@ -73,6 +73,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	config := teamConfig(ctx, version, diagnostics, publish)
 	config.Writer = rt
 	service := team.NewService(team.NewRepository(home, dir), config)
+	rt.SetTeam(service)
 	closeAll := func() {
 		rt.Close()
 		dir.Close()

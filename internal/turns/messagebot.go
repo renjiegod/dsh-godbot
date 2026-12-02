@@ -309,6 +309,18 @@ func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageB
 	if args.WorkIntent == "follow-up" && args.WorkItemID == "" {
 		return "", refuse("Choose the existing work item for this follow-up.")
 	}
+	// A follow-up goes to the conversation its work item runs in.
+	if tracker, ok := e.hooks.(WorkTracker); ok && args.WorkIntent == "follow-up" {
+		part, err := tracker.FollowUpPart(args.WorkItemID, sender.ID, target.ID)
+		if err != nil {
+			return "", refuse(err.Error())
+		}
+		bound := e.conversationHead(target.ID, part)
+		if bound == "" || newConversation || (namedPart != "" && namedPart != bound) {
+			return "", refuse("The work item belongs to a different conversation. Send the follow-up to its existing conversation.")
+		}
+		namedPart = bound
+	}
 	works := e.worksOf(sessionID)
 	if e.upstreamOf(works)[target.ID] {
 		return e.upstreamRefusal(sessionID, sender.ID, target.ID, target.Name, strings.TrimSpace(text), args), nil
@@ -438,8 +450,20 @@ func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageB
 		if !toUser {
 			opt.OpenWork = &Work{From: sender.ID, To: target.ID, Parent: work, FromPart: fromPart}
 		}
+		tracker, tracking := e.hooks.(WorkTracker)
+		tracked := false
+		if tracking && args.WorkIntent != "" {
+			card := delivery
+			card.Text = text
+			if tracked, err = tracker.TrackDelegation(card, sessionID, args.Acceptance, args.WorkItemID, args.WorkIntent); err != nil {
+				return "", err
+			}
+		}
 		row, err := e.enqueue(delivery, opt)
 		if err != nil {
+			if tracked {
+				tracker.TrackAdmissionFailed(exchangeID)
+			}
 			return "", err
 		}
 		return e.inboxReceipt(row.ID, receipt(false)), nil

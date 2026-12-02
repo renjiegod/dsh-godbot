@@ -83,6 +83,29 @@ func headOf(text string, n int) string {
 	return string(utf16.Decode(units[:n]))
 }
 
+// WorkObserver is optional on Hooks: the host's work board follows the works it
+// opened for an assigned task or a discussion comment (bot-task-workspace.js
+// botReply and botFailed, work-board-discussion.js reply). Called with the
+// engine's lock held: it must not call the engine.
+type WorkObserver interface {
+	// WorkClosed: the work's answer is on its way, text is what the Bot said.
+	WorkClosed(id, text string)
+	// WorkDropped: the work ended without an answer.
+	WorkDropped(id string)
+}
+
+// WorkTracker is optional on Hooks: the work board's tracking of a Bot-to-Bot
+// request (message_bot with work_intent, work-board-lifecycle.js delegate). It is
+// called with the engine's lock held, before the request is stored, and must not
+// call the engine; an error refuses the request.
+type WorkTracker interface {
+	TrackDelegation(d Delivery, senderSession, criteria, workItemID, intent string) (tracked bool, err error)
+	TrackAdmissionFailed(exchangeID string)
+	// FollowUpPart is the conversation a follow-up to the work item goes to; an
+	// error refuses the follow-up.
+	FollowUpPart(workItemID, from, to string) (string, error)
+}
+
 // OpenWork opens a work: a request id with who asked (From) and who answers (To),
 // under the work the sender was doing (Parent).
 func (e *Engine) OpenWork(id string, work Work) {
@@ -210,6 +233,9 @@ func (e *Engine) closeWorkWith(id, name, text string, extra func(*WorkResult)) s
 	work := e.works[id]
 	if work == nil {
 		return ""
+	}
+	if observer, ok := e.hooks.(WorkObserver); ok {
+		observer.WorkClosed(id, text)
 	}
 	delete(e.works, id)
 	e.touch(FieldWorks, id)
@@ -381,6 +407,9 @@ func (e *Engine) dropWork(id string) {
 	work := e.works[id]
 	if work == nil {
 		return
+	}
+	if observer, ok := e.hooks.(WorkObserver); ok {
+		observer.WorkDropped(id)
 	}
 	delete(e.works, id)
 	e.touch(FieldWorks, id)

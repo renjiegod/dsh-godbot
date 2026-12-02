@@ -54,8 +54,20 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 	if ok, err := x.r.goals.admit(ctx, step.SessionID, messages); err != nil || !ok {
 		return turns.PreStepDecision{Reject: true}, err
 	}
+	// The work board binds the step's input to its cards (agent/pre-step, after
+	// the custodian's decision); a repeated request's input drops out.
+	bound := false
+	if marked, changed := x.r.board.prepareStep(step.SessionID, step.Turn, step.Number, messages); changed {
+		messages, bound = marked, true
+		if messages == nil {
+			messages = []turns.Message{}
+		}
+	}
 	if len(messages) == 0 && step.Number <= 1 {
 		// A turn with nothing to do ends as it is.
+		if bound {
+			decision.Messages = messages
+		}
 		return decision, nil
 	}
 	// What the team adds before the step: the runtime contexts that changed (the
@@ -69,6 +81,9 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 	}
 	front = append(front, x.r.memory.before(ctx, step.SessionID, messages)...)
 	if len(front) == 0 {
+		if bound {
+			decision.Messages = messages
+		}
 		return decision, nil
 	}
 	decision.Messages = append(front, messages...)

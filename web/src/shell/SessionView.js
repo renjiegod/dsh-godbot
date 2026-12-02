@@ -100,6 +100,34 @@ function InlineToolCard({ item, defaultBotId, defaultSessionId }) {
       detail.error !== undefined ? h('div', null, h('h4', null, '错误'), h('pre', { className: 'gb-execution-code' }, typeof detail.error === 'string' ? detail.error : JSON.stringify(detail.error, null, 2))) : null) : null) : null)
 }
 
+// A work_open or work_link call that opened or picked up a work item stands on its
+// own row with a button to the card, as the DSH shell's turn process shows it
+// (execution-segments.js, execution-history.js).
+function WorkToolRow({ item, botId, sessionId, openWork }) {
+  return h('div', { className: 'gb-execution-work-tool' },
+    h(InlineToolCard, { item, defaultBotId: botId, defaultSessionId: sessionId }),
+    openWork ? h('button', {
+      type: 'button',
+      className: 'gb-execution-button',
+      'aria-label': t('Open work item {id}', { id: item.workItemId }),
+      onClick: () => openWork(item.workItemId),
+    }, item.workItemId) : null)
+}
+
+// A turn's tool calls: runs of ordinary calls fold into a cluster, work item
+// calls stand on their own.
+function InlineTools({ client, items, botId, sessionId, openWork }) {
+  const parts = []
+  for (const item of items) {
+    if (item.workItemId) parts.push({ work: item })
+    else if (parts.at(-1)?.items) parts.at(-1).items.push(item)
+    else parts.push({ items: [item] })
+  }
+  return h(Fragment, null, parts.map((part, index) => part.work
+    ? h(WorkToolRow, { key: part.work.timelineId ?? part.work.toolId ?? `work-${index}`, item: part.work, botId, sessionId, openWork })
+    : h(InlineToolCluster, { key: part.items[0]?.timelineId ?? part.items[0]?.toolId ?? `tools-${index}`, client, items: part.items, botId, sessionId })))
+}
+
 function InlineToolCluster({ client, items, botId, sessionId }) {
   const [expanded, setExpanded] = useState(false)
   const turn = items[0]?.turn
@@ -513,12 +541,13 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         segments.map((seg, idx) => {
           const anchorKey = seg.items?.[0]?.timelineId ?? seg.items?.[0]?.seq ?? seg.items?.[0]?.toolId ?? seg.items?.[0]?.turn ?? idx
           if (seg.kind === 'tools') {
-            return h(InlineToolCluster, {
+            return h(InlineTools, {
               key: `tools-${anchorKey}`,
               client,
               items: seg.items,
               botId: target.botId,
               sessionId: target.sessionId,
+              openWork: actions?.openWorkBoard ? id => actions.openWorkBoard({ id }) : undefined,
             })
           }
           if (seg.kind === 'turn-status') {

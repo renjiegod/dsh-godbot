@@ -42,6 +42,24 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 	if req == nil {
 		return team.Failure("bot/invalid", "dispatch needs a request.")
 	}
+	plainNumbers(req)
+	switch action := str(req["action"]); {
+	case action == "team-workspace.management":
+		snapshot, err := r.board.snapshot()
+		return reply(snapshot, err)
+	case action == "workflow.list":
+		if teamID := req["teamId"]; teamID != nil && str(teamID) != botWorkspaceID {
+			return team.Failure("bot/refused", "请选择当前 Bot 团队。")
+		}
+		list, err := r.board.listWorkflows()
+		return reply(list, err)
+	case strings.HasPrefix(action, "team-workspace.template"):
+		value, err := r.board.template(ctx, req)
+		return reply(value, err)
+	case strings.HasPrefix(action, "task.") || action == "workflow.save" || action == "workflow.run":
+		value, err := r.board.tasks.mutate(ctx, req)
+		return reply(value, err)
+	}
 	switch str(req["action"]) {
 	case "team-workspace.inbox":
 		return team.Success(r.workspaceInbox())

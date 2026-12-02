@@ -15,6 +15,15 @@ import {
   SlotOutlet,
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
+import { isWorkBoardHash } from '../../../src/team/workspace-routes.js'
+
+// A work board deep link (#/godbot/work[/GB-n[/comment/<id>]|/view/<id>]) as the
+// board it opens, the way the DSH shell's router reads it (navigation.js).
+export function workBoardRoute(hash) {
+  if (!isWorkBoardHash(hash)) return null
+  const parts = hash.split('/')
+  return parts[3] === 'view' ? { viewId: parts[4] } : { id: parts[3], comment: parts[5] }
+}
 
 const THEME_PREF_KEY = 'godbot.web.color-scheme.v1'
 
@@ -259,6 +268,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       order: 1,
     }, () => h(StandaloneGeneralSettings, { ctx, snapshot, hostIdentity }))
 
+    const initialBoard = workBoardRoute(window.location.hash)
     const unmountSurface = mountTeamSurface(ctx, client, {
       back: () => {
         // Standalone mode stays in Godbot; switching to agent mode would return to DSH if embedded.
@@ -266,12 +276,27 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
         const first = Object.values(main).find(Boolean)?.id
         if (first) ctx.sessions.setMainSession(first)
       },
-    }, window.location.hash || undefined)
+    }, initialBoard ? { workBoard: initialBoard } : window.location.hash || undefined)
+    // A work board link followed later opens the board on the same page, once the
+    // team surface has registered its actions (a link followed right after the page
+    // loaded waits for them).
+    let retry
+    const onHash = (_event, tries = 0) => {
+      clearTimeout(retry)
+      const board = workBoardRoute(window.location.hash)
+      if (!board) return
+      const actions = ctx.slots.entries('sidebar.workspaces')[0]?.inject?.()?.actions
+      if (actions?.openWorkBoard) actions.openWorkBoard(board)
+      else if (tries < 100) retry = setTimeout(() => onHash(undefined, tries + 1), 100)
+    }
+    window.addEventListener('hashchange', onHash)
 
     setMounted(true)
 
     return () => {
       setMounted(false)
+      window.removeEventListener('hashchange', onHash)
+      clearTimeout(retry)
       unmountSurface?.()
       offGeneralAppearance()
       offHeaderBase()
