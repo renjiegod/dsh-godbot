@@ -17,6 +17,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
+	"github.com/renjiegod/godbot/internal/turns"
 )
 
 func TestServeModes(t *testing.T) {
@@ -176,7 +177,7 @@ func TestWritableEndpoints(t *testing.T) {
 		_ = json.Unmarshal(e.Data, &data)
 		sources = append(sources, data.Source.Kind)
 	}
-	mustEqual(t, "message sources", sources, []string{"user", "user-question-reply"})
+	mustEqual(t, "message sources", sources, []string{turns.KindRuntimeContext, "user", "user-question-reply"})
 	if r := h.try("answer-question", map[string]any{"questionId": question.ID}); r.OK || r.Error.Code != "bot/invalid" {
 		t.Fatalf("an answer without a session answered %+v", r)
 	}

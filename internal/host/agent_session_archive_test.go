@@ -301,7 +301,7 @@ func TestAgentArchiveRetainsMigratedHistoryAndSerializesPrompts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(again.Close)
-	server, cookie, service = browser(again)
+	server, cookie, _ = browser(again)
 	check(again, root, true, false)
 	fail(decodeReply(teamWrite("send", root)), "bot/refused", "is archived")
 	prompt := object{"requestId": "after-restart", "sessionId": root, "mode": "queue", "content": []object{{"type": "text", "text": "not queued"}}}

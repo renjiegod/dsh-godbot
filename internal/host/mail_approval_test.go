@@ -122,14 +122,19 @@ func checkNewMailApproval(t *testing.T, keyed bool) {
 		return view.Value.MailRequests[bot]
 	}
 	const callID = "toolu_synthetic_mail_approval"
+	const prompt = "Request a mailbox approval"
 	args := object{"to": recipient, "subject": "fixture mail approval", "body": "Synthetic body requested from the model."}
+	isApprovalTurn := func(call fakemessages.Call) bool {
+		return call.Session() == session && slices.Contains(call.ToolNames(), mailSendName) &&
+			strings.Contains(call.LastUserInput(), prompt)
+	}
 	model.Respond(func(_ context.Context, call fakemessages.Call) any {
-		if slices.Contains(call.ToolNames(), mailSendName) && strings.Contains(call.LastUserInput(), "Request a mailbox approval") {
+		if isApprovalTurn(call) {
 			return []map[string]any{fakemessages.ToolUse(callID, mailSendName, args)}
 		}
 		return "Unexpected continuation after the approval tool."
 	})
-	if !browserOK(post("send", object{"sessionId": session, "text": "Request a mailbox approval"})) {
+	if !browserOK(post("send", object{"sessionId": session, "text": prompt})) {
 		t.Fatal("the browser could not prompt the fixture Bot")
 	}
 	var card object
@@ -142,7 +147,9 @@ func checkNewMailApproval(t *testing.T, keyed bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	turnCalls := fakemessages.Matching(model.Calls(), func(call fakemessages.Call) bool {
-		return call.Session() == session && slices.Contains(call.ToolNames(), mailSendName)
+		// The greeting may carry tools too. A continuation would carry the
+		// approval tool call even if its last user-role block is a tool result.
+		return isApprovalTurn(call) || (call.Session() == session && strings.Contains(string(call.Body), callID))
 	})
 	if card["status"] != "pending" || card["callId"] != callID || card["sessionId"] != session ||
 		card["to"] != recipient || card["body"] != args["body"] || card["deliveryMessageId"] != nil || len(turnCalls) != 1 {

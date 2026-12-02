@@ -117,18 +117,18 @@ func applyOfficeXMLEdits(source []byte, edits []xmlWhitespaceEdit) ([]byte, erro
 	var out bytes.Buffer
 	for _, edit := range edits {
 		if edit.start < offset || edit.end < edit.start || edit.end > len(source) {
-			return nil, errors.New("Office XML edits overlap")
+			return nil, errors.New("overlapping XML edits in Office package")
 		}
 		out.Write(source[offset:edit.start])
 		out.WriteString(edit.insert)
 		offset = edit.end
 		if out.Len() > maxXMLBytes {
-			return nil, errors.New("Office XML edit exceeds the package limit")
+			return nil, errors.New("an XML edit exceeds the Office package limit")
 		}
 	}
 	out.Write(source[offset:])
 	if out.Len() > maxXMLBytes {
-		return nil, errors.New("Office XML edit exceeds the package limit")
+		return nil, errors.New("an XML edit exceeds the Office package limit")
 	}
 	return out.Bytes(), nil
 }

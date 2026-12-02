@@ -88,7 +88,11 @@ func TestG2PrivateChatTurn(t *testing.T) {
 	}
 	log := h.events(part)
 	mustEqual(t, "turn ends", endKinds(log), []string{"completed"})
-	mustEqual(t, "user messages", userTexts(log), []string{text})
+	persisted := userTexts(log)
+	if len(persisted) != 2 || !strings.Contains(persisted[0], "`office-tools`") {
+		t.Fatalf("expected one bundled skill context followed by the typed message, got %v", persisted)
+	}
+	mustEqual(t, "user messages after the bundled skill context", persisted[1:], []string{text})
 
 	// SEM-TURN-013: a send repeated with its request id runs once.
 	h.call("send", map[string]any{"sessionId": part, "text": "once", "requestId": "dup_1"}, nil)
