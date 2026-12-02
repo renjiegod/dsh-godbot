@@ -7,9 +7,13 @@ enum {
     GBGraphicalCancel = 1,
     GBGraphicalStop = 2,
     GBGraphicalQuit = 4,
+    GBGraphicalAccessibility = 1,
+    GBGraphicalScreenRecording = 2,
 };
 
 int gbMacGraphicalIdentity(uint8_t *digest);
+int gbMacGraphicalConfirmPrivacy(int pane);
+int gbMacGraphicalOpenPrivacy(int pane, int requestAccess);
 void *gbMacGraphicalLoopCreate(void);
 int gbMacGraphicalLoopRun(void *handle, uintptr_t token);
 void gbMacGraphicalLoopExit(void *handle);

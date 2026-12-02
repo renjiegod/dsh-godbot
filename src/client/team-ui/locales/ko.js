@@ -1778,6 +1778,7 @@ export const KO = {
   'Screen Recording': '화면 기록',
   'Allowed': '허용됨',
   'Not allowed': '허용 안 됨',
+  'Not checked': '확인하지 않음',
   'Grant': '권한 허용',
   'Revoke': '철회',
   'Off in Settings → Computer use': '설정 → 컴퓨터 제어에서 꺼져 있음',

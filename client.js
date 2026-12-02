@@ -2406,6 +2406,7 @@ var JA = {
   "Screen Recording": "画面収録",
   "Allowed": "許可済み",
   "Not allowed": "未許可",
+  "Not checked": "未確認",
   "Grant": "許可する",
   "Revoke": "取り消す",
   "Off in Settings → Computer use": "「設定 → コンピュータ操作」でオフになっています",
@@ -4965,6 +4966,7 @@ var KO = {
   "Screen Recording": "화면 기록",
   "Allowed": "허용됨",
   "Not allowed": "허용 안 됨",
+  "Not checked": "확인하지 않음",
   "Grant": "권한 허용",
   "Revoke": "철회",
   "Off in Settings → Computer use": "설정 → 컴퓨터 제어에서 꺼져 있음",
@@ -7525,6 +7527,7 @@ var ES = {
   "Screen Recording": "Grabación de pantalla",
   "Allowed": "Permitido",
   "Not allowed": "No permitido",
+  "Not checked": "Sin comprobar",
   "Grant": "Conceder",
   "Revoke": "Revocar",
   "Off in Settings → Computer use": "Desactivado en Ajustes → Uso del ordenador",
@@ -10041,6 +10044,7 @@ var FR = {
   "Screen Recording": "Enregistrement de l’écran",
   "Allowed": "Autorisé",
   "Not allowed": "Non autorisé",
+  "Not checked": "Non vérifié",
   "Grant": "Autoriser",
   "Revoke": "Révoquer",
   "Off in Settings → Computer use": "Désactivé dans Paramètres → Contrôle de l’ordinateur",
@@ -12600,6 +12604,7 @@ var DE = {
   "Screen Recording": "Bildschirmaufnahme",
   "Allowed": "Erlaubt",
   "Not allowed": "Nicht erlaubt",
+  "Not checked": "Nicht geprüft",
   "Grant": "Zugriff gewähren",
   "Revoke": "Widerrufen",
   "Off in Settings → Computer use": "Deaktiviert unter Einstellungen → Computersteuerung",
@@ -14103,6 +14108,13 @@ var ZH = {
   "Run the Godbot host as a regular Linux user to create sandboxes.": "请以普通 Linux 用户运行 Godbot 宿主，以创建沙箱。",
   "Install QEMU, its EFI firmware, OpenSSH, curl, and tar on the Linux host.": "请在 Linux 宿主机安装 QEMU、EFI 固件、OpenSSH、curl 和 tar。",
   "Give the Linux user running Godbot access to /dev/kvm, then restart the host.": "请为运行 Godbot 的 Linux 用户授予 /dev/kvm 访问权限，然后重启宿主进程。",
+  "This Mac host must support hardware virtualization to use Lima.": "本机需支持硬件虚拟化才能运行 Lima。",
+  "The host could not resolve the home folder used for sandbox instances.": "宿主无法定位用于沙箱实例的用户主目录。",
+  "No trusted Lima runtime was found for sandbox inspection.": "未找到可用于检查沙箱的可信 Lima 运行时。",
+  "Eligible registered Lima sandboxes can be stopped. Compatible stopped instances can also start on Apple Silicon. Automatic creation is unavailable.": "可停止符合条件的已登记 Lima 沙箱。在 Apple 芯片 Mac 上也可启动符合条件的已停止实例。暂不支持自动创建。",
+  "Godbot could not verify this sandbox registration against its management directory.": "无法根据管理目录验证此沙箱的登记信息。",
+  "The sandbox virtualization backend or registered filesystem does not match this host.": "沙箱的虚拟化后端或登记的文件系统与当前宿主不符。",
+  "Godbot could not read the current sandbox state from Lima.": "Godbot 无法从 Lima 读取当前沙箱状态。",
   "Linux QEMU setup": "Linux QEMU 安装说明",
   "Preparing Lima…": "正在准备 Lima…",
   "Starting Ubuntu…": "正在启动 Ubuntu…",
@@ -15127,6 +15139,7 @@ var ZH = {
   "Binary file": "二进制文件",
   "This file is too large to preview": "文件过大，无法预览",
   "Review these changes": "打开这次改动审查",
+  "No text differences to display": "没有可显示的文本差异",
   "These changes are no longer available": "这些改动已经不可用：会话已归档或改动已被重置",
   "This window cannot open the change review": "当前窗口无法打开改动审查",
   "Saving to memory": "正在记下",
@@ -15631,6 +15644,8 @@ var ZH = {
   "Write a message…": "写邮件正文…",
   "Discard": "丢弃",
   "Discarded": "已丢弃",
+  "Delivery unconfirmed": "投递未确认",
+  "Check the mail provider before sending again. Message-ID: {id}": "再次发送前请向邮箱服务商核对。Message-ID：{id}",
   "Allow recipient": "允许收件人",
   "Allow this Bot to send directly": "允许此 Bot 直接发送",
   "Manage rules": "管理规则",
@@ -15968,6 +15983,7 @@ var HOST_ZH = {
   "Screen Recording": "屏幕录制",
   "Allowed": "已允许",
   "Not allowed": "未允许",
+  "Not checked": "尚未检查",
   "Grant": "去授权",
   "Revoke": "撤销",
   "Off in Settings → Computer use": "已在设置中关闭",
@@ -21751,25 +21767,38 @@ var providerWorks = (provider) => provider.state === "ready" || provider.state =
 function ComputerPage({ roster, actions, run: run2, Section: Section3, Row: Row4, Switch: Switch2 }) {
   const computer = roster.computer ?? { enabled: false };
   const [system, setSystem] = (0, import_react14.useState)(null);
+  const probe = (0, import_react14.useRef)(0);
   const provider = computer.provider ?? { state: computer.enabled ? "loading" : "off" };
-  const refresh = () => {
-    if (actions.computerSystemStatus) void Promise.resolve(actions.computerSystemStatus()).then(setSystem, () => {
+  const refresh = (0, import_react14.useCallback)(() => {
+    const current2 = ++probe.current;
+    if (actions.computerSystemStatus) void Promise.resolve(actions.computerSystemStatus()).then((value) => {
+      if (probe.current === current2) setSystem(value);
+    }, () => {
     });
-  };
+  }, [actions]);
   (0, import_react14.useEffect)(() => {
-    if (computer.enabled && computer.macos === true && provider.state === "ready") refresh();
-    else setSystem(null);
-    return void 0;
-  }, [computer.enabled, computer.macos, provider.state]);
+    if (!computer.enabled || computer.macos !== true) {
+      setSystem(null);
+      return void 0;
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      ++probe.current;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [computer.enabled, computer.macos, provider.state, refresh]);
   const perms = system ?? {};
+  const companion = perms.managedComputerHost === true;
+  const consoleReady = !companion || perms.console === "unlocked";
   const permRow = (key, label2) => {
     const state = perms[key]?.state ?? perms[key];
     const granted = state === "granted" || state === true;
     return (0, import_react14.createElement)(
       Row4,
       { key, label: t(label2) },
-      (0, import_react14.createElement)("span", { className: "bt-perm-state", "data-on": granted || void 0 }, granted ? t("Allowed") : t("Not allowed")),
-      granted ? null : (0, import_react14.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => run2(Promise.resolve(actions.computerPermission(key)).then(refresh)) }, t("Grant"))
+      (0, import_react14.createElement)("span", { className: "bt-perm-state", "data-on": consoleReady && granted || void 0 }, !consoleReady ? t("Not checked") : granted ? t("Allowed") : t("Not allowed")),
+      granted || !consoleReady ? null : (0, import_react14.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => run2(Promise.resolve(actions.computerPermission(key)).then(refresh)) }, t("Grant"))
     );
   };
   return [
@@ -21791,7 +21820,13 @@ function ComputerPage({ roster, actions, run: run2, Section: Section3, Row: Row4
         ["error", "missing", "occupied"].includes(provider.state) && actions.computerProviderRetry ? (0, import_react14.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => run2(actions.computerProviderRetry()) }, t("Retry")) : null
       ),
       provider.state === "missing" && provider.install?.command ? (0, import_react14.createElement)(InstallRow, { install: provider.install, Row: Row4 }) : null,
-      computer.macos === true && provider.state === "ready" ? [permRow("accessibility", "Accessibility"), permRow("screenRecording", "Screen Recording")] : null
+      computer.macos === true && provider.state === "ready" && !companion ? [permRow("accessibility", "Accessibility"), permRow("screenRecording", "Screen Recording")] : null
+    ) : null,
+    computer.enabled && computer.macos === true && companion ? (0, import_react14.createElement)(
+      Section3,
+      { key: "companion-permissions", title: "Godbot Computer Host" },
+      permRow("accessibility", "Accessibility"),
+      permRow("screenRecording", "Screen Recording")
     ) : null,
     (0, import_react14.createElement)(
       Section3,
@@ -37556,7 +37591,7 @@ function BotCapabilitiesCard({ bot, roster, actions, run: run2, Card: Card3, Swi
 
 // src/client/team-ui/avatar-library.js
 var import_react29 = require("react");
-var CHUNK = 20;
+var CHUNK = 12;
 var PAGE = 24;
 async function avatarImage(file) {
   if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error(t("Choose a PNG, JPEG, WebP, or GIF image"));
@@ -38596,9 +38631,10 @@ function MailAccount({ account, actions, run: run2 }) {
     void Promise.resolve(run2(actions.mailAccountRemove(account.id))).finally(() => setBusy(false));
   };
   const markId = `mail-${account.provider}`;
+  const state = account.error ? "error" : account.state ?? "ready";
   return (0, import_react32.createElement)(
     "div",
-    { className: "bt-connector", "data-state": account.error ? "error" : "ready" },
+    { className: "bt-connector", "data-state": state },
     (0, import_react32.createElement)(
       "div",
       { className: "bt-connector-head" },
@@ -38607,7 +38643,7 @@ function MailAccount({ account, actions, run: run2 }) {
         "span",
         { className: "bt-connector-text" },
         (0, import_react32.createElement)("span", { className: "bt-connector-name" }, account.address),
-        (0, import_react32.createElement)("span", { className: "bt-connector-status" }, account.error ? hostText(account.error) : t("Connected"))
+        (0, import_react32.createElement)("span", { className: "bt-connector-status" }, account.error ? hostText(account.error) : t(state === "off" ? "Not connected" : "Connected"))
       ),
       (0, import_react32.createElement)(
         "span",
@@ -39016,7 +39052,9 @@ function mailFrom(request, roster) {
 function mailView(request, roster, settled = false) {
   const from = mailFrom(request, roster);
   const attachments = request.attachmentDetails?.length ? t("Attachments: {names}", { names: request.attachmentDetails.map((a3) => a3.size !== void 0 ? `${a3.name} (${humanSize(a3.size)})` : a3.name).join(", ") }) : "";
-  const done = request.status === "sent" ? t("Sent") : request.status === "failed" ? t("Failed") : t("Send");
+  const deliveryUnconfirmed = request.status === "delivery-unknown";
+  const done = deliveryUnconfirmed ? t("Delivery unconfirmed") : request.status === "sent" ? t("Sent") : request.status === "failed" ? t("Failed") : t("Send");
+  const deliveryNote = deliveryUnconfirmed ? t("Check the mail provider before sending again. Message-ID: {id}", { id: request.deliveryMessageId ?? "" }) : "";
   const fields = [
     { id: "subject", label: "", value: String(request.subject ?? ""), placeholder: t("Subject") },
     { id: "from", label: t("From"), value: String(from), readOnly: true },
@@ -39035,7 +39073,8 @@ function mailView(request, roster, settled = false) {
         cancelLabel: settled ? t("Discarded") : t("Discard"),
         fields
       },
-      attachments ? { type: "text", tone: "muted", text: literal(attachments) } : null
+      attachments ? { type: "text", tone: "muted", text: literal(attachments) } : null,
+      deliveryNote ? { type: "text", tone: "muted", text: literal(deliveryNote) } : null
     ].filter(Boolean)
   };
 }
@@ -39063,14 +39102,14 @@ function MailSendCard({ sessionId, bot, request, roster, actions, inline = false
     busy,
     title: t("Mail"),
     icon: (0, import_react32.createElement)(MailIcon),
-    footStart: (0, import_react32.createElement)(MailApprovalMenu, { bot, request, rule, onPick: setRule, actions, disabled: busy }),
+    footStart: roster.connectors?.mail?.rulesAvailable === false ? void 0 : (0, import_react32.createElement)(MailApprovalMenu, { bot, request, rule, onPick: setRule, actions, disabled: busy }),
     view: mailView(request, roster),
     onAnswer: answer
   });
 }
 function SettledMail({ request, roster }) {
   const from = mailFrom(request, roster);
-  const sent = request.status === "sent" || request.status === "failed";
+  const answered = ["sent", "failed", "delivery-unknown"].includes(request.status);
   return (0, import_react32.createElement)(ViewCard, {
     title: t("Mail"),
     icon: (0, import_react32.createElement)(MailIcon),
@@ -39078,7 +39117,7 @@ function SettledMail({ request, roster }) {
     settled: true,
     answer: {
       action: "send",
-      values: sent ? { fields: { subject: String(request.subject ?? ""), from: String(from), to: String(request.to ?? ""), cc: String(request.cc ?? ""), bcc: String(request.bcc ?? ""), body: String(request.body ?? "") } } : { canceled: true }
+      values: answered ? { fields: { subject: String(request.subject ?? ""), from: String(from), to: String(request.to ?? ""), cc: String(request.cc ?? ""), bcc: String(request.bcc ?? ""), body: String(request.body ?? "") } } : { canceled: true }
     }
   });
 }
@@ -39099,9 +39138,9 @@ function MailDock({ sessionId, useRoster, useCards, useHeldCards, actions }) {
   const bot = roster.byId[sessionId];
   if (!bot || currentPart(bot) !== sessionId) return null;
   const drawn = (entry) => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey("mail", entry.id)] > 0);
-  const waiting2 = (roster.mailRequests?.[bot.id] ?? []).filter((entry) => entry.status === "pending" && !drawn(entry));
+  const waiting2 = (roster.mailRequests?.[bot.id] ?? []).filter((entry) => (entry.status === "pending" || entry.status === "delivery-unknown") && !drawn(entry));
   if (waiting2.length === 0) return null;
-  return (0, import_react32.createElement)("div", { className: "bt-q-dock bt-secret-dock" }, waiting2.map((request) => (0, import_react32.createElement)(MailSendCard, { key: request.id, sessionId, bot, request, roster, actions })));
+  return (0, import_react32.createElement)("div", { className: "bt-q-dock bt-secret-dock" }, waiting2.map((request) => request.status === "pending" ? (0, import_react32.createElement)(MailSendCard, { key: request.id, sessionId, bot, request, roster, actions }) : (0, import_react32.createElement)(SettledMail, { key: request.id, request, roster })));
 }
 var CONNECTOR_CSS = `
 .bt-connector-mono{display:inline-flex;width:20px;height:20px;border-radius:6px;align-items:center;justify-content:center;background:var(--bt-accent);color:var(--bt-card);font-size:12px;font-weight:600;filter:hue-rotate(calc(var(--bt-hue,0)*1deg))}
@@ -42612,28 +42651,31 @@ function RestartDshButton({ update, actions, className }) {
   const phase = update.restart?.phase;
   const pending = phase === "restarting";
   const waiting2 = phase === "waiting";
-  const work = update.restart?.work ?? [];
-  if (!update.canRestartDsh && !pending) return null;
+  const work = (update.restart?.work ?? []).filter((item) => item.kind !== "idle");
+  const standalone = update.source === "archive";
+  const restarting = t(standalone ? "Updating Godbot…" : "Restarting DSH…");
+  const restart = t(standalone ? "Restart to update" : "Restart DSH");
+  if (!update.canRestartDsh && !pending && !waiting2) return null;
   if (pending || !waiting2 && !work.length) return (0, import_react42.createElement)("button", {
     type: "button",
     className,
     disabled: pending || update.restartSubmitting,
     "aria-live": "polite",
     onClick: () => actions.restartDsh()
-  }, pending ? t("Restarting DSH…") : t("Restart DSH"));
+  }, pending ? restarting : restart);
   return (0, import_react42.createElement)(
     "div",
     { className: "bt-restart-options" },
     waiting2 ? (0, import_react42.createElement)("span", { role: "status" }, t("Waiting for work to finish before restarting.")) : null,
     work.length ? (0, import_react42.createElement)(
       "ul",
-      { "aria-label": t("Work affected by restarting DSH") },
+      { "aria-label": t(standalone ? "Working" : "Work affected by restarting DSH") },
       work.map((item) => (0, import_react42.createElement)(
         "li",
         { key: `${item.sessionId}:${item.kind}` },
-        (0, import_react42.createElement)("strong", null, item.bot ?? t("DSH conversation")),
+        (0, import_react42.createElement)("strong", null, item.bot ?? (standalone ? "Godbot" : t("DSH conversation"))),
         " · ",
-        item.kind === "terminal" ? t("Native terminal open") : item.kind === "background" ? t("{count} background tasks", { count: item.count }) : item.turn !== void 0 ? t("Turn {turn} in progress", { turn: item.turn }) : t("Working")
+        item.kind === "terminal" || item.kind === "terminals" ? t("Native terminal open") : item.kind === "background" ? t("{count} background tasks", { count: item.count }) : item.turn !== void 0 ? t("Turn {turn} in progress", { turn: item.turn }) : t("Working")
       ))
     ) : null,
     (0, import_react42.createElement)(
@@ -42649,7 +42691,7 @@ function RestartDshButton({ update, actions, className }) {
         { type: "button", className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
         t("Restart when work finishes")
       ),
-      work.length ? (0, import_react42.createElement)("button", {
+      work.length && update.canInterruptRestart !== false ? (0, import_react42.createElement)("button", {
         type: "button",
         className: "bt-soft bt-soft-sm bt-restart-interrupt",
         disabled: update.restartSubmitting,
@@ -42677,7 +42719,7 @@ function AboutPage({ useUpdate, actions, run: run2, Section: Section3, Row: Row4
   const ownRow = update.source === "app" ? ownAppRow(update.ownApp) : null;
   const restartControl = (0, import_react42.createElement)(RestartDshButton, { update, actions, className: "bt-fb-primary" });
   const ownControl = ownRow?.button === "restart" ? (0, import_react42.createElement)("button", { type: "button", className: "bt-fb-primary", onClick: () => run2(actions.installOwnApp()) }, t("Restart to update")) : ownRow?.button === "check" ? (0, import_react42.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => run2(actions.checkOwnApp()) }, t("Check for updates")) : ownRow?.button === "open" ? (0, import_react42.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => run2(actions.openOwnApp()) }, t("Download")) : null;
-  const botControl = ownRow !== null ? ownControl : phase === "installed" ? restartControl : phase === "updated" || update.source === "app" ? null : update.available || phase === "installing" ? (0, import_react42.createElement)(
+  const botControl = ownRow !== null ? ownControl : phase === "installed" || update.canRestartDsh || update.restart?.phase ? restartControl : phase === "updated" || update.source === "app" ? null : update.available || phase === "installing" ? (0, import_react42.createElement)(
     "button",
     { type: "button", className: "bt-fb-primary", disabled: phase === "installing", onClick: () => run2(actions.installUpdate()) },
     phase === "installing" ? t("Updating…") : phase === "failed" ? t("Try again") : phase === "downloading" ? t("Install when downloaded") : t("Update")
@@ -43877,7 +43919,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
     void actions.installDshUpdate().catch((failure) => setDshError(hostText(failure?.message ?? String(failure))));
   };
   const label2 = phase === "installing" ? t("Updating Godbot…") : dshPhase === "installing" ? t("Updating DSH…") : phase === "installed" ? t("Godbot {version} is installed. Restart DSH to use it.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("Godbot {version} is running.", { version: update.current }) : dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : pending ?? (update?.available ? t("Godbot {version} is available", { version: update.latest }) : t("DSH {version} is available", { version: dsh?.verified }));
-  const statusSummary = update?.restart?.phase === "restarting" ? t("Restarting DSH…") : update?.restart?.phase === "waiting" ? t("Waiting for work to finish before restarting.") : phase === "failed" || error ? t("Godbot update failed") : dshPhase === "failed" || dshError ? t("DSH update failed") : null;
+  const statusSummary = update?.restart?.phase === "restarting" ? t(update.source === "archive" ? "Updating Godbot…" : "Restarting DSH…") : update?.restart?.phase === "waiting" ? t("Waiting for work to finish before restarting.") : phase === "failed" || error ? t("Godbot update failed") : dshPhase === "failed" || dshError ? t("DSH update failed") : null;
   const summary = statusSummary ?? (phase === "ready" ? t("Godbot {version} is ready to install", { version: update.latest }) : label2);
   const canDismiss = phase === "updated" && installedVersion != null && dshPhase !== "installing" && statusSummary === null;
   const dismiss = () => {
@@ -43944,7 +43986,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
           "div",
           { className: "bt-update-actions" },
           !wide && canDismiss ? (0, import_react44.createElement)("button", { type: "button", className: "bt-update-go", onClick: dismiss }, t("Dismiss")) : null,
-          phase === "installed" ? restartControl : phase === "updated" ? null : (0, import_react44.createElement)("button", {
+          phase === "installed" || update.canRestartDsh || update.restart?.phase ? restartControl : phase === "updated" ? null : (0, import_react44.createElement)("button", {
             type: "button",
             className: "bt-update-go",
             disabled: phase === "installing",
@@ -46187,7 +46229,7 @@ function ConnectorsPage({ roster, actions }) {
         accounts.map((account) => (0, import_react51.createElement)(MailAccount, { key: account.id, account, actions, run: run2 })),
         (mail.pending ?? []).map((p) => (0, import_react51.createElement)(MailPending, { key: p.address ?? "google", pending: p })),
         (0, import_react51.createElement)(MailCatalogRow, { mail, actions }),
-        (0, import_react51.createElement)(MailRules, { mail, bots: roster?.bots, actions, run: run2 })
+        mail.rulesAvailable !== false ? (0, import_react51.createElement)(MailRules, { mail, bots: roster?.bots, actions, run: run2 }) : null
       )
     );
   }
@@ -46213,7 +46255,7 @@ function ConnectorsPage({ roster, actions }) {
         rows2.map((app) => (0, import_react51.createElement)(ConnectorRow, { key: app.id, connector: app, actions })),
         accounts.map((account) => (0, import_react51.createElement)(MailAccount, { key: account.id, account, actions, run: run2 })),
         (mail.pending ?? []).map((p) => (0, import_react51.createElement)(MailPending, { key: p.address ?? "google", pending: p })),
-        (0, import_react51.createElement)(MailRules, { mail, bots: roster?.bots, actions, run: run2 })
+        mail.rulesAvailable !== false ? (0, import_react51.createElement)(MailRules, { mail, bots: roster?.bots, actions, run: run2 }) : null
       )
     );
   }
@@ -67546,6 +67588,11 @@ function apply(ctx, godbot) {
         actions.notice(t("These changes are no longer available"));
         return;
       }
+      const workspaceReview = ctx.get("workspaceReview");
+      if (workspaceReview !== void 0) {
+        workspaceReview.set(changes);
+        return;
+      }
       if (openReview === void 0) {
         actions.notice(t("This window cannot open the change review"));
         return;
@@ -69784,7 +69831,14 @@ var hostIssues = {
   unsupported: "Automatic sandbox creation is available on macOS 14 or later and on x86-64 or ARM64 Linux hosts.",
   "linux-root": "Run the Godbot host as a regular Linux user to create sandboxes.",
   "linux-tools": "Install QEMU, its EFI firmware, OpenSSH, curl, and tar on the Linux host.",
-  "linux-kvm": "Give the Linux user running Godbot access to /dev/kvm, then restart the host."
+  "linux-kvm": "Give the Linux user running Godbot access to /dev/kvm, then restart the host.",
+  "mac-vz": "This Mac host must support hardware virtualization to use Lima.",
+  "lima-home": "The host could not resolve the home folder used for sandbox instances.",
+  "lima-missing": "No trusted Lima runtime was found for sandbox inspection.",
+  "lima-lifecycle-unavailable": "Eligible registered Lima sandboxes can be stopped. Compatible stopped instances can also start on Apple Silicon. Automatic creation is unavailable.",
+  "lima-registration": "Godbot could not verify this sandbox registration against its management directory.",
+  "lima-backend": "The sandbox virtualization backend or registered filesystem does not match this host.",
+  "lima-status": "Godbot could not read the current sandbox state from Lima."
 };
 function useSandboxView(client) {
   const [view, setView] = (0, import_react109.useState)(null);
@@ -69976,7 +70030,7 @@ function CreateSandbox({ initialKind, byKind, actions, run: run2, locked, create
 }
 function SandboxDetails({ row: row2, byKind, enabled, locked, openProvider, manage }) {
   const { status } = row2;
-  const message2 = status.message || (status.reason === "interrupted" ? t("The host stopped during this operation.") : changing.has(status.state) && status.phase ? t(phases[status.phase] ?? states3[status.state]) : null);
+  const message2 = status.message || (status.reason === "interrupted" ? t("The host stopped during this operation.") : hostIssues[status.reason] ? t(hostIssues[status.reason]) : changing.has(status.state) && status.phase ? t(phases[status.phase] ?? states3[status.state]) : null);
   const fields = [
     ["Sandbox ID", row2.id],
     ["Provider", providerNames(row2, byKind)],
@@ -72507,6 +72561,30 @@ var labels4 = {
   "Godbot could not verify the installed host components.": ["Godbot 无法验证已安装的主机组件。", "Godbot はインストール済みのホストコンポーネントを検証できませんでした。", "Godbot에서 설치된 호스트 구성 요소를 확인할 수 없습니다.", "Godbot no pudo verificar los componentes del host instalados.", "Godbot n’a pas pu vérifier les composants de l’hôte installés.", "Godbot konnte die installierten Hostkomponenten nicht verifizieren."],
   "Another Godbot profile is changing this host. Try again shortly.": ["另一个 Godbot 配置正在更改此主机，请稍后重试。", "別の Godbot プロファイルがこのホストを変更しています。少し待ってからお試しください。", "다른 Godbot 프로필이 이 호스트를 변경하고 있습니다. 잠시 후 다시 시도하세요.", "Otro perfil de Godbot está modificando este host. Inténtalo de nuevo en un momento.", "Un autre profil Godbot modifie cet hôte. Réessayez dans un instant.", "Ein anderes Godbot-Profil ändert diesen Host. Versuche es gleich noch einmal."],
   "Godbot could not finish host setup.": ["Godbot 无法完成主机设置。", "Godbot はホストの設定を完了できませんでした。", "Godbot에서 호스트 설정을 마치지 못했습니다.", "Godbot no pudo completar la configuración del host.", "Godbot n’a pas pu terminer la configuration de l’hôte.", "Godbot konnte die Einrichtung des Hosts nicht abschließen."],
+  "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it.": [
+    "无界面电脑主机接受终端请求。请用 godbot computer 启动或停止服务。",
+    "ヘッドレスの Computer Host はターミナル接続を受け付けます。起動と停止は godbot computer で行います。",
+    "헤드리스 Computer Host는 터미널 요청을 받습니다. godbot computer로 시작하거나 중지하세요.",
+    "El host sin interfaz acepta solicitudes de terminal. Usa godbot computer para iniciarlo o detenerlo.",
+    "L’hôte sans interface accepte les demandes de terminal. Utilisez godbot computer pour le démarrer ou l’arrêter.",
+    "Der Computer Host ohne Oberfläche nimmt Terminalanfragen an. Verwende godbot computer zum Starten oder Stoppen."
+  ],
+  "Paired devices can request terminal sessions on this computer.": [
+    "已配对的设备可以请求使用本机终端。",
+    "ペアリング済みの端末から、このコンピューターのターミナルセッションをリクエストできます。",
+    "페어링한 기기에서 이 컴퓨터의 터미널 세션을 요청할 수 있습니다.",
+    "Los dispositivos emparejados pueden solicitar sesiones de terminal en este equipo.",
+    "Les appareils associés peuvent demander des sessions de terminal sur cet ordinateur.",
+    "Gekoppelte Geräte können Terminalsitzungen auf diesem Computer anfordern."
+  ],
+  "Could not cancel the pending stop.": [
+    "无法撤回关闭请求。",
+    "保留中の停止を取り消せませんでした。",
+    "대기 중인 중지를 취소하지 못했습니다.",
+    "No se pudo cancelar la desactivación pendiente.",
+    "Impossible d’annuler l’arrêt en attente.",
+    "Das ausstehende Beenden konnte nicht abgebrochen werden."
+  ],
   "This computer": ["本机", "このコンピューター", "이 컴퓨터", "Este equipo", "Cet ordinateur", "Dieser Computer"],
   "End this session and open this computer’s settings?": [
     "结束当前会话并打开本机设置？",
@@ -73604,12 +73682,13 @@ var errors2 = {
   status: "Could not read host status.",
   enable: "Could not enable remote access. Check the relay and try again.",
   disable: "Could not turn off remote access.",
+  "cancel-disable": "Could not cancel the pending stop.",
   pair: "Could not create a pairing link.",
   "open-permissions": "Could not open the permissions app."
 };
 function hostIssue(detail, fallback) {
   const text2 = typeof detail === "string" ? detail : detail?.message || "";
-  if (/secure wss relay|relay path|Invalid (?:Computer Host relay|URL)/iu.test(text2))
+  if (/secure (?:wss )?relay|relay path|Invalid (?:Computer Host relay|URL)/iu.test(text2))
     return "Enter a secure WebSocket relay ending in /v1/link.";
   if (text2.includes("standalone foreground Computer Host"))
     return "Stop the standalone foreground host before enabling management in Godbot.";
@@ -73650,7 +73729,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
         setRelay(status.relay || "");
         edited.current = false;
       }
-      if (!status.running || !status.enabled) clearOffer();
+      if (!status.online || status.pendingAction === "disable") clearOffer();
       if (action2 === "pair" && !document.hidden) {
         if (typeof offer?.uri !== "string" || !offer.uri.startsWith("godbot://computer-pair?") || !Number.isSafeInteger(offer.expiresAt) || offer.expiresAt <= Date.now())
           throw new Error();
@@ -73682,6 +73761,13 @@ function LocalMachineHost({ client, heading: heading2 }) {
     };
   }, [client]);
   (0, import_react120.useEffect)(() => {
+    if (!host?.headlessManage || pending || host.online && host.pendingAction !== "disable" || !host.managed) return;
+    const timeout = setTimeout(() => {
+      void request("status");
+    }, 2e3);
+    return () => clearTimeout(timeout);
+  }, [host, pending]);
+  (0, import_react120.useEffect)(() => {
     if (!expires) return;
     const timeout = setTimeout(clearOffer, Math.max(0, expires - Date.now()));
     return () => clearTimeout(timeout);
@@ -73705,7 +73791,10 @@ function LocalMachineHost({ client, heading: heading2 }) {
   const external = host?.running && !host.managed && !starting;
   const busy = !!pending;
   const lifecycle = stopping ? "Waiting to turn off remote access" : starting ? "Waiting to enable remote access" : managed ? host.online ? "Online for paired devices" : host.running ? "Connecting to the relay" : "Host stopped" : external ? "Standalone host is running" : "Remote access is off";
-  const canEnable = !stopping && !starting && (!managed || !host.running);
+  const headless = host?.headless === true;
+  const manageable = !headless || host?.headlessManage === true;
+  const canEnable = manageable && !stopping && !starting && (!managed || !host.running);
+  const canPair = (managed || headless && external) && !starting && !stopping && host?.online;
   return (0, import_react120.createElement)(
     "section",
     { className: "gb-local-host", "aria-label": m("This computer") },
@@ -73725,8 +73814,8 @@ function LocalMachineHost({ client, heading: heading2 }) {
         "div",
         { className: "gb-machine-ready" },
         (0, import_react120.createElement)("h4", { role: "status" }, m(pending === "enable" ? "Preparing the host…" : pending === "disable" ? "Turning off remote access…" : lifecycle)),
-        (0, import_react120.createElement)("p", null, m(external ? "Godbot can manage the existing host with its current relay and paired devices." : "Pair a device to request a desktop or terminal session on this Mac.")),
-        (0, import_react120.createElement)(
+        (0, import_react120.createElement)("p", null, m(headless ? manageable ? "Paired devices can request terminal sessions on this computer." : "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it." : external ? "Godbot can manage the existing host with its current relay and paired devices." : "Pair a device to request a desktop or terminal session on this Mac.")),
+        manageable && (0, import_react120.createElement)(
           "form",
           {
             onSubmit: (event) => {
@@ -73764,6 +73853,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
               className: "gb-machine-primary"
             }, m(external ? "Manage with Godbot" : managed ? "Start host" : "Enable remote access")),
             starting && !managed && button7("Cancel request", () => request("disable"), { disabled: busy }),
+            headless && stopping && button7("Cancel request", () => request("cancel-disable"), { disabled: busy }),
             managed && button7("Turn off remote access", () => setConfirmOff(true), { disabled: busy })
           )
         ),
@@ -73771,7 +73861,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
         host.updatePending && !starting && !stopping && (0, import_react120.createElement)("small", null, m("A host update is pending.")),
         host.error && !error && (0, import_react120.createElement)("p", { role: "alert", className: "gb-error" }, m(hostIssue(host.error, "Godbot could not finish host setup.")))
       ),
-      managed && (0, import_react120.createElement)(
+      managed && !headless && (0, import_react120.createElement)(
         "div",
         { className: "gb-machine-ready" },
         (0, import_react120.createElement)(
@@ -73791,7 +73881,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
           ))
         )
       ),
-      managed && !starting && host.online && (0, import_react120.createElement)(
+      canPair && (0, import_react120.createElement)(
         "div",
         { className: "gb-machine-ready" },
         (0, import_react120.createElement)("h4", null, m("Pair another device")),

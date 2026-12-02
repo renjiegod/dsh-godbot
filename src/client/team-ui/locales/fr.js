@@ -1743,6 +1743,7 @@ export const FR = {
   "Screen Recording": "Enregistrement de l’écran",
   "Allowed": "Autorisé",
   "Not allowed": "Non autorisé",
+  "Not checked": "Non vérifié",
   "Grant": "Autoriser",
   "Revoke": "Révoquer",
   "Off in Settings → Computer use": "Désactivé dans Paramètres → Contrôle de l’ordinateur",

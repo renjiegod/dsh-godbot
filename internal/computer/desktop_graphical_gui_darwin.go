@@ -27,6 +27,18 @@ var (
 // RunGraphicalComputer opens the graphical mode from the same Go program.
 // The expected certificate is compiled in by the graphical release builder.
 func RunGraphicalComputer(ctx context.Context, expectedSigner string) error {
+	if err := verifyGraphicalIdentity(expectedSigner); err != nil {
+		return err
+	}
+	handle := C.gbMacGraphicalLoopCreate()
+	if handle == nil {
+		return errMacGraphicalThread
+	}
+	defer C.gbMacGraphicalLoopRelease(handle)
+	return runMacGraphicalLoop(ctx, macGraphicalCocoaLoop{handle}, &macGraphicalOwner{})
+}
+
+func verifyGraphicalIdentity(expectedSigner string) error {
 	pin, err := hex.DecodeString(expectedSigner)
 	if err != nil || len(pin) != sha256.Size {
 		return errMacGraphicalSigner
@@ -36,12 +48,7 @@ func RunGraphicalComputer(ctx context.Context, expectedSigner string) error {
 		subtle.ConstantTimeCompare(actual[:], pin) != 1 {
 		return errMacGraphicalBundle
 	}
-	handle := C.gbMacGraphicalLoopCreate()
-	if handle == nil {
-		return errMacGraphicalThread
-	}
-	defer C.gbMacGraphicalLoopRelease(handle)
-	return runMacGraphicalLoop(ctx, macGraphicalCocoaLoop{handle}, &macGraphicalOwner{})
+	return nil
 }
 
 type macGraphicalCocoaLoop struct {

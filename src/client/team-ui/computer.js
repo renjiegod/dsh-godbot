@@ -1,4 +1,4 @@
-import { createElement as h, useEffect, useId, useRef, useState } from 'react'
+import { createElement as h, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { CheckIcon } from './icons.js'
 import { Icon } from '../chat-ui.js'
 import { useDockHold } from './card-hold.js'
@@ -53,20 +53,35 @@ const providerWorks = provider => provider.state === 'ready' || provider.state =
 export function ComputerPage({ roster, actions, run, Section, Row, Switch }) {
   const computer = roster.computer ?? { enabled: false }
   const [system, setSystem] = useState(null)
+  const probe = useRef(0)
   const provider = computer.provider ?? { state: computer.enabled ? 'loading' : 'off' }
-  const refresh = () => { if (actions.computerSystemStatus) void Promise.resolve(actions.computerSystemStatus()).then(setSystem, () => {}) }
+  const refresh = useCallback(() => {
+    const current = ++probe.current
+    if (actions.computerSystemStatus) void Promise.resolve(actions.computerSystemStatus()).then(value => {
+      if (probe.current === current) setSystem(value)
+    }, () => {})
+  }, [actions])
   useEffect(() => {
-    if (computer.enabled && computer.macos === true && provider.state === 'ready') refresh()
-    else setSystem(null)
-    return undefined
-  }, [computer.enabled, computer.macos, provider.state])
+    if (!computer.enabled || computer.macos !== true) {
+      setSystem(null)
+      return undefined
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      ++probe.current
+      window.removeEventListener('focus', refresh)
+    }
+  }, [computer.enabled, computer.macos, provider.state, refresh])
   const perms = system ?? {}
+  const companion = perms.managedComputerHost === true
+  const consoleReady = !companion || perms.console === 'unlocked'
   const permRow = (key, label) => {
     const state = perms[key]?.state ?? perms[key]
     const granted = state === 'granted' || state === true
     return h(Row, { key, label: t(label) },
-      h('span', { className: 'bt-perm-state', 'data-on': granted || undefined }, granted ? t('Allowed') : t('Not allowed')),
-      granted ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(Promise.resolve(actions.computerPermission(key)).then(refresh)) }, t('Grant')))
+      h('span', { className: 'bt-perm-state', 'data-on': consoleReady && granted || undefined }, !consoleReady ? t('Not checked') : granted ? t('Allowed') : t('Not allowed')),
+      granted || !consoleReady ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(Promise.resolve(actions.computerPermission(key)).then(refresh)) }, t('Grant')))
   }
   return [
     h(Section, { key: 'switch' },
@@ -77,7 +92,9 @@ export function ComputerPage({ roster, actions, run, Section, Row, Switch }) {
         ['error', 'missing', 'occupied'].includes(provider.state) && actions.computerProviderRetry
           ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerProviderRetry()) }, t('Retry')) : null),
       provider.state === 'missing' && provider.install?.command ? h(InstallRow, { install: provider.install, Row }) : null,
-      computer.macos === true && provider.state === 'ready' ? [permRow('accessibility', 'Accessibility'), permRow('screenRecording', 'Screen Recording')] : null) : null,
+      computer.macos === true && provider.state === 'ready' && !companion ? [permRow('accessibility', 'Accessibility'), permRow('screenRecording', 'Screen Recording')] : null) : null,
+    computer.enabled && computer.macos === true && companion ? h(Section, { key: 'companion-permissions', title: 'Godbot Computer Host' },
+      permRow('accessibility', 'Accessibility'), permRow('screenRecording', 'Screen Recording')) : null,
     h(Section, { key: 'bots', title: t('Bots') },
       computer.enabled && !providerWorks(provider) ? h('p', { className: 'bt-set-hint' }, t('Bots get no computer tools until the provider is ready.')) : null,
       roster.bots.map(bot => h(Row, { key: bot.id, label: bot.name },

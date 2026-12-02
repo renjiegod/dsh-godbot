@@ -39,6 +39,15 @@ func graphicalComputerRequested(args []string, executable string) bool {
 
 func runGraphicalComputer(args []string, stderr io.Writer) (int, bool) {
 	defer runtime.UnlockOSThread()
+	if len(args) >= 2 && args[0] == "computer" && args[1] == "graphical-permissions" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := computer.RunGraphicalPermissions(ctx, graphicalBundleSignerSHA256, args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1, true
+		}
+		return 0, true
+	}
 	var executable string
 	if len(args) == 0 {
 		executable, _ = os.Executable()

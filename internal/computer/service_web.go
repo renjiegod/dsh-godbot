@@ -29,10 +29,11 @@ type WebBundleConfig struct {
 
 // WebService uses the CLI's launch manager for one configured terminal host.
 type WebService struct {
-	manager   launchComputerManager
-	home, bin string
-	env       []string
-	prepare   func(context.Context, Options) (BundledTerminalInstall, error)
+	manager     launchComputerManager
+	home, bin   string
+	env         []string
+	prepare     func(context.Context, Options) (BundledTerminalInstall, error)
+	permissions *desktopPermissionAccess
 }
 
 func NewWebService(home, binary string, env []string) (*WebService, error) {
@@ -56,6 +57,11 @@ func NewBundledWebService(home, binary string, env []string, cfg WebBundleConfig
 	account := filepath.Dir(filepath.Dir(s.manager.agents))
 	s.prepare = func(ctx context.Context, opts Options) (BundledTerminalInstall, error) {
 		return InstallPreparedDesktop(ctx, opts, binary, cfg.Prepared, account, cfg.Version, cfg.BuildID)
+	}
+	s.permissions = &desktopPermissionAccess{
+		application: func() (string, error) { return s.verifyPermissionApplication(cfg) },
+		verify:      verifyPermissionSignature,
+		run:         desktopProbeCommand,
 	}
 	return s, nil
 }

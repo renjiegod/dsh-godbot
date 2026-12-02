@@ -1743,6 +1743,7 @@ export const JA = {
   "Screen Recording": "画面収録",
   "Allowed": "許可済み",
   "Not allowed": "未許可",
+  "Not checked": "未確認",
   "Grant": "許可する",
   "Revoke": "取り消す",
   "Off in Settings → Computer use": "「設定 → コンピュータ操作」でオフになっています",

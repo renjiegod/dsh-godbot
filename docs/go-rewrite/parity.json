@@ -766,6 +766,13 @@
       "behavior": "Use a longer idle timeout on the local test provider.",
       "dataFormat": "Fixture model responses are unchanged.",
       "goTask": "GB-190 keep E17 focused on the scheduled workflow."
+    },
+    {
+      "delta": "6189d0b173b16529b33aa91bfc0922364cbc6b0942762f008b9aa659ddb41947",
+      "contract": "The existing computer permission status and Grant action can use the verified managed macOS companion.",
+      "behavior": "Show the companion's own privacy status in a separate section and refresh after focus or a permission request. A local user confirms before the companion opens a fixed System Settings pane.",
+      "dataFormat": "The status response optionally identifies the managed companion and console availability. Stored team data and the frozen endpoint roster are unchanged.",
+      "goTask": "GB-190 preserve the owner-facing macOS permission and open-settings behavior."
     }
   ]
 }

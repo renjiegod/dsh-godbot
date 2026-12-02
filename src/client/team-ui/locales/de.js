@@ -1778,6 +1778,7 @@ export const DE = {
   'Screen Recording': 'Bildschirmaufnahme',
   'Allowed': 'Erlaubt',
   'Not allowed': 'Nicht erlaubt',
+  'Not checked': 'Nicht geprüft',
   'Grant': 'Zugriff gewähren',
   'Revoke': 'Widerrufen',
   'Off in Settings → Computer use': 'Deaktiviert unter Einstellungen → Computersteuerung',

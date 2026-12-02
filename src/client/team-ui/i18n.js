@@ -2610,6 +2610,7 @@ const HOST_ZH = {
   'Screen Recording': '屏幕录制',
   'Allowed': '已允许',
   'Not allowed': '未允许',
+  'Not checked': '尚未检查',
   'Grant': '去授权',
   'Revoke': '撤销',
   'Off in Settings → Computer use': '已在设置中关闭',

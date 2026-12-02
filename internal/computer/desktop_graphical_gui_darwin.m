@@ -1,6 +1,7 @@
 //go:build darwin && cgo && godbot_mac_capture_native
 
 #import <AppKit/AppKit.h>
+#import <ApplicationServices/ApplicationServices.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
 #include <pthread.h>
@@ -51,6 +52,41 @@ int gbMacGraphicalIdentity(uint8_t *digest) {
         if (running) CFRelease(running);
         if (requirement) CFRelease(requirement);
         return verified;
+    }
+}
+
+int gbMacGraphicalConfirmPrivacy(int pane) {
+    if (!pthread_main_np()) return 0;
+    @autoreleasepool {
+        NSApplication *application = NSApplication.sharedApplication;
+        if (![application setActivationPolicy:NSApplicationActivationPolicyRegular]) return 0;
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = pane == GBGraphicalScreenRecording ?
+            @"Open Screen Recording settings?" : @"Open Accessibility settings?";
+        alert.informativeText = @"Godbot Computer Host can open Privacy & Security. You choose whether to allow access in System Settings.";
+        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:@"Open System Settings"];
+        [application activateIgnoringOtherApps:YES];
+        return [alert runModal] == NSAlertSecondButtonReturn;
+    }
+}
+
+int gbMacGraphicalOpenPrivacy(int pane, int requestAccess) {
+    if (!pthread_main_np()) return 0;
+    @autoreleasepool {
+        NSString *destination;
+        if (pane == GBGraphicalScreenRecording) {
+            if (requestAccess) CGRequestScreenCaptureAccess();
+            destination = @"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+        } else {
+            if (pane != GBGraphicalAccessibility) return 0;
+            if (requestAccess) {
+                NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
+                AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+            }
+            destination = @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+        }
+        return [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:destination]];
     }
 }
 

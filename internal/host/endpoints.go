@@ -56,6 +56,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	switch endpoint {
 	case "update-check", "update-settings", "update-install", "update-restart", "update-restart-cancel":
 		return r.update(ctx, caller, endpoint, body)
+	case "computer-system-status":
+		return r.desktopPermissionEndpoint(ctx, caller, endpoint, body), true
 	}
 	r.updateDrain.RLock()
 	defer r.updateDrain.RUnlock()
@@ -151,6 +153,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		view, err := r.allowSecretRequest(ctx, str(body["requestId"]))
 		return reply(view, err), true
+	case "computer-permission", "computer-open-settings":
+		return r.desktopPermissionEndpoint(ctx, caller, endpoint, body), true
 	case "computer-set-enabled", "computer-set-level", "computer-revoke-app":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Computer settings require the profile owner."), true
