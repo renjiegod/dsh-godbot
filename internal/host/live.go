@@ -380,7 +380,7 @@ func activityOf(tool string) string {
 // core/channel.js live() sends with every state answer, from the engine and the
 // approval cards. Fields it leaves out keep the read path's values.
 func (r *Runtime) Live() map[string]any {
-	type part struct{ botID, sessionID string }
+	type part struct{ botID, sessionID, roomID string }
 	var working []part
 	exchange := map[string]map[int64]bool{}
 	r.read(func(st *teamState) {
@@ -404,7 +404,19 @@ func (r *Runtime) Live() map[string]any {
 			for _, id := range ids {
 				if id != "" && !seen[id] {
 					seen[id] = true
-					working = append(working, part{botID, id})
+					working = append(working, part{botID: botID, sessionID: id})
+				}
+			}
+		}
+		for _, room := range st.all("rooms") {
+			roomID := str(room["id"])
+			sessions := obj(room["sessions"])
+			for _, botID := range strs(room["members"]) {
+				id := str(sessions[botID])
+				owner := st.idx.owners[id]
+				if owner.Kind == turns.GroupMember && !seen[id] {
+					seen[id] = true
+					working = append(working, part{botID: botID, sessionID: id, roomID: roomID})
 				}
 			}
 		}
@@ -419,6 +431,7 @@ func (r *Runtime) Live() map[string]any {
 	partsRunning := map[string]any{}
 	activity := map[string]any{}
 	bots := map[string]any{}
+	rooms := map[string][]object{}
 	turnsView := map[string]any{}
 	steered := map[string]any{}
 	delegated := map[string]any{}
@@ -462,14 +475,28 @@ func (r *Runtime) Live() map[string]any {
 				activity[p.botID] = "thinking"
 			}
 		}
-		if _, set := bots[p.botID]; !set {
-			doing := map[string]any{"since": view.Since}
-			if view.ToolCount > 0 {
-				doing["count"] = view.ToolCount
+		doing := object{"since": view.Since}
+		if view.ToolCount > 0 {
+			doing["count"] = view.ToolCount
+		}
+		if tool != "" {
+			doing["tool"] = tool
+		}
+		if p.roomID != "" {
+			member := object{"botId": p.botID, "sessionId": p.sessionID, "since": view.Since}
+			if view.Turn != 0 {
+				member["turn"] = view.Turn
+			}
+			if count, ok := doing["count"]; ok {
+				member["count"] = count
 			}
 			if tool != "" {
-				doing["tool"] = tool
+				member["tool"] = tool
 			}
+			rooms[p.roomID] = append(rooms[p.roomID], member)
+			doing["roomId"] = p.roomID
+		}
+		if _, set := bots[p.botID]; !set {
 			bots[p.botID] = doing
 		}
 	}
@@ -484,7 +511,7 @@ func (r *Runtime) Live() map[string]any {
 		"botGoalWaits":       r.goals.waitsView(),
 		"botGoals":           r.goals.viewsBySession(),
 		"work": map[string]any{"approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
-			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
+			"rooms": rooms, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
 }
 

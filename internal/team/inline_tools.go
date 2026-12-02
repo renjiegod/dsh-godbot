@@ -259,7 +259,11 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			if receipt != nil || (slot.id != "" && len(receipts) == 0 && goSession) {
 				row["toolId"] = slot.id
 			}
-			if text := firstString(receipt["text"], slot.text); text != "" {
+			text := firstString(formatLocation(first(array(receipt["locations"]))), receipt["text"], slot.text, receipt["target"])
+			if text == "" && array(receipt["locations"]) == nil {
+				text = receiptTarget(receipt)
+			}
+			if text != "" {
 				row["text"] = head(text, 400)
 			}
 			if item := firstString(receipt["workItemId"], work); item != "" {
