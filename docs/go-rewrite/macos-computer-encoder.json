@@ -1,0 +1,33 @@
+{
+  "frozenWebVersion": "0.2.71",
+  "frozenWebArchiveSha256": "5ed57079f0c5328b0e7d75c69b93bcff893cba453d2d3f93ed05610c639421b0",
+  "platform": "darwin-arm64",
+  "build": "ffmpeg-8.0.1-libvpx-1.17.0-darwin-arm64-v2",
+  "identifier": "io.github.renjiegod.godbot.ffmpeg",
+  "files": {
+    "ffmpeg": {
+      "bytes": 2924752,
+      "sha256": "2f88d36cd9e7890da8eb8cfe6154bb681aa3d4aa655d97900e30ca5427775766"
+    },
+    "manifest.json": {
+      "bytes": 160,
+      "sha256": "561622592e33e927942b8f377d64f4ed14b94a053935b44cb6c8643348f33bc6"
+    },
+    "BUILD.md": {
+      "bytes": 1596,
+      "sha256": "10ab26e97a1c7f6b3ee67fc9d720aba1c94ca61066d497f8975a7712e499972d"
+    },
+    "FFmpeg-LGPL-2.1.txt": {
+      "bytes": 26517,
+      "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+    },
+    "libvpx-LICENSE": {
+      "bytes": 1537,
+      "sha256": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615"
+    },
+    "libvpx-PATENTS": {
+      "bytes": 1436,
+      "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+    }
+  }
+}

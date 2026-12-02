@@ -4,7 +4,13 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { sameUnsignedMacBinary, verifyAppleCode } from './macos-computer-bundle.mjs'
+import { sameUnsignedMacBinary, verifyAppleCode, verifyMacEncoderDistribution, verifyMacEncoderService } from './macos-computer-bundle.mjs'
+
+test('an encoder never falls back to another architecture or an unspecified source', async () => {
+  await assert.rejects(verifyMacEncoderDistribution({ platform: 'darwin-amd64' }), /No audited macOS encoder/u)
+  await assert.rejects(verifyMacEncoderDistribution({ platform: 'darwin-arm64' }), /corresponding source directories/u)
+  await assert.rejects(verifyMacEncoderService({}), /needs the pinned macOS encoder/u)
+})
 
 test('Apple identities change signatures without changing the Mach-O build', {
   skip: process.platform !== 'darwin',

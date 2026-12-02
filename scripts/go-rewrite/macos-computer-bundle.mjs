@@ -2,16 +2,18 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
+import { encoderBuild, encoderSources } from '../../computer-host/bundled-encoder.js'
 import { verifyHostManifest } from './host-artifact.mjs'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const pinPath = join(repository, 'docs/go-rewrite/macos-graphical-signer.sha256')
 const template = join(repository, 'computer-host/native/macos/GoComputerHost.Info.plist')
+const encoderPins = join(repository, 'docs/go-rewrite/macos-computer-encoder.json')
 const appName = 'Godbot Computer Host.app'
 const bundleIdentifier = 'io.github.renjiegod.godbot.computerhost'
 const platformCPU = new Map([['darwin-arm64', 0x0100000c], ['darwin-amd64', 0x01000007]])
@@ -41,7 +43,7 @@ async function readRegular(path, max) {
 async function onlyEntries(directory, names) {
   const stat = await lstat(directory)
   if (!stat.isDirectory() || !isDeepStrictEqual((await readdir(directory)).sort(), names.sort())) {
-    throw new Error('Unexpected entry in the macOS Computer Host bundle: ' + directory)
+    throw new Error('Unexpected entry in the macOS Computer Host package: ' + directory)
   }
 }
 
@@ -160,8 +162,91 @@ export async function sameUnsignedMacBinary(first, second) {
   }
 }
 
+/** Verify the frozen encoder bytes and corresponding source assets without running it. */
+export async function verifyMacEncoderDistribution({ encoder, sources, platform }) {
+  const pins = JSON.parse(await readRegular(encoderPins, 8192))
+  if (platform !== pins.platform) throw new Error('No audited macOS encoder for ' + platform)
+  if (!encoder || !sources) throw new Error('The encoder runtime and corresponding source directories are required')
+
+  await onlyEntries(encoder, Object.keys(pins.files))
+  const bodies = {}
+  for (const [name, expected] of Object.entries(pins.files)) {
+    const content = await readRegular(join(encoder, name), expected.bytes)
+    if (content.length !== expected.bytes || sha256(content) !== expected.sha256) {
+      throw new Error('Frozen macOS encoder checksum mismatch: ' + name)
+    }
+    bodies[name] = content
+  }
+  const binary = bodies.ffmpeg
+  const manifest = JSON.parse(bodies['manifest.json'])
+  const { bytes, sha256: executableSha256 } = pins.files.ffmpeg
+  if (!isDeepStrictEqual(manifest, { build: encoderBuild, sha256: executableSha256, bytes }) ||
+      pins.build !== encoderBuild || binary.readUInt32LE(0) !== 0xfeedfacf || binary.readUInt32LE(4) !== platformCPU.get(platform) ||
+      !((await lstat(join(encoder, 'ffmpeg'))).mode & 0o100)) {
+    throw new Error('Invalid executable or encoder manifest for ' + platform)
+  }
+
+  const correspondingSources = {}
+  for (const { name, sha256: expected } of encoderSources) {
+    const source = await readRegular(join(sources, name), 12 * 1024 * 1024)
+    if (sha256(source) !== expected) throw new Error('Invalid encoder source archive: ' + name)
+    correspondingSources[name] = { bytes: source.length, sha256: expected }
+  }
+  const stage = await mkdtemp(join(tmpdir(), 'godbot-verify-ffmpeg-'))
+  try {
+    const copy = join(stage, 'ffmpeg')
+    await writeFile(copy, binary, { flag: 'wx', mode: 0o700 })
+    const identifier = '-R=identifier "' + pins.identifier + '"'
+    appleTool('codesign', ['--verify', '--strict', '--all-architectures', identifier, '--', copy])
+    const dependencies = appleTool('otool', ['-L', copy]).trimEnd().split('\n').slice(1)
+    if (!dependencies.length || dependencies.some(line => !/^\s*(?:\/usr\/lib\/|\/System\/Library\/)/u.test(line))) {
+      throw new Error('The pinned encoder must use only system libraries')
+    }
+  } finally {
+    await rm(stage, { recursive: true, force: true })
+  }
+  return { platform, build: encoderBuild, frozenWebVersion: pins.frozenWebVersion,
+    frozenWebArchiveSha256: pins.frozenWebArchiveSha256, appleIdentifier: pins.identifier,
+    files: pins.files, correspondingSources, installedRelativePath: 'bundled-encoder/' + executableSha256 + '/ffmpeg' }
+}
+
+/** Verify an installed encoder and the LaunchAgent hint, without loading the service. */
+export async function verifyMacEncoderService({ installRoot, servicePlist, provenance }) {
+  const pins = JSON.parse(await readRegular(encoderPins, 8192))
+  const { bytes, sha256: expected } = pins.files.ffmpeg
+  const installedRelativePath = 'bundled-encoder/' + expected + '/ffmpeg'
+  if (!isDeepStrictEqual(provenance?.files, pins.files) || provenance.platform !== pins.platform ||
+      provenance.installedRelativePath !== installedRelativePath) {
+    throw new Error('The service needs the pinned macOS encoder')
+  }
+  const root = await realpath(installRoot)
+  const base = join(root, 'bundled-encoder')
+  const version = join(base, expected)
+  const executable = join(version, 'ffmpeg')
+  const plist = await readRegular(servicePlist, 256 * 1024)
+  const stage = await mkdtemp(join(tmpdir(), 'godbot-encoder-service-'))
+  try {
+    const copy = join(stage, 'service.plist')
+    await writeFile(copy, plist, { flag: 'wx', mode: 0o600 })
+    const property = readPlist(copy).EnvironmentVariables?.GODBOT_DESKTOP_FFMPEG
+    if (property !== executable) throw new Error('LaunchAgent does not bind the pinned bundled encoder')
+    for (const directory of [base, version]) {
+      if (!(await lstat(directory)).isDirectory()) throw new Error('Unsafe installed encoder directory')
+    }
+    const file = await lstat(executable)
+    if (!file.isFile() || file.uid !== process.getuid() || !(file.mode & 0o100) || file.mode & 0o022 ||
+        sha256(await readRegular(executable, bytes)) !== expected) {
+      throw new Error('Installed encoder does not match its package')
+    }
+    return { environmentKey: 'GODBOT_DESKTOP_FFMPEG', installedRelativePath,
+      executableSha256: expected, plistSha256: sha256(plist) }
+  } finally {
+    await rm(stage, { recursive: true, force: true })
+  }
+}
+
 /** Bind a signed graphical bundle to the separately signed host release archive. */
-export async function verifyComputerBundle({ bundle, candidate, publisherKey, platform }) {
+export async function verifyComputerBundle({ bundle, candidate, publisherKey, platform, encoder, sources }) {
   const pinned = await graphicalPin()
   const contents = join(bundle, 'Contents')
   const binaries = join(contents, 'MacOS')
@@ -199,10 +284,12 @@ export async function verifyComputerBundle({ bundle, candidate, publisherKey, pl
     const hostBinary = await checkNativeBuild(artifact.path, platform, pinned)
     if (sha256(hostBinary) !== artifact.sha256) throw new Error('Archived host bytes changed before comparison')
     const normalizedBinarySha256 = await sameUnsignedMacBinary(hostBinary, appBinary)
+    const encoderProvenance = await verifyMacEncoderDistribution({ encoder, sources, platform })
     return { schema: 'godbot.macos-computer-bundle.v1', platform, bundleIdentifier,
       version: artifact.version, buildId: artifact.buildId, clientSha256: artifact.clientSha256,
       hostManifestSha256: artifact.manifestSha256, hostArchiveSha256: artifact.archiveSha256,
       hostExecutableSha256: artifact.sha256, normalizedBinarySha256, graphicalLeafSha256: pinned,
+      encoder: encoderProvenance,
       bundle: {
         'Contents/Info.plist': sha256(plist),
         'Contents/MacOS/godbot': sha256(appBinary),
@@ -219,17 +306,34 @@ async function main() {
   const { values } = parseArgs({ args, options: {
     binary: { type: 'string' }, output: { type: 'string' }, platform: { type: 'string' },
     bundle: { type: 'string' }, candidate: { type: 'string' }, 'go-publisher-key': { type: 'string' },
+    encoder: { type: 'string' }, 'encoder-sources': { type: 'string' },
+    'service-plist': { type: 'string' }, 'install-root': { type: 'string' },
   } })
   if (process.platform !== 'darwin') throw new Error('macOS graphical bundle preparation requires the Apple verification tools')
   if (platformCPU.has(values.platform)) {
-    if (action === 'stage' && values.binary && values.output && !values.bundle && !values.candidate && !values['go-publisher-key']) {
+    const encoder = values.encoder && resolve(values.encoder)
+    const sources = values['encoder-sources'] && resolve(values['encoder-sources'])
+    const servicePlist = values['service-plist'] && resolve(values['service-plist'])
+    const installRoot = values['install-root'] && resolve(values['install-root'])
+    if (action === 'stage' && values.binary && values.output && !values.bundle && !values.candidate && !values['go-publisher-key'] &&
+        !encoder && !sources && !servicePlist && !installRoot) {
       const result = await stageComputerBundle({ binary: resolve(values.binary), output: resolve(values.output), platform: values.platform })
       console.log(JSON.stringify(result, null, 2))
       return
     }
-    if (action === 'verify' && values.bundle && values.candidate && values['go-publisher-key'] && !values.binary) {
-      const result = await verifyComputerBundle({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
-        publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform })
+    let result
+    if (action === 'verify' && values.bundle && values.candidate && values['go-publisher-key'] && encoder && sources &&
+        !values.binary && !servicePlist && !installRoot) {
+      result = await verifyComputerBundle({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
+        publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform, encoder, sources })
+    }
+    if (action === 'encoder' && !values.binary && !values.bundle && !values.candidate && !values['go-publisher-key'] &&
+        Boolean(servicePlist) === Boolean(installRoot)) {
+      const provenance = await verifyMacEncoderDistribution({ encoder, sources, platform: values.platform })
+      const service = servicePlist && await verifyMacEncoderService({ installRoot, servicePlist, provenance })
+      result = { encoder: provenance, ...(service ? { service } : {}) }
+    }
+    if (result) {
       const json = JSON.stringify(result, null, 2) + '\n'
       if (values.output) await writeFile(values.output, json, { flag: 'wx', mode: 0o600 })
       process.stdout.write(json)
@@ -237,7 +341,8 @@ async function main() {
     }
   }
   throw new Error('Usage: macos-computer-bundle.mjs stage --binary FILE --output NEW_DIR --platform darwin-arm64|darwin-amd64\n' +
-    '       macos-computer-bundle.mjs verify --bundle APP --candidate candidate.json --go-publisher-key PUB --platform darwin-arm64|darwin-amd64 [--output FILE]')
+    '       macos-computer-bundle.mjs verify --bundle APP --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --encoder DIR --encoder-sources DIR [--output FILE]\n' +
+    '       macos-computer-bundle.mjs encoder --platform PLATFORM --encoder DIR --encoder-sources DIR [--service-plist FILE --install-root DIR] [--output FILE]')
 }
 
 if (import.meta.main) main().catch(error => { console.error(error.message); process.exitCode = 1 })
