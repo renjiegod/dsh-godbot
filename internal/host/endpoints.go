@@ -182,6 +182,14 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return reply(nil, err), true
 		}
 		return team.Reply{}, false
+	case "goal-draft", "goal-control":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Group goals require the profile owner."), true
+		}
+		if err := r.roomGoalEndpoint(ctx, endpoint, body); err != nil {
+			return reply(nil, err), true
+		}
+		return team.Reply{}, false
 	case "delete-room":
 		if err := r.deleteRoom(ctx, str(body["id"])); err != nil {
 			return reply(nil, err), true

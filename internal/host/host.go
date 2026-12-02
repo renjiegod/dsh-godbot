@@ -162,8 +162,9 @@ type Runtime struct {
 	ctxCache contextCache
 
 	// Group chats (P4.1): their rounds and the books they are written in.
-	rounds *team.Rounds
-	ledger *ledger
+	rounds      *team.Rounds
+	ledger      *ledger
+	roomGoalsMu sync.Mutex
 
 	// The work board and workflows (P4.3); teamService answers board-item after a
 	// board write, as the read path draws it.

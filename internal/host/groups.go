@@ -77,8 +77,12 @@ type roomStore struct{ r *Runtime }
 var _ team.RoomStore = roomStore{}
 
 func roundRoom(room object) team.RoundRoom {
+	var goal object
+	if stored := obj(room["goal"]); stored != nil {
+		goal = cloneObject(stored)
+	}
 	return team.RoundRoom{ID: str(room["id"]), Name: str(room["name"]), Admin: str(room["admin"]), Mode: str(room["mode"]),
-		Notice: str(room["notice"]), Members: strs(room["members"]), Session: roomPart(room)}
+		Notice: str(room["notice"]), Members: strs(room["members"]), Session: roomPart(room), Goal: goal}
 }
 
 func (s roomStore) Room(roomID string) (team.RoundRoom, bool) {

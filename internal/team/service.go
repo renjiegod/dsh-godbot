@@ -116,7 +116,8 @@ type BoardLive interface {
 var writeAnswers = map[string]bool{
 	"background-stop": true,
 	"set-main":        true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
-	"delete-room": true, "section-delete": true, "section-order": true, "private-release": true, "task-note": true, "task-cancel": true,
+	"delete-room": true, "section-delete": true, "section-order": true, "private-release": true,
+	"goal-draft": true, "goal-control": true, "task-note": true, "task-cancel": true,
 	"computer-set-enabled": true,
 	"view-reply":           true, "dismiss-view": true,
 }
@@ -433,7 +434,8 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		return s.auxiliary(v, caller, endpoint, body)
 	case "computer-set-enabled":
 		return Success(computerView(v.workspace()))
-	case "set-main", "delete-room", "section-delete", "section-order", "private-release", "task-note", "task-cancel":
+	case "set-main", "delete-room", "section-delete", "section-order", "private-release",
+		"goal-draft", "goal-control", "task-note", "task-cancel":
 		// Reached only after the writer changed the team: the answer is its view.
 		return Success(s.teamView(v))
 	case "provider-key", "provider-add", "provider-models-save", "provider-remove":

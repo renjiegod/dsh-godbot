@@ -66,6 +66,7 @@ type RoundRoom struct {
 	Members                       []string
 	// Session is the group's own session.
 	Session string
+	Goal    map[string]any
 }
 
 // RoundMember is a Bot as rounds name it.
@@ -125,13 +126,14 @@ type RoundsConfig struct {
 
 // Post is one message a round takes in: the user's, a Bot's post, a greeting.
 type Post struct {
-	Text    string
-	Images  []json.RawMessage
-	Files   []json.RawMessage
-	Via     string
-	BotID   string
-	Name    string
-	Kickoff bool
+	Text            string
+	Images          []json.RawMessage
+	Files           []json.RawMessage
+	Via             string
+	BotID           string
+	Name            string
+	Kickoff         bool
+	GoalCue, GoalID string
 	// A Bot's post: its kind.
 	Member, Late, Progress, Quiet, Resumed, Stopped, Done bool
 	Failed                                                *turns.Failure
@@ -140,7 +142,9 @@ type Post struct {
 	Work map[string]any
 }
 
-func (p Post) event() bool { return p.Failed != nil || p.Resumed || p.Stopped || p.Done }
+func (p Post) event() bool {
+	return p.Failed != nil || p.Resumed || p.Stopped || p.Done || p.GoalCue == "resume"
+}
 
 func (p Post) userPost() bool { return p.BotID == "" && !p.Kickoff && !p.event() }
 
@@ -384,6 +388,9 @@ func (r *Rounds) openingCall(room RoundRoom, opener Post) ([]RoundMember, bool) 
 	if opener.Done {
 		return filterMembers(members, func(m RoundMember) bool { return m.ID == opener.AskedBy }), false
 	}
+	if opener.GoalCue != "" {
+		return adminOnly(), false
+	}
 	all, named := mentions(opener.Text, everyone)
 	found := filterMembers(named, func(m RoundMember) bool { return m.ID != opener.BotID })
 	switch {
@@ -539,6 +546,8 @@ func postsOf(messages []turns.Message) []Post {
 			posts = append(posts, Post{Text: text})
 		case s.Kind == turns.KindBot && s.Role == "kickoff":
 			posts = append(posts, Post{Kickoff: true})
+		case s.Kind == turns.KindBot && s.Role == "goal" && (s.GoalCue == "draft" || s.GoalCue == "resume"):
+			posts = append(posts, Post{Text: text, GoalCue: s.GoalCue, GoalID: s.GoalID})
 		case s.Kind == turns.KindBot && s.Role == "post":
 			var flags struct {
 				Member, Late, Progress, Quiet, Resumed, Stopped, Done bool
@@ -617,7 +626,7 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 		return
 	}
 	deferring := len(r.laterPosts[room.ID]) > 0
-	for _, post := range posts {
+	for _, post := range roomGoalPosts(room, posts) {
 		own := rd.kickoff || post.Kickoff || len(post.Images) > 0 || len(post.Files) > 0
 		if own || deferring {
 			deferring = true
@@ -633,12 +642,17 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 			r.callPost(room, rd, sender, post)
 			continue
 		}
-		r.cfg.Store.Say(room.ID, userLine(post))
-		rd.userMessage = true
+		if post.GoalCue != "resume" {
+			r.cfg.Store.Say(room.ID, userLine(post))
+			rd.userMessage = true
+		}
 		all, found := mentions(post.Text, r.members(room))
 		note := "new message from the user"
 		if all || len(found) > 0 {
 			note = "the user mentioned you"
+		}
+		if post.GoalCue != "" {
+			note = roomGoalCueNote(post.GoalCue)
 		}
 		speakers, ordered := r.openingCall(room, post)
 		r.callIn(rd, speakers, note, "", ordered)
@@ -648,6 +662,9 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 
 func userLine(post Post) Line {
 	line := Line{"who": "User", "text": post.Text, "session": true}
+	if post.GoalCue == "draft" {
+		delete(line, "session")
+	}
 	if len(post.Images) > 0 {
 		line["images"] = post.Images
 	}
@@ -724,6 +741,12 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 		posts = []Post{{}}
 	}
 	r.mu.Lock()
+	if slices.ContainsFunc(posts, func(post Post) bool { return post.GoalCue != "" }) {
+		if current, ok := r.cfg.Store.Room(room.ID); ok {
+			room = current
+		}
+	}
+	posts = roomGoalPosts(room, posts)
 	rd.startSeq = r.cfg.Store.Seq(room.ID) + 1
 	for _, post := range posts {
 		if post.Kickoff || post.event() {
@@ -744,14 +767,19 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 			break
 		}
 	}
-	if opener.Quiet && len(posts) > 0 && !posts[len(posts)-1].event() {
-		opener = posts[len(posts)-1]
+	if opener.Quiet {
+		for i := len(posts) - 1; i >= 0; i-- {
+			if posts[i].GoalCue == "resume" {
+				opener = posts[i]
+				break
+			}
+		}
 	}
 	speakers, ordered := r.openingCall(room, opener)
 	_, named := mentions(opener.Text, r.members(room))
 	rd.kickoff = opener.Kickoff
 	rd.userMessage = slices.ContainsFunc(posts, Post.userPost)
-	if opener.userPost() {
+	if opener.userPost() && opener.GoalCue == "" {
 		rd.failover = &FailoverInput{Text: opener.Text, Images: opener.Images, Files: opener.Files}
 	}
 	var admin *RoundMember
@@ -761,7 +789,11 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 			admin = &m
 		}
 	}
-	if opener.BotID == "" && !opener.Kickoff && room.Mode == "admin" && admin != nil && len(speakers) == 1 && speakers[0].ID == admin.ID {
+	draft := slices.ContainsFunc(posts, func(p Post) bool { return p.GoalCue == "draft" })
+	if draft && admin != nil && !slices.ContainsFunc(speakers, func(m RoundMember) bool { return m.ID == admin.ID }) {
+		speakers = append(speakers, *admin)
+	}
+	if opener.BotID == "" && !opener.Kickoff && opener.GoalCue == "" && room.Mode == "admin" && admin != nil && len(speakers) == 1 && speakers[0].ID == admin.ID {
 		rd.soleAdmin = admin
 	}
 	rd.batches = 1
@@ -769,6 +801,11 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 		s := &slot{id: m.ID, name: m.Name, status: "waiting", batch: 1, ordered: ordered}
 		if opener.Kickoff {
 			s.note = "the group was just created"
+		}
+		if opener.GoalCue != "" {
+			s.note = roomGoalCueNote(opener.GoalCue)
+		} else if draft && isAdmin(room, m.ID) {
+			s.note = roomGoalCueNote("draft")
 		}
 		if opener.BotID != "" && slices.ContainsFunc(named, func(n RoundMember) bool { return n.ID == m.ID }) {
 			s.by = opener.BotID
@@ -1324,7 +1361,7 @@ func (r *Rounds) roomPrompt(room RoundRoom, member RoundMember, rd *round, s *sl
 	earlier = earlier[max(0, len(earlier)-roomEarlierMax):]
 	seen, _ := r.cfg.Store.Seen(room.ID, member.ID)
 	spoke := seen >= rd.startSeq
-	parts := []string{members, notice, admin}
+	parts := []string{members, notice, admin, roomGoalPrompt(room, member)}
 	if len(earlier) > 0 {
 		parts = append(parts, "Earlier in the group, before this round (context only):\n"+transcript(earlier))
 	}

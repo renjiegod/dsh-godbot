@@ -89,6 +89,7 @@ type Source struct {
 	Outcome string `json:"outcome,omitempty"`
 	CallID  string `json:"callId,omitempty"`
 	// goals and schedules
+	GoalCue    string          `json:"goal,omitempty"`
 	GoalID     string          `json:"goalId,omitempty"`
 	WorkItemID string          `json:"workItemId,omitempty"`
 	Background json.RawMessage `json:"background,omitempty"`
