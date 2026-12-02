@@ -248,6 +248,13 @@
       "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3 or a P4 step lists.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: work board and workflows (P4.3, go-p4-3-board) merged onto G3 + P4.1 + P4.2 + P4.4 + P4.5 + connectors + P7."
+    },
+    {
+      "delta": "1c6f2ffbd2e95630c5d5acaf368aa9ccc0d0b1c7c5e31cf55f6f9ae93e55401a",
+      "contract": "No frozen case, endpoint, golden or JS host change. The Go-host e2e registries (test/e2e/go-p4-4.mjs, go-p45.mjs) record where each automation case stops now that the Go host starts Bot task and workflow runs on its work board: E4, E5, E6, E8, E17 and CONVERSATION-SCHEDULES carry no stop; E14, E4-FULL, E11 and WORKSPACE-CAPABILITIES name their new first stop.",
+      "behavior": "JS runs are unchanged. On --host go the registries only annotate the report (rest); the frozen files run as before.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 automation runs on the work board (go-p4-runs): schedule.Runs on the writable host."
     }
   ]
 }
