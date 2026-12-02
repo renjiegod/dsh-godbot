@@ -71,6 +71,7 @@ type NativeTerminal struct {
 	trust   *folderTrust
 	onExit  func()
 	ended   sync.Once
+	closed  sync.Once
 }
 
 type folderTrust struct {
@@ -92,7 +93,7 @@ type TerminalInfo struct {
 
 // StartNativeTerminal runs a program in a pseudo-terminal.
 func StartNativeTerminal(o NativeTerminalOptions) (*NativeTerminal, error) {
-	if o.Cols < 1 || o.Cols > 500 || o.Rows < 1 || o.Rows > 250 {
+	if o.Cols < 1 || o.Cols > 512 || o.Rows < 1 || o.Rows > 256 {
 		return nil, errors.New("invalid terminal dimensions")
 	}
 	master, slave, err := openPTY()
@@ -266,6 +267,16 @@ func (t *NativeTerminal) Info() TerminalInfo {
 // 5 s) for some. A cursor outside the window starts the reader over from the
 // oldest output it still has (Reset).
 func (t *NativeTerminal) Read(ctx context.Context, id string, cursor int, wait time.Duration) (TerminalRead, error) {
+	return t.read(ctx, id, cursor, wait, nativeReadMax, false)
+}
+
+// ReadMachine preserves raw terminal bytes, as the computer relay's client
+// handles UTF-8 boundaries in its decoder.
+func (t *NativeTerminal) ReadMachine(ctx context.Context, cursor int, wait time.Duration) (TerminalRead, error) {
+	return t.read(ctx, "", cursor, wait, 32*1024, true)
+}
+
+func (t *NativeTerminal) read(ctx context.Context, id string, cursor int, wait time.Duration, limit int, raw bool) (TerminalRead, error) {
 	if cursor < 0 || wait < 0 {
 		return TerminalRead{}, errors.New("invalid terminal output cursor")
 	}
@@ -290,9 +301,9 @@ func (t *NativeTerminal) Read(ctx context.Context, id string, cursor int, wait t
 	if reset {
 		cursor = t.start
 	}
-	stop := min(end, cursor+nativeReadMax)
+	stop := min(end, cursor+limit)
 	// A read cut short never splits a UTF-8 character.
-	for stop < end && stop > cursor+1 && !utf8.RuneStart(t.out[stop-t.start]) {
+	for !raw && stop < end && stop > cursor+1 && !utf8.RuneStart(t.out[stop-t.start]) {
 		stop--
 	}
 	data := t.out[cursor-t.start : stop-t.start]
@@ -332,7 +343,7 @@ func (t *NativeTerminal) running() bool {
 
 // Resize changes the terminal's size.
 func (t *NativeTerminal) Resize(cols, rows int) error {
-	if cols < 1 || cols > 500 || rows < 1 || rows > 250 {
+	if cols < 1 || cols > 512 || rows < 1 || rows > 256 {
 		return errors.New("invalid terminal dimensions")
 	}
 	t.input.Lock()
@@ -367,13 +378,15 @@ func (t *NativeTerminal) Exited() bool {
 // Close ends the program (its whole process group) and the terminal, and waits
 // for it to have ended.
 func (t *NativeTerminal) Close() {
+	t.closed.Do(t.close)
+}
+
+func (t *NativeTerminal) close() {
 	t.mu.Lock()
 	t.closing = true
 	t.stopTrustLocked()
 	t.wakeLocked()
 	t.mu.Unlock()
-	t.input.Lock()
-	defer t.input.Unlock()
 	if t.cmd != nil && t.cmd.Process != nil {
 		pid := t.cmd.Process.Pid
 		_ = syscall.Kill(-pid, syscall.SIGTERM)

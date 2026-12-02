@@ -33,6 +33,8 @@ godbot update check|apply|rollback|status
 godbot service install|uninstall|restart|print [--managed] [--listen 127.0.0.1:3090]
 godbot service supervise [--listen 127.0.0.1:3090]
 godbot sandbox login <account-id> <antigravity|claude|codex>
+godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
+godbot computer status|pair|controllers|sessions|history [--home DIR]
 godbot --version`
 
 // Run returns the exit code for a Godbot command.
@@ -55,6 +57,9 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 			return superviseMain(args[2:], version, stdout, stderr)
 		}
 		return service.Main(args[1:], stdout, stderr)
+	}
+	if args[0] == "computer" {
+		return computerMain(args[1:], stdout, stderr)
 	}
 	if args[0] == "sandbox" {
 		if len(args) != 4 || args[1] != "login" || sandbox.BaseRoute(args[3]) == "" {
