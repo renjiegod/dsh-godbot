@@ -33,6 +33,10 @@ import { workspaceHome } from '../../src/host/workspace-home.js'
 //   document in godbot.db (settings.inflight, docs/go-rewrite/turns.md §13.4). The
 //   driver keeps that file as a view of the row while the host runs, and a file a
 //   case wrote while the host was stopped goes into the row before the next start.
+// - <home>/godbot/web/team-workspace/state.json: the Go host keeps the team's
+//   fields in godbot.db (team_fields). A stopped host leaves the file as a view of
+//   those fields, and a field a case changed in it while the host was stopped goes
+//   into the row before the next start (a case recreating an older host's marker).
 //
 // The Go host has no dsh plugins. A case's dsh patch (host.patch) that installs
 // the ticket approval policy (tickets.mjs installTicketPolicy,
@@ -133,6 +137,34 @@ function writeInflight(db, doc) {
   }
 }
 
+// The team's fields of a stopped host (team_fields), as the JS host's state.json
+// holds them.
+function readTeamFields(db) {
+  if (!existsSync(db)) return undefined
+  let handle
+  try {
+    handle = new DatabaseSync(db, { readOnly: true })
+    handle.exec('PRAGMA busy_timeout = 2000')
+    return Object.fromEntries(handle.prepare('SELECT name, value FROM team_fields ORDER BY name').all()
+      .map(row => [row.name, JSON.parse(row.value)]))
+  } catch {
+    return undefined
+  } finally {
+    handle?.close()
+  }
+}
+
+function writeTeamFields(db, fields) {
+  const handle = new DatabaseSync(db)
+  try {
+    handle.exec('PRAGMA busy_timeout = 2000')
+    const write = handle.prepare('INSERT INTO team_fields(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value')
+    for (const [name, value] of Object.entries(fields)) write.run(name, JSON.stringify(value))
+  } finally {
+    handle.close()
+  }
+}
+
 async function createGoHost({ scratch, browser, reportDir, note, trace }, options = {}) {
   const root = await mkdtemp(join(scratch, 'host-'))
   trace?.path(root)
@@ -152,6 +184,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   await run(git, ['-C', workspace, '-c', 'user.name=Godbot E2E', '-c', 'user.email=fixture@localhost',
     '-c', 'commit.gpgSign=false', 'commit', '-q', '--allow-empty', '-m', 'fixture workspace'])
   const journalFile = join(godbotHome, 'inflight.json')
+  const stateFile = join(godbotHome, 'state.json')
   const mainDb = join(godbotHome, 'godbot.db')
   const port = await freePort()
   const model = await startModel(trace?.model)
@@ -169,7 +202,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   const warnings = []
   page.on('pageerror', error => warnings.push(redact(error.stack || error.message).slice(0, 2600)))
   let child, exited, output = '', loginUrl, closeFeed
-  let mirrored, mirror
+  let mirrored, mirror, stateView
   const syncJournal = async () => {
     const doc = readInflight(mainDb)
     if (doc === undefined) return
@@ -191,6 +224,16 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
     },
     async start() {
       if (child || !host.artifact) throw new Error('Install a Go host build into a stopped Host first')
+      // Team fields a case changed while the host was stopped go into the store.
+      if (stateView !== undefined && existsSync(stateFile) && existsSync(mainDb)) {
+        const text = await readFile(stateFile, 'utf8')
+        if (text !== stateView.text) {
+          const edited = JSON.parse(text)
+          writeTeamFields(mainDb, Object.fromEntries(Object.entries(edited)
+            .filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(stateView.fields[name]))))
+        }
+      }
+      stateView = undefined
       // A journal a case wrote while the host was stopped is what the next start reads.
       if (existsSync(journalFile) && existsSync(mainDb)) {
         const text = await readFile(journalFile, 'utf8')
@@ -282,6 +325,11 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       child = undefined
       // What the stopped host left is what the case reads until the next start.
       await syncJournal().catch(() => {})
+      const fields = readTeamFields(mainDb)
+      if (fields !== undefined) {
+        const text = JSON.stringify(fields)
+        await writeFile(stateFile, text).then(() => { stateView = { text, fields } }).catch(() => {})
+      }
     },
     async restart() { await host.stop(); await host.start() },
     diagnostics() {

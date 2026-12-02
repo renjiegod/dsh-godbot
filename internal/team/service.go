@@ -62,6 +62,26 @@ type NativeHistory interface {
 	NativeTurns(ctx context.Context, sessionID string) []NativeTurn
 }
 
+// LiveAttempts is optional on a Writer: what a session's model request (or local
+// agent turn) under way said so far, which a chat read shows as the step's
+// unsaved message (mobile-tool-timeline.js withLiveAttempt).
+type LiveAttempts interface {
+	LiveAttempt(sessionID string) (LiveAttempt, bool)
+}
+
+// LiveAttempt is an attempt under way: its turn and step, when it started, and its
+// text and reasoning blocks so far.
+type LiveAttempt struct {
+	Turn, Step, Time int64
+	Content          []map[string]any
+}
+
+// RunningTurns is optional on a Writer: the turn a session runs now, which a work
+// process read while it runs reports as running (execution-history.js turnRunning).
+type RunningTurns interface {
+	TurnRunning(sessionID string, turn int64) bool
+}
+
 // NativeTurn is one turn a CLI recorded: when it started and its rows (input,
 // text and tool, the execution history's shape).
 type NativeTurn struct {
@@ -200,6 +220,12 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		v.keyPresent = s.keyPresent
 		if native, ok := s.config.Writer.(NativeHistory); ok {
 			v.nativeTurns = func(sessionID string) []NativeTurn { return native.NativeTurns(ctx, sessionID) }
+		}
+		if running, ok := s.config.Writer.(RunningTurns); ok {
+			v.turnRunning = running.TurnRunning
+		}
+		if live, ok := s.config.Writer.(LiveAttempts); ok {
+			v.liveAttempt = live.LiveAttempt
 		}
 		return s.endpoint(v, caller, request.Endpoint, body)
 	})

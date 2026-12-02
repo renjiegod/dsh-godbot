@@ -253,3 +253,19 @@ func (g *Governance) authorize(ctx context.Context, sessionID, botID, tool strin
 	}
 	return err
 }
+
+// AllowInboxSteer is governance.allowInboxSteer's rule check: a Bot's request may
+// steer a native turn only when no policy applies to one origin and not the other
+// (the turn cannot be reopened under a narrower preset while it runs).
+func AllowInboxSteer(rules []Rule, botID string, running, incoming turns.Origin) bool {
+	applies := func(rule Rule, origin turns.Origin) bool {
+		return rule.Origin == "any" || rule.Origin == origin.Kind || (origin.RootKind != "" && rule.Origin == origin.RootKind) ||
+			(rule.Origin == "unattended" && origin.Unattended)
+	}
+	for _, rule := range rules {
+		if rule.Enabled && (rule.BotID == "" || rule.BotID == botID) && applies(rule, running) != applies(rule, incoming) {
+			return false
+		}
+	}
+	return true
+}

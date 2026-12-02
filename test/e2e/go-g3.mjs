@@ -19,37 +19,34 @@ export const g3Cases = {
   },
   E1: {
     file: 'cases/E1.mjs', scope: 'full', frozen: 'cases/E1.mjs', model: 'none',
-    modelReason: 'the recorded model session is the DSH member reading the tickets MCP connector (P4)',
+    modelReason: 'the recorded model session is the DSH member reading the tickets MCP connector (P6)',
     rest: [
-      'E1.mjs:10 (first stop) ticketEnvironment → tickets.mjs:84 connector-add: the MCP connector client is P4',
-      'E1.mjs:51-260 Codex delegates through message_bot and the exchange view (P4 Bot inbox)',
+      'E1.mjs:10 (first stop) ticketEnvironment → tickets.mjs:84 connector-add: the MCP connector client is built on go-p6-connectors',
     ],
   },
   'DELEGATED-TOOL-DETAILS': {
     file: 'cases/DELEGATED-TOOL-DETAILS.mjs', scope: 'full', frozen: 'cases/DELEGATED-TOOL-DETAILS.mjs', model: 'none',
-    modelReason: 'the recorded requester session delegates through message_bot (P4)',
-    rest: ['DELEGATED-TOOL-DETAILS.mjs:49 (first stop) the requester\'s message_bot reaches no receiving chat: the Bot inbox is P4'],
+    modelReason: 'the model only starts the delegation (message_bot); what the case checks runs on the Codex CLI fixture',
   },
   'BOT-DELIVERY-INBOX': {
     file: 'cases/BOT-DELIVERY-INBOX.mjs', scope: 'full', frozen: 'cases/BOT-DELIVERY-INBOX.mjs', model: 'none',
-    modelReason: 'the recorded sessions list a Codex recipient\'s inbox deliveries (P4)',
-    rest: ['BOT-DELIVERY-INBOX.mjs:94 (first stop) dispatch: the sender\'s message_bot and the delivery receipts are the Bot inbox (P4)'],
+    modelReason: 'the model only sends the deliveries (message_bot, list_bots); what the case checks runs on the Codex CLI fixture',
   },
   'BOT-USER-FOLLOWUP': {
     file: 'cases/BOT-USER-FOLLOWUP.mjs', scope: 'full', frozen: 'cases/BOT-USER-FOLLOWUP.mjs', model: 'none',
-    modelReason: 'the recorded requester session delegates through message_bot (P4)',
+    modelReason: 'the model only starts the delegation (message_bot); what the case checks runs on the Codex CLI fixture',
   },
   // The real-CLI smoke (live suite): the user's own signed-in Claude Code and Codex
   // read and write the tickets MCP connector. Never part of --suite g3.
   'L-CLAUDE': {
     file: 'live-connectors.mjs', scope: 'full', frozen: 'live-connectors.mjs', model: 'none', live: true,
     modelReason: 'a live case: the real CLI calls its own model',
-    rest: ['live-connectors.mjs:19 (first stop) connector-add: the MCP connector client is P4'],
+    rest: ['live-connectors.mjs:19 (first stop) connector-add: the MCP connector client is built on go-p6-connectors'],
   },
   'L-CODEX': {
     file: 'live-connectors.mjs', scope: 'full', frozen: 'live-connectors.mjs', model: 'none', live: true,
     modelReason: 'a live case: the real CLI calls its own model',
-    rest: ['live-connectors.mjs:19 (first stop) connector-add: the MCP connector client is P4'],
+    rest: ['live-connectors.mjs:19 (first stop) connector-add: the MCP connector client is built on go-p6-connectors'],
   },
 }
 

@@ -86,7 +86,7 @@ func (c *codexProto) startPeer() (*peer, error) {
 	if err != nil {
 		return nil, err
 	}
-	proc, err := startProcess(procSpec{Path: bin, Args: args, Env: env})
+	proc, err := startProcess(procSpec{Path: bin, Args: args, Env: env, SignalFirst: true})
 	if err != nil {
 		return nil, coded(CodeExit, fmt.Sprintf("%s could not start: %v", name, err))
 	}
@@ -231,7 +231,7 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 		case "agentMessage", "agent_message":
 			if !started && !thread.deltas[id] {
-				push(rawEvent{Event: Event{Type: EventText, Text: decode[string](item["text"])}, turn: turn})
+				push(rawEvent{Event: Event{Type: EventText, Text: decode[string](item["text"]), TextKey: id}, turn: turn})
 			}
 			delete(thread.deltas, id)
 		case "reasoning":
@@ -293,7 +293,11 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 		if method != "item/agentMessage/delta" {
 			kind = EventThought
 		}
-		push(rawEvent{Event: Event{Type: kind, Text: params.Delta}, turn: params.TurnID})
+		event := Event{Type: kind, Text: params.Delta}
+		if kind == EventText {
+			event.TextKey = params.ItemID
+		}
+		push(rawEvent{Event: event, turn: params.TurnID})
 	case "turn/completed":
 		turn := params.Turn
 		if turn == nil {

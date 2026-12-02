@@ -735,11 +735,13 @@ type harness struct {
 	store   Store
 	results string
 	p4team  Team
-	log     *recordingLog
-	journal recordingJournal
-	killed  *atomic.Bool
-	ops     *opLog
-	e       *Engine
+	// executor replaces exec as the engine's executor when set (it wraps exec).
+	executor Executor
+	log      *recordingLog
+	journal  recordingJournal
+	killed   *atomic.Bool
+	ops      *opLog
+	e        *Engine
 
 	mu      sync.Mutex
 	notices []Notice
@@ -771,8 +773,12 @@ func (h *harness) restart() *Engine {
 	if h.p4team != nil {
 		team = h.p4team
 	}
+	var exec Executor = h.exec
+	if h.executor != nil {
+		exec = h.executor
+	}
 	h.e = New(Config{
-		Log: h.log, Journal: h.journal, Team: team, Executor: h.exec, Models: h.models, Hooks: h.hooks, Diag: h.diag,
+		Log: h.log, Journal: h.journal, Team: team, Executor: exec, Models: h.models, Hooks: h.hooks, Diag: h.diag,
 		Now: h.clock.now, AfterFunc: h.timers.afterFunc, CloseGrace: time.Second, Store: h.store, ResultsDir: h.results,
 		NewID: func() string { return fmt.Sprintf("id-%d", h.ids.Add(1)) },
 		Notify: func(n Notice) {

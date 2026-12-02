@@ -58,25 +58,28 @@ const (
 // Event is one normalized event of a CLI conversation. TurnID is the caller's turn
 // id for events that belong to a turn.
 type Event struct {
-	Type         EventType         `json:"type"`
-	TurnID       string            `json:"turnId,omitempty"`
-	NativeTurnID string            `json:"nativeTurnId,omitempty"`
-	NativeID     string            `json:"nativeId,omitempty"`
-	Text         string            `json:"text,omitempty"`
-	Tool         *ToolEvent        `json:"tool,omitempty"`
-	Request      *Request          `json:"request,omitempty"`
-	Usage        *llm.Usage        `json:"usage,omitempty"`
-	UsageID      string            `json:"usageId,omitempty"`
-	Context      *ContextUsage     `json:"context,omitempty"`
-	Compaction   string            `json:"compaction,omitempty"`
-	Background   *BackgroundOutput `json:"background,omitempty"`
-	Status       string            `json:"status,omitempty"` // done: completed, interrupted or failed
-	End          *turns.EndReason  `json:"end,omitempty"`    // done
-	Failure      *llm.Failure      `json:"failure,omitempty"`
-	CommandID    string            `json:"commandId,omitempty"`
-	Detail       string            `json:"detail,omitempty"`
-	Tasks        []BackgroundTask  `json:"tasks,omitempty"`
-	Meta         map[string]any    `json:"meta,omitempty"`
+	Type         EventType `json:"type"`
+	TurnID       string    `json:"turnId,omitempty"`
+	NativeTurnID string    `json:"nativeTurnId,omitempty"`
+	NativeID     string    `json:"nativeId,omitempty"`
+	Text         string    `json:"text,omitempty"`
+	// TextKey names the CLI's message a text belongs to (a Codex agentMessage
+	// item): a new key starts a text block of its own.
+	TextKey    string            `json:"textKey,omitempty"`
+	Tool       *ToolEvent        `json:"tool,omitempty"`
+	Request    *Request          `json:"request,omitempty"`
+	Usage      *llm.Usage        `json:"usage,omitempty"`
+	UsageID    string            `json:"usageId,omitempty"`
+	Context    *ContextUsage     `json:"context,omitempty"`
+	Compaction string            `json:"compaction,omitempty"`
+	Background *BackgroundOutput `json:"background,omitempty"`
+	Status     string            `json:"status,omitempty"` // done: completed, interrupted or failed
+	End        *turns.EndReason  `json:"end,omitempty"`    // done
+	Failure    *llm.Failure      `json:"failure,omitempty"`
+	CommandID  string            `json:"commandId,omitempty"`
+	Detail     string            `json:"detail,omitempty"`
+	Tasks      []BackgroundTask  `json:"tasks,omitempty"`
+	Meta       map[string]any    `json:"meta,omitempty"`
 }
 
 // ToolEvent is a CLI's own tool call. Input and Output are the CLI's JSON values.

@@ -146,6 +146,20 @@ func (r *Runtime) Write(ctx context.Context, _ team.Caller, endpoint string, bod
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)
 		return reply(value, err), true
+	case "chat":
+		// An older host's marker that hid a user's follow-up is repaired before the
+		// chat is read (parts.js partPage).
+		part := str(body["partId"])
+		if part == "" {
+			part = teamView{r}.ChatOf(str(body["botId"]))
+		}
+		r.restoreUserTurnVisibility(ctx, part)
+		return team.Reply{}, false
+	case "state":
+		if id := str(body["chatSessionId"]); id != "" {
+			r.restoreUserTurnVisibility(ctx, id)
+		}
+		return team.Reply{}, false
 	case "models":
 		// A fresh catalog: the configuration may have changed under the host.
 		if err := r.reloadModels(ctx); err != nil {

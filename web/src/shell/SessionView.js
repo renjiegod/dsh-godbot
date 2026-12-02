@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChatRows } from '../../../src/client/team-ui/cells.js'
+import { ChatRows, DelegatedToolsButton } from '../../../src/client/team-ui/cells.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess } from '../../../src/client/execution-history.js'
 import { ProcessIcon, processLabel } from '../../../src/client/team-ui/process-activity.js'
@@ -101,21 +101,25 @@ function InlineToolCard({ item, defaultBotId, defaultSessionId }) {
 }
 
 function InlineToolCluster({ client, items, botId, sessionId }) {
-  const [expanded, setExpanded] = useState(false)
+  // A lone call stands in the chat as it is; a run of calls folds to its count
+  // (tool-call-groups.js).
+  const grouped = items.length > 1
+  const [folded, setExpanded] = useState(false)
+  const expanded = !grouped || folded
   const turn = items[0]?.turn
   const [showProcess, setShowProcess] = useState(false)
   const canProcess = Boolean(botId && sessionId && Number.isSafeInteger(turn))
 
   return h('div', { className: 'gb-execution-inline gb-sv-toolcluster', 'data-gb-tool-count': items.length },
     h('div', { className: 'gb-sv-toolhead' },
-      h('button', {
+      grouped ? h('button', {
         type: 'button',
         className: 'gb-execution-button gb-tool-group',
         'aria-expanded': expanded,
         onClick: () => setExpanded(v => !v),
       },
       h(expanded ? ChevronDownIcon : ChevronRightIcon),
-      h('span', null, t('{count} tool calls', { count: items.length }))),
+      h('span', null, t('{count} tool calls', { count: items.length }))) : h('span', null),
       canProcess ? h('button', {
         type: 'button',
         className: 'gb-soft gb-soft-sm gb-sv-process-btn',
@@ -180,7 +184,9 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
   // The reply a Bot is writing, from the feed's stream frames: kept after its end until
   // the chat read that holds it lands, so the words never blink out between the two.
   const [stream, setStream] = useState(null)
-  const streamText = stream?.text ?? ''
+  // The chat read shows the step under way as far as it has spoken (live rows); the
+  // stream shows only what it said since.
+  const streamText = unshownStream(stream?.text ?? '', items)
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
   const work = useSyncExternalStore(
@@ -531,7 +537,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
                 h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster: hooks.useRoster,
                   useTurnClock: turnClock, actions }))
             }
-            return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnstatus', 'data-status': it.status },
+            return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnstatus', 'data-status': it.status, 'data-outcome': it.status },
               h('span', { className: 'gb-sv-turnstatus-label' }, statusLabel(it)),
               Number.isFinite(it.time) ? h('span', { className: 'gb-sv-turnstatus-time', title: clockLabel(it.time) }, messageClock(it.time)) : null)
           }
@@ -545,6 +551,11 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
               useUi,
               clock: true,
             }),
+            // A private request another Bot had this chat run keeps its reply hidden; the
+            // profile owner opens the tool calls it ran (the DSH shell's turn cell).
+            target.kind === 'bot' && !roster.readOnly ? seg.items.filter(it => it.kind === 'event' && it.delegatedTools).map(it =>
+              h('div', { key: `delegated-${it.delegatedTools.turn}`, className: 'gb-turn-duration' },
+                h(DelegatedToolsButton, { actions, ...it.delegatedTools }))) : null,
             rowsTurn && target.botId && !lastTurnWithTools.has(rowsTurn) && seg.items.some(it => it.kind === 'bot')
               ? h(TurnProcessViewer, { client, botId: target.botId, sessionId: target.sessionId, turn: rowsTurn })
               : null)
@@ -581,6 +592,20 @@ export function streamLanded(items, text) {
   const head = String(text ?? '').trim().slice(0, 120)
   if (head === '') return true
   return (items ?? []).some(item => item?.kind === 'bot' && typeof item.text === 'string' && item.text.trim().slice(0, 120) === head)
+}
+
+// What a stream said past the live rows of the chat read, which hold its earlier
+// blocks: their texts, in order, open the stream.
+export function unshownStream(text, items) {
+  const live = (items ?? []).filter(item => item?.live && item.kind === 'bot' && typeof item.text === 'string' && item.text !== '')
+  if (live.length === 0 || !text) return text
+  let rest = text
+  for (const item of live) {
+    const at = rest.indexOf(item.text)
+    if (at === -1) return text
+    rest = rest.slice(at + item.text.length)
+  }
+  return rest.trim()
 }
 
 const NO_PENDING = Object.freeze([])

@@ -117,6 +117,14 @@ func (s Source) answersUser() bool { return s.Role == "request" && s.Audience ==
 // bareHandoff is a handoff package that only opens a part.
 func (s Source) bareHandoff() bool { return s.Handoff && !s.Resume }
 
+// privateRequestTools: a private request whose recipient's own tool calls the
+// profile owner may inspect from the receiving chat (shared/inbox-delivery.js
+// hasPrivateRequestTools). A Work Board comment opens one without a sending Bot.
+func (s Source) privateRequestTools() bool {
+	return s.Kind == KindBot && s.Role == "request" && !s.Handoff && s.RoomID == "" && s.SenderRoomID == "" && s.Audience != "user" &&
+		(strings.HasPrefix(s.ExchangeID, "board-comment/") || s.SenderSessionID != "")
+}
+
 func (s Source) botGoal() bool { return s.Kind == KindBot && s.Role == BotGoalRole }
 
 // workOf is the work a turn does: the request it answers, or the work a result

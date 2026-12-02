@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -272,6 +273,103 @@ func (t teamView) UnmarkExchangeTurn(sessionID string, turn int64) {
 		st.touch("exchangeTurns")
 		return nil
 	})
+}
+
+// restoreUserTurnVisibility shows again a user's follow-up turn an older host
+// left hidden as an exchange turn (core/turns.js restoreUserTurnVisibility): a
+// turn a steer of the user started after another Bot's request was cut, whose
+// first input is the user's. Only a Bot's own chat parts are checked.
+func (r *Runtime) restoreUserTurnVisibility(ctx context.Context, sessionID string) {
+	if sessionID == "" || (teamView{r}).ReadOnly() {
+		return
+	}
+	hidden := map[int64]bool{}
+	private := false
+	r.read(func(st *teamState) {
+		owner := st.idx.owners[sessionID]
+		private = owner.Kind == turns.PrivateChat || (owner.Kind == turns.PastPart && owner.BotID != "" && owner.RoomID == "")
+		for _, value := range listOf(obj(st.fields["exchangeTurns"])[sessionID]) {
+			if n, ok := integer(value); ok {
+				hidden[n] = true
+			}
+		}
+	})
+	if !private || len(hidden) == 0 {
+		return
+	}
+	events, err := r.db.Read(ctx, sessionID, 0)
+	if err != nil {
+		return
+	}
+	restored := hiddenUserFollowups(events, hidden)
+	if len(restored) == 0 {
+		return
+	}
+	_ = r.change(ctx, func(st *teamState) error {
+		turnsOf := st.objectField("exchangeTurns")
+		list, _ := turnsOf[sessionID].([]any)
+		kept := slices.DeleteFunc(slices.Clone(list), func(value any) bool {
+			n, ok := integer(value)
+			return ok && restored[n]
+		})
+		if len(kept) == len(list) {
+			return nil
+		}
+		if len(kept) == 0 {
+			delete(turnsOf, sessionID)
+		} else {
+			turnsOf[sessionID] = kept
+		}
+		st.touch("exchangeTurns")
+		return nil
+	})
+}
+
+// hiddenUserFollowups are the hidden turns a steer cut started whose first input
+// is the user's (core/turns.js hiddenUserFollowups).
+func hiddenUserFollowups(events []session.Event, hidden map[int64]bool) map[int64]bool {
+	restored := map[int64]bool{}
+	steered := false
+	var candidate *int64
+	for _, event := range events {
+		switch event.Type {
+		case session.TypeTurnEnd:
+			var data struct {
+				Reason turns.EndReason `json:"reason"`
+			}
+			_ = json.Unmarshal(event.Data, &data)
+			outcome, _ := turns.OutcomeOf(data.Reason)
+			steered, candidate = outcome.Cause == "steered", nil
+		case session.TypeTurnStart:
+			candidate = nil
+			if turn, ok := turnOf(event); ok && steered && hidden[turn] {
+				candidate = &turn
+			}
+			steered = false
+		default:
+			if candidate == nil {
+				continue
+			}
+			kind := ""
+			if event.Type == session.TypeUserMessage {
+				var data struct {
+					Source struct {
+						Kind string `json:"kind"`
+					} `json:"source"`
+				}
+				_ = json.Unmarshal(event.Data, &data)
+				kind = data.Source.Kind
+			}
+			if kind == turns.KindUser {
+				restored[*candidate] = true
+			}
+			if kind == turns.KindUser || kind == turns.KindBot || kind == turns.KindQuestionReply || kind == turns.KindSchedule ||
+				event.Type == session.TypeAssistantMessage || event.Type == session.TypeAssistantAttempt {
+				candidate = nil
+			}
+		}
+	}
+	return restored
 }
 
 // hooks are the engine's side effects the host owns: cards, the group rounds

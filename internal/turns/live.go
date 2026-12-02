@@ -51,7 +51,12 @@ type liveEntry struct {
 	info      *Source
 	toolCount int
 	calls     []call
-	native    map[string]bool
+	// native are the tools a local agent CLI runs by itself and still runs, in the
+	// order they started; nativeSeen every one this turn counted.
+	native     []call
+	nativeSeen map[string]bool
+	// lastToolAt is when a tool of the turn last started or changed status.
+	lastToolAt int64
 
 	suppressedSubagent bool
 	switched           bool
@@ -153,6 +158,7 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 	case session.TypeToolCall:
 		name := str("name")
 		entry.calls = append(entry.calls, call{id: str("callId"), name: name, args: str("arguments")})
+		entry.lastToolAt = e.now()
 		if name != programTool {
 			entry.toolCount++
 			if rooms != nil && owner.Kind == GroupMember {
@@ -180,6 +186,7 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 		} else {
 			entry.endCall(result.CallID)
 		}
+		entry.lastToolAt = e.now()
 	case session.TypeRequestHeader:
 		var header struct {
 			Header struct {
@@ -246,17 +253,91 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 // which the log has no tool/call for (core/turns.js noteNativeTool): it counts as
 // the running turn's tool, so failover does not replay the request.
 func (e *Engine) NoteNativeTool(sessionID, toolID, name string) {
+	e.TraceNativeTool(sessionID, NativeTrace{ID: toolID, Name: name, Status: "running"})
+}
+
+// NativeTrace is one report of a tool a local agent CLI runs by itself: it
+// started (running, pending), changed (an empty status, updated) or ended.
+type NativeTrace struct {
+	ID, Name, Status, Args string
+}
+
+func nativeRunning(status string) bool {
+	switch status {
+	case "", "running", "pending", "started", "updated":
+		return true
+	}
+	return false
+}
+
+// TraceNativeTool keeps a local agent CLI's own tool as the running turn's work
+// (core/turns.js noteNativeTool): it shows as what the session does while it runs,
+// counts as one of the turn's tools, and keeps a group round from taking the
+// member for silent.
+func (e *Engine) TraceNativeTool(sessionID string, t NativeTrace) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	entry := e.live[sessionID]
-	if entry == nil || !entry.hasTurn || toolID == "" || name == "" || entry.native[toolID] {
+	if entry == nil || !entry.hasTurn || t.ID == "" {
 		return
 	}
-	if entry.native == nil {
-		entry.native = map[string]bool{}
+	at := slices.IndexFunc(entry.native, func(c call) bool { return c.id == t.ID })
+	rooms, _ := e.hooks.(RoomHooks)
+	member := rooms != nil && e.owner(sessionID).Kind == GroupMember
+	if !nativeRunning(t.Status) {
+		switch {
+		case at >= 0:
+			entry.native = slices.Delete(entry.native, at, at+1)
+		case t.Name != "" && !entry.nativeSeen[t.ID]:
+			// A tool reported only once it was done (a Codex file change) still counts.
+			entry.markNative(t.ID)
+			entry.toolCount++
+		default:
+			return
+		}
+		entry.lastToolAt = e.now()
+	} else {
+		if at >= 0 {
+			if t.Args != "" {
+				entry.native[at].args = t.Args
+			}
+			return
+		}
+		if t.Name == "" || entry.nativeSeen[t.ID] && t.Status == "updated" {
+			return
+		}
+		entry.native = append(entry.native, call{id: t.ID, name: t.Name, args: t.Args})
+		if !entry.nativeSeen[t.ID] {
+			entry.markNative(t.ID)
+			entry.toolCount++
+			if member {
+				rooms.WorkRoomTurn(sessionID, t.Name)
+			}
+		}
+		entry.lastToolAt = e.now()
 	}
-	entry.native[toolID] = true
-	entry.toolCount++
+	if member {
+		rooms.TouchRoomTurn(sessionID)
+	}
+}
+
+func (entry *liveEntry) markNative(id string) {
+	if entry.nativeSeen == nil {
+		entry.nativeSeen = map[string]bool{}
+	}
+	entry.nativeSeen[id] = true
+}
+
+// runningTool is what the session does now: its newest Godbot tool call, else the
+// newest tool its CLI runs by itself.
+func (entry *liveEntry) runningTool() string {
+	if n := len(entry.calls); n > 0 {
+		return entry.calls[n-1].name
+	}
+	if n := len(entry.native); n > 0 {
+		return entry.native[n-1].name
+	}
+	return ""
 }
 
 func (entry *liveEntry) endCall(id string) {

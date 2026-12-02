@@ -45,6 +45,10 @@ type readView struct {
 	// nativeTurns reads a conversation's turns from its local agent CLI's own
 	// record (NativeHistory), for a turn the execution history does not hold.
 	nativeTurns func(sessionID string) []NativeTurn
+	// turnRunning reports the turn a session runs now (RunningTurns).
+	turnRunning func(sessionID string, turn int64) bool
+	// liveAttempt is a session's attempt under way (LiveAttempts).
+	liveAttempt func(sessionID string) (LiveAttempt, bool)
 }
 
 func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply {

@@ -674,3 +674,24 @@ func (r *Runtime) messageBot(ctx context.Context, call agent.ToolCall) (agent.To
 	}
 	return agent.TextResult(text), nil
 }
+
+// workProgress is work_progress (core/tasks.js) for a Bot's private request: the
+// milestone or blocker the recipient reports, which the sender's delivery and the
+// paired clients read. A work item on the Work Board belongs to a later step.
+func (r *Runtime) workProgress(call agent.ToolCall) (agent.ToolResult, error) {
+	var args struct {
+		Text    string `json:"text"`
+		Blocked bool   `json:"blocked"`
+	}
+	if err := json.Unmarshal(call.Arguments, &args); err != nil {
+		return agent.ToolResult{}, &agent.ToolError{Name: "Error", Message: "work_progress takes text"}
+	}
+	recorded, err := r.engine.RecordInboxProgress(call.SessionID, args.Text, args.Blocked)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	if !recorded {
+		return agent.ToolResult{}, &agent.ToolError{Name: "Error", Message: "No request or work item of this turn takes progress here: the Work Board runs on a later Godbot host."}
+	}
+	return agent.TextResult("Progress recorded."), nil
+}

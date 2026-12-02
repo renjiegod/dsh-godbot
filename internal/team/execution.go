@@ -134,7 +134,8 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 		end = int(min(before, int64(end)))
 	}
 	omitted := max(0, end-500)
-	value := object{"running": false, "events": rows[omitted:end]}
+	running := v.turnRunning != nil && v.turnRunning(sessionID, turn)
+	value := object{"running": running, "events": rows[omitted:end]}
 	if omitted > 0 {
 		value["omitted"] = omitted
 	}
@@ -144,11 +145,11 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 		Running bool         `json:"running"`
 		Events  []processRow `json:"events"`
 		Omitted int          `json:"omitted,omitempty"`
-	}{false, rows[omitted:end], omitted}
+	}{running, rows[omitted:end], omitted}
 	digest := sha256.Sum256(encodeJSJSON(stable))
 	rev := hex.EncodeToString(digest[:8])
 	if str(body["knownRev"]) == rev {
-		return Success(object{"running": false, "rev": rev, "unchanged": true})
+		return Success(object{"running": running, "rev": rev, "unchanged": true})
 	}
 	value["rev"] = rev
 	return Success(value)

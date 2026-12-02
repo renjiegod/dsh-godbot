@@ -91,6 +91,19 @@ type Turn struct {
 	// (model-options.js nativeOptions): option id → native value, nil where the
 	// Bot has no pick and the CLI's own setting applies.
 	Options map[string]any
+	// Delivery is the Bot inbox delivery the turn reads, for a CLI that names the
+	// turn it reads it in (Codex): nil for any other turn.
+	Delivery *Delivery
+}
+
+// Delivery is how a turn that reads a Bot inbox delivery reports it: where the CLI
+// will record it before it is sent, the turn the CLI names for it, or a refusal.
+type Delivery struct {
+	// ID is the marker the input carries (turns.InboxMarker).
+	ID       string
+	Starting func(binding json.RawMessage) error
+	Accepted func(native json.RawMessage)
+	Refused  func(err error, unknown bool)
 }
 
 // ContextState is how full a conversation's CLI context is, and how often the CLI
@@ -390,11 +403,87 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	if o, ok := session.native.(interface{ setTurnOptions(map[string]any) }); ok {
 		o.setTurnOptions(turn.Options)
 	}
-	if err := session.Start(ctx, turn.TurnID, blocks, turn.Effort); err != nil {
+	d := turn.Delivery
+	if d != nil && lv.def.Kind == KindCodex {
+		// Where the CLI records the delivery is saved before it is sent, and the
+		// input carries its marker, so a lost receipt can be read back.
+		binding, _ := json.Marshal(map[string]string{"route": turn.Route, "cliSessionId": session.NativeID(), "cwd": turn.Cwd})
+		if err := d.Starting(binding); err != nil {
+			// Nothing was sent: the input is still unread.
+			lv.mu.Lock()
+			lv.record.Handed = lv.handedBefore
+			record := lv.record
+			lv.mu.Unlock()
+			r.persist(lv.id, record)
+			return err
+		}
+		blocks = mergeTextBlocks(append(blocks, TextInput(turns.InboxMarker(d.ID))))
+	} else {
+		d = nil
+	}
+	named, err := session.StartNamed(ctx, turn.TurnID, blocks, turn.Effort)
+	if err != nil {
 		r.rollback(lv)
+		if d != nil {
+			d.Refused(err, DeliveryUnknown(err))
+		}
 		return err
 	}
+	if d != nil && named != "" {
+		native, _ := json.Marshal(map[string]string{"turnId": named})
+		d.Accepted(native)
+	}
 	return nil
+}
+
+// SteerTarget is the native turn a conversation's Codex runs now, for a Bot inbox
+// delivery: the runner's turn, the CLI's own turn id, its thread and folder; ok
+// false while no such turn can take a steer.
+func (r *Runner) SteerTarget(sessionID string) (turnID, nativeTurn, thread, cwd string, ok bool) {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return "", "", "", "", false
+	}
+	lv.mu.Lock()
+	turnID, session, muted, own, pending := lv.turn, lv.session, lv.muted, lv.ownTurn, len(lv.pending)
+	cwd = lv.cwd
+	lv.mu.Unlock()
+	if lv.def.Kind != KindCodex || turnID == "" || session == nil || muted || own || pending > 0 || session.Dead() {
+		return "", "", "", "", false
+	}
+	nativeTurn = session.NativeTurn(turnID)
+	if nativeTurn == "" || len(session.Pending()) > 0 {
+		return "", "", "", "", false
+	}
+	return turnID, nativeTurn, session.NativeID(), cwd, true
+}
+
+// SteerNative steers a Bot inbox delivery into the native turn SteerTarget named,
+// only while it still runs.
+func (r *Runner) SteerNative(ctx context.Context, sessionID, turnID, nativeTurn string, input []Input) error {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return ErrSteerRefused
+	}
+	lv.mu.Lock()
+	current, session := lv.turn, lv.session
+	lv.mu.Unlock()
+	if current != turnID || session == nil {
+		return ErrSteerRefused
+	}
+	return session.SteerNative(ctx, turnID, nativeTurn, input)
+}
+
+// NativeBusy reports a Codex that still runs a native turn of a conversation while
+// the runner has no turn of its own there.
+func (r *Runner) NativeBusy(sessionID string) bool {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return false
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	return lv.def.Kind == KindCodex && lv.turn == "" && lv.ownTurn
 }
 
 func (r *Runner) genOf(lv *live) int {

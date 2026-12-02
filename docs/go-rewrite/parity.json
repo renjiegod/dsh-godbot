@@ -157,6 +157,13 @@
       "behavior": "JS runs are unchanged. On --host go, --suite g2 runs the G2 parts; --suite g3 and --suite p4-1, or a single --case, run the frozen files that G3 or P4.1 lists (G3's entry wins for a case both list).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: P4.1 group chats and the Bot inbox merged onto the G3 host (go-p4-integration)."
+    },
+    {
+      "delta": "cccc029ad7077e968b798bcfd9bf86795942ed9fdeb4d6620cf546521bdc6b80",
+      "contract": "No frozen case, endpoint or golden changes. The Go host's e2e driver also offers the JS host's <home>/godbot/web/team-workspace/state.json as a view of the stopped host's team fields, as it already did for inflight.json; the G3 suite notes drop the P4 stops.",
+      "behavior": "JS runs are unchanged. On --host go, a stopped host leaves state.json (team_fields as one object) and a field a case changed there goes back into godbot.db before the next start; DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP run whole from their frozen files.",
+      "dataFormat": "None; the file is a test view of godbot.db, written only by the e2e driver; no stored data, fixtures or golden traces change.",
+      "goTask": "G3 closeout: the persistent Bot inbox delivers into local agent CLI turns (native Codex steer, receipts, restart reconciliation, delegated progress) on the writable Go host."
     }
   ]
 }

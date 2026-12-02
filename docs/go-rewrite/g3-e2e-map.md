@@ -20,6 +20,9 @@
 | 上下文 | `agent.Config.LocalContext`、`custodian.checkLocal` | 回合结束后，CLI 自己压缩过且仍低于检查线：不换段，`partBase` 移到 CLI 留下的位置，诊断 “The agent CLI condensed the conversation on its own; it goes on in the same part” |
 | 设置页 | `internal/host/accounts.go` | `godbot/dispatch` 的 `provider-accounts`、`provider-account-check`、`provider-usage`、`automation.setup.view`：本机账号（每个可登录 CLI 一个）。沙箱账号属 P6 |
 | 页面 | `web/src/shell/SessionView.js` | 失败回合在 Bot 私聊里画修复卡片（共享的 `FailureCell`：本机登录、密钥、重试），后续回合出现后卡片收起 |
+| 收件箱与 CLI 回合 | `internal/turns/native.go`、`internal/host/localinbox.go`、`cli.Runner.SteerTarget`/`SteerNative` | P4.1 收件箱与 CLI 回合的接缝（core/inbox.js、adapter.js）。CLI 回合的模型请求也经收件箱过滤（`turns.Step.External`）：Claude Code、ACP 在首个内容时 accepted；Codex 在 `turn/start` 前存原生绑定（路由、线程、目录），输入末尾带 `[Godbot message ID: …]`，Codex 给出回合 id 时 accepted。Bot 的请求（`steer`）在 Codex 原生回合运行时以 `turn/steer` 送进同一回合并 accepted，明确拒绝时回到队列，回执丢失时 `ENGINE_RECEIPT_UNKNOWN` 待查。重启后的复核用 `thread/read` 按标记找原生回合（completed 即回复，interrupted 且可续跑时以 `resume/<id>/<token>` 续跑同一线程）。投递前检查推理强度是否仍在 CLI 列出的范围（`UNSUPPORTED_REASONING_EFFORT`，重试时重读目录）。Codex app-server 先收 SIGTERM 再关输入（codex.js close） |
+| 委派进度与工具详情 | `turns.Engine.Delegated`、`TraceNativeTool`，`internal/host/live.go`，`internal/team/session.go` | `work.delegated`（core/turns.js delegatedWorkView）：私人请求的回合、工具数、CLI 自己正在跑的工具、`work_progress` 写下的里程碑。接收方聊天里触发消息的事件行带 `delegatedTools`，Web 壳在其下画“查看工具详情”。`work_progress` 记录私人请求的进度（看板工作项属后续步骤） |
+| 回合中的聊天 | `cli/activity.go`、`host.LiveAttempt`、`team.withLiveAttempt` | CLI 的每条消息是独立文本块，CLI 自己的工具在推理块里留活动行（`▸ Shell · cat · 调用\ttool="id"`），聊天据此把工具放在两段文字之间；回合未结束时 `chat` 读到当前步已说的内容（`live`），Web 壳的流式气泡只显示其后的部分。用户在私人请求回合中引导后，旧宿主隐藏的跟进回合在打开聊天时恢复（`restoreUserTurnVisibility`） |
 
 测试接缝：`GODBOT_TEST=1` 时宿主的 `FAKE_*` 变量传给 CLI 进程（冻结用例的假 CLI 从这里取控制目录），真实 CLI 仍只拿最小环境。
 
@@ -32,10 +35,13 @@ G3 套件 `test/e2e/go-g3.mjs` 原样运行冻结文件；单独 `--case` 也跑
 | AGENT-MODEL-OPTIONS | 通过 | — |
 | LOCAL-SIGNIN | 通过（Claude Code 卡片与设置页登录、Codex 设备码、Gemini 页面终端） | — |
 | BOT-RESTART-RESUME | 通过（模型路由，冻结文件本身）；CLI 路由由 `TestG3CLIRestartResume` 覆盖 | — |
-| E1 | 未通过（P4） | `E1.mjs:10` → `tickets.mjs:84` `connector-add`：MCP 连接器客户端是 P4。其后 `E1.mjs:51` 的委派经 Codex 的 `message_bot` 与 `exchange`（P4 收件箱） |
-| DELEGATED-TOOL-DETAILS | 未通过（P4） | 建 Codex Bot 与问候通过；`DELEGATED-TOOL-DETAILS.mjs:49` 等待接收方的 Shell：发送方的 `message_bot` 是 P4 收件箱 |
-| BOT-DELIVERY-INBOX | 未通过（P4） | 建 Codex Bot、问候、`hold`（原生回合保持打开）通过；`BOT-DELIVERY-INBOX.mjs:94` `dispatch` → `message_bot`（P4 收件箱与投递回执） |
-| BOT-USER-FOLLOWUP | 未通过（P4） | 建 Codex Bot 与问候通过；`BOT-USER-FOLLOWUP.mjs:38` 等待委派的 Codex 回合：`message_bot`（P4） |
+| E1 | 未通过 | `E1.mjs:10` → `tickets.mjs:84` `connector-add`：MCP 连接器在 `go-p6-connectors` 分支实现 |
+| DELEGATED-TOOL-DETAILS | 通过（Web；Android 部分需 `GODBOT_ANDROID_E2E`） | — |
+| BOT-DELIVERY-INBOX | 通过 | — |
+| BOT-USER-FOLLOWUP | 通过（Web；Android 部分需 `GODBOT_ANDROID_E2E`） | — |
+
+冻结用例读 JS 宿主的 `<home>/godbot/web/team-workspace/state.json`（BOT-USER-FOLLOWUP 重建旧宿主的标记）：Go 宿主驱动
+（`test/e2e/go-host.mjs`）在宿主停止后把 `team_fields` 写成这个文件，用例停机时改过的字段在下次启动前写回。
 
 ## 3. Go 入口
 
@@ -52,7 +58,9 @@ node scripts/e2e.mjs --host go --suite g3 --jobs 4
 - 真实 CLI 冒烟 L-CLAUDE、L-CODEX（需要本机已登录的 Claude Code 与 Codex，由用户运行）：
   `node scripts/e2e.mjs --case L-CLAUDE` 与 `node scripts/e2e.mjs --case L-CODEX`（JS 宿主的 live 用例）；Go 宿主上用
   `go test -race -run 'TestExecutor|TestG3' ./internal/cli ./internal/app` 加真实 CLI 尚无入口。
-- P4：`message_bot` 与持久收件箱、`exchange`、`bot-deliveries`、`work.delegated`、MCP 连接器（`connector-add`、`connector.tools`）。
+- MCP 连接器（`connector-add`、`connector.tools`，E1、L-CLAUDE、L-CODEX）在 `go-p6-connectors` 分支。
+- `work_progress` 只记录私人请求的进度；看板工作项（`work_open`、`work_submit`、`board-view`）是 P4.3。
+- 执行策略（`executionPolicies`）在 Go 宿主上还没有接入工具调用，原生引导的策略比较只读规则本身。
 - ACP 的 stdio MCP 桥（`godbot mcp`）、接管原生会话（终端与对话切换）、Codex `/review` 与 `/compact` 命令、自定义 Agent 的增删改、
   `local-agent-usage`、沙箱账号（P6）。
 - 记忆以运行时上下文送给 CLI（JS 在记忆变化时随下一条输入附上）尚未做：CLI 读的指令只有 Bot 身份与本机 Agent 段。

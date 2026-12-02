@@ -162,6 +162,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.listBots(call)
 	case "message_bot":
 		return t.r.messageBot(ctx, call)
+	case "work_progress":
+		return t.r.workProgress(call)
 	case "remember":
 		return t.r.memory.remember(ctx, call)
 	case "forget":

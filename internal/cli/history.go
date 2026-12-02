@@ -185,25 +185,97 @@ func parseClaudeTranscript(file *os.File, maxBytes int64) ([]HistoryTurn, error)
 	return turns, scanner.Err()
 }
 
-// readCodexHistory reads exactly the caller's saved thread with thread/read.
-func readCodexHistory(ctx context.Context, p *peer, threadID, cwd string) ([]HistoryTurn, error) {
+// codexTurn is one turn of a Codex thread as thread/read gives it.
+type codexTurn struct {
+	ID          string                       `json:"id"`
+	Status      string                       `json:"status"`
+	StartedAt   *float64                     `json:"startedAt"`
+	CompletedAt *float64                     `json:"completedAt"`
+	ItemsView   string                       `json:"itemsView"`
+	Items       []map[string]json.RawMessage `json:"items"`
+}
+
+// DeliveryRecord is a Bot inbox delivery as the CLI recorded it: the turn whose
+// input carries its marker, how that turn stands, and what the CLI said after it.
+type DeliveryRecord struct {
+	TurnID string
+	Status string
+	Text   string
+}
+
+// ReadDelivery finds the input that carries marker in a conversation's own history
+// (codex-execution-history.js readBoundCodexDelivery), the newest first; turnID
+// limits it to that turn. Only Codex keeps such a history; ok false when nothing
+// carries the marker.
+func (e *Engine) ReadDelivery(ctx context.Context, nativeID, cwd, marker, turnID string) (DeliveryRecord, bool, error) {
+	if e.Def.Kind != KindCodex {
+		return DeliveryRecord{}, false, errors.New(e.Def.Name + " keeps no history Godbot reads")
+	}
+	c := e.proto.(*codexProto)
+	p, err := c.ensure(ctx)
+	if err != nil {
+		return DeliveryRecord{}, false, err
+	}
+	list, err := readCodexTurns(ctx, p, nativeID, cwd)
+	if err != nil {
+		return DeliveryRecord{}, false, err
+	}
+	for i := len(list) - 1; i >= 0; i-- {
+		turn := list[i]
+		if (turnID != "" && turnID != turn.ID) || (turn.ItemsView != "" && turn.ItemsView != "full") {
+			continue
+		}
+		at := -1
+		for j, item := range turn.Items {
+			if decode[string](item["type"]) != "userMessage" {
+				continue
+			}
+			var blocks []map[string]json.RawMessage
+			_ = json.Unmarshal(item["content"], &blocks)
+			for _, block := range blocks {
+				if decode[string](block["type"]) != "text" {
+					continue
+				}
+				for _, line := range strings.Split(strings.ReplaceAll(decode[string](block["text"]), "\r\n", "\n"), "\n") {
+					if line == marker {
+						at = j
+					}
+				}
+			}
+			if at >= 0 {
+				break
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		var texts []string
+		for _, item := range turn.Items[at+1:] {
+			switch decode[string](item["type"]) {
+			case "agentMessage", "agent_message":
+				if text := decode[string](item["text"]); text != "" {
+					texts = append(texts, text)
+				}
+			}
+		}
+		return DeliveryRecord{TurnID: turn.ID, Status: turn.Status, Text: strings.Join(texts, "\n\n")}, true, nil
+	}
+	return DeliveryRecord{}, false, nil
+}
+
+// readCodexTurns reads exactly the caller's saved thread with thread/read: its
+// newest turns, the one running included.
+func readCodexTurns(ctx context.Context, p *peer, threadID, cwd string) ([]codexTurn, error) {
 	if !filepath.IsAbs(cwd) || threadID == "" {
 		return nil, nil
 	}
 	type codexHistory struct {
 		Thread struct {
-			ID          string `json:"id"`
-			Cwd         string `json:"cwd"`
-			Ephemeral   bool   `json:"ephemeral"`
-			HistoryMode string `json:"historyMode"`
-			Turns       []struct {
-				ID          string                       `json:"id"`
-				Status      string                       `json:"status"`
-				StartedAt   *float64                     `json:"startedAt"`
-				CompletedAt *float64                     `json:"completedAt"`
-				ItemsView   string                       `json:"itemsView"`
-				Items       []map[string]json.RawMessage `json:"items"`
-			} `json:"turns"`
+			ID          string      `json:"id"`
+			Cwd         string      `json:"cwd"`
+			Ephemeral   bool        `json:"ephemeral"`
+			HistoryMode string      `json:"historyMode"`
+			Turns       []codexTurn `json:"turns"`
 		} `json:"thread"`
 	}
 	matches := func(h codexHistory) bool {
@@ -235,6 +307,15 @@ func readCodexHistory(ctx context.Context, p *peer, threadID, cwd string) ([]His
 	list := detailed.Thread.Turns
 	if len(list) > 48 {
 		list = list[len(list)-48:]
+	}
+	return list, nil
+}
+
+// readCodexHistory reads exactly the caller's saved thread with thread/read.
+func readCodexHistory(ctx context.Context, p *peer, threadID, cwd string) ([]HistoryTurn, error) {
+	list, err := readCodexTurns(ctx, p, threadID, cwd)
+	if err != nil || len(list) == 0 {
+		return nil, err
 	}
 	var out []HistoryTurn
 	for _, turn := range list {

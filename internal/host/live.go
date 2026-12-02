@@ -2,12 +2,14 @@ package host
 
 import (
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -26,6 +28,19 @@ type feedState struct {
 	chats   map[string]*time.Timer
 	writing map[string][2]string // attempt id → {botId, sessionId}
 	stopped bool
+	// attempts are the model requests (or CLI turns) under way, by session: what
+	// they said so far, which a chat read shows before the step is saved.
+	attempts map[string]*liveAttempt
+}
+
+// liveAttempt is an attempt's text and reasoning blocks so far.
+type liveAttempt struct {
+	id         string
+	turn, step int64
+	at         int64
+	order      []int
+	kinds      map[int]string
+	texts      map[int]*strings.Builder
 }
 
 func (f *feedState) stop() {
@@ -148,6 +163,10 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		r.mu.Lock()
 		delete(r.running, sessionID)
 		r.mu.Unlock()
+	case session.TypeInboxSpliced:
+		// The queue a client shows changed (a message queued, steered or taken):
+		// it reads the session's state again.
+		r.liveChanged()
 	}
 	switch e.Type {
 	case session.TypeUserMessage, session.TypeAssistantMessage, session.TypeAssistantAttempt, session.TypeTurnEnd,
@@ -160,6 +179,7 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 // a Bot is writing in its own chat streams as start, text and end.
 func (r *Runtime) onFrame(frame agent.Frame) {
 	f := &r.feed
+	r.trackAttempt(frame)
 	if frame.Type != "chunk" || frame.Chunk == nil || (frame.Chunk.Type != llm.ChunkTextDelta && frame.Chunk.Type != llm.ChunkReasoningDelta) {
 		r.chatChanged(frame.SessionID, frame.Turn)
 	}
@@ -206,6 +226,67 @@ func (r *Runtime) onFrame(frame agent.Frame) {
 	}
 }
 
+// trackAttempt keeps what an attempt under way said (the DSH follow snapshot's
+// assistant stream, mobile-tool-timeline.js withLiveAttempt).
+func (r *Runtime) trackAttempt(frame agent.Frame) {
+	f := &r.feed
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch frame.Type {
+	case "start":
+		if f.attempts == nil {
+			f.attempts = map[string]*liveAttempt{}
+		}
+		f.attempts[frame.SessionID] = &liveAttempt{id: frame.AttemptID, turn: frame.Turn, step: frame.Step, at: time.Now().UnixMilli(),
+			kinds: map[int]string{}, texts: map[int]*strings.Builder{}}
+	case "chunk":
+		a := f.attempts[frame.SessionID]
+		c := frame.Chunk
+		if a == nil || a.id != frame.AttemptID || c == nil {
+			return
+		}
+		switch c.Type {
+		case llm.ChunkBlockStart:
+			if c.BlockType == llm.BlockText || c.BlockType == llm.BlockReasoning {
+				if _, seen := a.kinds[c.Index]; !seen {
+					a.order = append(a.order, c.Index)
+				}
+				a.kinds[c.Index] = string(c.BlockType)
+				a.texts[c.Index] = &strings.Builder{}
+			}
+		case llm.ChunkTextDelta, llm.ChunkReasoningDelta:
+			if b := a.texts[c.Index]; b != nil {
+				b.WriteString(c.Text)
+			}
+		}
+	case "end":
+		if a := f.attempts[frame.SessionID]; a != nil && a.id == frame.AttemptID {
+			delete(f.attempts, frame.SessionID)
+		}
+	}
+}
+
+// LiveAttempt is what a session's attempt under way said so far (team.LiveAttempts).
+func (r *Runtime) LiveAttempt(sessionID string) (team.LiveAttempt, bool) {
+	f := &r.feed
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := f.attempts[sessionID]
+	if a == nil {
+		return team.LiveAttempt{}, false
+	}
+	var content []map[string]any
+	for _, index := range a.order {
+		if text := a.texts[index].String(); text != "" {
+			content = append(content, map[string]any{"type": a.kinds[index], "text": text})
+		}
+	}
+	if len(content) == 0 {
+		return team.LiveAttempt{}, false
+	}
+	return team.LiveAttempt{Turn: a.turn, Step: a.step, Time: a.at, Content: content}, true
+}
+
 var (
 	sendingTools   = regexp.MustCompile(`^(message_bot|stop_bot|create_bot|update_bot|create_group|update_group|delete_group|post_to_group)$`)
 	searchingTools = regexp.MustCompile(`(?i)search|fetch|browse|browser|read|grep|glob|list`)
@@ -230,7 +311,18 @@ func activityOf(tool string) string {
 func (r *Runtime) Live() map[string]any {
 	type part struct{ botID, sessionID string }
 	var working []part
+	exchange := map[string]map[int64]bool{}
 	r.read(func(st *teamState) {
+		for sessionID, list := range obj(st.fields["exchangeTurns"]) {
+			for _, value := range listOf(list) {
+				if n, ok := integer(value); ok {
+					if exchange[sessionID] == nil {
+						exchange[sessionID] = map[int64]bool{}
+					}
+					exchange[sessionID][n] = true
+				}
+			}
+		}
 		seen := map[string]bool{}
 		for _, bot := range st.all("bots") {
 			botID := str(bot["id"])
@@ -258,7 +350,11 @@ func (r *Runtime) Live() map[string]any {
 	bots := map[string]any{}
 	turnsView := map[string]any{}
 	steered := map[string]any{}
+	delegated := map[string]any{}
 	for _, p := range working {
+		if d, ok := r.engine.Delegated(p.sessionID); ok && exchange[p.sessionID][d.Turn] {
+			delegated[p.sessionID] = delegatedView(d)
+		}
 		view, running := r.engine.Turn(p.sessionID)
 		if running || r.engine.BackgroundWork(p.sessionID) {
 			partsRunning[p.sessionID] = true
@@ -276,6 +372,9 @@ func (r *Runtime) Live() map[string]any {
 			steered[p.sessionID] = view.SteeredAt
 		}
 		tool := tools[p.sessionID]
+		if tool == "" {
+			tool = view.Tool
+		}
 		if _, set := activity[p.botID]; !set {
 			switch {
 			case tool == "ask_user" || tool == "show_view":
@@ -300,7 +399,25 @@ func (r *Runtime) Live() map[string]any {
 		"partsRunning": partsRunning,
 		"activity":     activity,
 		"readOnly":     nil,
-		"work": map[string]any{"approvals": r.approvalsView(), "background": map[string]any{}, "bots": bots, "delegated": map[string]any{},
+		"work": map[string]any{"approvals": r.approvalsView(), "background": map[string]any{}, "bots": bots, "delegated": delegated,
 			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
+}
+
+// delegatedView is one entry of work.delegated (core/turns.js delegatedWorkView).
+func delegatedView(d turns.DelegatedTurn) map[string]any {
+	view := map[string]any{"turn": d.Turn, "since": d.Since, "count": d.Count, "lastActivityAt": d.LastActivityAt}
+	if d.FromID != "" {
+		view["fromId"] = d.FromID
+	}
+	if d.CanInspect {
+		view["canInspect"] = true
+	}
+	if d.Tool != "" {
+		view["tool"] = d.Tool
+	}
+	if d.Progress != nil {
+		view["progress"] = map[string]any{"at": d.Progress.At, "text": d.Progress.Text, "blocked": d.Progress.Blocked}
+	}
+	return view
 }

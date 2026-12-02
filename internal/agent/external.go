@@ -68,7 +68,9 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	}
 	messages := x.project(view, true)
 	req := llm.Request{Provider: ext.Provider, Model: ext.Model, ReasoningEffort: ext.Effort, Messages: messages, SessionID: sid}
-	a, failure, err := x.attempt(ctx, step, req, func(ctx context.Context) (llm.Stream, error) { return ext.Open(ctx, messages) })
+	a, failure, err := x.attempt(ctx, step, req, func(ctx context.Context) (llm.Stream, error) {
+		return step.External(ctx, req, func(ctx context.Context, req llm.Request) (llm.Stream, error) { return ext.Open(ctx, req.Messages) })
+	})
 	if err != nil {
 		return 0, err
 	}
