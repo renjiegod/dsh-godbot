@@ -1,0 +1,140 @@
+// Package office handles offline Office package inspection commands.
+package office
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+)
+
+const usage = `godbot office — inspect .xlsx workbooks
+
+xlsx inventory <file>
+xlsx read <file> --sheet <name> [--range A1:H40]`
+
+type options struct {
+	json      bool
+	sheet     string
+	cellRange *string
+	args      []string
+}
+
+func parseOptions(args []string) (options, error) {
+	var out options
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			out.args = append(out.args, args[i+1:]...)
+			break
+		}
+		if !strings.HasPrefix(arg, "-") {
+			out.args = append(out.args, arg)
+			continue
+		}
+		flag, value, supplied := strings.Cut(arg, "=")
+		switch flag {
+		case "--json":
+			if supplied {
+				return options{}, bad("usage", "--json takes no value")
+			}
+			out.json = true
+		case "--sheet", "--range":
+			if !supplied {
+				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
+					return options{}, bad("usage", "%s requires a value", flag)
+				}
+				i++
+				value = args[i]
+			}
+			if flag == "--sheet" {
+				out.sheet = value
+			} else {
+				out.cellRange = &value
+			}
+		default:
+			return options{}, bad("usage", "unknown option %s", flag)
+		}
+	}
+	return out, nil
+}
+
+// Main runs a local Office command and returns its exit code.
+func Main(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(stdout, usage)
+		return 0
+	}
+	opts, err := parseOptions(args)
+	var data any
+	if err == nil {
+		data, err = inspect(opts)
+	}
+	if err != nil {
+		typed := commandError{code: "error", message: err.Error()}
+		errors.As(err, &typed)
+		if opts.json {
+			writeJSON(stdout, struct {
+				OK    bool    `json:"ok"`
+				Error failure `json:"error"`
+			}{Error: failure{Code: typed.code, Message: typed.message}})
+		} else if typed.code == "usage" {
+			fmt.Fprintln(stderr, typed.message)
+			if typed.message != usage {
+				fmt.Fprintln(stderr, usage)
+			}
+		} else {
+			fmt.Fprintln(stderr, "office:", typed.message)
+		}
+		return 2
+	}
+	if opts.json {
+		data = struct {
+			OK   bool `json:"ok"`
+			Data any  `json:"data"`
+		}{OK: true, Data: data}
+	}
+	if err := writeJSON(stdout, data); err != nil {
+		fmt.Fprintln(stderr, "office:", err)
+		return 2
+	}
+	return 0
+}
+
+type failure struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func writeJSON(w io.Writer, data any) error {
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	return encoder.Encode(data)
+}
+
+func inspect(opts options) (any, error) {
+	if len(opts.args) != 3 || opts.args[0] != "xlsx" {
+		return nil, bad("usage", "%s", usage)
+	}
+	command, name := opts.args[1], opts.args[2]
+	if command != "inventory" && command != "read" {
+		return nil, bad("usage", "xlsx inventory|read")
+	}
+	pkg, file, err := openSpreadsheet(name)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	if command == "read" && opts.sheet == "" {
+		return nil, bad("usage", "xlsx read needs --sheet <name>")
+	}
+	book, err := loadWorkbook(pkg)
+	if err != nil {
+		return nil, err
+	}
+	if command == "inventory" {
+		return book.inventory()
+	}
+	return book.read(opts.sheet, opts.cellRange)
+}
