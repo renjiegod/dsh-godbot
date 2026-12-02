@@ -155,7 +155,7 @@ func (r *Runtime) localSession(sessionID string) bool {
 	r.read(func(st *teamState) {
 		owner := st.idx.owners[sessionID]
 		if bot := st.bot(owner.BotID); bot != nil {
-			local = isLocalRef(firstString(bot["model"], bot["appliedModel"]))
+			local = bot["accountProfileId"] != nil || isLocalRef(firstString(bot["model"], bot["appliedModel"]))
 		}
 	})
 	return local
@@ -177,7 +177,7 @@ func presetOfName(name string) cli.Preset {
 // bind is how a session's CLI runs this turn (cli.ExecutorConfig.Bind).
 func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, bool) {
 	r := l.r
-	var ref, effort string
+	var ref, effort, accountProfile string
 	var picks map[string]any
 	var record object
 	r.read(func(st *teamState) {
@@ -188,6 +188,7 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		}
 		ref = firstString(bot["model"], bot["appliedModel"])
 		effort = str(bot["effort"])
+		accountProfile = str(bot["accountProfileId"])
 		picks = obj(bot["modelOptions"])
 		record = obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID])
 	})
@@ -201,11 +202,16 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 	if section := r.memory.sectionContext(sessionID); section != "" {
 		instructions = strings.TrimSpace(instructions + "\n\n" + section)
 	}
-	if !isLocalRef(ref) {
-		return cli.Binding{Instructions: instructions, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID)}, false
-	}
 	route, model := splitRef(ref)
 	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID), Instructions: instructions}
+	if strings.HasPrefix(route, "local-sandbox-") || accountProfile != "" {
+		b.Refuse = &llm.Failure{Code: cli.CodeMissing, Message: "Sandbox guest execution is unavailable on this host"}
+		return b, true
+	}
+	if !isLocalRef(ref) {
+		b.Route, b.Model = "", ""
+		return b, false
+	}
 	if offered := l.offered(route, model); len(offered) > 0 {
 		b.Options = cli.NativeOptions(offered, picks)
 	}
@@ -369,6 +375,7 @@ func probeVersion(ctx context.Context, path string, args []string) string {
 
 // detected is the list the Local agents page shows.
 func (l *localAgents) detected() []any {
+	guestRoutes := l.sandboxRoutes()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	routes := make([]string, 0, len(l.found))
@@ -397,7 +404,7 @@ func (l *localAgents) detected() []any {
 		out = append(out, object{"route": route, "name": entry.def.Name, "path": entry.path, "version": version,
 			"signIn": entry.def.SignIn, "signedIn": signedIn, "signInMethods": methods})
 	}
-	return out
+	return append(out, guestRoutes...)
 }
 
 // publish writes what the read path shows: the CLIs found and the models they

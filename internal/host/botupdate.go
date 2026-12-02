@@ -59,6 +59,10 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	current := firstString(bot["model"], bot["appliedModel"])
 	var modelRef *string
 	if value, ok := body["model"]; ok {
+		route, _ := splitRef(str(value))
+		if str(value) != current && (bot["accountProfileId"] != nil || strings.HasPrefix(route, "local-sandbox-")) {
+			return nil, refused("Change a sandbox account in the Bot's runtime settings")
+		}
 		ref := ""
 		if value != nil && value != "" {
 			resolved, err := r.resolveModel(ctx, fmt.Sprint(value))

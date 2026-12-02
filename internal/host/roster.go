@@ -102,12 +102,23 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		return nil, invalid(problem)
 	}
 	var model string
+	var selection *sandboxBotSelection
 	if strings.TrimSpace(o.model) != "" {
-		resolved, err := r.resolveModel(ctx, o.model)
+		selected, err := r.local.sandboxBotForCreation(ctx, o.model, o.workDir)
 		if err != nil {
 			return nil, err
 		}
-		model = resolved
+		selection = selected
+		if selected != nil {
+			model = selected.ref
+			o.workDir = selected.binding.HostCwd
+		} else {
+			resolved, err := r.resolveModel(ctx, o.model)
+			if err != nil {
+				return nil, err
+			}
+			model = resolved
+		}
 	}
 	if o.effort != "" && model == "" {
 		return nil, refused("Pick a model before choosing a thinking level")
@@ -155,11 +166,16 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	if dir := strings.TrimSpace(o.workDir); dir != "" {
 		bot["workDir"] = dir
 	}
+	if selection != nil {
+		bot["accountProfileId"] = selection.accountID
+		bot["sandboxKind"] = selection.kind
+		bot["sandboxBinding"] = object{"bindingId": selection.binding.ID, "hostCwd": selection.binding.HostCwd, "guestCwd": selection.binding.GuestCwd}
+	}
 	greeting := object{"text": text, "from": nil}
 	if o.main {
 		greeting["main"] = true
 	}
-	if model == "" {
+	if model == "" || selection != nil {
 		bot["kickoff"] = greeting
 	}
 	err := r.change(ctx, func(st *teamState) error {
@@ -194,7 +210,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		return nil, err
 	}
 	r.seedPermission(ctx, id, teamView{r}.PermissionPreset(id))
-	if model != "" {
+	if model != "" && selection == nil {
 		r.local.sentKickoff(id, greeting)
 		if _, err := r.engine.Deliver(ctx, turns.Delivery{To: id, Text: text, Role: "kickoff"}); err != nil {
 			r.warn("godbot: kickoff for %s failed: %s", name, err)

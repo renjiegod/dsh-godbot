@@ -16,7 +16,7 @@ import {
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
 import { resolveSessionTarget } from './session-helpers.js'
-import { isWorkBoardHash } from '../../../src/team/workspace-routes.js'
+import { isWorkBoardHash, managementHash, providerSettingsHash, sandboxSettingsHash } from '../../../src/team/workspace-routes.js'
 
 // A work board deep link (#/godbot/work[/GB-n[/comment/<id>]|/view/<id>]) as the
 // board it opens, the way the DSH shell's router reads it (navigation.js).
@@ -25,6 +25,12 @@ export function workBoardRoute(hash) {
   const parts = hash.split('/')
   return parts[3] === 'view' ? { viewId: parts[4] } : { id: parts[3], comment: parts[5] }
 }
+
+const settingsPages = new Map([
+  [managementHash, 'tasks'],
+  [providerSettingsHash, 'local-agents'],
+  [sandboxSettingsHash, 'sandboxes'],
+])
 
 const THEME_PREF_KEY = 'godbot.web.color-scheme.v1'
 
@@ -281,7 +287,10 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       order: 1,
     }, () => h(StandaloneGeneralSettings, { ctx, snapshot, hostIdentity }))
 
-    const initialBoard = workBoardRoute(window.location.hash)
+    const hash = window.location.hash
+    const initialBoard = workBoardRoute(hash)
+    const initialSettings = settingsPages.get(hash)
+    const target = initialBoard ? { workBoard: initialBoard } : initialSettings ? { settings: initialSettings } : hash || undefined
     const unmountSurface = mountTeamSurface(ctx, client, {
       back: () => {
         // Standalone mode stays in Godbot; switching to agent mode would return to DSH if embedded.
@@ -289,17 +298,18 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
         const first = Object.values(main).find(Boolean)?.id
         if (first) ctx.sessions.setMainSession(first)
       },
-    }, initialBoard ? { workBoard: initialBoard } : window.location.hash || undefined)
-    // A work board link followed later opens the board on the same page, once the
-    // team surface has registered its actions (a link followed right after the page
-    // loaded waits for them).
+    }, target)
+    // A deep link followed after mount waits for the team surface's actions.
     let retry
     const onHash = (_event, tries = 0) => {
       clearTimeout(retry)
-      const board = workBoardRoute(window.location.hash)
-      if (!board) return
+      const hash = window.location.hash
+      const board = workBoardRoute(hash)
+      const settings = settingsPages.get(hash)
+      if (!board && !settings) return
       const actions = ctx.slots.entries('sidebar.workspaces')[0]?.inject?.()?.actions
-      if (actions?.openWorkBoard) actions.openWorkBoard(board)
+      if (board && actions?.openWorkBoard) actions.openWorkBoard(board)
+      else if (settings && actions?.openSettings) actions.openSettings(settings)
       else if (tries < 100) retry = setTimeout(() => onHash(undefined, tries + 1), 100)
     }
     window.addEventListener('hashchange', onHash)

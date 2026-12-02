@@ -142,6 +142,7 @@ func (l *localAgents) sandboxSettingsAction(ctx context.Context, request object)
 		raw, _ := json.Marshal(object{"enabled": enabled})
 		err := l.r.home.Write(ctx, func(tx *store.WriteTx) error { return tx.PutSettings(sandboxSettingsKey, raw) })
 		if err == nil {
+			l.publish()
 			l.r.liveChanged()
 		}
 		return object{"enabled": enabled}, err
