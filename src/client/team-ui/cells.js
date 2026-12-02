@@ -705,8 +705,7 @@ function EarlierParts({ sessionId, roster, actions }) {
 // its own: nothing of an earlier session is drawn above this line or carried into it.
 // Every one of them stays in the session lists, which open it again: the top bar's
 // (session-menu.js) and the details panel's (details-drawer.js BotSessions).
-function PartStart({ sessionId, source, time, roster }) {
-  const bot = roster.byId[sessionId]
+export function PartStart({ sessionId, source, time, roster, bot = roster.byId[sessionId] }) {
   const opening = source.opening === true
   // A New session nobody has talked in yet says what it is under its line.
   const fresh = currentPart(bot) === sessionId && roster.newSessions?.[bot.id] === 'empty'

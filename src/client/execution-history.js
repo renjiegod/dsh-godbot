@@ -413,7 +413,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const statusLabel = !running && (status === 'running' || status === 'pending')
     ? '终态未记录' : labels[status] ?? '状态未报告'
   const targetText = targetOf(detail)
-  const activityKind = detail.activityKind ?? toolKind(detail.name, targetText)
+  const activityKind = toolKind(detail.name, targetText, detail.activityKind)
   const skill = detail.input?.skill ?? detail.input?.name ?? skillNameFromPath(targetText)
   const toolTarget = activityKind === 'skill' ? skill ?? targetText : targetText
   const locations = Array.isArray(detail.locations) ? detail.locations.map(locationText).filter(Boolean) : []
@@ -473,6 +473,8 @@ function Rows({ events, target, running, transcript = false, visible = true, ini
     return null
   }))
 }
+
+export { Rows as ExecutionRows }
 
 export function InlineExecution({ running, events, ...target }) {
   return processSegments(events).map(segment => segment.type === 'tools'

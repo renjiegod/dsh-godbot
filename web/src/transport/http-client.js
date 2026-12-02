@@ -132,7 +132,7 @@ export async function callRpc(method, rawArgs = {}, signal) {
   const cleanMethod = String(method ?? '').replace(/^\/+/, '')
   const body = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {}
   const request = body.request ?? body.args?.request
-  if (cleanMethod === 'godbot/dispatch' && request?.action === 'execution.history') {
+  if (cleanMethod === 'godbot/dispatch' && request?.action === 'execution.history' && request.scope !== 'inline' && (!request.onlyTools || request.toolId)) {
     try {
       const value = await handleExecutionHistory(request, signal)
       return { ok: true, value }

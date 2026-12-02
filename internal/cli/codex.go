@@ -235,12 +235,20 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			}
 			delete(thread.deltas, id)
 		case "reasoning":
-			if !started && !thread.deltas[id] {
-				if text := codexReasoning(item); text != "" {
+			if !started {
+				text := codexReasoning(item)
+				if partial := thread.thoughts[id]; partial != nil {
+					if suffix, found := strings.CutPrefix(text, partial.String()); found {
+						text = suffix
+					} else {
+						text = ""
+					}
+				}
+				if text != "" {
 					push(rawEvent{Event: Event{Type: EventThought, Text: text}, turn: turn})
 				}
+				delete(thread.thoughts, id)
 			}
-			delete(thread.deltas, id)
 		case "userMessage", "":
 		default:
 			status := "running"
@@ -288,14 +296,20 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: params.ItemID, Status: "updated", OutputDelta: params.Delta}}, turn: params.TurnID})
 		}
 	case "item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
-		thread.deltas[params.ItemID] = true
-		kind := EventText
-		if method != "item/agentMessage/delta" {
-			kind = EventThought
-		}
-		event := Event{Type: kind, Text: params.Delta}
-		if kind == EventText {
-			event.TextKey = params.ItemID
+		event := Event{Type: EventText, Text: params.Delta, TextKey: params.ItemID}
+		if method == "item/agentMessage/delta" {
+			thread.deltas[params.ItemID] = true
+		} else {
+			event.Type = EventThought
+			if thread.thoughts == nil {
+				thread.thoughts = map[string]*strings.Builder{}
+			}
+			if thread.thoughts[params.ItemID] == nil {
+				thread.thoughts[params.ItemID] = &strings.Builder{}
+			}
+			if partial := thread.thoughts[params.ItemID]; partial.Len() < 64<<10 {
+				partial.WriteString(params.Delta)
+			}
 		}
 		push(rawEvent{Event: event, turn: params.TurnID})
 	case "turn/completed":
@@ -576,6 +590,7 @@ type codexThread struct {
 	released        bool
 	cwd             string
 	deltas          map[string]bool
+	thoughts        map[string]*strings.Builder
 	model           string
 	effort          string
 	mode            string

@@ -18,6 +18,65 @@ func interactiveTool(name string) bool {
 	}
 }
 
+// executionToolLists projects only tool previews for the open chat. Individual
+// receipts still go through chat-tool, including its visibility checks.
+func (v *readView) executionToolLists(body object, writable bool) Reply {
+	botID, part := str(body["botId"]), str(body["sessionId"])
+	if botID == "" || v.workspace().ownerOf(part) != botID {
+		return Failure("bot/refused", "Work process unavailable")
+	}
+	read := func(turn int64) object {
+		events := []object{}
+		running := v.turnRunning != nil && v.turnRunning(part, turn)
+		if !v.hiddenTurn(part, turn) || writable && v.privateDelegationFromBot(botID, part, turn, true) {
+			for _, event := range v.executionToolEvents(part, turn) {
+				if str(event["type"]) != "tool" || interactiveTool(str(event["name"])) {
+					continue
+				}
+				row := selectKeys(event, "type", "id", "name", "status", "activityKind", "text", "locations", "exitCode", "durationMs", "parentId")
+				if str(row["text"]) == "" && array(row["locations"]) == nil {
+					if target := receiptTarget(event); target != "" {
+						row["target"] = target
+					}
+				}
+				if item := firstString(event["workItemId"], workToolReceipt(str(event["name"]), str(event["status"]), event["output"])); item != "" {
+					row["workItemId"] = item
+				}
+				events = append(events, row)
+			}
+		}
+		return object{"events": events, "running": running}
+	}
+	if turns, ok := body["turns"].([]any); ok {
+		batch := map[int64]object{}
+		for _, value := range turns[:min(len(turns), 200)] {
+			if turn, ok := integer(value); ok && batch[turn] == nil {
+				batch[turn] = read(turn)
+			}
+		}
+		return Success(object{"byTurn": batch})
+	}
+	if turn, ok := integer(body["turn"]); ok {
+		return Success(read(turn))
+	}
+	return Failure("bot/invalid", "A turn number is required.")
+}
+
+func (v *readView) inlineToolDetail(body object, writable bool) Reply {
+	botID, part, wanted := str(body["botId"]), str(body["sessionId"]), str(body["toolId"])
+	turn, ok := integer(body["turn"])
+	if !ok || botID == "" || v.workspace().ownerOf(part) != botID ||
+		(v.hiddenTurn(part, turn) && !(writable && v.privateDelegationFromBot(botID, part, turn, true))) {
+		return Failure("bot/refused", "Tool call unavailable")
+	}
+	for _, event := range v.executionToolEvents(part, turn) {
+		if str(event["type"]) == "tool" && str(event["id"]) == wanted && !interactiveTool(str(event["name"])) {
+			return Success(object{"events": []any{stripInlineData(event)}})
+		}
+	}
+	return Failure("bot/refused", "Tool call unavailable")
+}
+
 func (s *Service) execution(v *readView, endpoint string, body object) Reply {
 	ws := v.workspace()
 	id := str(body["botId"])
@@ -193,6 +252,16 @@ func toolKind(name, target, reported string) string {
 }
 
 func (v *readView) privateDelegation(botID, sessionID string, turn int64) bool {
+	return v.privateDelegationFromBot(botID, sessionID, turn, false)
+}
+
+func privateDelegationSource(source object, direct bool) bool {
+	return str(source["kind"]) == "bot" && str(source["role"]) == "request" && !yes(source["handoff"]) &&
+		str(source["roomId"]) == "" && str(source["senderRoomId"]) == "" && str(source["audience"]) != "user" &&
+		(str(source["senderSessionId"]) != "" || !direct && strings.HasPrefix(str(source["exchangeId"]), "board-comment/"))
+}
+
+func (v *readView) privateDelegationFromBot(botID, sessionID string, turn int64, direct bool) bool {
 	if !v.hiddenTurn(sessionID, turn) || conversationID(v.workspace().entity("bots", botID), sessionID) == "" {
 		return false
 	}
@@ -201,18 +270,13 @@ func (v *readView) privateDelegation(botID, sessionID string, turn int64) bool {
 	var current int64
 	var pending object
 	waiting := false
-	private := func(source object) bool {
-		return str(source["kind"]) == "bot" && str(source["role"]) == "request" && !yes(source["handoff"]) &&
-			str(source["roomId"]) == "" && str(source["senderRoomId"]) == "" && str(source["audience"]) != "user" &&
-			(strings.HasPrefix(str(source["exchangeId"]), "board-comment/") || str(source["senderSessionId"]) != "")
-	}
 	for _, event := range events {
 		data := obj(event["data"])
 		switch str(event["type"]) {
 		case "turn/start":
 			current = number(data["turn"])
 			waiting = pending == nil
-			if current == turn && private(pending) {
+			if current == turn && privateDelegationSource(pending, direct) {
 				return true
 			}
 			pending = nil
@@ -227,7 +291,7 @@ func (v *readView) privateDelegation(botID, sessionID string, turn int64) bool {
 				pending = source
 			} else if waiting {
 				waiting = false
-				if current == turn && private(source) {
+				if current == turn && privateDelegationSource(source, direct) {
 					return true
 				}
 			}

@@ -168,6 +168,7 @@ type claudeSession struct {
 	tasks            *claudeTaskBook
 	partial          map[string]bool
 	partialMessageID string
+	partialTools     map[string]bool
 	apiError         string
 	interruptPending string
 	interruptAck     bool
@@ -342,6 +343,12 @@ func (s *claudeSession) onLine(raw []byte) {
 	case "stream_event":
 		var piece struct {
 			Type  string `json:"type"`
+			Block struct {
+				Type  string          `json:"type"`
+				ID    string          `json:"id"`
+				Name  string          `json:"name"`
+				Input json.RawMessage `json:"input"`
+			} `json:"content_block"`
 			Delta struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
@@ -358,6 +365,16 @@ func (s *claudeSession) onLine(raw []byte) {
 			s.emit(rawEvent{Event: Event{Type: EventText, Text: piece.Delta.Text}})
 		} else if piece.Type == "message_start" {
 			s.partialMessageID = piece.Message.ID
+		} else if piece.Type == "content_block_start" && piece.Block.Type == "tool_use" && piece.Block.ID != "" && piece.Block.Name != "" {
+			block := piece.Block
+			if s.partialTools == nil {
+				s.partialTools = map[string]bool{}
+			}
+			s.partialTools[block.ID] = true
+			s.tasks.noteCall(block.ID, block.Name, block.Input)
+			s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{
+				ID: block.ID, Name: block.Name, Title: block.Name, Status: "running", Input: block.Input,
+			}}})
 		}
 	case "user":
 		if line.Message != nil {
@@ -416,7 +433,12 @@ func (s *claudeSession) onLine(raw []byte) {
 			case "tool_use":
 				id, name := decode[string](block["id"]), decode[string](block["name"])
 				s.tasks.noteCall(id, name, block["input"])
-				s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name, Title: name, Status: "running", Input: block["input"]}}})
+				status := "running"
+				if s.partialTools[id] {
+					status = "updated"
+					delete(s.partialTools, id)
+				}
+				s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name, Title: name, Status: status, Input: block["input"]}}})
 			}
 		}
 	case "control_request":

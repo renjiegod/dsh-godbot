@@ -8,6 +8,7 @@ import (
 type toolAnchor struct {
 	seq   int64
 	block int
+	line  int
 }
 
 type toolSlot struct {
@@ -112,14 +113,14 @@ func workToolReceipt(name, status string, output any) string {
 	return id
 }
 
-func readToolGroups(v *readView, events []object, partID string, turn int64) map[int64]*toolReadGroup {
+func readToolGroups(events []object, turn int64, hidden func(int64) bool) map[int64]*toolReadGroup {
 	result := map[int64]*toolReadGroup{}
 	for _, event := range events {
 		data := obj(event["data"])
 		if found, ok := integer(data["turn"]); ok {
 			turn = found
 		}
-		if turn == 0 || v.hiddenTurn(partID, turn) {
+		if turn == 0 || hidden(turn) {
 			continue
 		}
 		group := result[turn]
@@ -137,7 +138,7 @@ func readToolGroups(v *readView, events []object, partID string, turn int64) map
 				}
 				for line, text := range strings.Split(str(block["text"]), "\n") {
 					if marker, ok := toolActivity(text); ok {
-						marker.anchor = toolAnchor{seq, i}
+						marker.anchor = toolAnchor{seq: seq, block: i, line: line}
 						marker.key = strconv.FormatInt(number(nonNull(data["step"], seq)), 10) + ":" + strconv.Itoa(i) + ":" + strconv.Itoa(line)
 						group.markers = append(group.markers, marker)
 					}
@@ -147,7 +148,7 @@ func readToolGroups(v *readView, events []object, partID string, turn int64) map
 			id := firstString(data["subCallId"], data["callId"])
 			if id != "" && !group.owners[id] {
 				group.owners[id] = true
-				group.calls = append(group.calls, toolSlot{anchor: toolAnchor{seq, -1}, id: id, key: id, name: str(data["name"]), status: "running"})
+				group.calls = append(group.calls, toolSlot{anchor: toolAnchor{seq: seq, block: -1}, id: id, key: id, name: str(data["name"]), status: "running"})
 			}
 		case "tool/result", "tool/ptc-dispatch":
 			message := obj(data["message"])
@@ -192,10 +193,10 @@ func toolMirrorIDs(receipts []object, host map[string]bool) map[string]bool {
 	return skip
 }
 
-func (v *readView) inlineTools(events []object, partID, owner string, turn int64) map[toolAnchor][]object {
+func (v *readView) inlineTools(events []object, partID, owner string, turn int64, hidden func(int64) bool) map[toolAnchor][]object {
 	rows := map[toolAnchor][]object{}
 	goSession := v.goSession(partID)
-	for n, group := range readToolGroups(v, events, partID, turn) {
+	for n, group := range readToolGroups(events, turn, hidden) {
 		if len(group.markers)+len(group.calls) == 0 {
 			continue
 		}
@@ -229,7 +230,8 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			if slot.name == "" || interactiveTool(slot.name) {
 				return
 			}
-			if slot.status == "" || slot.status == "pending" || slot.status == "running" {
+			running := v.turnRunning != nil && v.turnRunning(partID, n)
+			if slot.status == "" || !running && (slot.status == "pending" || slot.status == "running") {
 				slot.status = "unknown"
 			}
 			row := object{"kind": "tool", "timelineId": timelineID(partID, n, "tool", firstString(slot.id, slot.key)),

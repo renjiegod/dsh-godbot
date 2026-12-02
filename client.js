@@ -41117,8 +41117,7 @@ function EarlierParts({ sessionId, roster, actions }) {
     (0, import_react38.createElement)(PartLine, { time: view.startedAt })
   );
 }
-function PartStart({ sessionId, source, time, roster }) {
-  const bot = roster.byId[sessionId];
+function PartStart({ sessionId, source, time, roster, bot = roster.byId[sessionId] }) {
   const opening = source.opening === true;
   const fresh = currentPart(bot) === sessionId && roster.newSessions?.[bot.id] === "empty";
   return (0, import_react38.createElement)(
@@ -71902,7 +71901,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const status = event.status ?? detail.status;
   const statusLabel3 = !running && (status === "running" || status === "pending") ? "终态未记录" : labels3[status] ?? "状态未报告";
   const targetText = targetOf(detail);
-  const activityKind = detail.activityKind ?? toolKind(detail.name, targetText);
+  const activityKind = toolKind(detail.name, targetText, detail.activityKind);
   const skill = detail.input?.skill ?? detail.input?.name ?? skillNameFromPath(targetText);
   const toolTarget = activityKind === "skill" ? skill ?? targetText : targetText;
   const locations = Array.isArray(detail.locations) ? detail.locations.map(locationText).filter(Boolean) : [];

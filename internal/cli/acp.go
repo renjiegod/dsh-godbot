@@ -267,7 +267,8 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 			s.calls[id] = call
 		}
 		exitCode := acpExitCode(call)
-		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: firstNonEmpty(decode[string](call["kind"]), "tool"),
+		name := firstNonEmpty(decode[string](call["name"]), decode[string](call["toolName"]), acpToolNames[decode[string](call["kind"])], "工具")
+		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name,
 			Title: describeCall(call), Status: acpToolStatus(call, exitCode), Locations: call["locations"], Content: call["content"],
 			Input: call["rawInput"], Output: call["rawOutput"], ExitCode: exitCode}}})
 	case kind == "plan":
@@ -305,6 +306,11 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	for _, e := range events {
 		s.push(e)
 	}
+}
+
+var acpToolNames = map[string]string{
+	"read": "Read", "edit": "Edit", "delete": "Delete", "move": "Move", "search": "Search",
+	"execute": "Shell", "fetch": "Fetch", "think": "Think",
 }
 
 func acpCompaction(status string) string {
