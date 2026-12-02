@@ -375,6 +375,11 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		return board(v, endpoint, body)
 	case "group-rows", "group-rows-many", "room-progress":
 		return groupRows(v, endpoint, body)
+	case "group-search":
+		if !s.writable() {
+			return Failure("bot/read-only", readOnlyReason)
+		}
+		return groupSearch(v, body)
 	case "bot-deliveries":
 		return botDeliveries(v.workspace(), body)
 	case "exchange", "exchange-text":

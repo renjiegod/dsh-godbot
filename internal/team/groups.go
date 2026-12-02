@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 )
 
 const ledgerMax = 64 << 20
@@ -92,6 +94,107 @@ func groupRows(v *readView, endpoint string, body object) Reply {
 		result = append(result, groupRange(v.workspace(), room, book, obj(rangeBody)))
 	}
 	return Success(result)
+}
+
+func groupSearch(v *readView, body object) Reply {
+	const maxHits, maxTerms, maxQuery = 20, 8, 200
+	ws := v.workspace()
+	roomID := str(body["roomId"])
+	room := ws.roomOf(roomID)
+	if room == nil && roomID != "" {
+		// Like the frozen host, accept the group's own parts and former member
+		// parts. A current hidden member session is not a group search address.
+		for _, candidate := range ws.all("rooms") {
+			for _, history := range obj(candidate["segments"]) {
+				for _, segment := range objects(history) {
+					if str(segment["sessionId"]) == roomID {
+						room = candidate
+					}
+				}
+			}
+		}
+	}
+	if room == nil {
+		return Failure("bot/not-found", "Unknown group chat")
+	}
+	query := utf16.Encode([]rune(strings.ToLower(str(body["query"]))))
+	seen := map[string]bool{}
+	terms := make([]string, 0, maxTerms)
+	for _, term := range strings.FieldsFunc(string(utf16.Decode(query[:min(maxQuery, len(query))])), searchSpace) {
+		if seen[term] {
+			continue
+		}
+		seen[term] = true
+		terms = append(terms, term)
+		if len(terms) == maxTerms {
+			break
+		}
+	}
+	hits := make([]object, 0, maxHits)
+	result := object{"results": hits, "hasMore": false}
+	if len(terms) == 0 {
+		return Success(result)
+	}
+	book := v.groupBook(room)
+	before, bounded := integer(body["before"])
+	offset := number(body["offset"])
+	for i := len(book) - 1; i >= 0; i-- {
+		row := book[i]
+		if seq, ok := integer(row["seq"]); bounded && (!ok || seq >= before) {
+			continue
+		}
+		text := strings.ToLower(str(row["text"]))
+		if strings.TrimFunc(text, searchSpace) == "" {
+			continue
+		}
+		matched := true
+		for _, term := range terms {
+			if !strings.Contains(text, term) {
+				matched = false
+				break
+			}
+		}
+		if !matched {
+			continue
+		}
+		if offset > 0 {
+			offset--
+			continue
+		}
+		if len(hits) == maxHits {
+			result["hasMore"] = true
+			break
+		}
+		hit := groupSearchLine(row)
+		if i > 0 {
+			if neighbor := groupSearchLine(book[i-1]); neighbor != nil {
+				hit["before"] = neighbor
+			}
+		}
+		if i+1 < len(book) {
+			if neighbor := groupSearchLine(book[i+1]); neighbor != nil {
+				hit["after"] = neighbor
+			}
+		}
+		hits = append(hits, hit)
+	}
+	result["results"] = hits
+	return Success(result)
+}
+
+func searchSpace(r rune) bool {
+	return unicode.IsSpace(r) && r != '\u0085' || r == '\ufeff'
+}
+
+func groupSearchLine(row object) object {
+	if strings.TrimFunc(str(row["text"]), searchSpace) == "" {
+		return nil
+	}
+	line := selectKeys(row, "seq", "time", "text", "botId")
+	if name, ok := row["who"]; ok {
+		line["name"] = name
+	}
+	return line
 }
 
 func groupRange(ws *workspace, room object, book []object, body object) object {
