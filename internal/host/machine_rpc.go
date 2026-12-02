@@ -33,10 +33,7 @@ func (r *Runtime) machineRPC(ctx context.Context, method string, args json.RawMe
 		return team.Failure("bot/invalid", "Choose a computer action.")
 	}
 	if method == "machineHost" {
-		if req.Action == "status" {
-			return team.Success(object{"supported": false, "enabled": false, "managed": false, "running": false})
-		}
-		return team.Failure("bot/unavailable", "This Godbot installation does not manage a local Computer Host service.")
+		return r.localMachineHost(req.Action)
 	}
 	value, err := r.computers.Handle(ctx, *req)
 	if err != nil {

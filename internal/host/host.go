@@ -51,6 +51,9 @@ type Config struct {
 	BrowserContainerImage string
 	// RemotePrivateOrigins admits specific HTTP or private DNS/IP AG-UI origins.
 	RemotePrivateOrigins []string
+	// ComputerHostHome identifies a separately launched local headless target.
+	// The Web owner can see it and issue pairing offers without managing its process.
+	ComputerHostHome string
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.

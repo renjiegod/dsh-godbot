@@ -115,7 +115,9 @@ export function LocalMachineHost({ client, heading }) {
     : starting ? 'Waiting to enable remote access'
     : managed ? (host.online ? 'Online for paired devices' : host.running ? 'Connecting to the relay' : 'Host stopped')
     : external ? 'Standalone host is running' : 'Remote access is off'
+  const headless = host?.headless === true
   const canEnable = !stopping && !starting && (!managed || !host.running)
+  const canPair = (managed || headless) && !starting && host?.online
   return h('section', { className: 'gb-local-host', 'aria-label': m('This computer') },
     h('div', { className: 'gb-machine-title' },
       h('h3', { tabIndex: -1, ref: heading }, m('This computer')),
@@ -127,10 +129,12 @@ export function LocalMachineHost({ client, heading }) {
       h('div', { className: 'gb-machine-ready' },
         h('h4', { role: 'status' }, m(pending === 'enable' ? 'Preparing the host…'
           : pending === 'disable' ? 'Turning off remote access…' : lifecycle)),
-        h('p', null, m(external
-          ? 'Godbot can manage the existing host with its current relay and paired devices.'
-          : 'Pair a device to request a desktop or terminal session on this Mac.')),
-        h('form', {
+        h('p', null, m(headless
+          ? 'The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it.'
+          : external
+            ? 'Godbot can manage the existing host with its current relay and paired devices.'
+            : 'Pair a device to request a desktop or terminal session on this Mac.')),
+        !headless && h('form', {
           onSubmit: event => {
             event.preventDefault()
             if (!busy && canEnable && relay.trim())
@@ -152,7 +156,7 @@ export function LocalMachineHost({ client, heading }) {
         host.busy && h('small', null, m('A remote session is active or awaiting approval.')),
         host.updatePending && !starting && !stopping && h('small', null, m('A host update is pending.')),
         host.error && !error && h('p', { role: 'alert', className: 'gb-error' }, m(hostIssue(host.error, 'Godbot could not finish host setup.')))),
-      managed && h('div', { className: 'gb-machine-ready' },
+      managed && !headless && h('div', { className: 'gb-machine-ready' },
         h('div', { className: 'gb-machine-title' },
           h('h4', null, m('Permissions')),
           button('Open macOS permissions', () => request('open-permissions'), { disabled: busy || starting || !host.running || !host.installed })),
@@ -161,7 +165,7 @@ export function LocalMachineHost({ client, heading }) {
             h('div', { key: label, className: 'gb-local-host-permission' },
               h('dt', null, m(label)),
               h('dd', null, m(!host.running ? 'Not checked' : available ? 'Available now' : 'Unavailable now')))))),
-      managed && !starting && host.online && h('div', { className: 'gb-machine-ready' },
+      canPair && h('div', { className: 'gb-machine-ready' },
         h('h4', null, m('Pair another device')),
         h('p', null, m('On the other device, open Remote computers and paste the pairing link.')),
         host.fingerprint && h('p', null, m('Host fingerprint'), ' · ', h('code', null, host.fingerprint)),

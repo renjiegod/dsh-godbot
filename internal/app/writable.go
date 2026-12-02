@@ -41,6 +41,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		Sandbox: tools.DetectRunner(),
 	}
 	hc.AutomationListen = cfg.automationListen
+	hc.ComputerHostHome = strings.TrimSpace(os.Getenv("GODBOT_COMPUTER_HOME"))
 	for _, origin := range strings.Split(os.Getenv("GODBOT_REMOTE_AGENT_PRIVATE_ORIGINS"), ",") {
 		if origin = strings.TrimSpace(origin); origin != "" {
 			hc.RemotePrivateOrigins = append(hc.RemotePrivateOrigins, origin)

@@ -11,6 +11,14 @@ const labels = {
   'Godbot could not verify the installed host components.': ['Godbot 无法验证已安装的主机组件。', 'Godbot はインストール済みのホストコンポーネントを検証できませんでした。', 'Godbot에서 설치된 호스트 구성 요소를 확인할 수 없습니다.', 'Godbot no pudo verificar los componentes del host instalados.', 'Godbot n’a pas pu vérifier les composants de l’hôte installés.', 'Godbot konnte die installierten Hostkomponenten nicht verifizieren.'],
   'Another Godbot profile is changing this host. Try again shortly.': ['另一个 Godbot 配置正在更改此主机，请稍后重试。', '別の Godbot プロファイルがこのホストを変更しています。少し待ってからお試しください。', '다른 Godbot 프로필이 이 호스트를 변경하고 있습니다. 잠시 후 다시 시도하세요.', 'Otro perfil de Godbot está modificando este host. Inténtalo de nuevo en un momento.', 'Un autre profil Godbot modifie cet hôte. Réessayez dans un instant.', 'Ein anderes Godbot-Profil ändert diesen Host. Versuche es gleich noch einmal.'],
   'Godbot could not finish host setup.': ['Godbot 无法完成主机设置。', 'Godbot はホストの設定を完了できませんでした。', 'Godbot에서 호스트 설정을 마치지 못했습니다.', 'Godbot no pudo completar la configuración del host.', 'Godbot n’a pas pu terminer la configuration de l’hôte.', 'Godbot konnte die Einrichtung des Hosts nicht abschließen.'],
+  'The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it.': [
+    '无界面电脑主机接受终端请求。请用 godbot computer 启动或停止服务。',
+    'ヘッドレスの Computer Host はターミナル接続を受け付けます。起動と停止は godbot computer で行います。',
+    '헤드리스 Computer Host는 터미널 요청을 받습니다. godbot computer로 시작하거나 중지하세요.',
+    'El host sin interfaz acepta solicitudes de terminal. Usa godbot computer para iniciarlo o detenerlo.',
+    'L’hôte sans interface accepte les demandes de terminal. Utilisez godbot computer pour le démarrer ou l’arrêter.',
+    'Der Computer Host ohne Oberfläche nimmt Terminalanfragen an. Verwende godbot computer zum Starten oder Stoppen.',
+  ],
   'This computer': ['本机', 'このコンピューター', '이 컴퓨터', 'Este equipo', 'Cet ordinateur', 'Dieser Computer'],
   'End this session and open this computer’s settings?': [
     '结束当前会话并打开本机设置？', 'このセッションを終了して、このコンピューターの設定を開きますか？',
