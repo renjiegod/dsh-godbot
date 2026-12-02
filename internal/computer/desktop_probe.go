@@ -28,14 +28,25 @@ const (
 	desktopArchiveSHA   = "6cdd993cd4302963476780fd4b6e430b72ddef03f95a2470cff34b336c53adc0"
 	desktopArchiveRoot  = "godbot-computer-desktop-" + desktopProbeVersion + "-darwin-arm64/native/"
 	desktopAppName      = "Godbot Computer Host.app"
+	// The installed desktop app seals this X9.63 P-256 key as a bundle resource.
+	desktopCoordinatorSHA = "926decd269a43d46cdc94c1cc227cc6019c29e36845c1570b57411d1fdcced1f"
 )
 
 // DesktopPermissions describes the native helper in the current session.
 type DesktopPermissions struct {
-	HelperVersion   string `json:"helperVersion"`
-	ScreenRecording bool   `json:"screenRecordingAvailable"`
-	Accessibility   bool   `json:"accessibilityAvailable"`
-	Reason          string `json:"reason"`
+	HelperVersion   string             `json:"helperVersion"`
+	ScreenRecording bool               `json:"screenRecordingAvailable"`
+	Accessibility   bool               `json:"accessibilityAvailable"`
+	Reason          string             `json:"reason"`
+	Coordinator     DesktopCoordinator `json:"coordinator"`
+}
+
+// DesktopCoordinator reports which signed host the native helper can attach to.
+type DesktopCoordinator struct {
+	Protocol           int    `json:"protocol"`
+	PublisherKeySHA256 string `json:"publisherKeySha256"`
+	GoCompatible       bool   `json:"goCompatible"`
+	Reason             string `json:"reason"`
 }
 
 // ProbeDesktopPermissions runs the published helper's local permission check.
@@ -63,11 +74,22 @@ func ProbeDesktopPermissions(ctx context.Context, archive string) (DesktopPermis
 		"--all-architectures", `-R=identifier "io.github.renjiegod.godbot.computerhost"`, "--", app); err != nil {
 		return DesktopPermissions{}, fmt.Errorf("could not verify the signed desktop helper: %w", err)
 	}
-	raw, err := desktopProbeCommand(ctx, filepath.Join(app, "Contents", "MacOS", "godbot-screen"), "permission-probe")
+	helper := filepath.Join(app, "Contents", "MacOS", "godbot-screen")
+	bridge, err := desktopProbeCommand(ctx, helper, "bridge-info")
+	if err != nil {
+		return DesktopPermissions{}, fmt.Errorf("could not read the signed desktop helper bridge: %w", err)
+	}
+	coordinator, err := decodeDesktopCoordinator(bridge)
+	if err != nil {
+		return DesktopPermissions{}, err
+	}
+	raw, err := desktopProbeCommand(ctx, helper, "permission-probe")
 	if err != nil {
 		return DesktopPermissions{}, fmt.Errorf("desktop permission probe failed: %w", err)
 	}
-	return decodeDesktopPermissions(raw)
+	status, err := decodeDesktopPermissions(raw)
+	status.Coordinator = coordinator
+	return status, err
 }
 
 func desktopProbeCommand(ctx context.Context, binary string, args ...string) ([]byte, error) {
@@ -157,5 +179,21 @@ func decodeDesktopPermissions(raw []byte) (DesktopPermissions, error) {
 		return DesktopPermissions{}, errors.New("invalid desktop permission probe response")
 	}
 	// The helper also returns display metadata. Keep that local to the helper.
-	return DesktopPermissions{desktopProbeVersion, *result.Available, *result.Control, *result.Reason}, nil
+	return DesktopPermissions{
+		HelperVersion: desktopProbeVersion, ScreenRecording: *result.Available,
+		Accessibility: *result.Control, Reason: *result.Reason,
+	}, nil
+}
+
+// Verify the bridge that the helper advertises before describing compatibility.
+// Protocol 1 pins a Node release, audit identity and an approved desktop lease.
+func decodeDesktopCoordinator(raw []byte) (DesktopCoordinator, error) {
+	var bridge DesktopCoordinator
+	if len(raw) > 4096 || json.Unmarshal(raw, &bridge) != nil || bridge.Protocol != 1 || bridge.PublisherKeySHA256 != desktopCoordinatorSHA {
+		return DesktopCoordinator{}, errors.New("the signed desktop helper reported an unexpected coordinator protocol or publisher key")
+	}
+	return DesktopCoordinator{
+		Protocol: bridge.Protocol, PublisherKeySHA256: bridge.PublisherKeySHA256,
+		Reason: "This helper requires the publisher-signed Node Computer Host.",
+	}, nil
 }

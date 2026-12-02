@@ -21,7 +21,7 @@ For standalone Go installations, the local diagnostic can read the signed macOS 
 godbot computer desktop-status --archive godbot-computer-desktop-0.1.2-darwin-arm64.tar.gz
 ```
 
-The diagnostic checks the screen and Accessibility permissions for the helper in the current graphical session. It creates no remote session and does not request permissions.
+The diagnostic checks the screen and Accessibility permissions for the helper in the current graphical session. The coordinator result reports whether its signed bridge supports the standalone Go host. The check does not request permissions or start a remote session.
 
 ## Linux
 

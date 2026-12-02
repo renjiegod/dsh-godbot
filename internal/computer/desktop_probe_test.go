@@ -96,3 +96,20 @@ func TestDesktopProbeKeepsDisplayMetadataLocal(t *testing.T) {
 		t.Fatal("accepted incomplete permission results")
 	}
 }
+
+func TestDesktopProbeReportsFrozenCoordinator(t *testing.T) {
+	good := `{"protocol":1,"publisherKeySha256":"` + desktopCoordinatorSHA + `","goCompatible":true}`
+	bridge, err := decodeDesktopCoordinator([]byte(good))
+	if err != nil || bridge.GoCompatible || bridge.Protocol != 1 ||
+		bridge.PublisherKeySHA256 != desktopCoordinatorSHA || !strings.Contains(bridge.Reason, "Node") {
+		t.Fatalf("unexpected coordinator: %+v, %v", bridge, err)
+	}
+	for _, bad := range []string{
+		strings.Replace(good, `"protocol":1`, `"protocol":2`, 1),
+		strings.Replace(good, desktopCoordinatorSHA, "unverified", 1),
+	} {
+		if _, err := decodeDesktopCoordinator([]byte(bad)); err == nil {
+			t.Fatalf("accepted unexpected bridge attestation: %s", bad)
+		}
+	}
+}
