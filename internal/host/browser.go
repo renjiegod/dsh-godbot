@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +44,7 @@ type browserView struct {
 	leaseUntil        time.Time
 	expired           bool
 	frameID, frameKey string
+	recording         *browserRecording
 }
 
 func newBrowserViews(r *Runtime) *browserViews {
@@ -72,10 +74,15 @@ func (v *browserViews) close() {
 	v.byBot = nil
 	v.mu.Unlock()
 	var pending sync.WaitGroup
-	for _, entry := range entries {
+	for botID, entry := range entries {
 		pending.Go(func() {
 			entry.mu.Lock()
 			defer entry.mu.Unlock()
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if _, err := v.finishRecording(ctx, entry, botID); err != nil {
+				v.r.warn("godbot: browser demonstration could not be saved: %s", err)
+			}
 			entry.close()
 		})
 	}
@@ -95,10 +102,37 @@ func (e *browserView) close() {
 	e.expired = false
 }
 
-func (e *browserView) expire() {
+func (v *browserViews) expire(ctx context.Context, e *browserView, botID string) error {
 	if e.lease != "" && !time.Now().Before(e.leaseUntil) {
+		if _, err := v.finishRecording(ctx, e, botID); err != nil {
+			return err
+		}
 		e.lease = ""
 		e.expired = true
+	}
+	return nil
+}
+
+func (v *browserViews) bindSession(ctx context.Context, entry *browserView, botID, sessionID string) error {
+	if entry.session != sessionID {
+		if _, err := v.finishRecording(ctx, entry, botID); err != nil {
+			return err
+		}
+		entry.session, entry.lease, entry.frameID, entry.frameKey = sessionID, "", "", ""
+		entry.expired = false
+	}
+	return v.expire(ctx, entry, botID)
+}
+
+func (v *browserViews) closeBot(botID string) {
+	v.mu.Lock()
+	entry := v.byBot[botID]
+	delete(v.byBot, botID)
+	v.mu.Unlock()
+	if entry != nil {
+		entry.mu.Lock()
+		defer entry.mu.Unlock()
+		entry.close()
 	}
 }
 
@@ -173,11 +207,13 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 	if closed || (teamView{v.r}).ChatOf(botID) != sessionID {
 		return nil, browser.ErrDisconnected
 	}
-	if entry.session != sessionID {
-		entry.session, entry.lease, entry.frameID, entry.frameKey = sessionID, "", "", ""
+	if err := v.bindSession(ctx, entry, botID, sessionID); err != nil {
+		return nil, err
 	}
-	entry.expire()
 	action := str(req["action"])
+	if strings.HasPrefix(action, "browser.teaching.") {
+		return v.teaching(ctx, entry, botID, entry.owns(str(req["lease"])), req)
+	}
 	switch action {
 	case "browser.status":
 		targets := []string{}
@@ -231,6 +267,9 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 		if entry.lease != "" && !mine {
 			return nil, errors.New("执行环境正在使用")
 		}
+		if _, err := v.finishRecording(ctx, entry, botID); err != nil {
+			return nil, err
+		}
 		entry.close()
 		return object{"open": false}, nil
 	}
@@ -239,6 +278,9 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 	}
 	switch action {
 	case "browser.release":
+		if _, err := v.finishRecording(ctx, entry, botID); err != nil {
+			return nil, err
+		}
 		entry.lease = ""
 		return object{"released": true}, nil
 	case "browser.input":
@@ -256,6 +298,10 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 			return nil, err
 		}
 		entry.leaseUntil = time.Now().Add(v.leaseTime)
+		if entry.recording != nil {
+			after, _ := entry.chrome.Page(ctx, false)
+			entry.recording.note(req, page.URL, after.URL)
+		}
 		return object{"delivered": true}, nil
 	}
 	return nil, errors.New("未知浏览器操作")
@@ -285,8 +331,12 @@ func (v *browserViews) frame(ctx context.Context, entry *browserView, req object
 	if err != nil || entry.frameFor(after) != frameID {
 		return nil, errors.New("页面正在切换")
 	}
+	var recording any
+	if mine && entry.recording != nil {
+		recording = object{"id": entry.recording.id, "count": len(entry.recording.steps)}
+	}
 	return object{"epoch": entry.epoch, "target": "local", "surface": "browser", "control": control,
-		"expired": entry.expired, "recording": nil, "frameId": frameID, "data": data, "url": after.URL, "title": after.Title,
+		"expired": entry.expired, "recording": recording, "frameId": frameID, "data": data, "url": after.URL, "title": after.Title,
 		"viewport": object{"width": browser.Width, "height": browser.Height}}, nil
 }
 
@@ -329,7 +379,12 @@ func (r *Runtime) browserTool(ctx context.Context, call agent.ToolCall) (agent.T
 	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	entry.expire()
+	if (teamView{r}).ChatOf(botID) != call.SessionID {
+		return agent.ToolResult{}, browser.ErrDisconnected
+	}
+	if err := r.browsers.bindSession(ctx, entry, botID, call.SessionID); err != nil {
+		return agent.ToolResult{}, err
+	}
 	if entry.lease != "" {
 		return agent.TextResult(browserTaken), nil
 	}

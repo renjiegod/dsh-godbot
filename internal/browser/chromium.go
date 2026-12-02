@@ -84,10 +84,14 @@ func Launch(ctx context.Context, executable, profile string) (*Chromium, error) 
 		return nil, err
 	}
 	defer childWrite.Close()
-	cmd := exec.Command(executable,
-		"--headless", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
+	args := []string{"--headless", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
 		"--disable-background-networking", "--disable-component-update", "--disable-extensions",
-		"--disable-sync", "--no-proxy-server", "--user-data-dir="+profile, "about:blank")
+		"--disable-sync", "--user-data-dir=" + profile}
+	if os.Getenv("GODBOT_TEST") == "1" && runtime.GOOS == "darwin" {
+		// Test profiles never consult the interactive user's Keychain.
+		args = append(args, "--use-mock-keychain")
+	}
+	cmd := exec.Command(executable, append(args, "about:blank")...)
 	cmd.ExtraFiles = []*os.File{childRead, childWrite}
 	cmd.Env = browserEnvironment(os.Environ())
 	if err := cmd.Start(); err != nil {
@@ -206,7 +210,7 @@ func (c *Chromium) command(ctx context.Context, session, name string, params fie
 		return err
 	}
 	if _, err := c.input.Write(append(data, 0)); err != nil {
-		return ErrDisconnected
+		return fmt.Errorf("%s: %w", name, ErrDisconnected)
 	}
 	for {
 		message, err := c.message()
@@ -214,7 +218,7 @@ func (c *Chromium) command(ctx context.Context, session, name string, params fie
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return ErrDisconnected
+			return fmt.Errorf("%s: %w", name, ErrDisconnected)
 		}
 		var response struct {
 			ID     int

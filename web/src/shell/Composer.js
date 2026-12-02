@@ -2,6 +2,7 @@ import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, u
 import { call } from '../../../src/client/team-ui/api.js'
 import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
 import { WidgetDock } from '../../../src/client/team-ui/widget-cell.js'
+import { LearningDock } from '../../../src/client/team-ui/learning-card.js'
 import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
@@ -676,6 +677,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     h(ApprovalDock, { approvals, roster, actions }),
     h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    h(LearningDock, { sessionId, useRoster, actions }),
     h(QueueDock, {
       useSession: live.useSession,
       useProjection: live.useProjection,

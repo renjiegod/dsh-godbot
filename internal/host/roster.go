@@ -316,6 +316,7 @@ func (r *Runtime) deleteBot(ctx context.Context, id string) error {
 	}); err != nil {
 		return err
 	}
+	r.browsers.closeBot(id)
 	return r.archiveRemovedSessions(context.WithoutCancel(ctx), sessions)
 }
 
