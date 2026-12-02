@@ -41218,7 +41218,8 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
       if (row2.role === "background") return (0, import_react38.createElement)("div", { key, className: "bt-event" }, t("A background task reported back"));
       if (row2.role === "report") return (0, import_react38.createElement)(GroupEvent, { key, prefix: t("Replies from"), room: roster.roomsById[row2.roomId], name: t("a group chat"), roster, actions });
       const other = roster.byId[row2.botId] ?? { id: row2.botId, name: row2.name ?? t("a Bot"), color: "gray" };
-      const prefix = { stopped: t("Stopped by"), reply: t("Reply from") }[row2.role] ?? t("Message from");
+      if (row2.role === "message-failed") return (0, import_react38.createElement)("div", { key, className: "bt-event" }, t("Couldn't message {name}", { name: other.name }));
+      const prefix = { stopped: t("Stopped by"), reply: t("Reply from"), messaged: t("Messaged") }[row2.role] ?? t("Message from");
       return (0, import_react38.createElement)(EventLine, { key, prefix, bots: [other], onOpen: () => {
         if (selfId && other.id) actions.openExchange(selfId, other.id);
       }, whole: true });
