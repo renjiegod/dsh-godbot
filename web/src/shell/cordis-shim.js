@@ -435,6 +435,13 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       }
       if (changed) sessionStatusState.set(new Map(statusMap))
     },
+    setCompletionUnread(id, unread) {
+      if (!id) return
+      const status = statusMap.get(id) ?? {}
+      if ((status.completionUnread === true) === unread) return
+      statusMap.set(id, { ...status, completionUnread: unread })
+      sessionStatusState.set(new Map(statusMap))
+    },
     updateSessionMeta(id, patch) {
       if (!id) return
       const prev = sessionsState.getSnapshot()

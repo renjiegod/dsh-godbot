@@ -118,7 +118,7 @@ func chatCursor(body object) object {
 }
 
 type pageOptions struct {
-	inline, statuses, room, steps, delegated, reasoning, durations bool
+	inline, statuses, room, steps, delegated, reasoning, durations, background bool
 }
 
 func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
@@ -195,7 +195,7 @@ func chat(v *readView, body object) Reply {
 	inline := yes(body["inlineTools"])
 	page := v.partPage(parts, index, floor, cursor, id,
 		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"]), durations: yes(body["turnDurations"]),
-			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"])})
+			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"]), background: yes(body["backgroundEvents"])})
 	page["sessionId"] = parts[len(parts)-1].id
 	if inline {
 		page["inlineTools"] = true
@@ -383,6 +383,10 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		case "turn/start":
 			turnStarted = number(event["time"])
 		case "user/message":
+			if source := obj(data["source"]); options.background && str(source["kind"]) == "bot" && str(source["role"]) == "background" {
+				stamp(object{"kind": "event", "role": "background"})
+				continue
+			}
 			if item := projectUser(data); item != nil {
 				hasUser = hasUser || item["kind"] == "user"
 				if opened, ok := openings[number(event["seq"])]; ok && str(item["kind"]) == "event" && v.hiddenTurn(partID, opened) {

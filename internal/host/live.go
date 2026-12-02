@@ -422,13 +422,20 @@ func (r *Runtime) Live() map[string]any {
 	turnsView := map[string]any{}
 	steered := map[string]any{}
 	delegated := map[string]any{}
+	background := map[string]any{}
 	for _, p := range working {
 		if d, ok := r.engine.Delegated(p.sessionID); ok && exchange[p.sessionID][d.Turn] {
 			delegated[p.sessionID] = delegatedView(d)
 		}
 		view, running := r.engine.Turn(p.sessionID)
-		if running || r.engine.BackgroundWork(p.sessionID) {
+		workingInBackground := r.engine.BackgroundWork(p.sessionID)
+		if running || workingInBackground {
 			partsRunning[p.sessionID] = true
+		}
+		if workingInBackground {
+			if tasks := r.engine.BackgroundTasks(p.sessionID); len(tasks) > 0 {
+				background[p.sessionID] = tasks
+			}
 		}
 		if waiting[p.sessionID] {
 			activity[p.botID] = "alert"
@@ -476,7 +483,7 @@ func (r *Runtime) Live() map[string]any {
 		"capabilityStatuses": r.capabilityStatuses(),
 		"botGoalWaits":       r.goals.waitsView(),
 		"botGoals":           r.goals.viewsBySession(),
-		"work": map[string]any{"approvals": r.approvalsView(), "background": map[string]any{}, "bots": bots, "delegated": delegated,
+		"work": map[string]any{"approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
 			"rooms": map[string]any{}, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
 }

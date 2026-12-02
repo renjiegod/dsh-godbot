@@ -225,7 +225,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       setError('')
     }
     try {
-      const req = paginateRequestFor({ target: cur, cursor: null, includeDelegated: writable, showReasoning })
+      const req = paginateRequestFor({ target: cur, cursor: null, includeDelegated: writable, showReasoning, backgroundEvents: true })
       const res = await loadChatPage(req)
       if (gen !== generationRef.current) return
       const incoming = Array.isArray(res?.items) ? res.items : []
@@ -310,7 +310,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     setLoadingMore(true)
     setError('')
     try {
-      const req = paginateRequestFor({ target: cur, cursor, includeDelegated: writable, showReasoning })
+      const req = paginateRequestFor({ target: cur, cursor, includeDelegated: writable, showReasoning, backgroundEvents: true })
       const res = await loadChatPage(req)
       if (gen !== generationRef.current) return
       const older = Array.isArray(res?.items) ? res.items : []

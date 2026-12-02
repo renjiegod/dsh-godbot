@@ -291,7 +291,7 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 	if head == current {
 		return false, nil
 	}
-	busy := r.engine.Running(current)
+	busy := r.engine.Running(current) || r.engine.BackgroundWork(current)
 	archiveCurrent := false
 	err := r.change(ctx, func(st *teamState) error {
 		bot := st.bot(botID)

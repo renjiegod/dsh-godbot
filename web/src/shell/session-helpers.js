@@ -42,7 +42,7 @@ export function splitRenderSegments(items) {
   return segments
 }
 
-export function paginateRequestFor({ target, cursor, includeDelegated = false, showReasoning = false }) {
+export function paginateRequestFor({ target, cursor, includeDelegated = false, showReasoning = false, backgroundEvents = false }) {
   if (target.kind === 'room') {
     return {
       endpoint: 'room-chat',
@@ -64,6 +64,7 @@ export function paginateRequestFor({ target, cursor, includeDelegated = false, s
         turnStatuses: true,
         ...(includeDelegated ? { includeDelegated } : {}),
         ...(showReasoning ? { showReasoning } : {}),
+        ...(backgroundEvents ? { backgroundEvents } : {}),
       },
     }
   }
@@ -86,6 +87,7 @@ export function paginateRequestFor({ target, cursor, includeDelegated = false, s
       turnStatuses: true,
       ...(includeDelegated ? { includeDelegated } : {}),
       ...(showReasoning ? { showReasoning } : {}),
+      ...(backgroundEvents ? { backgroundEvents } : {}),
     },
   }
 }

@@ -374,6 +374,20 @@
       "behavior": "Standalone chat surfaces full receipts, reasoning, draft restore and session-opening markers.",
       "dataFormat": "Phone chat and persisted session data retain existing visibility defaults.",
       "goTask": "P3 and P4 browser parity."
+    },
+    {
+      "delta": "c7afba2c67e339a07c43fc46b1d191590e25d5af0162602786381e5388eab872",
+      "contract": "The Go host reports live task summaries under work.background, reads live task output, and accepts background-stop from profile owners. The Web shell opts into backgroundEvents on bot chat. The BACKGROUND-REPLY frozen case is unchanged.",
+      "behavior": "The Go shell marks notices unread when their part is away, labels autonomous task replies, and lists, tails and stops background tasks through the shared task controls. Opening or starting a conversation preserves a different part with background work.",
+      "dataFormat": "No schema change. The task summary converts the native task timestamp to epoch milliseconds.",
+      "goTask": "P4 Web shell background-reply, task output and stop parity (GB-181)."
+    },
+    {
+      "delta": "939b580f0ef486e8a83a3915476a8cef96581c374891b073596f5bbea1cd6eda",
+      "contract": "The standalone browser uses the same background task control and notices contracts.",
+      "behavior": "Background work stays visible and interruptible after switching sessions.",
+      "dataFormat": "Persisted task and chat data keep existing shapes.",
+      "goTask": "P4 background reply compatibility."
     }
   ]
 }
