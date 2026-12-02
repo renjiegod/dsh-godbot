@@ -107,7 +107,7 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 | E10 | 环境失败 | `E10.mjs:204` 缺 Docker 镜像 `dsh-godbot-browser:1`；用例不用命令行，测的是 Bot 浏览器（P4/P6） |
 | E11 | 未通过 | `E11.mjs:34`：任务板页的「多人共享与审计」邀请（`automation.people.*`，P4.6） |
 | E17 | 通过 | — |
-| WORKSPACE-CAPABILITIES | 未通过 | `WORKSPACE-CAPABILITIES.mjs:333` → `:95`：业务组件（`components.*`）未实现，「保存草稿」不可用 |
+| WORKSPACE-CAPABILITIES | 未通过 | 业务组件已通过发布与交互回复。`WORKSPACE-CAPABILITIES.mjs:335` → `:157`：Bot 浏览器 CDP 会话未显示「接管网页」 |
 
 ## 5. 还没做
 

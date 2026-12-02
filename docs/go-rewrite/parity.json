@@ -493,6 +493,13 @@
       "behavior": "Keep the Web draft in the same conversation during a sandbox account change while preserving focus and work controls.",
       "dataFormat": "No data format changes outside the sandbox runtime records.",
       "goTask": "GB-186 SANDBOX-ACCOUNT-SWITCH"
+    },
+    {
+      "delta": "40661f34b57233a38ade9af1c6dcdce1263c4d6eb71c402b0b8ca9b609e87b76",
+      "contract": "Keeps the frozen WORKSPACE-CAPABILITIES case unchanged. Its original business-component phase runs on the Go host.",
+      "behavior": "The owner saves, publishes and grants a component. The Bot opens the granted form inside the user chat and the validated owner reply resumes the session. The next frozen phase stops at the Bot browser.",
+      "dataFormat": "No change to the acceptance or golden report format.",
+      "goTask": "GB-186 workspace business-component parity and exact frozen blocker tracking."
     }
   ]
 }

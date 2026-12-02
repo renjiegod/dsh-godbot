@@ -52,7 +52,7 @@ export const p45Cases = {
   'WORKSPACE-CAPABILITIES': {
     file: 'cases/WORKSPACE-CAPABILITIES.mjs', scope: 'full', frozen: 'cases/WORKSPACE-CAPABILITIES.mjs', model: 'none',
     modelReason: 'business components, the Bot browser and execution policies (P4)',
-    rest: ['WORKSPACE-CAPABILITIES.mjs:333 → :95 (first stop) configureCard: 保存草稿 stays disabled, business components (components.*) are not on the Go host yet',
-      'WORKSPACE-CAPABILITIES.mjs:334-356 browser, governance policies and remote agents (P4)'],
+    rest: ['WORKSPACE-CAPABILITIES.mjs:335 → :157 (first stop) 接管网页 is unavailable for the Bot browser CDP session',
+      'WORKSPACE-CAPABILITIES.mjs:337-356 governance policies and remote agents (P4)'],
   },
 }
