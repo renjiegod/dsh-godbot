@@ -16,7 +16,7 @@ import (
 
 const unknownMailDelivery = "SMTP acceptance is unconfirmed. Check the provider using the Message-ID before approving another message."
 
-// answerMailSend handles an explicit browser decision on an imported card.
+// answerMailSend handles an explicit browser decision on a mail card.
 // A recipient policy does not stand in for this decision.
 func (h *connectorHub) answerMailSend(ctx context.Context, caller team.Caller, body object) (bool, error) {
 	if caller != team.BrowserOwner {
@@ -80,6 +80,7 @@ func (h *connectorHub) answerMailSend(ctx context.Context, caller team.Caller, b
 
 func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) (mailAccount, []mailAccount, mailbox.ApprovedMessage, uuid.UUID, error) {
 	attempt := uuid.New()
+	redact := h.r.storedSecretRedactor()
 	var account mailAccount
 	var accounts []mailAccount
 	var prepared mailbox.ApprovedMessage
@@ -115,6 +116,9 @@ func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) 
 		draft, err := mailSendDraft(card, edits, account.Address)
 		if err != nil {
 			return err
+		}
+		if mailDraftHasSecret(draft, redact) {
+			return refused("Remove stored credentials from the message before sending.")
 		}
 		prepared, err = mailbox.PrepareApprovedMessage(account.Address, draft, attempt)
 		if err != nil {
@@ -172,60 +176,87 @@ func mailSendDraft(card object, edits any, from string) (mailbox.Draft, error) {
 // updateMailSendCard re-reads mailRequests under SQLite's write lock. A
 // separate host process with an old copy of the card cannot claim it again.
 func (h *connectorHub) updateMailSendCard(ctx context.Context, id string, apply func(*store.WriteTx, string, object) error) error {
+	return h.changeMailSendCards(ctx, func(tx *store.WriteTx, state mailSendState) (string, error) {
+		botID, card, err := mailSendCardIn(state.cards, id)
+		if err != nil {
+			return "", err
+		}
+		if card == nil {
+			return "", refused("This mail card is unavailable.")
+		}
+		// Keyed rows are what the browser sees in a mixed layout. A shadow
+		// copy with the same ID cannot be approved in either layout.
+		_, shadow, err := mailSendCardIn(state.shadow, id)
+		if err != nil || shadow != nil {
+			return "", refused("This mail card is ambiguous.")
+		}
+		return botID, apply(tx, botID, card)
+	})
+}
+
+const mailRequestsField = "mailRequests"
+
+type mailSendState struct {
+	cards, shadow object
+	keyed         bool
+}
+
+func readMailSendState(tx *store.WriteTx) (mailSendState, error) {
+	plain := object{}
+	raw, err := tx.Field(mailRequestsField)
+	switch {
+	case err == nil:
+		if err := decode(raw, &plain); err != nil {
+			return mailSendState{}, err
+		}
+		if plain == nil {
+			plain = object{}
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		return mailSendState{}, err
+	}
+	entities, err := tx.Entities(mailRequestsField)
+	if err != nil {
+		return mailSendState{}, err
+	}
+	if len(entities) == 0 {
+		return mailSendState{cards: plain}, nil
+	}
+	cards := make(object, len(entities))
+	for _, entity := range entities {
+		var rows any
+		if err := decode(entity.Data, &rows); err != nil {
+			return mailSendState{}, err
+		}
+		cards[entity.ID] = rows
+	}
+	return mailSendState{cards: cards, shadow: plain, keyed: true}, nil
+}
+
+// changeMailSendCards keeps the browser projection in step with the same
+// transaction that creates, claims or settles a card. A claim commits to WAL
+// before its caller can begin SMTP.
+func (h *connectorHub) changeMailSendCards(ctx context.Context, apply func(*store.WriteTx, mailSendState) (string, error)) error {
 	r := h.r
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var cards object
+	var state mailSendState
+	var changed string
 	var revision int64
-	err := r.home.Write(ctx, func(tx *store.WriteTx) error {
-		const field = "mailRequests"
-		var plain object
-		raw, err := tx.Field(field)
-		switch {
-		case err == nil:
-			if err := decode(raw, &plain); err != nil {
-				return err
-			}
-		case !errors.Is(err, store.ErrNotFound):
-			return err
-		}
-		entities, err := tx.Entities(field)
+	err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
+		var err error
+		state, err = readMailSendState(tx)
 		if err != nil {
 			return err
 		}
-		cards = plain
-		if len(entities) > 0 {
-			cards = make(object, len(entities))
-			for _, entity := range entities {
-				var rows any
-				if err := decode(entity.Data, &rows); err != nil {
-					return err
-				}
-				cards[entity.ID] = rows
-			}
-		}
-		botID, card, err := mailSendCardIn(cards, id)
-		if err != nil {
+		changed, err = apply(tx, state)
+		if err != nil || changed == "" {
 			return err
 		}
-		if card == nil {
-			return refused("This mail card is unavailable.")
-		}
-		// Keyed rows are what the browser sees when both layouts exist. A
-		// shadow copy with the same ID cannot be approved in either layout.
-		if len(entities) > 0 && plain != nil {
-			_, shadow, err := mailSendCardIn(plain, id)
-			if err != nil || shadow != nil {
-				return refused("This mail card is ambiguous.")
-			}
-		}
-		if err := apply(tx, botID, card); err != nil {
-			return err
-		}
-		if len(entities) > 0 {
-			err = tx.PutEntity(field, botID, mustJSON(cards[botID]))
+		if state.keyed {
+			err = tx.PutEntity(mailRequestsField, changed, mustJSON(state.cards[changed]))
 		} else {
-			err = tx.SetField(field, mustJSON(cards))
+			err = tx.SetField(mailRequestsField, mustJSON(state.cards))
 		}
 		if err != nil {
 			return err
@@ -233,10 +264,10 @@ func (h *connectorHub) updateMailSendCard(ctx context.Context, id string, apply 
 		revision, err = tx.BumpRevision()
 		return err
 	})
-	if err != nil {
+	if err != nil || changed == "" {
 		return err
 	}
-	r.st.fields["mailRequests"], r.st.revision = cards, revision
+	r.st.fields[mailRequestsField], r.st.revision = state.cards, revision
 	r.announceTeamSaved()
 	return nil
 }

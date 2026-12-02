@@ -239,15 +239,16 @@ func (r *Runtime) secretValue(name string) (string, bool) {
 
 // redactStored removes every stored secret value from text.
 func (r *Runtime) redactStored(text string) string {
+	return r.storedSecretRedactor()(text)
+}
+
+func (r *Runtime) storedSecretRedactor() func(string) string {
 	_, values := r.storedSecrets()
-	if len(values) == 0 {
-		return text
-	}
 	named := make([]secrets.Named, 0, len(values))
 	for name, value := range values {
 		named = append(named, secrets.Named{Name: name, Value: value})
 	}
-	return secrets.Redactor(named)(text)
+	return secrets.Redactor(named)
 }
 
 // setSecret stores a value under name: a new entry no Bot may use, an existing
