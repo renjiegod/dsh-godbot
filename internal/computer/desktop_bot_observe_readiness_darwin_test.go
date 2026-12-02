@@ -23,6 +23,7 @@ func TestMacBotWindowReadinessChecksCurrentInstallBeforePrompt(t *testing.T) {
 	cfg := WebBundleConfig{Version: companionFixtureVersion, BuildID: companionFixtureBuild}
 	manager := launchComputerManager{agents: filepath.Join(account, "Library", "LaunchAgents"), bundled: true}
 	service := &WebService{manager: manager, home: filepath.Join(account, "computer-home")}
+	share := filepath.Join(account, ".local", "share")
 	var checks int
 	var duringVerification func()
 	var checkedPath string
@@ -31,6 +32,7 @@ func TestMacBotWindowReadinessChecksCurrentInstallBeforePrompt(t *testing.T) {
 		installed: func() (desktopApplicationSnapshot, error) {
 			return service.readPermissionApplication(cfg)
 		},
+		acquire: func() (func(), error) { return holdInstalledCompanion(share) },
 		verify: func(ctx context.Context, bundle string) error {
 			checks++
 			checkedPath = bundle
@@ -69,6 +71,17 @@ func TestMacBotWindowReadinessChecksCurrentInstallBeforePrompt(t *testing.T) {
 	if err := manager.writeBundleDefinition(loc, installed.Launcher, "ws://127.0.0.1:1/v1/link", "fixture", nil, &installed); err != nil {
 		t.Fatal(err)
 	}
+	publication, err := lockCompanionPublication(share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishing := service.CheckBotWindowObservation(ctx)
+	if err := publication.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(publishing, ErrBotWindowObservationBusy) || checks != 0 {
+		t.Fatalf("readiness while publishing = %v, signature checks = %d", publishing, checks)
+	}
 	if err := service.CheckBotWindowObservation(ctx); err != nil || checks != 1 || checkedPath == installed.Application {
 		t.Fatalf("readiness after installation = %v, signature checks = %d, checked path = %q", err, checks, checkedPath)
 	}
@@ -87,7 +100,7 @@ func TestMacBotWindowReadinessChecksCurrentInstallBeforePrompt(t *testing.T) {
 	cancel()
 	stopped := service.CheckBotWindowObservation(canceled)
 	access.prompt.Unlock()
-	if !errors.Is(busy, errMacOwnerBusy) || !errors.Is(stopped, context.Canceled) || checks != 1 {
+	if !errors.Is(busy, ErrBotWindowObservationBusy) || !errors.Is(stopped, context.Canceled) || checks != 1 {
 		t.Fatalf("readiness while busy = %v, canceled = %v, signature checks = %d", busy, stopped, checks)
 	}
 	plan, err := loc.installed()

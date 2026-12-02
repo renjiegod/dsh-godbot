@@ -21,6 +21,9 @@ type BotWindowObservationResult struct {
 
 var ErrBotWindowObservationUnavailable = errors.New("The signed local window observation companion is unavailable")
 
+// ErrBotWindowObservationBusy means a local operation holds the companion.
+var ErrBotWindowObservationBusy = errors.New("The local window observation companion is busy")
+
 // BotWindowObservationConfigured reports platform support and an explicit
 // companion configuration. It does not inspect, start or grant a native provider.
 func (s *WebService) BotWindowObservationConfigured() bool {

@@ -63,18 +63,24 @@ func NewBundledWebService(home, binary string, env []string, cfg WebBundleConfig
 		application: func() (string, error) { return s.verifyPermissionApplication(cfg) },
 		installed:   func() (desktopApplicationSnapshot, error) { return s.readPermissionApplication(cfg) },
 		acquire: func() (func(), error) {
-			// The publication lock already exists whenever a companion is
-			// installed. A graphical operation must never create it.
-			f, err := lockCompanion(filepath.Join(account, ".local", "share"), unix.O_RDONLY, unix.LOCK_SH)
-			if err != nil {
-				return nil, errDesktopPermissionsUnavailable
-			}
-			return func() { _ = f.Close() }, nil
+			return holdInstalledCompanion(filepath.Join(account, ".local", "share"))
 		},
 		verify: verifyPermissionSignature,
 		run:    desktopProbeCommand,
 	}
 	return s, nil
+}
+
+func holdInstalledCompanion(share string) (func(), error) {
+	// A graphical operation uses the existing publication lock read-only.
+	f, err := lockCompanion(share, unix.O_RDONLY, unix.LOCK_SH)
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return nil, ErrBotWindowObservationBusy
+	}
+	if err != nil {
+		return nil, errDesktopPermissionsUnavailable
+	}
+	return func() { _ = f.Close() }, nil
 }
 
 func (loc serviceLocation) pendingDisablePath() string {

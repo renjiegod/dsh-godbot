@@ -172,7 +172,7 @@ func (a *desktopPermissionAccess) execute(ctx context.Context, wait time.Duratio
 	}
 	release, err := a.holdCompanion()
 	if err != nil {
-		return nil, err
+		return nil, errDesktopPermissionsUnavailable
 	}
 	defer release()
 	application, err := a.application()

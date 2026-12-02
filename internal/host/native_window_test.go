@@ -22,6 +22,7 @@ import (
 type fixtureWindowObserver struct {
 	testComputerService
 	unavailable atomic.Bool
+	busy        atomic.Bool
 	observe     func(context.Context, computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error)
 }
 
@@ -30,6 +31,9 @@ func (*fixtureWindowObserver) BotWindowObservationConfigured() bool { return tru
 func (s *fixtureWindowObserver) CheckBotWindowObservation(context.Context) error {
 	if s.unavailable.Load() {
 		return computer.ErrBotWindowObservationUnavailable
+	}
+	if s.busy.Load() {
+		return computer.ErrBotWindowObservationBusy
 	}
 	return nil
 }
@@ -64,10 +68,16 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const rotatedCall = "toolu_local_window_gateway_changed"
 	const takenCall = "toolu_local_window_taken"
 	const missingCall = "toolu_local_window_missing"
+	const busyCall = "toolu_local_window_busy"
+	const busyAfterApprovalCall = "toolu_local_window_busy_after_approval"
+	const deniedCall = "toolu_local_window_denied"
 	requests := make(chan computer.BotWindowObservationRequest, 4)
 	gatewayRotated := make(chan struct{})
 	observer := &fixtureWindowObserver{observe: func(ctx context.Context, req computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error) {
 		requests <- req
+		if req.CallID == busyAfterApprovalCall {
+			return computer.BotWindowObservationResult{}, computer.ErrBotWindowObservationBusy
+		}
 		if req.CallID == cancelledCall || req.CallID == takenCall {
 			<-ctx.Done()
 		}
@@ -124,6 +134,9 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const rotatePrompt = "Replace the fixture gateway before its frame is returned"
 	const takePrompt = "Take over while the fixture is waiting for a window"
 	const missingPrompt = "Request observation while the companion is unavailable"
+	const busyPrompt = "Request observation while another window selection is open"
+	const busyAfterApprovalPrompt = "Request observation that competes with a companion update after approval"
+	const deniedPrompt = "Request observation the owner will deny"
 	const remotePrompt = "Try to request a frame from an untrusted prompt"
 	const privateText = "Private fixture pixel description"
 	model.Respond(func(_ context.Context, req fakemessages.Call) any {
@@ -150,6 +163,12 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			return []map[string]any{fakemessages.ToolUse(takenCall, nativeWindowToolName, object{})}
 		case strings.Contains(input, missingPrompt):
 			return []map[string]any{fakemessages.ToolUse(missingCall, nativeWindowToolName, object{})}
+		case strings.Contains(input, busyPrompt):
+			return []map[string]any{fakemessages.ToolUse(busyCall, nativeWindowToolName, object{})}
+		case strings.Contains(input, busyAfterApprovalPrompt):
+			return []map[string]any{fakemessages.ToolUse(busyAfterApprovalCall, nativeWindowToolName, object{})}
+		case strings.Contains(input, deniedPrompt):
+			return []map[string]any{fakemessages.ToolUse(deniedCall, nativeWindowToolName, object{})}
 		default:
 			return "Finished."
 		}
@@ -220,6 +239,36 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	}
 	waitFor("unavailable companion turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
 	observer.unavailable.Store(false)
+
+	observer.busy.Store(true)
+	ownerCall("send", object{"sessionId": sid, "text": busyPrompt})
+	if result := resultFor(busyCall); !strings.Contains(result, nativeWindowBusy) || strings.Contains(result, `"type":"image"`) {
+		t.Fatalf("preflight contention lacked a retry response: %s", result)
+	}
+	if len(r.approvalsView()) != 0 || len(requests) != 0 {
+		t.Fatal("a busy companion reached the owner approval or observation")
+	}
+	waitFor("busy companion turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+	observer.busy.Store(false)
+
+	denial := approval(deniedPrompt)
+	denial["choice"] = "reject"
+	ownerCall("approval-answer", denial)
+	if result := resultFor(deniedCall); !strings.Contains(result, "Local window observation was not approved") ||
+		strings.Contains(result, nativeWindowBusy) || strings.Contains(result, `"type":"image"`) {
+		t.Fatalf("owner denial was not distinct from contention: %s", result)
+	}
+	if len(requests) != 0 {
+		t.Fatal("a denied observation reached the companion")
+	}
+	waitFor("denied observation turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+
+	ownerCall("approval-answer", approval(busyAfterApprovalPrompt))
+	observe(busyAfterApprovalCall)
+	if result := resultFor(busyAfterApprovalCall); !strings.Contains(result, nativeWindowBusy) || strings.Contains(result, `"type":"image"`) {
+		t.Fatalf("contention after approval lacked a retry response: %s", result)
+	}
+	waitFor("observation that became busy to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
 
 	answer := approval(allowPrompt)
 	for _, caller := range []team.Caller{team.RemotePeer, team.PhoneOwner} {

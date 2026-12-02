@@ -67,13 +67,9 @@ func (launch macObservationLaunch) connect(ctx context.Context) (*net.UnixConn, 
 
 func (s *WebService) checkBotWindowObservation(ctx context.Context) error {
 	access := s.permissions
-	if !access.prompt.TryLock() {
-		return errMacOwnerBusy
-	}
-	defer access.prompt.Unlock()
-	release, err := access.holdCompanion()
+	release, err := access.beginWindowObservation()
 	if err != nil {
-		return ErrBotWindowObservationUnavailable
+		return err
 	}
 	defer release()
 	_, _, err = access.verifyObservationApplication(ctx)
@@ -90,13 +86,9 @@ func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObse
 		return BotWindowObservationResult{}, err
 	}
 	access := s.permissions
-	if !access.prompt.TryLock() {
-		return BotWindowObservationResult{}, errMacOwnerBusy
-	}
-	defer access.prompt.Unlock()
-	release, err := access.holdCompanion()
+	release, err := access.beginWindowObservation()
 	if err != nil {
-		return BotWindowObservationResult{}, ErrBotWindowObservationUnavailable
+		return BotWindowObservationResult{}, err
 	}
 	defer release()
 	path, seal, err := access.verifyObservationApplication(ctx)
@@ -109,6 +101,24 @@ func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObse
 		peer.seal = seal
 		return verifyMacObservationPeer(conn, peer)
 	})
+}
+
+func (a *desktopPermissionAccess) beginWindowObservation() (func(), error) {
+	if !a.prompt.TryLock() {
+		return nil, ErrBotWindowObservationBusy
+	}
+	release, err := a.holdCompanion()
+	if err != nil {
+		a.prompt.Unlock()
+		if errors.Is(err, ErrBotWindowObservationBusy) {
+			return nil, ErrBotWindowObservationBusy
+		}
+		return nil, ErrBotWindowObservationUnavailable
+	}
+	return func() {
+		release()
+		a.prompt.Unlock()
+	}, nil
 }
 
 func (a *desktopPermissionAccess) verifyObservationApplication(ctx context.Context) (string, macObservationSeal, error) {

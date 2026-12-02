@@ -19,6 +19,7 @@ import (
 const nativeWindowToolName = "godbot_observe_local_window"
 const nativeWindowOwnerID = "godbot-native-window-owner"
 const nativeWindowHoldNote = "The user is operating the computer."
+const nativeWindowBusy = "The local Mac companion is busy. Try again from a new owner message."
 
 type botWindowObserver interface {
 	BotWindowObservationConfigured() bool
@@ -217,6 +218,12 @@ func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCal
 		return agent.ToolResult{}, refused("Local window observation was cancelled.")
 	}
 	if err := observer.CheckBotWindowObservation(parent); err != nil {
+		if !allowed() {
+			return agent.ToolResult{}, refused("Local window observation was cancelled.")
+		}
+		if errors.Is(err, computer.ErrBotWindowObservationBusy) {
+			return agent.ToolResult{}, refused(nativeWindowBusy)
+		}
 		return agent.ToolResult{}, refused("The matching local Mac companion is unavailable.")
 	}
 
@@ -243,20 +250,30 @@ func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCal
 	}()
 
 	const why = "允许此 Bot 请求读取一个本机窗口。在 Mac 上选窗并批准后，这一帧只发给本次调用的 Bot 模型，所有者的聊天记录只保留文字回复。"
-	if r.Ask(ctx, call, why) != AllowedOnce {
-		return agent.ToolResult{}, refused("Local window observation was not approved.")
-	}
-	if ctx.Err() != nil || !allowed() {
+	outcome := r.Ask(ctx, call, why)
+	if outcome == Cancelled || ctx.Err() != nil || !allowed() {
 		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+	}
+	if outcome != AllowedOnce {
+		return agent.ToolResult{}, refused("Local window observation was not approved.")
 	}
 	frame, err := observer.ObserveBotWindow(ctx, computer.BotWindowObservationRequest{
 		BotID: botID, SessionID: call.SessionID, CallID: call.CallID, Turn: call.Turn, Step: call.Step,
 	})
 	defer clear(frame.PNG)
+	if ctx.Err() != nil {
+		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+	}
+	if errors.Is(err, computer.ErrBotWindowObservationBusy) {
+		if !allowed() {
+			return agent.ToolResult{}, refused("Local window observation was cancelled.")
+		}
+		return agent.ToolResult{}, refused(nativeWindowBusy)
+	}
 	if errors.Is(err, computer.ErrBotWindowObservationUnavailable) {
 		return agent.ToolResult{}, refused("The matching local Mac companion is unavailable.")
 	}
-	if err != nil || ctx.Err() != nil {
+	if err != nil {
 		return agent.ToolResult{}, refused("No local window was shared.")
 	}
 
