@@ -141,6 +141,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "update-room":
 		updated, err := r.updateRoom(ctx, body)
 		return reply(updated, err), true
+	case "room-todo":
+		value, err := r.roomTodoEndpoint(ctx, body)
+		return reply(value, err), true
 	case "delete-room":
 		if err := r.deleteRoom(ctx, str(body["id"])); err != nil {
 			return reply(nil, err), true
