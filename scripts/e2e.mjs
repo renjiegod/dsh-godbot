@@ -25,13 +25,14 @@ import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 
 const goSuites = { g2: goSuite, g3: g3Suite, 'p4-1': Object.keys(goP41Cases), 'p4-2': Object.keys(goP42Cases), 'p4-3': goP43Suite, 'p4-4': p44Suite, 'p4-5': Object.keys(p45Cases), 'p4-6': p46Suite, web: webSuite }
 const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|g3|p4-1|p4-2|p4-3|p4-4|p4-5|p4-6|web] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
-  '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir>]\n\n' +
+  '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir> | --capture-trace]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
   '--jobs n      run up to n cases side by side, each in its own Host (release and all suites only; the release\n' +
   '              suite runs 4 unless --jobs or GODBOT_E2E_JOBS says otherwise, every other run one at a time)\n' +
   '--record-golden dir  save normalized traces from fresh release cases to dir\n' +
   '--replay-golden dir  rerun fresh release cases and compare observations against dir\n' +
+  '--capture-trace      save normalized per-case observations in the new report directory\n' +
   '--host go     run the cases on the Go host (godbot serve --writable, test/e2e/go-host.mjs) built from this\n' +
   '              checkout: the G2 suite (test/e2e/go-g2.mjs) runs each frozen case whole or its G2 part, and\n' +
   '              --replay-golden compares the model requests against the JS traces; --suite g3 runs the G3\n' +
@@ -46,7 +47,7 @@ const { values } = parseArgs({ options: {
   case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' },
   previous: { type: 'string' }, 'resume-from': { type: 'string' }, 'report-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' },
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
-  jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
+  jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, 'capture-trace': { type: 'boolean' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
 } })
 // The G2 suite runs its cases' G2 parts; any other run, or a single case, runs a
 // registered case's frozen file. The strict Go release suite uses the complete
@@ -132,8 +133,9 @@ if (values.help) {
   const reportDir = values['report-dir'] ? resolve(values['report-dir']) : await mkdtemp(join(tmpdir(), 'godbot-e2e-report-'))
   const recordGoldenDir = values['record-golden'] && resolve(values['record-golden'])
   const replayGoldenDir = values['replay-golden'] && resolve(values['replay-golden'])
-  if (recordGoldenDir && replayGoldenDir) throw new Error('Select golden record or replay')
-  const tracing = Boolean(recordGoldenDir || replayGoldenDir)
+  const traceOnly = values['capture-trace'] === true
+  if ([recordGoldenDir, replayGoldenDir, traceOnly].filter(Boolean).length > 1) throw new Error('Select one trace mode')
+  const tracing = Boolean(recordGoldenDir || replayGoldenDir || traceOnly)
   if (tracing) {
     if (cases.some(id => !release.includes(id) && !(goHost && goCases[id])) || values['resume-from']) {
       throw new Error('Golden capture needs fresh release cases')
@@ -159,7 +161,7 @@ if (values.help) {
   const report = { startedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     platform: process.platform + '-' + process.arch, versions: installedVersions(), host: goHost ? 'go' : 'js', cases: cases.map(id => ({ id, status: 'not-run', evidence: [],
       ...(goHost ? { scope: values['go-frozen'] ? 'frozen-probe' : goCases[id].scope, frozen: goCases[id].frozen, ...(goCases[id].rest?.length ? { rest: goCases[id].rest } : {}) } : {}) })),
-    suite, ...(tracing ? { golden: { mode: expected ? 'replay' : 'record' } } : {}), ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
+    suite, ...(tracing ? { golden: { mode: expected ? 'replay' : traceOnly ? 'capture' : 'record' } } : {}), ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
     level: goHost ? (cases.some(id => androidCases.includes(id)) ? 'packaged Android app / emulator / relay / Go host / fixture models'
       : 'Go host (godbot serve --writable) / browser / fixture models')
       : values.case === 'SANDBOX-SETUP' ? 'packaged DSH Web / browser / disposable Lima guest and provider CLI'
