@@ -174,25 +174,53 @@ func (p *documentPackage) xml(name string) (*element, error) {
 	return document, nil
 }
 
+const (
+	relationshipNamespace       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	strictRelationshipNamespace = "http://purl.oclc.org/ooxml/officeDocument/relationships"
+)
+
 type relationship struct {
-	kind, target, mode string
+	id, kind, target, mode string
 }
 
 func (p *documentPackage) relationships(owner string) (map[string]relationship, error) {
-	rels := make(map[string]relationship)
+	items, err := p.relationshipList(owner)
+	if err != nil {
+		return nil, err
+	}
+	rels := make(map[string]relationship, len(items))
+	for _, item := range items {
+		rels[item.id] = item
+	}
+	return rels, nil
+}
+
+func (p *documentPackage) relationshipList(owner string) ([]relationship, error) {
 	name := path.Join(path.Dir(owner), "_rels", path.Base(owner)+".rels")
 	if p.parts[name] == nil {
-		return rels, nil
+		return nil, nil
 	}
 	doc, err := p.xml(name)
 	if err != nil {
 		return nil, err
 	}
+	var rels []relationship
 	for _, item := range doc.children("Relationship") {
-		id := item.value("Id")
-		rels[id] = relationship{kind: item.value("Type"), target: item.value("Target"), mode: item.value("TargetMode")}
+		rels = append(rels, relationship{
+			id: item.value("Id"), kind: item.value("Type"), target: item.value("Target"), mode: item.value("TargetMode"),
+		})
 	}
 	return rels, nil
+}
+
+func (el *element) relationshipAttr(name string) *string {
+	if el == nil {
+		return nil
+	}
+	if attr := el.attribute(relationshipNamespace, name); attr != nil {
+		return attr
+	}
+	return el.attribute(strictRelationshipNamespace, name)
 }
 
 func followPart(owner string, rel relationship) (string, error) {

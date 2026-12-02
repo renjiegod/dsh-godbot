@@ -4,11 +4,6 @@ import "strings"
 
 const workbookPart = "xl/workbook.xml"
 
-const (
-	relationshipNamespace       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-	strictRelationshipNamespace = "http://purl.oclc.org/ooxml/officeDocument/relationships"
-)
-
 type workbookSheet struct {
 	Name  *string `json:"name"`
 	State string  `json:"state"`
@@ -77,11 +72,7 @@ func loadWorkbook(pkg *documentPackage) (*workbook, error) {
 		if state := entry.attribute("", "state"); state != nil {
 			sheet.State = *state
 		}
-		id := entry.attribute(relationshipNamespace, "id")
-		if id == nil {
-			id = entry.attribute(strictRelationshipNamespace, "id")
-		}
-		if id != nil {
+		if id := entry.relationshipAttr("id"); id != nil {
 			sheet.Part, err = followPart(workbookPart, rels[*id])
 			if err != nil {
 				return nil, err

@@ -9,12 +9,10 @@ import (
 )
 
 const (
-	wordMain          = "word/document.xml"
-	wordComments      = "word/comments.xml"
-	wordNamespace     = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-	strictWord        = "http://purl.oclc.org/ooxml/wordprocessingml/main"
-	wordRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-	strictWordRels    = "http://purl.oclc.org/ooxml/officeDocument/relationships"
+	wordMain      = "word/document.xml"
+	wordComments  = "word/comments.xml"
+	wordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+	strictWord    = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 )
 
 var wordChanges = map[string]string{"ins": "+", "del": "-", "moveFrom": "<", "moveTo": ">"}
@@ -123,8 +121,8 @@ func docxRead(pkg *documentPackage, changes bool) (docxReading, error) {
 		switch {
 		case node.isWord("p"):
 			pPr := firstWord(node, "pPr")
-			deleted := pPr != nil && firstWord(wordFallback(firstWord(pPr, "rPr"), pPr), "del") != nil
-			style := firstWord(wordFallback(pPr, node), "pStyle").wordAttr("val")
+			deleted := pPr != nil && firstWord(orXML(firstWord(pPr, "rPr"), pPr), "del") != nil
+			style := firstWord(orXML(pPr, node), "pStyle").wordAttr("val")
 			out.Blocks = append(out.Blocks, docxParagraph{
 				ID: paragraphIDs[node], Type: "paragraph", Style: style, Text: docxText(node, changes, true),
 				Comments: paragraphComments[node], DeletedParagraphMark: deleted,
@@ -142,10 +140,7 @@ func docxRead(pkg *documentPackage, changes bool) (docxReading, error) {
 	}
 	for _, kind := range []string{"header", "footer"} {
 		for _, node := range wordElements(doc, kind+"Reference") {
-			id := node.attribute(wordRelationships, "id")
-			if id == nil {
-				id = node.attribute(strictWordRels, "id")
-			}
+			id := node.relationshipAttr("id")
 			target, err := followPart(wordMain, rels[stringOr(id, "")])
 			if err != nil {
 				return docxReading{}, err
@@ -192,7 +187,7 @@ func docxRows(table *element, changes bool) [][]docxCell {
 			if !cell.isWord("tc") {
 				continue
 			}
-			properties := wordFallback(firstWord(cell, "tcPr"), cell)
+			properties := orXML(firstWord(cell, "tcPr"), cell)
 			entry := docxCell{Text: paragraphText(cell, changes, " ", false)}
 			if span := stringOr(firstWord(properties, "gridSpan").wordAttr("val"), ""); span != "" {
 				number := spreadsheetNumber(span)
@@ -361,13 +356,6 @@ func (node *element) wordAttr(name string) *string {
 		return value
 	}
 	return node.attribute(strictWord, name)
-}
-
-func wordFallback(node, fallback *element) *element {
-	if node != nil {
-		return node
-	}
-	return fallback
 }
 
 func firstWord(root *element, name string) *element {

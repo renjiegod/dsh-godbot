@@ -9,16 +9,18 @@ import (
 	"strings"
 )
 
-const usage = `godbot office — inspect .docx documents and .xlsx workbooks
+const usage = `godbot office — inspect .docx, .pptx and .xlsx packages
 
 docx read <file> [--changes]
 docx fields <file>
+pptx inventory <file> [--slides position-or-part]
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
 
 type options struct {
 	json      bool
 	changes   bool
+	slides    []string
 	sheet     string
 	cellRange *string
 	args      []string
@@ -47,7 +49,7 @@ func parseOptions(args []string) (options, error) {
 			} else {
 				out.changes = true
 			}
-		case "--sheet", "--range":
+		case "--sheet", "--range", "--slides":
 			if !supplied {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
 					return options{}, bad("usage", "%s requires a value", flag)
@@ -55,10 +57,13 @@ func parseOptions(args []string) (options, error) {
 				i++
 				value = args[i]
 			}
-			if flag == "--sheet" {
+			switch flag {
+			case "--sheet":
 				out.sheet = value
-			} else {
+			case "--range":
 				out.cellRange = &value
+			case "--slides":
+				out.slides = append(out.slides, value)
 			}
 		default:
 			return options{}, bad("usage", "unknown option %s", flag)
@@ -130,6 +135,10 @@ func inspect(opts options) (any, error) {
 		if command != "read" && command != "fields" {
 			return nil, bad("usage", "docx read|fields")
 		}
+	case "pptx":
+		if command != "inventory" {
+			return nil, bad("usage", "pptx inventory")
+		}
 	case "xlsx":
 		if command != "read" && command != "inventory" {
 			return nil, bad("usage", "xlsx inventory|read")
@@ -147,6 +156,9 @@ func inspect(opts options) (any, error) {
 			return docxFields(pkg)
 		}
 		return docxRead(pkg, opts.changes)
+	}
+	if format == "pptx" {
+		return pptxInventory(pkg, opts.slides)
 	}
 	if command == "read" && opts.sheet == "" {
 		return nil, bad("usage", "xlsx read needs --sheet <name>")
