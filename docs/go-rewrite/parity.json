@@ -514,6 +514,13 @@
       "behavior": "Run strict isolates on the supplied Go archive and record the ephemeral UPDATE fixture separately.",
       "dataFormat": "No host data format changes.",
       "goTask": "GB-186 host archive verification"
+    },
+    {
+      "delta": "bf73f24ed7f4d064d523cf2c5bad31c65a5fcdad3c82594c2779644517644fa6",
+      "contract": "No endpoint changes.",
+      "behavior": "Use the previous JS package only in the two Go migration scenarios; regular Go scenarios use the Go executable.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 strict Go release roster"
     }
   ]
 }

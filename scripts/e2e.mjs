@@ -268,7 +268,8 @@ if (values.help) {
         const makeHost = (options = {}) => makeFixtureHost(options, goHost && !migrating ? goHostDriver : undefined)
         const switchHost = migrating ? async source =>
           migrateFixtureHost(source, await makeFixtureHost({}, goHostDriver), scenarioCandidate, note) : undefined
-        await check({ makeHost, switchHost, candidate: scenarioCandidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
+        const previousArtifact = id === 'E12' ? legacy : (goHost && !migrating ? undefined : previous)
+        await check({ makeHost, switchHost, candidate: scenarioCandidate, previous: previousArtifact, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
         if (!evidence.some(item => item.event === 'started' && item.buildId === scenarioCandidate.buildId &&
           item.clientSha256 === scenarioCandidate.clientSha256 && (!scenarioCandidate.archiveSha256 || item.binarySha256 === scenarioCandidate.sha256))) {
           throw new Error('Scenario did not load the candidate Host and browser client')

@@ -43,18 +43,6 @@ func fullRunning(row object) bool { return row != nil && str(row["status"]) == "
 
 type fullRuns struct{ b *board }
 
-// targets are the Bots and groups a CI grant may bind to (bot-task-workspace.js targets).
-func (env *boardEnv) ciTargets() []map[string]any {
-	out := []map[string]any{}
-	for _, bot := range env.visibleBots {
-		out = append(out, map[string]any{"id": "bot/" + str(bot["id"]), "name": bot["name"]})
-	}
-	for _, room := range env.visibleRooms {
-		out = append(out, map[string]any{"id": "room/" + str(room["id"]), "name": room["name"]})
-	}
-	return out
-}
-
 func (f *fullRuns) authorize(env *boardEnv, targetID string) {
 	if !env.allowed[targetID] {
 		throw(errFullUnavailable)
