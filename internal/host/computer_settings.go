@@ -50,3 +50,23 @@ func (r *Runtime) setComputerLevel(ctx context.Context, botID, level string) err
 		return nil
 	})
 }
+
+func (r *Runtime) revokeComputerApp(ctx context.Context, botID, appKey string) error {
+	return r.change(ctx, func(st *teamState) error {
+		bot := st.bot(botID)
+		if bot == nil {
+			return refused("Unknown Bot")
+		}
+		settings := obj(bot["computer"])
+		apps := obj(settings["apps"])
+		if _, granted := apps[appKey]; !granted {
+			return nil
+		}
+		delete(apps, appKey)
+		if len(apps) == 0 {
+			delete(settings, "apps")
+		}
+		st.touchEntity("bots", botID)
+		return nil
+	})
+}

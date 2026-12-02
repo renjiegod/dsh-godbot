@@ -151,7 +151,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		view, err := r.allowSecretRequest(ctx, str(body["requestId"]))
 		return reply(view, err), true
-	case "computer-set-enabled", "computer-set-level":
+	case "computer-set-enabled", "computer-set-level", "computer-revoke-app":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Computer settings require the profile owner."), true
 		}
@@ -161,6 +161,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			}
 			// The read path returns the settings view after the write.
 			return team.Reply{}, false
+		}
+		if endpoint == "computer-revoke-app" {
+			return reply(true, r.revokeComputerApp(ctx, str(body["botId"]), str(body["appKey"]))), true
 		}
 		return reply(true, r.setComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
 	case "computer-stop":

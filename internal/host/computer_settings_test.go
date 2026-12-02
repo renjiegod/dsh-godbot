@@ -53,6 +53,34 @@ func TestComputerSettingsAreOwnerControlledAndPersistent(t *testing.T) {
 		}
 	}
 	state := func() object { return obj(must(team.BrowserOwner, "state", object{})) }
+	const editor = "bundle:com.example.editor"
+	const notes = "bundle:com.example.notes"
+	if err := r.change(ctx, func(st *teamState) error {
+		first := st.bot(firstID)
+		first["computer"] = object{"apps": object{editor: object{"name": "Editor"}, notes: object{"name": "Notes"}}}
+		second := st.bot(secondID)
+		second["computer"] = object{"apps": object{editor: object{"name": "Editor"}}}
+		st.touchEntity("bots", firstID)
+		st.touchEntity("bots", secondID)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	assertGrants := func(view object, botID string, expected ...string) {
+		t.Helper()
+		computer := obj(view["computer"])
+		bots := obj(computer["bots"])
+		bot := obj(bots[botID])
+		apps := obj(bot["apps"])
+		if len(apps) != len(expected) {
+			t.Fatalf("computer app grants for %s = %+v, want %v", botID, apps, expected)
+		}
+		for _, key := range expected {
+			if apps[key] == nil {
+				t.Fatalf("computer app grant %q is missing", key)
+			}
+		}
+	}
 	assertPolicy := func(view object, enabled bool, status, first, second string) {
 		t.Helper()
 		bots := obj(view["bots"])
@@ -64,6 +92,10 @@ func TestComputerSettingsAreOwnerControlledAndPersistent(t *testing.T) {
 
 	start := state()
 	assertPolicy(obj(start["computer"]), false, "off", "background", "background")
+	revokeEditor := object{"botId": firstID, "appKey": editor}
+	expectCode(team.RemotePeer, "computer-revoke-app", revokeEditor, "bot/refused")
+	assertGrants(state(), firstID, editor, notes)
+	expectCode(team.BrowserOwner, "computer-revoke-app", object{"botId": "unknown", "appKey": editor}, "bot/refused")
 	expectCode(team.RemotePeer, "computer-set-enabled", object{"enabled": true}, "bot/refused")
 	expectCode(team.RemotePeer, "computer-set-level", object{"botId": firstID, "level": "foreground"}, "bot/refused")
 	expectCode(team.BrowserOwner, "computer-set-level", object{"botId": firstID, "level": "unsafe"}, "bot/invalid")
@@ -86,6 +118,16 @@ func TestComputerSettingsAreOwnerControlledAndPersistent(t *testing.T) {
 	if drawerLevel != "view" {
 		t.Fatalf("Bot drawer level = %q, want view", drawerLevel)
 	}
+	if result := must(team.BrowserOwner, "computer-revoke-app", revokeEditor); result != true {
+		t.Fatalf("revocation returned %+v, want true", result)
+	}
+	afterRevoke := state()
+	assertGrants(afterRevoke, firstID, notes)
+	assertGrants(afterRevoke, secondID, editor)
+	must(team.BrowserOwner, "computer-revoke-app", revokeEditor)
+	if num(state()["revision"]) != num(afterRevoke["revision"]) {
+		t.Fatal("revoking an absent grant changed the team revision")
+	}
 
 	r.Close()
 	reopened, err := Open(ctx, Config{Home: r.home})
@@ -95,6 +137,10 @@ func TestComputerSettingsAreOwnerControlledAndPersistent(t *testing.T) {
 	t.Cleanup(reopened.Close)
 	service = team.NewService(repository, team.Config{Writer: reopened})
 	assertPolicy(obj(state()["computer"]), true, "unsupported", "view", "background")
+	assertGrants(state(), firstID, notes)
+	assertGrants(state(), secondID, editor)
+	must(team.BrowserOwner, "computer-revoke-app", object{"botId": firstID, "appKey": notes})
+	assertGrants(state(), firstID)
 	must(team.BrowserOwner, "computer-set-level", object{"botId": firstID, "level": "background"})
 	disabled := obj(must(team.BrowserOwner, "computer-set-enabled", object{"enabled": false}))
 	assertPolicy(disabled, false, "off", "background", "background")
@@ -103,4 +149,5 @@ func TestComputerSettingsAreOwnerControlledAndPersistent(t *testing.T) {
 	service = team.NewService(repository, team.Config{})
 	expectCode(team.BrowserOwner, "computer-set-enabled", object{"enabled": true}, "bot/read-only")
 	expectCode(team.BrowserOwner, "computer-set-level", object{"botId": firstID, "level": "view"}, "bot/read-only")
+	expectCode(team.BrowserOwner, "computer-revoke-app", revokeEditor, "bot/read-only")
 }
