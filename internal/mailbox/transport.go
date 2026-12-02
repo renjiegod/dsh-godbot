@@ -19,6 +19,7 @@ import (
 )
 
 const timeout = 15 * time.Second
+const searchWireLimit = 4 << 20
 
 type Server struct {
 	Host     string `json:"host"`
@@ -203,7 +204,7 @@ type Message struct {
 func Search(ctx context.Context, address, password string, server Server, query Query) ([]Message, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	client, stop, err := loginIMAP(ctx, server, address, password, 0)
+	client, stop, err := loginIMAP(ctx, server, address, password, searchWireLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -239,12 +240,18 @@ func Search(ctx context.Context, address, password string, server Server, query 
 	if err != nil {
 		return nil, err
 	}
-	messages := make([]Message, 0, len(rows))
+	messages := make([]Message, 0, min(len(rows), 100))
+	seen := make(map[imap.UID]bool, cap(messages))
 	for _, row := range rows {
+		if !set.Contains(row.UID) || seen[row.UID] {
+			continue
+		}
+		seen[row.UID] = true
 		message := Message{UID: row.UID, Seen: slices.Contains(row.Flags, imap.FlagSeen), Flagged: slices.Contains(row.Flags, imap.FlagFlagged)}
 		if envelope := row.Envelope; envelope != nil {
-			message.From, message.To = addresses(envelope.From), addresses(envelope.To)
-			message.Subject = envelope.Subject
+			message.From = mailLabel(addresses(envelope.From), headerLimit)
+			message.To = mailLabel(addresses(envelope.To), headerLimit)
+			message.Subject = mailLabel(envelope.Subject, headerLimit)
 			if !envelope.Date.IsZero() {
 				message.Date = envelope.Date.UTC().Format(time.RFC3339)
 			}

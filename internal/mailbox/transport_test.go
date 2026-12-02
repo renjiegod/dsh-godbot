@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestSearchFetchesOnlyNewestCompactUIDs(t *testing.T) {
@@ -19,7 +20,7 @@ func TestSearchFetchesOnlyNewestCompactUIDs(t *testing.T) {
 		{"all matches fit", "21,8:6,8", "6:8,21", 20},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			server := startUIDSearchFixture(t, test.all)
+			server := startUIDSearchFixture(t, test.all, "")
 			_, err := Search(t.Context(), "owner@example.test", "fixture-password", server.mail(), Query{Folder: "INBOX", Limit: test.limit})
 			if err != nil {
 				t.Fatal(err)
@@ -32,6 +33,29 @@ func TestSearchFetchesOnlyNewestCompactUIDs(t *testing.T) {
 	}
 }
 
+func TestSearchLimitsIMAPResponseAndResultHeaders(t *testing.T) {
+	// The fixture returns a valid FETCH row whose subject exceeds the tool's
+	// output limit and whose UID and flags match the requested message.
+	subject := strings.Repeat("收", headerLimit)
+	row := fmt.Sprintf("* 1 FETCH (UID 1 FLAGS () ENVELOPE (NIL {%d}\r\n%s NIL NIL NIL NIL NIL NIL NIL NIL))\r\n", len(subject), subject)
+	server := startUIDSearchFixture(t, "1", row)
+	got, err := Search(t.Context(), "owner@example.test", "fixture-password", server.mail(), Query{Folder: "INBOX", Limit: 1})
+	if err != nil || len(got) != 1 || got[0].UID != 1 || got[0].Seen ||
+		len(got[0].Subject) > headerLimit || !utf8.ValidString(got[0].Subject) || !strings.HasPrefix(subject, got[0].Subject) {
+		t.Fatalf("bounded matching envelope = %v, %v", got, err)
+	}
+	if got[0].Subject == "" {
+		t.Fatal("search did not return the valid prefix of the subject")
+	}
+
+	oversized := strings.Repeat("a", searchWireLimit+1)
+	row = fmt.Sprintf("* 1 FETCH (UID 1 FLAGS () ENVELOPE (NIL {%d}\r\n%s NIL NIL NIL NIL NIL NIL NIL NIL))\r\n", len(oversized), oversized)
+	server = startUIDSearchFixture(t, "1", row)
+	if _, err := Search(t.Context(), "owner@example.test", "fixture-password", server.mail(), Query{Folder: "INBOX", Limit: 1}); err == nil {
+		t.Fatal("server returned mail metadata above the search byte budget")
+	}
+}
+
 type uidSearchFixture struct {
 	listener net.Listener
 	fetch    chan string
@@ -41,7 +65,7 @@ func (s uidSearchFixture) mail() Server {
 	return Server{Host: "127.0.0.1", Port: s.listener.Addr().(*net.TCPAddr).Port}
 }
 
-func startUIDSearchFixture(t *testing.T, matches string) uidSearchFixture {
+func startUIDSearchFixture(t *testing.T, matches, rows string) uidSearchFixture {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -83,7 +107,7 @@ func startUIDSearchFixture(t *testing.T, matches string) uidSearchFixture {
 					send("* ESEARCH (TAG %q) UID ALL %s\r\n%s OK matched\r\n", tag, matches, tag)
 				} else if len(line) >= 4 && line[2] == "FETCH" {
 					s.fetch <- line[3]
-					send("%s OK fetched\r\n", tag)
+					send("%s%s OK fetched\r\n", rows, tag)
 					return
 				} else {
 					send("%s BAD unexpected UID command\r\n", tag)
