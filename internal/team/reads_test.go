@@ -113,6 +113,45 @@ func TestCatalogUsesPersistedNativeRoutes(t *testing.T) {
 	}
 }
 
+func TestStateReadsMigratedIMConnections(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home, `INSERT INTO team_fields(name,value) VALUES ('im','{"connections":{
+		"im_lark":{"id":"im_lark","platform":"feishu","botId":"fixture-bot","createdAt":30,
+			"account":{"id":"fixture-lark","name":"Fixture Lark","token":"fixture-account-token"},
+			"settings":{"appId":"fixture-app","domain":"lark","appSecret":"fixture-setting-value"},
+			"secrets":{"appSecret":"FIXTURE_PRIVATE_REFERENCE"},
+			"paired":[{"id":"person"}],"requests":[{"id":"pending"}],
+			"chats":{"group":{"kind":"group","target":{"botId":"fixture-bot"}}}},
+		"im_chat":{"id":"im_chat","platform":"weixin","enabled":false,"createdAt":10,
+			"settings":{"baseUrl":"https://example.test","token":"fixture-setting-value"}},
+		"invalid":{"id":"mismatch","platform":"slack"}
+	}}')`)
+	s := NewService(NewRepository(home, root), Config{})
+	raw, err := json.Marshal(value(t, call(t, s, BrowserOwner, "state", object{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, private := range []string{"fixture-account-token", "fixture-setting-value", "FIXTURE_PRIVATE_REFERENCE", "mismatch"} {
+		if strings.Contains(string(raw), private) {
+			t.Fatalf("state exposed private or mismatched IM data %q", private)
+		}
+	}
+	var state object
+	if err := json.Unmarshal(raw, &state); err != nil {
+		t.Fatal(err)
+	}
+	rows := objects(obj(state["im"])["connections"])
+	if len(rows) != 2 || rows[0]["id"] != "im_chat" || rows[0]["enabled"] != false ||
+		obj(rows[0]["settings"])["baseUrl"] != "https://example.test" || rows[1]["id"] != "im_lark" ||
+		rows[1]["botId"] != "fixture-bot" || rows[1]["enabled"] != true ||
+		obj(rows[1]["account"])["name"] != "Fixture Lark" || obj(rows[1]["settings"])["domain"] != "lark" ||
+		strings.Join(stringsOf(rows[1]["secrets"]), ",") != "appSecret" ||
+		len(objects(rows[1]["paired"])) != 1 || len(objects(rows[1]["requests"])) != 1 ||
+		obj(obj(obj(rows[1]["chats"])["group"])["target"])["botId"] != "fixture-bot" {
+		t.Fatalf("migrated connection projection differs: %#v", rows)
+	}
+}
+
 func TestUpdateCheckDisabledUsesIdleContract(t *testing.T) {
 	home, root := storeFixture(t)
 	repo := NewRepository(home, root)

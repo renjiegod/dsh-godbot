@@ -368,11 +368,74 @@ func (v *readView) memoryEnabled() bool {
 }
 
 func imView(ws *workspace) object {
-	connections := []object{}
-	for _, entry := range ws.all("im") {
-		connections = append(connections, selectKeys(entry, "id", "platform", "name", "target", "targetId", "enabled", "paused", "createdAt"))
+	saved := obj(obj(ws.fields["im"])["connections"])
+	connections := make([]object, 0, len(saved))
+	for id, value := range saved {
+		entry := obj(value)
+		if id == "" || str(entry["id"]) != id {
+			continue
+		}
+		public := imConnectionSettings(str(entry["platform"]))
+		config := obj(entry["settings"])
+		settings := object{}
+		for _, key := range public {
+			if text, ok := config[key].(string); ok {
+				settings[key] = text
+			}
+		}
+		references := obj(entry["secrets"])
+		secretFields := make([]string, 0, len(references))
+		for name := range references {
+			secretFields = append(secretFields, name)
+		}
+		sort.Strings(secretFields)
+		chats := obj(entry["chats"])
+		if chats == nil {
+			chats = object{}
+		}
+		var account any
+		if values := obj(entry["account"]); values != nil {
+			account = selectKeys(values, "id", "name")
+		}
+		connections = append(connections, object{
+			"id": id, "platform": entry["platform"], "account": account, "botId": entry["botId"],
+			"settings": settings, "secrets": secretFields, "enabled": entry["enabled"] != false,
+			"paired": append([]object{}, objects(entry["paired"])...), "requests": append([]object{}, objects(entry["requests"])...),
+			"chats": chats, "createdAt": entry["createdAt"],
+		})
 	}
+	if len(saved) == 0 {
+		for _, entry := range ws.all("im") {
+			connections = append(connections, selectKeys(entry, "id", "platform", "name", "target", "targetId", "enabled", "paused", "createdAt"))
+		}
+	}
+	sort.SliceStable(connections, func(i, j int) bool {
+		left, right := number(connections[i]["createdAt"]), number(connections[j]["createdAt"])
+		if left != right {
+			return left < right
+		}
+		return str(connections[i]["id"]) < str(connections[j]["id"])
+	})
 	return object{"connections": connections, "platforms": []string{"telegram", "weixin", "feishu", "dingtalk", "wecom", "qq", "discord", "slack"}}
+}
+
+// The versioned JS IM configuration stored public settings and secret
+// references separately. Limit imports to the existing public settings.
+func imConnectionSettings(platform string) []string {
+	switch platform {
+	case "feishu":
+		return []string{"domain", "appId"}
+	case "dingtalk":
+		return []string{"clientId"}
+	case "wecom":
+		return []string{"botId"}
+	case "qq":
+		return []string{"appId"}
+	case "weixin":
+		return []string{"ilinkBotId", "baseUrl"}
+	default:
+		return nil
+	}
 }
 
 func phoneView(v *readView) object {
