@@ -48,18 +48,19 @@ type ledger struct {
 	mu  sync.Mutex
 }
 
-func (l *ledger) append(book string, record any) {
+func (l *ledger) append(book string, record any) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := os.MkdirAll(l.dir, 0o700); err != nil {
-		return
+		return err
 	}
 	f, err := os.OpenFile(filepath.Join(l.dir, ledgerFile(book)), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		return
+		return err
 	}
 	defer f.Close()
-	_, _ = f.WriteString(jsStringify(record) + "\n")
+	_, err = f.WriteString(jsStringify(record) + "\n")
+	return err
 }
 
 func (l *ledger) drop(book string) {
@@ -181,6 +182,7 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 	r := s.r
 	var seq int64
 	var title string
+	var committedLine object
 	err := r.change(r.ctx, func(st *teamState) error {
 		room := st.room(roomID)
 		if room == nil {
@@ -201,7 +203,11 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 		if record["time"] == nil {
 			record["time"] = r.now()
 		}
-		r.ledger.append("group-"+roomID, record)
+		if err := r.ledger.append("group-"+roomID, record); err == nil {
+			committedLine = record
+		} else {
+			r.warn("godbot: could not append to group ledger: %s", err)
+		}
 		if memberLine(record) {
 			log := append(listOf(room["log"]), any(cutLine(record)))
 			room["log"] = log[max(0, len(log)-roomLogMax):]
@@ -209,6 +215,9 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 		st.touchEntity("rooms", roomID)
 		return nil
 	})
+	if err == nil && committedLine != nil {
+		s.recordRunLine(roomID, committedLine)
+	}
 	if err == nil && seq > 0 && str(line["who"]) != "User" {
 		botID := str(line["botId"])
 		switch str(line["kind"]) {
@@ -223,7 +232,17 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 }
 
 func (s roomStore) Record(roomID string, record team.Line) {
-	s.r.ledger.append("group-"+roomID, record)
+	if err := s.r.ledger.append("group-"+roomID, record); err != nil {
+		s.r.warn("godbot: could not append to group ledger: %s", err)
+		return
+	}
+	s.recordRunLine(roomID, object(record))
+}
+
+func (s roomStore) recordRunLine(roomID string, record object) {
+	if b := s.r.board; b != nil {
+		b.async(func() { b.full.ledgerLine("group-"+roomID, record) })
+	}
 }
 
 func (s roomStore) Seq(roomID string) int64 {
@@ -292,6 +311,11 @@ type roundEngine struct{ r *Runtime }
 func (e roundEngine) Deliver(ctx context.Context, d turns.Delivery) (string, error) {
 	if err := e.r.ensureSession(ctx, d.SessionID); err != nil {
 		return "", err
+	}
+	if b := e.r.board; b != nil && d.Role == "room" && d.RoundStart > 0 {
+		if err := b.full.memberDelivery(d.RoomID, d.RoundStart, &d); err != nil {
+			return "", err
+		}
 	}
 	return e.r.engine.Deliver(ctx, d)
 }

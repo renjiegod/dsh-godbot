@@ -181,6 +181,13 @@ func (e *Engine) MessageBot(ctx context.Context, sessionID string, args MessageB
 }
 
 func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageBotArgs) (string, error) {
+	if args.ReplyTo == "user" {
+		if watcher, ok := e.hooks.(WorkWatcher); ok {
+			if entry := e.live[sessionID]; entry != nil && watcher.WorkTracked(workOf(entry.info)) {
+				return "", refuse("CI delegations require a tracked reply to the requesting Bot")
+			}
+		}
+	}
 	senderID := e.selfOf(sessionID)
 	sender, ok := e.botOf(senderID)
 	if !ok {

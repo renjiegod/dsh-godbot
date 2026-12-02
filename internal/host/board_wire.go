@@ -180,6 +180,56 @@ func (h hooks) WorkDropped(id string) {
 	})
 }
 
+// WorkTracked reports whether a live full-team CI task follows this work.
+func (h hooks) WorkTracked(id string) bool {
+	b := h.r.board
+	if b == nil || id == "" {
+		return false
+	}
+	found := false
+	b.mu.Lock()
+	_ = b.transact(func(t *btx) { found = b.full.live(t, id) != nil })
+	b.mu.Unlock()
+	return found
+}
+
+// WorkTurnFailed precedes engine routing: a model error sent as a reply
+// must not be recorded as a successful CI evidence report.
+func (h hooks) WorkTurnFailed(sessionID string, turn int64, reason turns.EndReason) {
+	b := h.r.board
+	if b == nil {
+		return
+	}
+	live, ok := b.liveOf(sessionID)
+	if !ok || live.turn != turn || live.work == "" {
+		return
+	}
+	b.async(func() {
+		b.mu.Lock()
+		env := b.env()
+		_ = b.transact(func(t *btx) { b.full.turnEnded(t, env, sessionID, turn, live, reason) })
+		b.mu.Unlock()
+	})
+}
+
+// WorkSubagentFailed records the outcome before the closing text is reported.
+func (h hooks) WorkSubagentFailed(id, reason string) {
+	b := h.r.board
+	if b == nil {
+		return
+	}
+	status := "unknown"
+	switch reason {
+	case "aborted":
+		status = "stopped"
+	case "error", "failed":
+		status = "failed"
+	case "":
+		reason = "unconfirmed"
+	}
+	b.async(func() { b.full.endLocked(id, status, "Subagent outcome: "+reason, nil) })
+}
+
 // WorkOpening: a work opened under a full-team run's work is its child task.
 func (h hooks) WorkOpening(id string, work turns.Work) error {
 	b := h.r.board

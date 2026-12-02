@@ -2,6 +2,7 @@ package host
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -287,13 +288,8 @@ func (b *board) runSummary(t *btx, env *boardEnv, row *cardRow, meta, base objec
 	if run == nil || str(run["targetId"]) == "" || str(run["teamId"]) != botWorkspaceID {
 		return nil
 	}
-	all := t.forRun("fullTeamTasks", str(run["id"]))
-	var current []object
-	for _, task := range all {
-		if num(task["attempt"]) == num(run["attempt"]) {
-			current = append(current, task)
-		}
-	}
+	all := t.forRun(fullTasks, str(run["id"]))
+	current := fullAttempt(all, run)
 	if len(current) == 0 {
 		return nil
 	}
@@ -322,10 +318,13 @@ func (b *board) runSummary(t *btx, env *boardEnv, row *cardRow, meta, base objec
 		}
 		completed = completed && status == "completed"
 	}
+	pending := len(fullInteractions(env, current)) > 0
 	var state object
 	switch {
 	case failed != nil:
 		state = when("attention", str(failed["status"]), true)
+	case pending:
+		state = when("attention", "interaction", true)
 	case reports > 0:
 		state = when("review", "reported", true)
 	case completed:
@@ -350,7 +349,7 @@ func (b *board) runSummary(t *btx, env *boardEnv, row *cardRow, meta, base objec
 	for _, task := range current {
 		parts = append(parts, str(task["id"])+"/"+str(task["status"])+"/"+textNum(task["evidenceRevision"]))
 	}
-	parts = append(parts, "false")
+	parts = append(parts, strconv.FormatBool(pending))
 	base["version"] = strings.Join(parts, ":")
 	hint := ""
 	if failed != nil {
@@ -421,7 +420,11 @@ func (b *board) liveDetail(t *btx, env *boardEnv, row *cardRow) object {
 			out["actions"] = []any{"note", "cancel"}
 		}
 	case "run":
-		if str(card["phase"]) == "review" {
+		run := t.get("automationRuns", row.source)
+		current := fullAttempt(t.forRun(fullTasks, row.source), run)
+		pending := fullInteractions(env, current)
+		out["pending"] = pending
+		if len(pending) == 0 && str(card["phase"]) == "review" {
 			out["actions"] = []any{"approve", "reject"}
 		}
 	case "task":

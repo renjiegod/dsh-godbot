@@ -89,10 +89,11 @@ func (b *board) start() {
 	for _, id := range b.r.engine.RecoveryPending() {
 		resuming[id] = true
 	}
+	restartWork := b.r.engine.RestartWorks()
 	b.mu.Lock()
 	b.life.recover()
 	b.tasks.restore(resuming)
-	_ = b.transact(func(t *btx) { b.full.restore(t) })
+	_ = b.transact(func(t *btx) { b.full.restore(t, restartWork) })
 	b.talk.recover()
 	b.mu.Unlock()
 	b.schedule()
@@ -775,12 +776,17 @@ func (b *board) action(ctx context.Context, req object) (any, error) {
 		editOp := slices.Contains([]string{"edit-fields", "complete", "reopen", "withdraw"}, op)
 		if op == "run-stop" {
 			run := b.runOf(t, env, row, str(req["runId"]))
+			if str(run["kind"]) == "team" && (!yes(run["canStop"]) || !sameNumber(req["turnId"], run["turnId"])) {
+				throw(errRunChanged)
+			}
 			t.exec("INSERT INTO board_requests VALUES(?,?,?,NULL)", requestID, digest, row.number)
 			number = row.number
 			runStop = &run
 			return
 		}
-		external := row != nil && row.kind != "work" && !editOp && op != "run-retry" && (op == "note" || op == "cancel" || row.kind == "run")
+		reviewRun := row != nil && row.kind == "run" && (op == "approve" || op == "reject")
+		external := row != nil && row.kind != "work" && !editOp && op != "run-retry" &&
+			(op == "note" || op == "cancel" || (row.kind == "run" && !reviewRun))
 		if external {
 			throwCode("bot/unavailable", "This Godbot host does not run "+op+" on this work item yet.")
 		}
@@ -792,6 +798,19 @@ func (b *board) action(ctx context.Context, req object) (any, error) {
 			row = b.createCard(t, env, req)
 		case op == "run-retry":
 			b.retryRun(t, env, row, req)
+		case reviewRun:
+			if str(row.summary()["phase"]) != "review" || textField(req["text"], 8000) == "" {
+				throw(errStale)
+			}
+			decision := "accept"
+			if op == "reject" {
+				decision = "rework"
+			}
+			_, next := b.full.review(t, env, object{"teamId": botWorkspaceID, "runId": row.source, "taskId": req["childId"],
+				"revision": req["evidenceRevision"], "decision": decision, "evidence": req["text"]}, nil)
+			if next != nil {
+				t.then(next)
+			}
 		case row.kind == "work" && op != "edit-fields":
 			b.life.action(t, env, row, req)
 		case editOp:

@@ -9,10 +9,12 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -245,7 +247,20 @@ func (t teamView) PartTalked(ctx context.Context, sessionID string) bool {
 		return !errors.Is(err, session.ErrNotFound)
 	}
 	return slices.ContainsFunc(events, func(e session.Event) bool {
-		return e.Type == session.TypeUserMessage || e.Type == session.TypeAssistantMessage
+		if e.Type != session.TypeUserMessage {
+			return false
+		}
+		var input messageEvent
+		_ = json.Unmarshal(e.Data, &input)
+		source := decodeSourceOf(llm.Message{Source: input.Source})
+		switch source.Kind {
+		case "", turns.KindUser, turns.KindQuestionReply:
+			return true
+		case turns.KindBot:
+			return !source.Handoff && source.Role != "kickoff"
+		default:
+			return false
+		}
 	})
 }
 

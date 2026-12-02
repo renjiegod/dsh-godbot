@@ -288,6 +288,21 @@ func (e *Engine) StopRoomTurn(sessionID, exchangeID string) {
 	e.stopRoomTurn(sessionID, exchangeID)
 }
 
+// StopWorkTurn stops only the turn still exclusively answering this work. The
+// work board's confirmation can race the turn ending or taking another request.
+func (e *Engine) StopWorkTurn(sessionID, exchangeID string, turn int64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry, a := e.live[sessionID], e.agents[sessionID]
+	if a == nil || !a.running || entry == nil || !entry.hasTurn || entry.turn != turn ||
+		workOf(entry.info) != exchangeID || len(entry.joined) != 0 {
+		return false
+	}
+	e.stopSubagents(sessionID)
+	e.cancelLocked(a, Cause{Kind: CauseUser}, true)
+	return true
+}
+
 // ReleaseBot runs before a deleted Bot leaves the team (SEM-ROUTE-022): its
 // sessions stop with it, and every Bot still waiting for its reply hears once that
 // it was deleted: a turn's trigger, requests that joined it, requests it has not

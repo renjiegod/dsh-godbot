@@ -830,6 +830,19 @@ func (l *lifecycle) existingSource(t *btx, env *boardEnv, source turns.Source, b
 			l.bind(t, sourceKey("exchange", id), row.number, attempt)
 			return &binding{number: row.number, attempt: attempt}
 		}
+		if full := t.get(fullWorks, id); full != nil {
+			task := t.get(fullTasks, str(full["taskId"]))
+			if task == nil || str(task["workId"]) != id || !env.allowed[str(task["targetId"])] {
+				return nil
+			}
+			row := l.b.ensure(t, "run", "", str(full["runId"]))
+			if row.summaryJS == nil && l.b.project(t, env, row) {
+				l.b.changed(t)
+			}
+			attempt := max(num(task["attempt"]), 1)
+			l.bind(t, sourceKey("exchange", id), row.number, attempt)
+			return &binding{number: row.number, attempt: attempt}
+		}
 		if run := t.row("SELECT * FROM board_comment_runs WHERE id=?", id); run != nil && str(run["bot_id"]) == bot {
 			l.bind(t, sourceKey("exchange", id), num(run["number"]), 0)
 			return &binding{number: num(run["number"]), attempt: 0, auxiliary: true}
@@ -869,6 +882,8 @@ func (l *lifecycle) messageBinding(t *btx, env *boardEnv, sessionID string, m ll
 		}
 		_ = json.Unmarshal(m.Source, &reply)
 		bound = l.fromAlias(t, sourceKey("question", firstString(reply.CardID, reply.QuestionID)))
+	case source.Kind == turns.KindUser && source.RPCID != "" && t.get(fullWorks, source.RPCID) != nil:
+		bound = l.existingSource(t, env, turns.Source{ExchangeID: source.RPCID}, bot)
 	}
 	if bound == nil {
 		return nil

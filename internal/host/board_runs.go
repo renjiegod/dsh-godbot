@@ -66,6 +66,21 @@ func (b *board) liveRuns(t *btx, env *boardEnv, row *cardRow, runs []object) []o
 				run["status"] = "running"
 				canStop = len(live.works) <= 1
 			}
+		case "team":
+			if str(run["status"]) == "running" {
+				for part, turn := range env.live {
+					if turn.work == id && len(turn.works) <= 1 {
+						run["sessionId"], run["turnId"] = part, turn.turn
+						canStop = true
+						break
+					}
+				}
+			}
+			full := t.get("automationRuns", row.source)
+			root := t.get(fullTasks, str(full["rootTaskId"]))
+			canRetry = root != nil && str(root["workId"]) == id && num(root["attempt"]) == num(full["attempt"]) &&
+				slices.Contains([]string{"failed", "stopped"}, str(root["status"])) &&
+				!slices.ContainsFunc(t.forRun(fullTasks, row.source), fullRunning)
 		}
 		run["canStop"] = canStop
 		run["canRetry"] = canRetry && !superseded[id]
@@ -132,6 +147,22 @@ func (b *board) runList(t *btx, env *boardEnv, row *cardRow) []object {
 			"turnId": run["turn_id"], "status": run["state"], "reason": run["reason"], "mode": run["mode"], "retryOf": run["retry_of"], "createdAt": run["created"]})
 	}
 	switch row.kind {
+	case "run":
+		run := t.get("automationRuns", row.source)
+		for _, task := range t.forRun(fullTasks, row.source) {
+			status := str(task["status"])
+			if num(task["attempt"]) != num(run["attempt"]) || !slices.Contains([]string{"running", "failed", "stopped", "unknown"}, status) {
+				continue
+			}
+			receipt := obj(task["boardFailureReceipt"])
+			botID := str(receipt["botId"])
+			if bot, ok := strings.CutPrefix(str(task["targetId"]), "bot/"); ok {
+				botID = bot
+			}
+			push(object{"id": task["workId"], "kind": "team", "botId": botID, "sessionId": receipt["sessionId"],
+				"turnId": receipt["turnId"], "status": status, "reason": task["detail"], "attempt": task["attempt"],
+				"createdAt": millisOf(task["createdAt"])})
+		}
 	case "work":
 		for _, turn := range t.rows("SELECT * FROM board_work_turns WHERE number=? ORDER BY at DESC,turn_id DESC LIMIT 100", row.number) {
 			push(object{"id": "work-turn/" + str(turn["session_id"]) + "/" + strconvItoa(num(turn["turn_id"])), "kind": "work", "number": row.number,
@@ -205,6 +236,16 @@ func (b *board) stopRun(ctx context.Context, number int64, run object) error {
 	sessionID := str(run["sessionId"])
 	id := str(run["id"])
 	r := b.r
+	if str(run["kind"]) == "team" {
+		turn := num(run["turnId"])
+		if sessionID == "" || !r.engine.StopWorkTurn(sessionID, id, turn) {
+			return errRunChanged
+		}
+		b.full.endLocked(id, "stopped", "Stopped from the work board.", object{
+			"sessionId": sessionID, "turnId": turn, "botId": run["botId"],
+		})
+		return nil
+	}
 	if sessionID != "" {
 		if live, ok := b.liveOf(sessionID); ok && (live.work == id || str(run["kind"]) == "work") {
 			if run["turnId"] != nil && !sameNumber(run["turnId"], float64(live.turn)) {
@@ -252,6 +293,10 @@ func (b *board) retryRun(t *btx, env *boardEnv, row *cardRow, req object) {
 		t.exec(`INSERT INTO board_comment_runs (id,number,comment_id,bot_id,state,created,mode,bound_id,bound_turn,retry_of)
       VALUES(?,?,?,?,'queued',?,?,?,?,?)`, commentRunPrefix+b.r.cfg.NewID(), row.number, run["commentId"], run["botId"], b.r.now(), "queue", nil, nil, run["id"])
 		t.then(func() { go b.talk.schedule() })
+		return
+	}
+	if str(run["kind"]) == "team" {
+		b.full.retryRoot(t, row.source, str(run["id"]))
 		return
 	}
 	task := t.require("tasks", row.source)

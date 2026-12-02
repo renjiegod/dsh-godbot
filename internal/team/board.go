@@ -574,16 +574,23 @@ func (b boardRead) detail(row boardRow, body object) object {
 	case "run":
 		run := b.record("automationRuns", row.source)
 		item["attempt"] = run["attempt"]
+		item["criteria"] = firstString(row.meta["criteria"], run["criteria"])
 		item["events"], item["eventNext"] = b.boardEvents("fullTeamEvidence", "runId", row.source, before, func(msg object) object {
 			out := selectKeys(msg, "kind", "attempt")
 			out["at"], out["text"], out["version"] = msg["createdAt"], msg["evidence"], msg["revision"]
 			return out
 		})
+		reports := map[string]object{}
+		for _, evidence := range b.jsonRows(`SELECT data FROM records WHERE collection='fullTeamEvidence'
+            AND json_extract(data,'$.runId')=? AND json_extract(data,'$.attempt')=? AND json_extract(data,'$.kind')='report' ORDER BY seq`, row.source, run["attempt"]) {
+			reports[str(evidence["taskId"])] = evidence
+		}
 		children := []object{}
 		for _, task := range b.jsonRows("SELECT data FROM records WHERE collection='fullTeamTasks' AND json_extract(data,'$.runId')=? ORDER BY seq", row.source) {
 			if number(task["attempt"]) == number(run["attempt"]) {
 				child := selectKeys(task, "id", "status", "attempt", "evidenceRevision")
 				child["target"] = task["targetId"]
+				child["evidence"] = str(reports[str(task["id"])]["evidence"])
 				children = append(children, child)
 			}
 		}

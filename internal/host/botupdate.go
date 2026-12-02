@@ -8,6 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -129,6 +132,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 	}
 	// The failover policy (roster.js updateBot, failover.js validateFailover).
+	private, privacySet := body["private"]
 	var failover any
 	_, failoverSet := body["failover"]
 	if failoverSet && body["failover"] != nil {
@@ -138,6 +142,9 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			return nil, refused("Choose at least one failover trigger")
 		}
 		self, _ := teamView{r}.Bot(id)
+		if privacySet {
+			self.Private = yes(private)
+		}
 		policy, err := turns.ValidateFailover(self, &input, turns.FailoverCheck{
 			Bot:         teamView{r}.Bot,
 			RemoteAgent: func(ref string) bool { return strings.HasPrefix(ref, "remote-agent/") },
@@ -171,6 +178,16 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		live := st.bot(id)
 		if live == nil {
 			return refused("Unknown Bot")
+		}
+		if privacySet {
+			if yes(private) {
+				if err := r.checkPrivateBot(st, live); err != nil {
+					return err
+				}
+				live["private"] = true
+			} else {
+				delete(live, "private")
+			}
 		}
 		if _, ok := body["name"]; ok {
 			for _, other := range st.all("bots") {
@@ -276,6 +293,96 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 	}
 	return out, nil
+}
+
+// checkPrivateBot is the owner-side privacy transition (privacy.js checkChange).
+// The Bot cannot keep a shared folder or belong to a group when it becomes private.
+func (r *Runtime) checkPrivateBot(st *teamState, bot object) error {
+	id, name, dir := str(bot["id"]), str(bot["name"]), str(bot["workDir"])
+	if st.isMain(id) {
+		return refused(name + " is a Main Bot, so it cannot be private")
+	}
+	if dir == "" {
+		return refused(name + " needs a folder of its own to be private")
+	}
+	for _, room := range st.all("rooms") {
+		if slices.Contains(strs(room["members"]), id) {
+			return refused(name + " is in a group chat, where every member reads what is said. Remove it from its groups first")
+		}
+	}
+	paths := privacyPaths(dir)
+	check := func(label, folder string) error {
+		for _, other := range privacyPaths(folder) {
+			for _, path := range paths {
+				if path == other || strings.HasPrefix(path, strings.TrimRight(other, string(filepath.Separator))+string(filepath.Separator)) ||
+					strings.HasPrefix(other, strings.TrimRight(path, string(filepath.Separator))+string(filepath.Separator)) {
+					return refused(dir + " is in or around " + label + ", so " + name + " cannot be private there. Give it a folder of its own")
+				}
+			}
+		}
+		return nil
+	}
+	if err := check("the team workspace", firstString(obj(st.fields["team"])["workDir"], r.cfg.WorkDir)); err != nil {
+		return err
+	}
+	if err := check("the Godbot data directory", r.home.Dir); err != nil {
+		return err
+	}
+	for _, other := range append(st.all("bots"), objects(st.fields["privateArchives"])...) {
+		if str(other["id"]) != id {
+			if err := check("the folder of "+str(other["name"]), str(other["workDir"])); err != nil {
+				return err
+			}
+		}
+	}
+	for _, room := range st.all("rooms") {
+		label := "the folder of " + fmt.Sprintf("%q", str(room["name"]))
+		if err := check(label, str(room["workDir"])); err != nil {
+			return err
+		}
+		for _, member := range strs(room["members"]) {
+			if err := check(label, str(obj(room["memberDirs"])[member])); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// privacyPaths compares both the given path and the resolved path, including
+// links above a working folder that was moved or has not yet been created.
+func privacyPaths(path string) []string {
+	if path == "" {
+		return nil
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil
+	}
+	fold := func(path string) string {
+		if runtime.GOOS == "linux" {
+			return path
+		}
+		return strings.ToLower(path)
+	}
+	out := []string{fold(absolute)}
+	parent := absolute
+	var tail []string
+	for {
+		if actual, err := filepath.EvalSymlinks(parent); err == nil {
+			actual = fold(filepath.Join(append([]string{actual}, tail...)...))
+			if actual != out[0] {
+				out = append(out, actual)
+			}
+			return out
+		}
+		next := filepath.Dir(parent)
+		if next == parent {
+			return out
+		}
+		tail = append([]string{filepath.Base(parent)}, tail...)
+		parent = next
+	}
 }
 
 // resolveEffort is core/models.js resolveEffort: a level id, or a name only one

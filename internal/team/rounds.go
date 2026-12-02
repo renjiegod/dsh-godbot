@@ -1035,7 +1035,7 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 	})
 	defer stop()
 	d := turns.Delivery{To: member.ID, SessionID: sessionID, Role: "room", RoomID: room.ID, ExchangeID: exchangeID, Note: note,
-		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: turns.PersonOrigin()}
+		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: turns.PersonOrigin(), RoundStart: rd.startSeq}
 	if _, err := r.cfg.Engine.Deliver(rd.ctx, d); err != nil {
 		r.cfg.Warn("godbot: group delivery to %s failed: %s", member.Name, err)
 		r.mu.Lock()

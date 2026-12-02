@@ -409,6 +409,9 @@ func (e *Engine) enqueue(args Delivery, opt EnqueueOptions) (*InboxRow, error) {
 			}
 			if opt.OpenWork != nil {
 				if work := e.works[id]; work != nil {
+					if observer, ok := e.hooks.(WorkObserver); ok {
+						observer.WorkDropped(id)
+					}
 					delete(e.works, id)
 					if above := e.works[work.Parent]; above != nil {
 						above.Open = slices.DeleteFunc(above.Open, func(other string) bool { return other == id })

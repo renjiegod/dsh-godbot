@@ -673,6 +673,9 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 		e.finishFailoverTurn(id, finishInput{reason: reason, switched: true})
 		return
 	}
+	if watcher, ok := e.hooks.(WorkWatcher); ok && (reason.Kind == EndError || reason.Kind == EndAborted) {
+		watcher.WorkTurnFailed(id, data.Turn, reason)
+	}
 	failure := end.failure
 	ownerBot := ""
 	if owner.Kind == PrivateChat {

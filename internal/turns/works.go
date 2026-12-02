@@ -110,6 +110,12 @@ type WorkTracker interface {
 // follow what a Bot hands on under the work a run opened. Called with the
 // engine's lock held: it must not call the engine.
 type WorkWatcher interface {
+	// WorkTracked reports whether the work needs a tracked reply.
+	WorkTracked(id string) bool
+	// WorkTurnFailed records a turn outcome before error replies close work.
+	WorkTurnFailed(sessionID string, turn int64, reason EndReason)
+	// WorkSubagentFailed records a subagent outcome before its work closes.
+	WorkSubagentFailed(id, reason string)
 	// WorkOpening: a work opens under another (Parent); an error refuses it.
 	WorkOpening(id string, work Work) error
 	// WorkHeld: the Bot that answers a work ended its turn while what it handed
@@ -139,11 +145,15 @@ func (e *Engine) CloseWork(id, name, text string) {
 
 // OpenWork opens a work: a request id with who asked (From) and who answers (To),
 // under the work the sender was doing (Parent).
-func (e *Engine) OpenWork(id string, work Work) {
+func (e *Engine) OpenWork(id string, work Work) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if err := e.watchOpening(id, work); err != nil {
+		return err
+	}
 	e.openWork(id, work)
 	e.saveSoon()
+	return nil
 }
 
 func (e *Engine) openWork(id string, work Work) {
@@ -430,6 +440,9 @@ func (e *Engine) openSubWork(parent, child string) {
 func (e *Engine) settleSubRun(child, text, reason string) {
 	for _, id := range slices.Sorted(maps.Keys(e.works)) {
 		if work := e.works[id]; work.Child == child {
+			if watcher, ok := e.hooks.(WorkWatcher); ok && reason != "completed" {
+				watcher.WorkSubagentFailed(id, reason)
+			}
 			e.settleSubWork(id, subEndText(text, reason), child)
 			return
 		}

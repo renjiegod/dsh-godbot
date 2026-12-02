@@ -257,7 +257,11 @@ func (f *fullRuns) opening(t *btx, env *boardEnv, id string, work turns.Work) er
 // closed is the closeWork hook: a Bot's or subagent's work answered.
 func (f *fullRuns) closed(t *btx, id, text string) {
 	if row := f.live(t, id); row != nil && !strings.HasPrefix(str(row["targetId"]), "room/") {
-		f.report(t, id, text, object{"workId": id, "source": "handoff"})
+		source := "handoff"
+		if strings.HasPrefix(str(row["targetId"]), "subagent/") {
+			source = "subagent"
+		}
+		f.report(t, id, text, object{"workId": id, "source": source})
 	}
 }
 
@@ -315,6 +319,45 @@ func (f *fullRuns) turnEnded(t *btx, env *boardEnv, sessionID string, turn int64
 
 // --- inspect, review, retry ----------------------------------------------------------
 
+func fullAttempt(tasks []object, run object) []object {
+	var current []object
+	for _, task := range tasks {
+		if num(task["attempt"]) == num(run["attempt"]) {
+			current = append(current, task)
+		}
+	}
+	return current
+}
+
+// fullInteractions ties each pending owner input to the work that requested it.
+func fullInteractions(env *boardEnv, tasks []object) []object {
+	pending := []object{}
+	for _, task := range tasks {
+		target := str(task["targetId"])
+		add := func(id any, kind, sessionID string) {
+			item := object{"id": id, "type": kind, "sessionId": sessionID}
+			if botID, ok := strings.CutPrefix(target, "bot/"); ok {
+				item["botId"] = botID
+			}
+			if roomID, ok := strings.CutPrefix(target, "room/"); ok {
+				item["roomId"] = roomID
+			}
+			pending = append(pending, item)
+		}
+		for _, approval := range env.approvals {
+			sessionID := str(approval["sessionId"])
+			if work := str(task["workId"]); work != "" && env.live[sessionID].work == work {
+				add(approval["id"], "approval", sessionID)
+			}
+		}
+		sessionID, questionID := str(task["questionSession"]), str(task["questionId"])
+		if questionID != "" && str(obj(env.questions[sessionID])["id"]) == questionID {
+			add(questionID, "question", sessionID)
+		}
+	}
+	return pending
+}
+
 // view is FullTeamRuns.inspect for a principal (a grant, or the run itself).
 func (f *fullRuns) view(t *btx, env *boardEnv, principal object, runID string, exported bool) object {
 	run := t.get("automationRuns", runID)
@@ -322,12 +365,7 @@ func (f *fullRuns) view(t *btx, env *boardEnv, principal object, runID string, e
 		throw(statusErr(404, "Unknown run"))
 	}
 	f.authorize(env, str(run["targetId"]))
-	var current []object
-	for _, row := range t.forRun(fullTasks, runID) {
-		if num(row["attempt"]) == num(run["attempt"]) {
-			current = append(current, row)
-		}
-	}
+	current := fullAttempt(t.forRun(fullTasks, runID), run)
 	reachable := func(rows []object) {
 		for _, row := range rows {
 			if target := str(row["targetId"]); !strings.HasPrefix(target, "subagent/") && !env.allowed[target] {
@@ -337,19 +375,8 @@ func (f *fullRuns) view(t *btx, env *boardEnv, principal object, runID string, e
 	}
 	reachable(current)
 	pending := []any{}
-	for _, card := range env.approvals {
-		live, ok := env.live[str(card["sessionId"])]
-		if ok && slices.ContainsFunc(current, func(row object) bool { return str(row["workId"]) == live.work }) {
-			pending = append(pending, object{"id": card["id"], "type": "approval"})
-		}
-	}
-	for _, sessionID := range sortedKeysOf(env.questions) {
-		q := obj(env.questions[sessionID])
-		if slices.ContainsFunc(current, func(row object) bool {
-			return str(row["questionId"]) != "" && str(row["questionId"]) == str(q["id"]) && str(row["questionSession"]) == sessionID
-		}) {
-			pending = append(pending, object{"id": q["id"], "type": "question"})
-		}
+	for _, interaction := range fullInteractions(env, current) {
+		pending = append(pending, object{"id": interaction["id"], "type": interaction["type"]})
 	}
 	has := func(status string) bool {
 		return slices.ContainsFunc(current, func(row object) bool { return str(row["status"]) == status })
@@ -530,9 +557,9 @@ func (f *fullRuns) Reviews(ctx context.Context) []any {
 }
 
 // restore ends, at a start, the tasks whose work a restart cut and no turn resumes.
-func (f *fullRuns) restore(t *btx) {
+func (f *fullRuns) restore(t *btx, restartWork map[string]bool) {
 	for _, task := range t.all(fullTasks) {
-		if !fullRunning(task) || f.b.r.engine.HasRestartWork(str(task["workId"]), "") {
+		if !fullRunning(task) || restartWork[str(task["workId"])] {
 			continue
 		}
 		t.update(fullTasks, str(task["id"]), object{"status": "unknown", "detail": "Host restarted before the Godbot receipt"})
@@ -577,6 +604,7 @@ func (f *fullRuns) memberDelivery(roomID string, startSeq int64, d *turns.Delive
 	b.mu.Lock()
 	env := b.env()
 	var opened, refused string
+	var principal string
 	err := b.transact(func(t *btx) {
 		for _, row := range f.roomRows(t, roomID) {
 			if num(row["roomSeq"]) == 0 || num(row["roomSeq"]) != startSeq {
@@ -588,6 +616,7 @@ func (f *fullRuns) memberDelivery(roomID string, startSeq int64, d *turns.Delive
 				return
 			}
 			opened = str(row["workId"])
+			principal = str(t.get("automationRuns", str(row["runId"]))["principalId"])
 			return
 		}
 	})
@@ -600,8 +629,12 @@ func (f *fullRuns) memberDelivery(roomID string, startSeq int64, d *turns.Delive
 		return errFullUnavailable
 	}
 	if opened != "" {
-		b.r.engine.OpenWork(d.ExchangeID, turns.Work{Parent: opened, To: d.To})
+		if err := b.r.engine.OpenWork(d.ExchangeID, turns.Work{Parent: opened, To: d.To}); err != nil {
+			return err
+		}
 		d.Work = d.ExchangeID
+		origin := schedule.RunOrigin("ci", principal, false)
+		d.Initiator = &origin
 	}
 	return nil
 }

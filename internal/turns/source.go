@@ -158,6 +158,8 @@ func withoutHeader(text string) string { return relayHeader.ReplaceAllString(tex
 // Delivery is rt.deliver's argument (turns.md §3.4), with the JavaScript argument
 // names: the inflight document keeps it whole, and imported records carry them.
 type Delivery struct {
+	// RoundStart is the in-process group round that initiated this call.
+	RoundStart        int64             `json:"-"`
 	From              string            `json:"fromId,omitempty"`
 	FromName          string            `json:"fromName,omitempty"`
 	To                string            `json:"toId"`
