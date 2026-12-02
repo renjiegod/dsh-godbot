@@ -92,7 +92,7 @@ func TestP46BudgetHoldsUnattendedWork(t *testing.T) {
 		return false
 	})
 	time.Sleep(500 * time.Millisecond)
-	if anyInput(h.model.Calls(), held) {
+	if reminderCalls(h.model.Calls(), held) != 0 {
 		t.Fatal("the held reminder reached the model")
 	}
 	h.restart()
@@ -104,19 +104,24 @@ func TestP46BudgetHoldsUnattendedWork(t *testing.T) {
 		t.Fatal("the hold did not survive the restart")
 	}
 	h.budget("budget.configure", lead.id, map[string]any{})
-	h.model.Wait(t, "the released reminder reaches the model", func(calls []fakemessages.Call) bool { return anyInput(calls, held) })
+	h.model.Wait(t, "the released reminder reaches the model", func(calls []fakemessages.Call) bool { return reminderCalls(calls, held) > 0 })
 	until(t, "the hold is settled", func() bool { return len(h.budget("budget.view", "profile", nil).Deferred) == 0 })
 	h.idle(part)
 	h.restart()
 	time.Sleep(time.Second)
-	n := 0
-	for _, call := range h.model.Calls() {
-		if strings.Contains(call.LastUserInput(), held) && len(call.Request().Tools) > 0 {
-			n++
+	// The schedule's passive change notice carries the same marker in its title
+	// and can enter a separate model step when it releases during the turn.
+	if n := reminderCalls(h.model.Calls(), held); n != 1 {
+		t.Fatalf("the held reminder reached the model %d times", n)
+	}
+	persisted := 0
+	for _, text := range userTexts(h.events(part)) {
+		if strings.HasPrefix(text, "[SCHEDULE REMINDER]\n") && strings.Contains(text, held) {
+			persisted++
 		}
 	}
-	if n != 1 {
-		t.Fatalf("the held reminder ran %d times", n)
+	if persisted != 1 {
+		t.Fatalf("the restored session contains %d copies of the reminder", persisted)
 	}
 	raw, _ := json.Marshal(h.budget("budget.view", "profile", nil))
 	t.Logf("profile view: %s", raw)
