@@ -328,6 +328,11 @@ func (c *custodian) size(ctx context.Context, id string) (tokens int, lines Line
 	if err != nil {
 		return 0, Lines{}, nil, false
 	}
+	if local := c.x.cfg.LocalContext; local != nil {
+		if state, ok := local(id); ok && state.Used > 0 {
+			return state.Used, LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), log, true
+		}
+	}
 	surface, err := session.Surface(log)
 	if err != nil {
 		return 0, Lines{}, log, false
@@ -702,7 +707,17 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 	c.mu.Unlock()
 	if local := c.x.cfg.LocalContext; local != nil {
 		if state, ok := local(id); ok {
-			c.checkLocal(id, state)
+			log, err := c.x.read(ctx, id)
+			if err != nil {
+				return
+			}
+			if end, found := lastTurnEnd(log); found && end.Kind == turns.EndError {
+				return
+			}
+			place, _ := c.place(id)
+			if !c.offEngine(ctx, id, place, nil) {
+				c.checkLocal(ctx, id, state)
+			}
 			return
 		}
 	}
@@ -760,22 +775,54 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 
 // checkLocal is the end-of-turn check of a part on a local agent CLI (parts.js
 // checkLocal). The CLI holds the working context and condenses it on its own near
-// its window: a part it left below the check line has room, so it stays, with its
-// base moved to where the CLI left it. Past the line, the CLI keeps condensing on
-// its own; Godbot does not move a CLI's part (the steward's decision for a CLI part
-// is not ported).
-func (c *custodian) checkLocal(id string, state LocalContext) {
+// its window: a part it left below the check line stays. A part past the line
+// asks the steward; an unusable answer past the hard line moves it on.
+func (c *custodian) checkLocal(ctx context.Context, id string, state LocalContext) {
 	lines := LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens)
 	c.mu.Lock()
 	condensed := state.Compactions > c.cliCompactions[id]
 	c.cliCompactions[id] = state.Compactions
+	until := c.stewards[id].until
 	c.mu.Unlock()
-	if state.Used >= lines.Check && c.grown(id, state.Used, lines) {
+	if state.Used < lines.Check || !c.grown(id, state.Used, lines) {
+		if condensed {
+			c.setBase(id, state.Used)
+			c.noteContext(id, "The agent CLI condensed the conversation on its own; it goes on in the same part", lineFields(state.Used, lines))
+		}
 		return
 	}
-	if condensed {
+	hard := state.Used >= lines.Hard
+	if !hard && c.now() < until {
+		return
+	}
+	c.mu.Lock()
+	if c.checking[id] || c.switches[id] != nil {
+		c.mu.Unlock()
+		return
+	}
+	c.checking[id] = true
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.checking, id)
+		c.mu.Unlock()
+	}()
+	switch c.decide(ctx, id, false, hard, state.Used, lines) {
+	case "wait":
+		return
+	case "compact":
+		// Until the CLI's compaction command is available, let it make room
+		// itself and reconsider only after the context grows again.
 		c.setBase(id, state.Used)
-		c.noteContext(id, "The agent CLI condensed the conversation on its own; it goes on in the same part", lineFields(state.Used, lines))
+		return
+	}
+	if c.switching(id) {
+		return
+	}
+	if c.canMakeRoom(ctx, id, nil) {
+		c.startSwitch(ctx, id, &job{hard: hard})
+	} else {
+		c.setBase(id, state.Used)
 	}
 }
 
@@ -817,10 +864,6 @@ func (c *custodian) askSteward(ctx context.Context, id string, midTurn bool) (*D
 	if err != nil {
 		return nil, err
 	}
-	route, _, ok := c.x.sessionRoute(ctx, log)
-	if !ok {
-		return nil, nil
-	}
 	place, _ := c.place(id)
 	group := place.RoomID != ""
 	var lines []HistoryLine
@@ -833,6 +876,28 @@ func (c *custodian) askSteward(ctx context.Context, id string, midTurn bool) (*D
 			break
 		}
 	}
+	callCtx, cancel := context.WithTimeout(ctx, stewardTimeout)
+	defer cancel()
+	if local := c.x.cfg.LocalContext; local != nil {
+		if state, ok := local(id); ok {
+			ask := c.x.cfg.LocalAsk
+			if ask == nil {
+				return nil, nil
+			}
+			text, err := ask(callCtx, id, StewardSystem, StewardRequest(lines, midTurn, state.Compactions, group))
+			if err != nil {
+				return nil, err
+			}
+			if decision, valid := ReadDecision(text); valid {
+				return &decision, nil
+			}
+			return nil, nil
+		}
+	}
+	route, _, ok := c.x.sessionRoute(ctx, log)
+	if !ok {
+		return nil, nil
+	}
 	view, err := session.ModelView(log)
 	if err != nil {
 		return nil, err
@@ -842,8 +907,6 @@ func (c *custodian) askSteward(ctx context.Context, id string, midTurn bool) (*D
 	if slices.ContainsFunc(route.Info.Efforts, func(e llm.EffortLevel) bool { return e.ID == "off" }) {
 		effort = "off"
 	}
-	callCtx, cancel := context.WithTimeout(ctx, stewardTimeout)
-	defer cancel()
 	a, err := c.x.call(callCtx, c.x.models(), llm.Request{Provider: route.Provider, Model: route.Model, ReasoningEffort: effort, System: StewardSystem,
 		Messages: []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text(request)}}}, MaxTokens: stewardMaxTokens, SessionID: id, Purpose: "compaction"})
 	if err != nil {
@@ -1135,6 +1198,11 @@ func (c *custodian) canMakeRoom(ctx context.Context, id string, carry []turns.Me
 		pending += llm.EstimateMessage(m)
 	}
 	replacement := llm.EstimateMessage(llm.Message{Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}}) + pending
+	if local := c.x.cfg.LocalContext; local != nil {
+		if state, ok := local(id); ok && state.Used > 0 {
+			return replacement < state.Used
+		}
+	}
 	tokens := measure(log, surface)
 	return replacement < history+pending && (!routed || tokens-history+replacement <= lines.Usable)
 }

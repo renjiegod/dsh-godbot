@@ -40,6 +40,10 @@ export const g3Cases = {
     file: 'cases/TURN-OUTCOMES.mjs', scope: 'full', frozen: 'cases/TURN-OUTCOMES.mjs', model: 'none', followup: true,
     modelReason: 'the outcomes come from the Claude Code CLI fixture',
   },
+  'NEW-SESSION-HANDOFF': {
+    file: 'cases/NEW-SESSION-HANDOFF.mjs', scope: 'full', frozen: 'cases/NEW-SESSION-HANDOFF.mjs', model: 'none', followup: true,
+    modelReason: 'the parts and handoff come from the Codex CLI fixture',
+  },
   // The real-CLI smoke (live suite): the user's own signed-in Claude Code and Codex
   // read and write the tickets MCP connector. Never part of --suite g3.
   'L-CLAUDE': {

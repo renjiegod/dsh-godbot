@@ -276,6 +276,13 @@
       "behavior": "The Go host classifies interrupted Claude turns, keeps late receipts and captured text in the original turn, and exposes completion timings when requested by the standalone Web shell.",
       "dataFormat": "The Web shell opts into turn-completion rows. The existing mobile response shape and the persistence schema stay compatible.",
       "goTask": "G4 closeout: local Claude turn outcomes and late tool receipts."
+    },
+    {
+      "delta": "328377b621ab62936de84d53b3968427790e01f7fa6134323a9e6e78a0365bf6",
+      "contract": "Registers NEW-SESSION-HANDOFF on the Go e2e runner without changing the frozen case or golden.",
+      "behavior": "The Go host respects CLI self-compaction and hands a conversation on at a stopping point or after a failed steward decision past the hard line. It asks for a note using bounded chat history in a separate read-only CLI session. A compact decision waits for native self-compaction.",
+      "dataFormat": "The existing part, conversation and handoff-note formats are reused.",
+      "goTask": "G4 closeout: local CLI context stewardship and handoff."
     }
   ]
 }
