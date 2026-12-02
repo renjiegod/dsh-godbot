@@ -129,7 +129,7 @@ func (d docker) inspect(ctx context.Context, kind, ref string) (ownership, error
 	var got ownership
 	for _, target := range []*string{&got.ID, &got.Name, &got.Owner, &got.Profile} {
 		if err := reader.Decode(target); err != nil {
-			return ownership{}, errors.New("Docker 浏览器资源记录无效")
+			return ownership{}, errors.New("浏览器 Docker 资源记录无效")
 		}
 	}
 	got.Name = strings.TrimPrefix(got.Name, "/")
@@ -139,7 +139,7 @@ func (d docker) inspect(ctx context.Context, kind, ref string) (ownership, error
 func (id containerIdentity) check(got ownership, kind string) error {
 	if got.Name != id.name || got.Owner != id.owner ||
 		(got.Profile != id.profile && (kind != "volume" || got.Profile != "")) {
-		return errors.New("Docker 浏览器资源名称已被其他工作区占用")
+		return errors.New("浏览器 Docker 资源名称已被其他工作区占用")
 	}
 	return nil
 }
@@ -171,7 +171,7 @@ func (d docker) stop(ctx context.Context, id containerIdentity, ref string) erro
 		return err
 	}
 	if !looksLikeID(got.ID) {
-		return errors.New("Docker 浏览器容器编号无效")
+		return errors.New("浏览器 Docker 容器编号无效")
 	}
 	if _, err := d.run(ctx, "stop", "-t", "5", got.ID); err != nil {
 		return fmt.Errorf("停止浏览器容器失败: %w", err)
@@ -196,7 +196,7 @@ func RecoverContainers(ctx context.Context, home string) error {
 	}
 	for _, ref := range strings.Fields(rows) {
 		if !looksLikeID(ref) {
-			return errors.New("Docker 浏览器容器编号无效")
+			return errors.New("浏览器 Docker 容器编号无效")
 		}
 		got, err := d.inspect(ctx, "container", ref)
 		if err != nil {
@@ -265,7 +265,7 @@ func LaunchContainer(ctx context.Context, config ContainerConfig, home, botID st
 		return nil, fmt.Errorf("启动浏览器容器失败: %w", err)
 	}
 	if !looksLikeID(instance) {
-		return nil, errors.New("Docker 浏览器容器编号无效")
+		return nil, errors.New("浏览器 Docker 容器编号无效")
 	}
 	c := &Container{ResourceID: id.name, docker: d, identity: id, instance: instance}
 	c.Chromium, err = d.connectBrowser(ctx, instance)
