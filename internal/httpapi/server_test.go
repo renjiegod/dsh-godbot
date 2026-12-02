@@ -166,8 +166,7 @@ func TestRealSSEConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	reader := bufio.NewReader(response.Body)
-	frame := func() string {
+	frame := func(reader *bufio.Reader) string {
 		t.Helper()
 		var out strings.Builder
 		for {
@@ -184,14 +183,36 @@ func TestRealSSEConnection(t *testing.T) {
 	if response.StatusCode != 200 || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("unexpected feed response: %d", response.StatusCode)
 	}
-	if got := frame(); got != "event: hello\ndata: {\"revision\":31,\"api\":1,\"boot\":\"boot-id\",\"seq\":7}\n\n" {
+	reader := bufio.NewReader(response.Body)
+	helloFrame := "event: hello\ndata: {\"revision\":31,\"api\":1,\"boot\":\"boot-id\",\"seq\":7}\n\n"
+	if got := frame(reader); got != helloFrame {
 		t.Fatalf("wrong hello: %s", got)
+	}
+	web, err := client.Get(h.origin + feedPath + "?view=standalone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Body.Close()
+	webReader := bufio.NewReader(web.Body)
+	if got := frame(webReader); got != helloFrame {
+		t.Fatalf("wrong standalone hello: %s", got)
+	}
+	phone, _, stopPhone := h.Events().Subscribe()
+	defer stopPhone()
+	if err := h.Events().Publish("turn-end", map[string]string{"sessionId": "fixture"}); err != nil {
+		t.Fatal(err)
 	}
 	if err := h.Events().Publish("revision", map[string]int{"revision": 32}); err != nil {
 		t.Fatal(err)
 	}
-	if got := frame(); got != "event: revision\ndata: {\"revision\":32}\n\n" {
+	if got := frame(reader); got != "event: revision\ndata: {\"revision\":32}\n\n" {
 		t.Fatalf("wrong revision: %s", got)
+	}
+	if got := frame(webReader); got != "event: turn-end\ndata: {\"sessionId\":\"fixture\"}\n\n" {
+		t.Fatalf("wrong standalone turn end: %s", got)
+	}
+	if got := <-phone; got.Name != "revision" {
+		t.Fatalf("unexpected paired client event: %s", got.Name)
 	}
 }
 

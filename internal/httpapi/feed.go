@@ -23,8 +23,9 @@ type Event struct {
 }
 
 type subscription struct {
-	events chan Event
-	done   chan struct{}
+	events     chan Event
+	done       chan struct{}
+	standalone bool
 }
 
 // Hub is the common event fanout for web and the paired link. Slow readers
@@ -39,7 +40,11 @@ func NewHub() *Hub {
 }
 
 func (h *Hub) Subscribe() (events <-chan Event, done <-chan struct{}, unsubscribe func()) {
-	r := &subscription{events: make(chan Event, maxQueued), done: make(chan struct{})}
+	return h.subscribe(false)
+}
+
+func (h *Hub) subscribe(standalone bool) (events <-chan Event, done <-chan struct{}, unsubscribe func()) {
+	r := &subscription{events: make(chan Event, maxQueued), done: make(chan struct{}), standalone: standalone}
 	h.mu.Lock()
 	h.readers[r] = struct{}{}
 	h.mu.Unlock()
@@ -68,6 +73,11 @@ func (h *Hub) Publish(name string, value any) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for r := range h.readers {
+		// This event refreshes the standalone Web panel. Existing SSE consumers
+		// and paired phones keep the event names in the frozen contract.
+		if name == "turn-end" && !r.standalone {
+			continue
+		}
 		select {
 		case r.events <- Event{Name: name, Data: data}:
 		default:
@@ -83,7 +93,7 @@ func (s *Server) serveFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	events, stopped, unsubscribe := s.hub.Subscribe()
+	events, stopped, unsubscribe := s.hub.subscribe(r.URL.Query().Get("view") == "standalone")
 	defer unsubscribe()
 	cursor, err := s.backend.FeedHello(r.Context())
 	if err != nil {

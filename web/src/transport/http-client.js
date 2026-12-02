@@ -1,5 +1,5 @@
 const TEAM_ROUTE = '/api/godbot/team'
-const FEED_ROUTE = '/api/godbot/team/feed'
+const FEED_ROUTE = '/api/godbot/team/feed?view=standalone'
 const SESSION_ROUTE = '/api/godbot/session'
 const RPC_PREFIX = '/api/godbot/rpc/'
 const PLUGIN_METHODS = new Set(['snapshot', 'machine', 'machineHost', 'slashCommands', 'claudeStats', 'claudeReportSession',
