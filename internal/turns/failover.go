@@ -706,6 +706,11 @@ func (s *failoverStream) closeWithGrace(att *attempt, failed bool) bool {
 			// A native stream can finish a step while its CLI still awaits a
 			// tool result. On failure only, stop that CLI before switching.
 			if stream, ok := att.stream.(interface{ Abort() }); ok {
+				// The canceled reader releases the native event queue before
+				// Abort drains it. Two consumers could split the stop receipt.
+				if att.pending != nil {
+					<-att.pending
+				}
 				stream.Abort()
 			}
 		}
