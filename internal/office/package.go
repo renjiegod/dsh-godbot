@@ -35,11 +35,16 @@ func bad(code, format string, args ...any) error {
 }
 
 type documentPackage struct {
-	parts     map[string]*zip.File
+	parts     map[string]*documentPart
 	partNames []string
 }
 
-func openDocument(name string) (*documentPackage, *os.File, error) {
+type documentPart struct {
+	size uint64
+	open func() (io.ReadCloser, error)
+}
+
+func openDocument(name string) (*documentPackage, io.Closer, error) {
 	// A named pipe or device must not be treated as a local document.
 	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -48,19 +53,24 @@ func openDocument(name string) (*documentPackage, *os.File, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	pkg, err := readPackage(file)
+	info, err := file.Stat()
 	if err != nil {
-		_ = file.Close()
+		file.Close()
+		return nil, nil, err
+	}
+	if info.IsDir() {
+		file.Close()
+		return openDocumentDirectory(name, info)
+	}
+	pkg, err := readPackage(file, info)
+	if err != nil {
+		file.Close()
 		return nil, nil, err
 	}
 	return pkg, file, nil
 }
 
-func readPackage(file *os.File) (*documentPackage, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
+func readPackage(file *os.File, info fs.FileInfo) (*documentPackage, error) {
 	if !info.Mode().IsRegular() || info.Size() > maxArchiveBytes {
 		return nil, bad("zip", "workbook must be a regular ZIP file of at most %d bytes", maxArchiveBytes)
 	}
@@ -77,7 +87,7 @@ func readPackage(file *os.File) (*documentPackage, error) {
 	if len(archive.File) > maxPackageParts {
 		return nil, bad("zip", "workbook has too many ZIP members")
 	}
-	parts := make(map[string]*zip.File, len(archive.File))
+	parts := make(map[string]*documentPart, len(archive.File))
 	partNames := make([]string, 0, len(archive.File))
 	expanded := uint64(0)
 	for _, member := range archive.File {
@@ -99,13 +109,14 @@ func readPackage(file *os.File) (*documentPackage, error) {
 			return nil, bad("zip", "workbook content exceeds %d bytes", maxPackageBytes)
 		}
 		expanded += member.UncompressedSize64
-		parts[name] = member
+		parts[name] = &documentPart{size: member.UncompressedSize64, open: member.Open}
 		partNames = append(partNames, name)
 	}
+	return checkedDocument(parts, partNames)
+}
+
+func checkedDocument(parts map[string]*documentPart, partNames []string) (*documentPackage, error) {
 	pkg := &documentPackage{parts: parts, partNames: partNames}
-	if parts["[Content_Types].xml"] == nil {
-		return nil, bad("package", "[Content_Types].xml missing")
-	}
 	if _, err := pkg.xml("[Content_Types].xml"); err != nil {
 		return nil, err
 	}
@@ -155,15 +166,15 @@ func (p *documentPackage) xml(name string) (*element, error) {
 	if member == nil {
 		return nil, bad("package", "%s missing", name)
 	}
-	if member.UncompressedSize64 > maxXMLBytes {
+	if member.size > maxXMLBytes {
 		return nil, bad("zip", "%s exceeds %d bytes", name, maxXMLBytes)
 	}
-	reader, err := member.Open()
+	reader, err := member.open()
 	if err != nil {
 		return nil, bad("zip", "%s: %v", name, err)
 	}
 	defer reader.Close()
-	limited := &io.LimitedReader{R: reader, N: int64(member.UncompressedSize64) + 1}
+	limited := &io.LimitedReader{R: reader, N: int64(member.size) + 1}
 	document, err := readXML(limited)
 	if limited.N == 0 || errors.Is(err, zip.ErrChecksum) || errors.Is(err, zip.ErrFormat) {
 		return nil, bad("zip", "corrupt data or size mismatch for %s", name)
