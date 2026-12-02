@@ -16,6 +16,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
   const scroll = (...names) => ui.scrollTo(nodes => ui.find(nodes, ...names), names[0])
   const relay = await startRelay(scratch, note)
   const port = new URL(relay.url).port
+  const proofOnPhone = '/sdcard/Download/phone-proof.txt'
   try {
     const host = await makeHost()
     await host.install(candidate)
@@ -95,14 +96,16 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await ui.hideKeyboard()
     const proof = join(scratch, 'phone-proof.txt')
     await writeFile(proof, 'paired phone attachment')
-    ui.adb(['push', proof, '/sdcard/Download/phone-proof.txt'])
+    ui.shell('mkdir -p /sdcard/Download')
+    ui.adb(['push', proof, proofOnPhone])
     ui.tap(await scroll('Attach files', '附加文件'))
-    const selection = await ui.waitFor(nodes => ui.find(nodes, 'phone-proof.txt', 'Show roots', '显示根目录'), 'native file picker')
-    ui.tap(selection)
-    if (selection.text !== 'phone-proof.txt') {
-      await tap('open Downloads', 'Downloads', '下载')
-      await tap('select local proof', 'phone-proof.txt')
-    }
+    // Browse internal storage directly. The separate Downloads root is a
+    // MediaStore view and may not contain files just staged with adb push.
+    await tap('open the roots of the native file picker', 'Show roots', '显示根目录')
+    const storage = ui.shell('getprop ro.product.model').trim()
+    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.id === 'android:id/title' && node.text === storage), 'the device storage root'))
+    await tap('open the local Download folder', 'Download', '下载')
+    await tap('select local proof', 'phone-proof.txt')
     const finish = ui.find(ui.dumpUi().nodes, 'OPEN', 'Open', 'Select', '打开', '选择')
     if (finish) ui.tap(finish)
     await ui.waitFor(nodes => ui.find(nodes, /phone-proof\.txt ×/), 'attachment staged in Android composer')
@@ -171,6 +174,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
       groupWorkItem: memberCard.id, groupTurn: member.turnId, groupConversation: member.sessionId,
     })
   } finally {
+    try { ui.shell('rm -f ' + proofOnPhone) } catch {}
     try { ui.adb(['reverse', '--remove', 'tcp:' + port]) } catch {}
     await relay.close()
   }
