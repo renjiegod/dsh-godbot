@@ -116,7 +116,7 @@ func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, ac
 	}
 	connection := object{
 		"id": id, "platform": "telegram", "account": object{"id": account.ID, "name": account.Name}, "botId": botID,
-		"settings": object{}, "secrets": object{"token": name}, "enabled": true, "telegramPolling": true, "paired": []any{},
+		"settings": object{}, "secrets": object{"token": name}, "enabled": true, "telegramPolling": true, "telegramRouteEpoch": uuid.NewString(), "paired": []any{},
 		"requests": []any{}, "chats": object{}, "createdAt": now,
 	}
 	if err := r.commitIMCredential(ctx, imCredentialWrite{

@@ -299,8 +299,10 @@ func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval)
 			if err := inbox.Clear(tx); err != nil {
 				return err
 			}
-			if err := tx.DeleteRecordCollection(telegramDeliveryRecords(id)); err != nil {
-				return err
+			for _, collection := range []string{telegramDeliveryRecords(id), telegramOutboxRecords(id), telegramSendReceipts(id)} {
+				if err := tx.DeleteRecordCollection(collection); err != nil {
+					return err
+				}
 			}
 		}
 		return tx.DeleteRecord(imRemovalRecords, id)

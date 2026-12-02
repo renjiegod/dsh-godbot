@@ -76,6 +76,7 @@ type APIError struct {
 	Status     int
 	RetryAfter int64 // seconds, as returned by Telegram
 	Unknown    bool
+	Rejected   bool // structured Telegram confirmation the effect was refused
 	cause      error
 }
 
@@ -189,8 +190,9 @@ func (c *Client) call(ctx context.Context, method string, input any, timeout tim
 		if parsed && wire.Code >= 400 && wire.Code <= 599 {
 			status = wire.Code
 		}
+		rejected := parsed && !wire.OK && wire.Code == reply.StatusCode && status >= 400 && status < 500
 		return &APIError{Method: method, Status: status, RetryAfter: max(0, wire.Parameters.RetryAfter),
-			Unknown: effect && (status >= 500 || status >= 200 && status < 300)}
+			Unknown: effect && !rejected, Rejected: rejected}
 	}
 	if len(wire.Result) == 0 || bytes.Equal(wire.Result, []byte("null")) || json.Unmarshal(wire.Result, out) != nil {
 		return &APIError{Method: method, Unknown: effect}

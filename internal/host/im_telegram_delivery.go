@@ -105,16 +105,37 @@ func (h *telegramWorkers) stageDirect(ctx context.Context, id string, inbox *tel
 	r := h.host
 	for _, entry := range pending {
 		r.mu.Lock()
+		part := currentPart(r.st.bot(entry.Target.BotID))
+		im := obj(r.st.fields["im"])
+		connection := obj(obj(im["connections"])[id])
+		binding := telegramReplyConsent(connection, entry.SenderID)
+		if binding.Epoch != entry.ReplyEpoch || binding.Grant != entry.ReplyGrant {
+			binding = telegramReplyBinding{}
+		}
+		var fromSeq int64
+		if binding.Epoch != "" && binding.Grant != "" {
+			if err := r.home.Main.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq)+1,0) FROM session_events WHERE session_id=?", part).Scan(&fromSeq); err != nil {
+				r.mu.Unlock()
+				return err
+			}
+		}
 		_, err := inbox.AdmitDirect(ctx, entry.RequestID, func(tx *store.WriteTx, receipt telegram.Receipt) error {
-			bot := r.st.bot(receipt.Target.BotID)
-			part := currentPart(bot)
 			owner := r.st.idx.owners[part]
 			if receipt.ChatKind != "direct" || receipt.ChatKey != receipt.SenderID || receipt.Target.RoomID != "" ||
 				owner.Kind != turns.PrivateChat || owner.BotID != receipt.Target.BotID {
 				return refused("The Telegram private Bot conversation is unavailable.")
 			}
-			return tx.PutRecord(telegramDeliveryRecords(id), receipt.RequestID,
-				mustJSON(telegramDelivery{Receipt: receipt, SessionID: part}))
+			if err := tx.PutRecord(telegramDeliveryRecords(id), receipt.RequestID,
+				mustJSON(telegramDelivery{Receipt: receipt, SessionID: part})); err != nil {
+				return err
+			}
+			if binding.Epoch == "" || binding.Grant == "" {
+				return nil
+			}
+			receipt.Text = ""
+			return tx.PutRecord(telegramOutboxRecords(id), receipt.RequestID, mustJSON(telegramReplyLink{
+				SessionID: part, Receipt: receipt, Binding: binding, FromSeq: fromSeq, State: "queued",
+			}))
 		})
 		r.mu.Unlock()
 		if err != nil {

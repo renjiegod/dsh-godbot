@@ -62,6 +62,9 @@ func (r *Runtime) refreshTelegramIM(ctx context.Context, body object) (object, e
 	accountView["name"] = account.Name
 	connection["account"] = accountView
 	if bot, change := body["botId"]; change {
+		if yes(connection["telegramPolling"]) && connection["botId"] != str(bot) {
+			connection["telegramRouteEpoch"] = uuid.NewString()
+		}
 		connection["botId"] = str(bot)
 	}
 	saved := obj(r.st.fields["im"])

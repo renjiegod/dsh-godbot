@@ -24,10 +24,17 @@ type loopbackTelegramPoll struct {
 	done   chan struct{}
 }
 
-func newTelegramLoopback(t *testing.T, token string) (http.RoundTripper, <-chan loopbackTelegramPoll, *atomic.Int64) {
+type loopbackTelegramSend struct {
+	ChatID string `json:"chat_id"`
+	Text   string `json:"text"`
+	answer chan string
+}
+
+func newTelegramLoopback(t *testing.T, token string) (http.RoundTripper, <-chan loopbackTelegramPoll, *atomic.Int64, <-chan loopbackTelegramSend) {
 	t.Helper()
 	polls := make(chan loopbackTelegramPoll, 16)
 	checks := new(atomic.Int64)
+	sends := make(chan loopbackTelegramSend, 16)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		const prefix = "/bot"
 		if !strings.HasPrefix(req.URL.Path, prefix+token+"/") || req.Method != http.MethodPost {
@@ -66,8 +73,33 @@ func newTelegramLoopback(t *testing.T, token string) (http.RoundTripper, <-chan 
 				}
 			case <-req.Context().Done():
 			}
+		case "sendMessage":
+			send := loopbackTelegramSend{answer: make(chan string, 1)}
+			if err := json.NewDecoder(req.Body).Decode(&send); err != nil {
+				t.Error("could not decode loopback reply")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			select {
+			case sends <- send:
+			case <-req.Context().Done():
+				return
+			}
+			select {
+			case answer := <-send.answer:
+				switch answer {
+				case "lost":
+					w.WriteHeader(http.StatusBadGateway)
+				case "refused":
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400}`)
+				default:
+					_, _ = fmt.Fprintf(w, `{"ok":true,"result":{"message_id":%s}}`, answer)
+				}
+			case <-req.Context().Done():
+			}
 		default:
-			t.Error("inbound-only Telegram worker unexpectedly sent to provider")
+			t.Error("unexpected Telegram API method")
 			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
@@ -84,12 +116,12 @@ func newTelegramLoopback(t *testing.T, token string) (http.RoundTripper, <-chan 
 		loopback.URL.Scheme, loopback.URL.Host = target.Scheme, target.Host
 		loopback.Host = target.Host
 		return provider.Client().Transport.RoundTrip(loopback)
-	}), polls, checks
+	}), polls, checks, sends
 }
 
 func TestTelegramIMOwnerHTTPPollingAndPrivateRouting(t *testing.T) {
 	ctx := t.Context()
-	transport, polls, checks := newTelegramLoopback(t, fixtureOldIMToken)
+	transport, polls, checks, _ := newTelegramLoopback(t, fixtureOldIMToken)
 	first := telegramIMFixture(t, transport)
 	cfg := first.cfg
 	const migrated = "im_11223344"

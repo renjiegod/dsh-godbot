@@ -31,13 +31,15 @@ type telegramWorkers struct {
 }
 
 type telegramWorker struct {
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
+	replies chan struct{}
 }
 
 type telegramStatus struct {
-	State string `json:"state"`
-	Error string `json:"error,omitempty"`
-	At    int64  `json:"at"`
+	State     string               `json:"state"`
+	Error     string               `json:"error,omitempty"`
+	At        int64                `json:"at"`
+	LastReply *telegramSendReceipt `json:"lastReply,omitempty"`
 }
 
 func newTelegramWorkers(r *Runtime) *telegramWorkers {
@@ -64,7 +66,22 @@ func (h *telegramWorkers) close() {
 func (h *telegramWorkers) view() map[string]telegramStatus {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return maps.Clone(h.statuses)
+	statuses := maps.Clone(h.statuses)
+	for id, status := range statuses {
+		if status.State != "ready" || status.LastReply == nil {
+			continue
+		}
+		switch status.LastReply.State {
+		case "unknown":
+			status.State, status.Error = "error", "Telegram sendMessage outcome is unconfirmed"
+		case "failed":
+			status.State, status.Error = "error", "Telegram refused the reply. Retry to send it again."
+		case "too-long":
+			status.State, status.Error = "error", "Telegram text reply is too long."
+		}
+		statuses[id] = status
+	}
+	return statuses
 }
 
 func managedTelegram(connection object) bool {
@@ -124,14 +141,14 @@ func (h *telegramWorkers) syncRoutes() {
 
 func (h *telegramWorkers) spawnLocked(id string) {
 	ctx, cancel := context.WithCancel(h.host.ctx)
-	worker := &telegramWorker{cancel: cancel}
+	worker := &telegramWorker{cancel: cancel, replies: make(chan struct{}, 1)}
 	h.workers[id] = worker
 	h.setStatusLocked(id, "connecting", "")
 	h.wait.Add(1)
 	go func() {
 		defer h.wait.Done()
 		defer cancel()
-		h.run(ctx, id)
+		h.run(ctx, id, worker.replies)
 		h.mu.Lock()
 		delete(h.workers, id)
 		h.mu.Unlock()
@@ -144,7 +161,7 @@ func (h *telegramWorkers) setStatusLocked(id, state, detail string) {
 	if old.State == state && old.Error == detail {
 		return
 	}
-	h.statuses[id] = telegramStatus{State: state, Error: detail, At: h.host.now()}
+	h.statuses[id] = telegramStatus{State: state, Error: detail, At: h.host.now(), LastReply: old.LastReply}
 	h.host.liveChanged()
 }
 
@@ -175,7 +192,7 @@ func (h *telegramWorkers) change(ctx context.Context, caller team.Caller, endpoi
 			return nil, err
 		}
 	case "im-retry":
-		if err := h.retryLocked(id); err != nil {
+		if err := h.retryLocked(ctx, id); err != nil {
 			return nil, err
 		}
 	default:
@@ -190,7 +207,7 @@ func (h *telegramWorkers) change(ctx context.Context, caller team.Caller, endpoi
 	return true, nil
 }
 
-func (h *telegramWorkers) retryLocked(id string) error {
+func (h *telegramWorkers) retryLocked(ctx context.Context, id string) error {
 	var connection object
 	h.host.read(func(st *teamState) { connection = obj(obj(obj(st.fields["im"])["connections"])[id]) })
 	if id == "" || str(connection["id"]) != id {
@@ -199,10 +216,17 @@ func (h *telegramWorkers) retryLocked(id string) error {
 	if !activeTelegram(connection) {
 		return refusal{"bot/unavailable", "Retry requires an enabled Telegram connection."}
 	}
+	if err := h.retryFailedReplies(ctx, id); err != nil {
+		return err
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if worker := h.workers[id]; worker != nil && h.statuses[id].State != "ready" {
-		worker.cancel()
+	if worker := h.workers[id]; worker != nil {
+		if h.statuses[id].State != "ready" {
+			worker.cancel()
+		} else {
+			notifyTelegramReplies(worker)
+		}
 	}
 	return nil
 }
@@ -234,11 +258,11 @@ func (h *telegramWorkers) connection(id string) (*telegram.Client, *telegram.Inb
 	return client, inbox, account, err
 }
 
-func (h *telegramWorkers) run(ctx context.Context, id string) {
+func (h *telegramWorkers) run(ctx context.Context, id string, replies <-chan struct{}) {
 	var delay time.Duration
 	for ctx.Err() == nil {
 		h.setStatus(ctx, id, "connecting", "")
-		err := h.poll(ctx, id)
+		err := h.poll(ctx, id, replies)
 		if ctx.Err() != nil {
 			return
 		}
@@ -270,7 +294,7 @@ func (h *telegramWorkers) run(ctx context.Context, id string) {
 	}
 }
 
-func (h *telegramWorkers) poll(ctx context.Context, id string) error {
+func (h *telegramWorkers) poll(ctx context.Context, id string, replies <-chan struct{}) error {
 	client, inbox, accountID, err := h.connection(id)
 	if err != nil {
 		return err
@@ -287,6 +311,14 @@ func (h *telegramWorkers) poll(ctx context.Context, id string) error {
 	if err := h.deliver(ctx, id, inbox); err != nil {
 		return err
 	}
+	replyCtx, stopReplies := context.WithCancel(ctx)
+	var replyDone chan struct{}
+	defer func() {
+		stopReplies()
+		if replyDone != nil {
+			<-replyDone
+		}
+	}()
 	for ctx.Err() == nil {
 		if _, err := inbox.ReceiveDirect(ctx, client, account, h.host.storedSecretRedactor()); err != nil {
 			return err
@@ -295,6 +327,13 @@ func (h *telegramWorkers) poll(ctx context.Context, id string) error {
 			return err
 		}
 		h.setStatus(ctx, id, "ready", "")
+		if replyDone == nil {
+			replyDone = make(chan struct{})
+			go func() {
+				defer close(replyDone)
+				h.runReplies(replyCtx, id, inbox, client, replies)
+			}()
+		}
 	}
 	return ctx.Err()
 }

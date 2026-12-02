@@ -203,20 +203,23 @@ func TestLoopbackTelegramRetryLimitsAndUncertainEffects(t *testing.T) {
 				w.WriteHeader(http.StatusBadGateway)
 			case `"unknown confirmation"`:
 				writeAPI(w, `{"text":"no message id"}`)
+			case `"unknown malformed rejection"`:
+				w.WriteHeader(http.StatusTooManyRequests)
 			default:
+				w.WriteHeader(http.StatusTooManyRequests)
 				_, _ = fmt.Fprintf(w, "{\"ok\":false,\"error_code\":429,\"parameters\":{\"retry_after\":7},\"description\":%q}", "do not log "+fixtureToken)
 			}
 		})
-		for _, reason := range []string{"unknown network", "unknown upstream", "unknown confirmation", "explicit rejection"} {
+		for _, reason := range []string{"unknown network", "unknown upstream", "unknown confirmation", "unknown malformed rejection", "explicit rejection"} {
 			_, err := c.SendText(t.Context(), "-1001", reason, nil)
 			var fault *APIError
 			wantUnknown := strings.HasPrefix(reason, "unknown")
-			if !errors.As(err, &fault) || fault.Unknown != wantUnknown || strings.Contains(err.Error(), fixtureToken) ||
+			if !errors.As(err, &fault) || fault.Unknown != wantUnknown || fault.Rejected == wantUnknown || strings.Contains(err.Error(), fixtureToken) ||
 				!wantUnknown && (fault.Status != 429 || fault.RetryAfter != 7) {
 				t.Fatalf("%s: %+v", reason, err)
 			}
 		}
-		if requests.Load() != 4 {
+		if requests.Load() != 5 {
 			t.Fatalf("effect retried: %d requests", requests.Load())
 		}
 	})

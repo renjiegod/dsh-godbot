@@ -226,6 +226,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 	if r.board != nil {
 		r.board.observe(sessionID, e)
 	}
+	if e.Type == session.TypeTurnEnd && r.telegramIM != nil {
+		r.telegramIM.signalReplies()
+	}
 	if r.set != nil {
 		// A user steer wakes the session's foreground shell (core/steer.js).
 		r.set.Observe(sessionID, e)

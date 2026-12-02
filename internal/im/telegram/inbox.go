@@ -37,6 +37,8 @@ type routeConnection struct {
 	Account             struct{ ID string }
 	Paired              []struct{ ID string }
 	Chats               map[string]routeChat
+	TelegramRouteEpoch  string
+	TelegramReplyGrants map[string]string
 }
 
 type routing struct {
@@ -119,14 +121,16 @@ const (
 // Receipt is the disposition of one update. Only authorized text is saved in
 // the admission queue. RequestID has the host's im:telegram: prefix.
 type Receipt struct {
-	UpdateID  int64
-	RequestID string
-	ChatKey   string
-	ChatKind  string
-	SenderID  string
-	Target    Target
-	Text      string `json:",omitempty"`
-	State     Disposition
+	UpdateID   int64
+	RequestID  string
+	ChatKey    string
+	ChatKind   string
+	SenderID   string
+	Target     Target
+	Text       string `json:",omitempty"`
+	ReplyEpoch string `json:",omitempty"`
+	ReplyGrant string `json:",omitempty"`
+	State      Disposition
 }
 
 type PairCandidate struct {
@@ -242,8 +246,13 @@ func (i *Inbox) stage(ctx context.Context, offset int64, batch Batch, direct boo
 			if !direct || (message != nil && message.Chat.Kind == "direct" && message.Chat.Key == message.Sender.ID) {
 				row, candidate = i.plan(config, update)
 			}
-			if direct && row.State == Pending && (row.Target.BotID == "" || row.Target.RoomID != "") {
-				row.State, row.Text = Unbound, ""
+			if direct && row.State == Pending {
+				if row.Target.BotID == "" || row.Target.RoomID != "" {
+					row.State, row.Text = Unbound, ""
+				} else {
+					row.ReplyEpoch = config.connection.TelegramRouteEpoch
+					row.ReplyGrant = config.connection.TelegramReplyGrants[row.SenderID]
+				}
 			}
 			if redact != nil {
 				row.Text = redact(row.Text)

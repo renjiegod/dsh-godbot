@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/google/uuid"
+
 	"github.com/renjiegod/godbot/internal/team"
 )
 
@@ -57,9 +59,16 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 			paired = append(paired, entry)
 		}
 		connection["paired"] = paired
+		if grants := maps.Clone(obj(connection["telegramReplyGrants"])); grants != nil {
+			delete(grants, sender)
+			connection["telegramReplyGrants"] = grants
+		}
 	case "im-chat":
 		if err := r.changeMigratedIMChat(connection, body); err != nil {
 			return nil, err
+		}
+		if _, changed := body["target"]; yes(connection["telegramPolling"]) && (changed || yes(body["remove"])) {
+			connection["telegramRouteEpoch"] = uuid.NewString()
 		}
 	}
 	if err := r.replaceTeamFieldLocked(ctx, "im", withIMConnection(saved, id, connection)); err != nil {
@@ -92,12 +101,18 @@ func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
 			}
 			connection["telegramPolling"] = true
 		}
+		if yes(connection["telegramPolling"]) && (connection["enabled"] != enabled || str(connection["telegramRouteEpoch"]) == "") {
+			connection["telegramRouteEpoch"] = uuid.NewString()
+		}
 		connection["enabled"] = enabled
 	}
 	if changeBot {
 		bot := r.st.bot(str(rawBot))
 		if bot == nil {
 			return refused("Choose a Bot first")
+		}
+		if yes(connection["telegramPolling"]) && connection["botId"] != bot["id"] {
+			connection["telegramRouteEpoch"] = uuid.NewString()
 		}
 		connection["botId"] = bot["id"]
 	}
@@ -166,5 +181,11 @@ func approveTelegramDirect(connection, request object, now int64) error {
 		chats[chat] = object{"kind": "direct", "title": request["name"], "at": now}
 	}
 	connection["chats"] = chats
+	grants := maps.Clone(obj(connection["telegramReplyGrants"]))
+	if grants == nil {
+		grants = object{}
+	}
+	grants[sender] = uuid.NewString()
+	connection["telegramReplyGrants"] = grants
 	return nil
 }
