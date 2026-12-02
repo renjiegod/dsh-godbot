@@ -797,6 +797,8 @@ export function apply(ctx, godbot) {
       let available = false
       try { available = (await call('changes-check', { sessionId: changes.sessionId, seq: changes.seq })) === true } catch { available = false }
       if (!available) { actions.notice(t('These changes are no longer available')); return }
+      const workspaceReview = ctx.get('workspaceReview')
+      if (workspaceReview !== undefined) { workspaceReview.set(changes); return }
       if (openReview === undefined) { actions.notice(t('This window cannot open the change review')); return }
       openChangesReview(changes)
     },

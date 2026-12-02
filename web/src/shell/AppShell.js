@@ -15,6 +15,7 @@ import {
   SlotOutlet,
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
+import { WorkspaceReview } from './WorkspaceReview.js'
 import { resolveSessionTarget } from './session-helpers.js'
 import { isWorkBoardHash, managementHash, providerSettingsHash, sandboxSettingsHash } from '../../../src/team/workspace-routes.js'
 
@@ -377,6 +378,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       }) : null),
     mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h('div', { className: 'gb-sv-empty', role: 'status' }, t('Setting up your Main Bot…'))),
   h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
+  h(WorkspaceReview, { state: ctx.get('workspaceReview'), client }),
   rosterStore ? h(TeamSessionSync, {
     ctx,
     useRoster: (sel) => useSyncExternalStore(rosterStore.subscribe, () => sel(rosterStore.getSnapshot()), () => sel(rosterStore.getSnapshot())),

@@ -530,7 +530,9 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
     },
   }
 
+  const workspaceReview = createObservable(null)
   const services = new Map([
+    ['workspaceReview', workspaceReview],
     ['slots', slots],
     ['layout', layout],
     ['connection', connection],
