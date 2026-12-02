@@ -528,6 +528,13 @@
       "behavior": "The isolated Android page harness can use the exact signed Go artefact.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 Android page verification"
+    },
+    {
+      "delta": "1f4acedc79dbe1af4bd2730cb57900e95138b48e07c1f207fe1a3bcd68e427f2",
+      "contract": "No API shape changes.",
+      "behavior": "Group chat keeps the work-process link visible on consecutive replies by the same member.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 PHONE-MEMBER-WORK completed process entry."
     }
   ]
 }
