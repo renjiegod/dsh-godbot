@@ -104,6 +104,44 @@ show();
 	if screenshot, err := first.Chromium.Screenshot(ctx); err != nil || len(screenshot) < 128 {
 		t.Fatalf("container Chrome screenshot failed: %v", err)
 	}
+	const terminalTitle = "Virtual desktop fixture"
+	const receipt = "/profile/work/desktop-fixture-receipt"
+	if _, err := first.docker.run(ctx, "exec", "-d", first.instance, "xterm", "-title", terminalTitle, "-e", "sh", "-c",
+		`printf '%s' 'Enter fixture value: '; IFS= read -r line && printf %s "$line" > "$1"; sleep 20`, "fixture", receipt); err != nil {
+		t.Fatal(err)
+	}
+	var frame DesktopFrame
+	ready := time.NewTimer(10 * time.Second)
+	defer ready.Stop()
+	for frame.Title != terminalTitle {
+		frame, _ = first.DesktopFrame(ctx)
+		if frame.Title == terminalTitle {
+			break
+		}
+		select {
+		case <-time.After(150 * time.Millisecond):
+		case <-ready.C:
+			t.Fatal("fixture terminal did not gain focus")
+		}
+	}
+	if len(frame.Data) < 128 {
+		t.Fatal("fixture desktop frame contains no image")
+	}
+	if err := first.DesktopInput(ctx, "1", DesktopAction{Kind: "text", Text: "REFUSED"}); err == nil || !strings.Contains(err.Error(), "切换") {
+		t.Fatalf("stale window was not refused: %v", err)
+	}
+	const expectedReceipt = "synthetic desktop receipt"
+	if err := first.DesktopInput(ctx, frame.Window, DesktopAction{Kind: "text", Text: expectedReceipt}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.DesktopInput(ctx, frame.Window, DesktopAction{Kind: "key", Key: "Enter"}); err != nil {
+		t.Fatal(err)
+	}
+	bytes, err := first.docker.run(ctx, "exec", first.instance, "cat", receipt)
+	if err != nil || bytes != expectedReceipt {
+		t.Fatalf("fixture desktop receipt = %q, %v", bytes, err)
+	}
+	t.Log("isolated X11 frame, stale window refusal, stdin text and key confirmed by the container receipt")
 	if err := first.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
