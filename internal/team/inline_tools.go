@@ -155,7 +155,7 @@ func readToolGroups(events []object, turn int64, hidden func(int64) bool) map[in
 				}
 				for line, text := range strings.Split(strings.Join(stringsOf(block["texts"]), ""), "\n") {
 					if marker, ok := toolActivity(text); ok {
-						marker.anchor = toolAnchor{seq, -1}
+						marker.anchor = toolAnchor{seq: seq, block: -1}
 						marker.key = strconv.FormatInt(number(nonNull(data["step"], seq)), 10) + ":attempt:" + strconv.Itoa(i) + ":" + strconv.Itoa(line)
 						group.markers = append(group.markers, marker)
 					}

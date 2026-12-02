@@ -338,3 +338,24 @@ func backgroundOutput(v *readView, sessionID, taskID string) Reply {
 	}
 	return Failure("bot/stale", "That background task has ended")
 }
+func stripInlineData(value any) any {
+	if row := obj(value); row != nil {
+		out := object{}
+		for key, v := range row {
+			if key == "data" && str(row["type"]) == "base64" {
+				out[key] = "…"
+				continue
+			}
+			out[key] = stripInlineData(v)
+		}
+		return out
+	}
+	if rows := array(value); rows != nil {
+		out := make([]any, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, stripInlineData(row))
+		}
+		return out
+	}
+	return value
+}
