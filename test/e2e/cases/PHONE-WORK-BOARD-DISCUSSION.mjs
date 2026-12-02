@@ -101,20 +101,20 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     ui.tap(await scroll('Attach files', '附加文件'))
     // Browse internal storage directly. The separate Downloads root is a
     // MediaStore view and may not contain files just staged with adb push.
-    await tap('open the roots of the native file picker', 'Show roots', '显示根目录')
     const storage = ui.shell('getprop ro.product.model').trim()
-    // The root row is visible slightly before the drawer starts accepting taps.
-    // Repeat the navigation only while the drawer still contains that row.
     await ui.waitFor(nodes => {
-      if (ui.find(nodes, 'Download')) return true
-      const root = nodes.find(node => node.id === 'android:id/title' && node.text === storage)
-      if (root) ui.tap(root)
-    }, 'the device storage contents')
-    await tap('open the local Download folder', 'Download', '下载')
-    await tap('select local proof', 'phone-proof.txt')
-    const finish = ui.find(ui.dumpUi().nodes, 'OPEN', 'Open', 'Select', '打开', '选择')
-    if (finish) ui.tap(finish)
-    await ui.waitFor(nodes => ui.find(nodes, /phone-proof\.txt ×/), 'attachment staged in Android composer')
+      if (ui.find(nodes, /phone-proof\.txt ×/)) return true
+      const picker = nodes.filter(node => node.pkg.endsWith('documentsui'))
+      const root = picker.find(node => node.id === 'android:id/title' && node.text === storage)
+      // The open roots drawer may cover an already visible Download folder.
+      // Select the real storage root first before touching a file or folder.
+      const target = root
+        ?? ui.find(picker, 'OPEN', 'Open', 'Select', '打开', '选择')
+        ?? ui.find(picker, 'phone-proof.txt')
+        ?? ui.find(picker, 'Download', '下载')
+        ?? ui.find(picker, 'Show roots', '显示根目录')
+      if (target) ui.tap(target)
+    }, 'select local proof and see the attachment staged in Android composer', { timeout: 45_000 })
     ui.tap(await scroll('Send reply', '发送回复'))
     const written = await until(async () => (await discussion({ thread: root.id })).entries.find(c => c.parentId === root.id),
       'Android reply saved on the host')
@@ -134,6 +134,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     const file = await channel(host, 'board-comment-file', {
       id: draft.id, commentId: posted.id, fileId: posted.attachments[0].id,
     })
+    assert.equal(file.name, 'phone-proof.txt')
     assert.equal(Buffer.from(file.bytes, 'base64').toString(), 'paired phone attachment')
 
     await host.page.getByRole('button', { name: /回复（2）|Replies \(2\)/ }).click()
