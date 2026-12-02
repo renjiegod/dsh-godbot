@@ -89,7 +89,7 @@ mv -f "$bin_dir/.godbot.new.$$" "$bin_dir/godbot"
 echo "Installed $bin_dir/godbot ($version)"
 
 if [ "${GODBOT_NO_SERVICE:-}" != 1 ]; then
-  "$bin_dir/godbot" service install --bin "$bin_dir/godbot" >/dev/null
+  "$bin_dir/godbot" service install --managed --bin "$bin_dir/godbot" >/dev/null
   echo "Started the Godbot service at http://127.0.0.1:3090"
 fi
 case ":$PATH:" in

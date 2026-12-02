@@ -55,7 +55,6 @@ const goMigrationCases = Object.fromEntries(['E12', 'UPGRADE-PREVIOUS'].map(id =
   return [id, { file, frozen: file, scope: 'go-migration' }]
 }))
 const goReleaseBlockers = {
-  'UPGRADE-PREVIOUS': 'P7 must verify the previous public package and bridge migration to Go',
   'REMOTE-COMPUTERS': 'P6 needs the standalone remote computer runtime',
   'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',
 }

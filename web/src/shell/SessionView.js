@@ -1,5 +1,6 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow } from '../../../src/client/team-ui/cells.js'
+import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess, ExecutionRows, useExecutionTools } from '../../../src/client/execution-history.js'
 import { ChevronDownIcon, ChevronRightIcon } from '../../../src/client/team-ui/icons.js'
@@ -595,6 +596,12 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
     h(ComposerSeat, { mode },
+      writeTarget && actions?.showMemberWork ? h(MemberDock, {
+        sessionId: target.roomId ?? target.botId,
+        useRoster: hooks.useRoster,
+        useWork: hooks.useWork,
+        actions,
+      }) : null,
       writeTarget && live
         ? h(WritableComposer, {
           key: writeTarget.sessionId,

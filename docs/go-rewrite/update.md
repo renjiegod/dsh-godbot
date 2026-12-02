@@ -21,7 +21,7 @@ repository.
 `install.sh` detects the platform, reads the latest release (or `GODBOT_VERSION`) from the
 GitHub API (or `GODBOT_UPDATE_API`), and checks the archive against `SHA256SUMS`. It runs the
 binary's `--version` and installs it to `~/.local/bin/godbot` (or `GODBOT_BIN_DIR`) with one
-rename. Then it runs `godbot service install`, unless `GODBOT_NO_SERVICE=1`. It needs only `sh`,
+rename. Then it runs `godbot service install --managed`, unless `GODBOT_NO_SERVICE=1`. It needs only `sh`,
 `tar`, `awk`, `sed`, and `curl` or `wget`.
 
 ## Service

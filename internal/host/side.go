@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/team"
@@ -15,10 +16,11 @@ import (
 )
 
 type sideRuntime struct {
-	mu      sync.Mutex
-	flights map[string]context.CancelFunc
-	jobs    sync.WaitGroup
-	stopped bool
+	mu           sync.Mutex
+	flights      map[string]context.CancelFunc
+	jobs         sync.WaitGroup
+	lastActivity time.Time
+	stopped      bool
 }
 
 func (s *sideRuntime) close() {
@@ -215,6 +217,7 @@ func (r *Runtime) runSideChat(botID, chatID, entryID string, request llm.Request
 		s.flights = map[string]context.CancelFunc{}
 	}
 	s.flights[entryID] = cancel
+	s.lastActivity = r.cfg.Now()
 	s.jobs.Add(1)
 	go func() {
 		defer cancel()
@@ -223,6 +226,7 @@ func (r *Runtime) runSideChat(botID, chatID, entryID string, request llm.Request
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.flights, entryID)
+		s.lastActivity = r.cfg.Now()
 		if ctx.Err() != nil || s.stopped {
 			return
 		}

@@ -472,6 +472,13 @@
       "behavior": "Drain active work, restart after activation, and roll back after two unconfirmed starts.",
       "dataFormat": "Record boot confirmation and bounded rollback attempts.",
       "goTask": "GB-186 managed Go host UPDATE"
+    },
+    {
+      "delta": "6dec9454e42e8b66cf982624f5c4122d07569b04099e7116b6bcc289c28696d7",
+      "contract": "The previous official JS package now runs through Go migration in the strict roster.",
+      "behavior": "Expose the shared work capsule in standalone Web and use managed startup for the standalone installer.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 UPGRADE-PREVIOUS and PHONE-MEMBER-WORK"
     }
   ]
 }

@@ -40,7 +40,13 @@ func (r *Runtime) updateGate(delay time.Duration, action func() error, managed b
 		terminals := r.terminals
 		terminals.mu.Lock()
 		defer terminals.mu.Unlock()
+		r.sides.mu.Lock()
+		defer r.sides.mu.Unlock()
+		activity.Background += len(r.sides.flights)
 		last := activity.LastActivity
+		if r.sides.lastActivity.After(last) {
+			last = r.sides.lastActivity
+		}
 		if r.set != nil {
 			background, at := r.set.Jobs().UpdateActivity()
 			activity.Background += background
