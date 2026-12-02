@@ -1308,7 +1308,7 @@ func (l *lifecycle) detail(t *btx, env *boardEnv, row *cardRow, meta object) obj
 		pending = []any{}
 	}
 	return object{"actions": anyStrings(actions), "pending": pending,
-		"lifecycleState": state, "canContinueInTerminal": str(meta["room"]) == "" && work["execution"] != nil && canContinueInTerminal(work)}
+		"canContinueInTerminal": str(meta["room"]) == "" && work["execution"] != nil && canContinueInTerminal(work)}
 }
 
 func (l *lifecycle) resetAttempt(meta object, reason string) {

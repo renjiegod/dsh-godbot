@@ -535,6 +535,9 @@ func (b boardRead) detail(row boardRow, body object) object {
 		for key, value := range selectKeys(work, "attempt", "revision", "evidenceRevision") {
 			item[key] = value
 		}
+		if state := str(work["state"]); state != "" {
+			item["lifecycleState"] = state
+		}
 		if requirement, ok := work["requirements"]; ok {
 			item["requirementsRevision"] = requirement
 		}

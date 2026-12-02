@@ -475,9 +475,12 @@ func (r *Runtime) BoardDetail(item map[string]any) map[string]any {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	env := b.env()
+	item["readOnly"], item["canEdit"] = false, false
 	_ = b.transact(func(t *btx) {
 		row := t.card(cardNumber(str(item["id"])))
-		if row == nil {
+		// The public detail was read in a different snapshot. Do not decorate
+		// an older card with actions or lifecycle fields from a newer revision.
+		if row == nil || str(row.summary()["version"]) != str(item["version"]) {
 			return
 		}
 		live := b.liveDetail(t, env, row)
@@ -489,7 +492,7 @@ func (r *Runtime) BoardDetail(item map[string]any) map[string]any {
 			item["reviewBlocked"] = true
 			item["actions"] = anyStrings(slices.DeleteFunc(strs(item["actions"]), func(op string) bool { return op == "approve" }))
 		}
+		item["canEdit"] = true
 	})
-	item["readOnly"], item["canEdit"] = false, true
 	return item
 }
