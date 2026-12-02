@@ -115,6 +115,16 @@ func (w *WriteTx) DeleteEntity(kind, id string) error {
 	return err
 }
 
+// Settings reads one settings document inside the current write transaction.
+func (w *WriteTx) Settings(name string) (json.RawMessage, error) {
+	var data string
+	err := w.tx.QueryRow("SELECT data FROM settings WHERE name = ?", name).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return json.RawMessage(data), err
+}
+
 // PutSettings writes one settings document.
 func (w *WriteTx) PutSettings(name string, data json.RawMessage) error {
 	if err := validJSON("settings "+name, data); err != nil {

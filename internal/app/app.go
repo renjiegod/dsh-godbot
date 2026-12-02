@@ -18,6 +18,7 @@ import (
 	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/runs"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/service"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
@@ -30,6 +31,7 @@ const hostCommands = `godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-on
 godbot migrate discover|snapshot|import|verify|check|preview
 godbot update check|apply|rollback|status
 godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090]
+godbot sandbox login <account-id> <antigravity|claude|codex>
 godbot --version`
 
 // Run returns the exit code for a Godbot command.
@@ -49,6 +51,24 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "service" {
 		return service.Main(args[1:], stdout, stderr)
+	}
+	if args[0] == "sandbox" {
+		if len(args) != 4 || args[1] != "login" || sandbox.BaseRoute(args[3]) == "" {
+			fmt.Fprintln(stderr, "Usage: godbot sandbox login <account-id> <antigravity|claude|codex>")
+			return 2
+		}
+		out, ok := stdout.(*os.File)
+		if !ok {
+			fmt.Fprintln(stderr, "Open the login command in an interactive terminal")
+			return 2
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := sandbox.Login(ctx, args[2], args[3], os.Stdin, out, stderr); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
 	}
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Fprintln(stdout, "godbot", version)

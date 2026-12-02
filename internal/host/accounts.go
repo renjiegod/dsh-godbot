@@ -1,6 +1,6 @@
 // The provider accounts of the local agents page, adapted from Godbot 0.2.71
-// src/host/team-runtime/sandbox-agents.js and provider-accounts.js for the host's
-// own sign-in only. See THIRD_PARTY_NOTICES.
+// src/host/team-runtime/sandbox-agents.js and provider-accounts.js.
+// See THIRD_PARTY_NOTICES.
 
 package host
 
@@ -9,9 +9,7 @@ import (
 	"time"
 )
 
-// accountKinds are the CLIs whose accounts the page lists (provider-accounts.js):
-// the host's own sign-in of each. Sandbox accounts (a CLI signed in as another
-// account in its own home) belong to the sandbox runtime (P6).
+// accountKinds are the CLIs whose accounts the page lists (provider-accounts.js).
 var accountKinds = []struct{ kind, route string }{
 	{"antigravity", "local-antigravity"}, {"claude", "local-claude-code"}, {"codex", "local-codex-cli"},
 }
@@ -22,9 +20,20 @@ const localAccountName = "本机默认"
 // leaves an action to the host's other pages.
 func (l *localAgents) dispatch(ctx context.Context, request map[string]any) (any, bool, error) {
 	switch str(request["action"]) {
+	case "sandbox-settings", "sandbox-settings-set", "sandbox-setup", "sandbox-create", "sandbox-manage":
+		value, err := l.sandboxSettingsAction(ctx, request)
+		return value, true, err
 	case "provider-accounts":
-		return l.accounts(), true, nil
+		value, err := l.providerAccounts(ctx)
+		return value, true, err
+	case "provider-account-save", "provider-account-remove", "provider-account-default", "provider-account-login":
+		value, err := l.providerAccountAction(ctx, request)
+		return value, true, err
 	case "provider-account-check":
+		if request["accountId"] != nil {
+			value, err := l.providerAccountAction(ctx, request)
+			return value, true, err
+		}
 		kind := str(request["kind"])
 		for _, entry := range accountKinds {
 			if entry.kind == kind && request["accountId"] == nil {
@@ -39,7 +48,8 @@ func (l *localAgents) dispatch(ctx context.Context, request map[string]any) (any
 					l.mu.Unlock()
 					l.publish()
 				}
-				return l.accounts(), true, nil
+				value, err := l.providerAccounts(ctx)
+				return value, true, err
 			}
 		}
 		return nil, true, refused("Unknown account")
