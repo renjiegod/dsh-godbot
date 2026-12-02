@@ -109,3 +109,19 @@ func TestComputerLaunchAgentUsesIndependentArgumentsAndMinimalEnvironment(t *tes
 		}
 	}
 }
+
+func TestComputerBundleConfigurationStaysWithTheWritableHost(t *testing.T) {
+	env := []string{"HOME=/fixture/account", "GODBOT_COMPUTER_HOME=/fixture/target",
+		"GODBOT_COMPUTER_PREPARED_DESKTOP=/fixture/prepared", "GODBOT_DESKTOP_FFMPEG=/unverified/encoder"}
+	spec := FromEnvironment("/fixture/godbot", "/fixture/web", "", env)
+	if spec.Env["GODBOT_COMPUTER_HOME"] != "/fixture/target" ||
+		spec.Env["GODBOT_COMPUTER_PREPARED_DESKTOP"] != "/fixture/prepared" || spec.Env["GODBOT_DESKTOP_FFMPEG"] != "" {
+		t.Fatalf("wrong writable host environment: %+v", spec.Env)
+	}
+	plist := string(BundledComputerLaunchdPlist("fixture", "/fixture/bin/godbot-computer", "/fixture/target",
+		"ws://127.0.0.1:1/v1/link", "", "/fixture/verified/ffmpeg", env))
+	if !strings.Contains(plist, "<key>GODBOT_DESKTOP_FFMPEG</key><string>/fixture/verified/ffmpeg</string>") ||
+		strings.Contains(plist, "/unverified") || strings.Contains(plist, "GODBOT_COMPUTER_PREPARED_DESKTOP") {
+		t.Fatalf("wrong bundled terminal environment: %s", plist)
+	}
+}

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { createHostManifest, verifyHostManifest } from './host-artifact.mjs'
+import { prepareComputerInstall } from './macos-computer-bundle.mjs'
 
 const version = '1.0.0-rc.181'
 const commit = 'a'.repeat(40)
@@ -62,7 +63,7 @@ async function fixture(t, { wrongPlatform, missingNotice } = {}) {
     writeFile(join(directory, 'SHA256SUMS'), sums),
     writeFile(join(directory, 'SHA256SUMS.sig'), sign(null, sums, keys.privateKey).toString('base64') + '\n'),
   ])
-  return { directory, destination, publisherKey, manifestPath: join(directory, 'candidate.json') }
+  return { directory, destination, publisherKey, signingKey: keys.privateKey, manifestPath: join(directory, 'candidate.json') }
 }
 
 async function writeManifest(options) {
@@ -132,4 +133,42 @@ test('a signed archive carrying a binary for another platform is refused', async
 test('a signed archive missing a required package member is refused', async (t) => {
   const input = await fixture(t, { missingNotice: 'darwin-amd64' })
   await assert.rejects(async () => writeManifest(input))
+})
+
+test('desktop companions require matching publisher, version, checksum and exact members', {
+  skip: process.platform !== 'darwin',
+}, async (t) => {
+  const input = await fixture(t)
+  await writeManifest(input)
+  await mkdir(join(input.destination, 'private'), { mode: 0o700 })
+  const parent = join(input.destination, 'private')
+  const output = join(parent, 'desktop')
+  const options = { releaseDirectory: input.directory, candidate: input.manifestPath, publisherKey: input.publisherKey,
+    platform: 'darwin-arm64', output }
+  const name = `godbot-computer-${version}-darwin-arm64.tar.gz`
+  const archive = join(input.directory, name)
+  const sums = join(input.directory, 'COMPUTER-SHA256SUMS')
+  const signature = sums + '.sig'
+  const stage = join(input.destination, 'malformed')
+  await mkdir(stage, { mode: 0o700 })
+  await writeFile(join(stage, 'proof.json'), '{}\n')
+  execFileSync('/usr/bin/tar', ['-czf', archive, '-C', stage, 'proof.json'], {
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+  })
+  const actual = digest(await readFile(archive))
+  const seal = async (hash, filename, key = input.signingKey) => {
+    const bytes = Buffer.from(`${hash}  ${filename}\n`)
+    await writeFile(sums, bytes)
+    await writeFile(signature, sign(null, bytes, key).toString('base64') + '\n')
+  }
+  await seal(actual, name, generateKeyPairSync('ed25519').privateKey)
+  await assert.rejects(prepareComputerInstall(options), /Invalid companion publisher signature/u)
+  await seal(actual, name.replace(version, '2.0.0'))
+  await assert.rejects(prepareComputerInstall(options), /does not name this host version/u)
+  await seal('1'.repeat(64), name)
+  await assert.rejects(prepareComputerInstall(options), /companion checksum mismatch/u)
+  await seal(actual, name)
+  await assert.rejects(prepareComputerInstall(options), /Invalid Computer Host companion archive members/u)
+  await assert.rejects(prepareComputerInstall({ ...options, platform: 'darwin-amd64' }), /No audited macOS encoder/u)
+  assert.deepEqual(await readdir(parent), [])
 })

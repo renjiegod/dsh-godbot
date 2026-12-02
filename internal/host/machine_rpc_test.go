@@ -37,14 +37,16 @@ func TestMachineRPCRequiresAuthenticatedBrowserOwner(t *testing.T) {
 }
 
 type testComputerService struct {
-	state computer.ServiceStatus
-	calls int
+	state          computer.ServiceStatus
+	calls          int
+	bundledVersion string
 }
 
 func (s *testComputerService) Status() (computer.ServiceStatus, error) { return s.state, nil }
 func (s *testComputerService) Enable(_ context.Context, relay string) error {
 	s.calls++
 	s.state = computer.ServiceStatus{Installed: true, Relay: relay}
+	s.state.BundledVersion, s.state.InstalledVersion = s.bundledVersion, s.bundledVersion
 	return nil
 }
 func (s *testComputerService) Disable(context.Context) error {
@@ -60,7 +62,7 @@ func (s *testComputerService) CancelDisable() error {
 func (*testComputerService) Run(context.Context, func(error)) {}
 
 func TestMachineRPCManagedServiceOwnerHTTP(t *testing.T) {
-	service := &testComputerService{}
+	service := &testComputerService{bundledVersion: "1.0.0-fixture.1"}
 	r := &Runtime{cfg: Config{ComputerHostHome: t.TempDir(), ComputerService: service}}
 	const address = "127.0.0.1:34567"
 	const origin = "http://" + address
@@ -83,7 +85,7 @@ func TestMachineRPCManagedServiceOwnerHTTP(t *testing.T) {
 	}
 	const route = origin + "/api/godbot/machineHost"
 	const relay = "wss://relay.example.com/v1/link"
-	const enable = `{"request":{"action":"enable","relay":"` + relay + `"}}`
+	const enable = `{"request":{"action":"enable","relay":"` + relay + `","prepared":"/untrusted","encoder":"/untrusted","version":"9.0.0"}}`
 	if got := request("POST", route, origin, enable, nil); got.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous enable = %d %s", got.Code, got.Body.String())
 	}
@@ -104,6 +106,10 @@ func TestMachineRPCManagedServiceOwnerHTTP(t *testing.T) {
 	if got := request("POST", route, "https://other.example", enable, cookies[0]); got.Code != http.StatusForbidden || service.calls != 0 {
 		t.Fatalf("cross-origin owner enable = %d calls = %d", got.Code, service.calls)
 	}
+	if got := request("POST", route, origin, `{"request":{"action":"status","prepared":"/untrusted"}}`, cookies[0]); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"enabled":false`) ||
+		strings.Contains(got.Body.String(), "bundledVersion") || service.calls != 0 {
+		t.Fatalf("initial status changed the service: %d %s (calls=%d)", got.Code, got.Body, service.calls)
+	}
 	for _, step := range []struct {
 		body, pending string
 		enabled       bool
@@ -118,13 +124,15 @@ func TestMachineRPCManagedServiceOwnerHTTP(t *testing.T) {
 			OK    bool
 			Value struct {
 				Relay, PendingAction                       string
+				BundledVersion, InstalledVersion           string
 				Enabled, Managed, Headless, HeadlessManage bool
 			}
 		}
 		got := request("POST", route, origin, step.body, cookies[0])
 		if err := json.Unmarshal(got.Body.Bytes(), &payload); err != nil || got.Code != http.StatusOK || !payload.OK ||
 			payload.Value.PendingAction != step.pending || payload.Value.Enabled != step.enabled || !payload.Value.Headless ||
-			!payload.Value.HeadlessManage || !payload.Value.Managed || payload.Value.Relay != relay || service.calls != step.calls {
+			!payload.Value.HeadlessManage || !payload.Value.Managed || payload.Value.Relay != relay || service.calls != step.calls ||
+			payload.Value.BundledVersion != service.bundledVersion || payload.Value.InstalledVersion != service.bundledVersion {
 			t.Fatalf("%s: %d %s (calls=%d, err=%v)", step.body, got.Code, got.Body, service.calls, err)
 		}
 	}

@@ -14,9 +14,17 @@ import (
 
 // ServiceStatus reports the installed definition and its owner-requested intent.
 type ServiceStatus struct {
-	Installed      bool
-	PendingDisable bool
-	Relay          string
+	Installed        bool
+	PendingDisable   bool
+	Relay            string
+	BundledVersion   string
+	InstalledVersion string
+	BundleError      string
+}
+
+// WebBundleConfig is supplied by the local Godbot process at startup.
+type WebBundleConfig struct {
+	Prepared, Version, BuildID string
 }
 
 // WebService uses the CLI's launch manager for one configured terminal host.
@@ -24,6 +32,7 @@ type WebService struct {
 	manager   launchComputerManager
 	home, bin string
 	env       []string
+	prepare   func(context.Context, Options) (BundledTerminalInstall, error)
 }
 
 func NewWebService(home, binary string, env []string) (*WebService, error) {
@@ -32,6 +41,23 @@ func NewWebService(home, binary string, env []string) (*WebService, error) {
 		return nil, err
 	}
 	return &WebService{manager: manager, home: home, bin: binary, env: env}, nil
+}
+
+// NewBundledWebService adds a fixed, local prepared package to the owner flow.
+func NewBundledWebService(home, binary string, env []string, cfg WebBundleConfig) (*WebService, error) {
+	s, err := NewWebService(home, binary, env)
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(cfg.Prepared) || strings.ContainsAny(cfg.Prepared, "\x00\r\n") {
+		return nil, errors.New("the prepared Computer Host directory must be an absolute local path")
+	}
+	s.manager.bundled = true
+	account := filepath.Dir(filepath.Dir(s.manager.agents))
+	s.prepare = func(ctx context.Context, opts Options) (BundledTerminalInstall, error) {
+		return InstallPreparedDesktop(ctx, opts, binary, cfg.Prepared, account, cfg.Version, cfg.BuildID)
+	}
+	return s, nil
 }
 
 func (loc serviceLocation) pendingDisablePath() string {
@@ -65,6 +91,10 @@ func (s *WebService) Status() (ServiceStatus, error) {
 	}
 	state := ServiceStatus{Installed: plan.Version == 1, Relay: plan.Relay}
 	if state.Installed {
+		if plan.Bundle != nil {
+			state.BundledVersion = plan.Bundle.Version
+			state.InstalledVersion, state.BundleError = plan.Bundle.installedVersion()
+		}
 		state.PendingDisable, err = loc.pendingDisable(plan)
 		return state, err
 	}
@@ -89,7 +119,7 @@ func (s *WebService) Enable(ctx context.Context, relay string) error {
 	if relay == "" || len(relay) > 2048 {
 		return errors.New("invalid Computer Host relay")
 	}
-	return s.manager.install(ctx, Options{Home: s.home, Relay: relay}, s.bin, s.env)
+	return s.manager.installWithBundle(ctx, Options{Home: s.home, Relay: relay}, s.bin, s.env, s.prepare)
 }
 
 // Disable requests a stop and persists the intent when sessions are active.
