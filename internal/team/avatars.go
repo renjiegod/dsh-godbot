@@ -25,6 +25,11 @@ const avatarMaxPhotos = 500
 const avatarMaxBytes = (160000 - len("data:image/jpeg;base64,")) / 4 * 3
 const avatarHint = "Use a square image; 256x256 is recommended."
 
+// avatarRejection is a complete message shown verbatim in the import report.
+type avatarRejection string
+
+func (e avatarRejection) Error() string { return string(e) }
+
 func avatarPhotoPath(entry object) string {
 	return avatarFiles + "/" + str(entry["id"]) + "." + pictureExtension[str(entry["mime"])]
 }
@@ -106,19 +111,19 @@ func avatarName(name string) string {
 func decodeAvatarImage(value string) ([]byte, string, error) {
 	header, encoded, ok := strings.Cut(value, ",")
 	if !ok {
-		return nil, "", errors.New("The avatar data URL has no comma before its image data. " + avatarHint)
+		return nil, "", avatarRejection("The avatar data URL has no comma before its image data. " + avatarHint)
 	}
 	header, isData := strings.CutPrefix(strings.ToLower(header), "data:")
 	fields := strings.Split(header, ";")
 	if !isData || pictureExtension[strings.TrimSpace(fields[0])] == "" {
-		return nil, "", errors.New("The avatar data URL must hold a PNG, JPEG, WebP, or GIF image. " + avatarHint)
+		return nil, "", avatarRejection("The avatar data URL must hold a PNG, JPEG, WebP, or GIF image. " + avatarHint)
 	}
 	base64Encoded := false
 	for _, field := range fields[1:] {
 		base64Encoded = base64Encoded || strings.TrimSpace(field) == "base64"
 	}
 	if !base64Encoded {
-		return nil, "", errors.New("The avatar data URL must be base64 encoded, as in data:image/png;base64,...")
+		return nil, "", avatarRejection("The avatar data URL must be base64 encoded, as in data:image/png;base64,...")
 	}
 	encoded = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
@@ -128,10 +133,10 @@ func decodeAvatarImage(value string) ([]byte, string, error) {
 	}, encoded)
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || len(data) == 0 {
-		return nil, "", errors.New("The avatar data URL does not hold valid base64 image data.")
+		return nil, "", avatarRejection("The avatar data URL does not hold valid base64 image data.")
 	}
 	if len(data) > avatarMaxBytes {
-		return nil, "", fmt.Errorf("The avatar image is too large: %d bytes, and the limit is %d bytes (about 120 KB). %s", len(data), avatarMaxBytes, avatarHint)
+		return nil, "", avatarRejection(fmt.Sprintf("The avatar image is too large: %d bytes, and the limit is %d bytes (about 120 KB). %s", len(data), avatarMaxBytes, avatarHint))
 	}
 	switch {
 	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
@@ -143,7 +148,7 @@ func decodeAvatarImage(value string) ([]byte, string, error) {
 	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
 		return data, "image/webp", nil
 	default:
-		return nil, "", errors.New("The avatar must be a PNG, JPEG, WebP, or GIF image. " + avatarHint)
+		return nil, "", avatarRejection("The avatar must be a PNG, JPEG, WebP, or GIF image. " + avatarHint)
 	}
 }
 
@@ -172,7 +177,7 @@ func (s *Service) importAvatar(v *readView, index []object, name string, input s
 		return existing, true, nil
 	}
 	if len(index) >= avatarMaxPhotos {
-		return nil, false, fmt.Errorf("The avatar library holds at most %d photos.", avatarMaxPhotos)
+		return nil, false, avatarRejection(fmt.Sprintf("The avatar library holds at most %d photos.", avatarMaxPhotos))
 	}
 	entry := object{"id": id, "name": firstString(name, "photo"), "mime": mime, "bytes": len(data),
 		"createdAt": s.config.Now().UnixMilli()}
