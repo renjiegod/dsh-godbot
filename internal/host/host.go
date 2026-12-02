@@ -422,13 +422,17 @@ func (r *Runtime) saveLocked(ctx context.Context, effects ...func(*store.WriteTx
 		return err
 	}
 	if saved {
-		r.conversations.Add(1)
-		r.publish("revision", map[string]any{"revision": r.st.revision})
-		if r.board != nil {
-			r.board.teamSaved()
-		}
+		r.announceTeamSaved()
 	}
 	return nil
+}
+
+func (r *Runtime) announceTeamSaved() {
+	r.conversations.Add(1)
+	r.publish("revision", map[string]any{"revision": r.st.revision})
+	if r.board != nil {
+		r.board.teamSaved()
+	}
 }
 
 // replaceTeamFieldLocked commits a field replacement under r.mu. A failed save

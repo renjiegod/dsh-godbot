@@ -137,6 +137,10 @@ func loginIMAP(ctx context.Context, server Server, username, password string, re
 }
 
 func verifySMTP(ctx context.Context, server Server, username, password string) error {
+	return withSMTPLogin(ctx, server, username, password, (*smtp.Client).Quit)
+}
+
+func withSMTPLogin(ctx context.Context, server Server, username, password string, use func(*smtp.Client) error) error {
 	conn, stop, err := dial(ctx, server)
 	if err != nil {
 		return err
@@ -174,7 +178,7 @@ func verifySMTP(ctx context.Context, server Server, username, password string) e
 	if err := client.Auth(auth); err != nil {
 		return err
 	}
-	return client.Quit()
+	return use(client)
 }
 
 type smtpLogin struct{ sasl.Client }

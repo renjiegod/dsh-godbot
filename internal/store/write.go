@@ -95,6 +95,16 @@ func (w *WriteTx) DeleteField(name string) error {
 	return err
 }
 
+// Field reads a plain team field under the same write lock as its replacement.
+func (w *WriteTx) Field(name string) (json.RawMessage, error) {
+	var raw string
+	err := w.tx.QueryRow("SELECT value FROM team_fields WHERE name = ?", name).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return json.RawMessage(raw), err
+}
+
 // PutEntity writes one entity of a keyed field. An entity keeps its position; a
 // new one goes after the others.
 func (w *WriteTx) PutEntity(kind, id string, data json.RawMessage) error {
