@@ -99,6 +99,11 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(bot, err), true
 	case "secret-set", "secret-update", "secret-delete":
 		return r.secretEndpoint(ctx, caller, endpoint, body), true
+	case "secret-cancel":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Secret settings require the profile owner."), true
+		}
+		return reply(true, r.cancelSecretRequest(ctx, str(body["requestId"]))), true
 	case "computer-set-enabled", "computer-set-level":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Computer settings require the profile owner."), true
