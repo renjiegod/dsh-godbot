@@ -9,6 +9,7 @@ godbot migrate snapshot --out MIGRATION [--allow-running]
 godbot migrate import   --migration MIGRATION --home HOME (--runtime-vault | --vault-file FILE | --keychain SERVICE)
 godbot migrate verify   --migration MIGRATION --home HOME (--runtime-vault | --vault-file FILE | --keychain SERVICE) [--seed N]
 godbot migrate check    --migration MIGRATION --home HOME [--seed N]   # import + verify, secret values discarded
+godbot migrate preview  --out NEW_DIRECTORY --dsh-home DSH_HOME --share-home SHARE_HOME [--profile web]
 ```
 
 Use `--runtime-vault` when the imported home will run Godbot. It stores secrets
@@ -69,11 +70,33 @@ endpoint or different IDs, membership, messages, schedules, memory entries or
 board cards produces a blocking code. Differences in the remaining projected
 fields are counted as warnings. Reports carry endpoint names, counts and fixed
 codes. A pre-bridge source without an export has `bridgeReadings: 0` and still
-receives the structural verification.
+receives the structural verification. `MIGRATE-TO-GO` also feeds the isolated
+0.3.x profile produced during the case into the interruption test. It compares
+each resumed import with a straight import and verifies the captured readouts.
 
-This is the readout and verification step of P7. The About action, stopping and
-starting user services, pausing the scheduler, phone and remote-computer
-handoff, atomic cutover, and rollback belong to the remaining bridge workflow.
+### Read-only preview
+
+The 0.3.x bridge's About page offers **Export migration readings**. To enable
+**Prepare read-only preview**, configure the JS host with the absolute path to
+an operator-verified Go candidate in `GODBOT_MIGRATION_PREVIEW_BIN` and its
+SHA-256 in `GODBOT_MIGRATION_PREVIEW_SHA256`. These settings are for the local
+preview of an already provisioned candidate. The source host copies and checks
+the candidate bytes before executing the private copy.
+
+The preview automatically exports current readings and takes a new snapshot.
+After the staged import passes both structural verification and the bridge
+comparison, the Go candidate opens a one-time login on its own loopback port.
+It serves the staged copy with writes disabled and provider values discarded.
+The original JS workbench continues to serve the active profile. **Close
+preview** or stopping the JS host closes the process and removes its temporary
+copy.
+
+For a manual preview, use the verified candidate's `migrate preview` command
+with an existing source export and absolute source paths. The preview retains
+its snapshot and staged home under the specified new directory when it exits.
+Stopping or starting installed user services, pausing the live scheduler, phone
+and remote-computer handoff, atomic cutover, and rollback are later migration
+steps.
 
 ## Where things go
 

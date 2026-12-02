@@ -1084,6 +1084,10 @@ export function apply(ctx, godbot) {
     if (sameVersion(app?.version, verified)) await appUpdates.open()
   }
   // auto, notify or off; the host keeps it in the profile's data folder.
+  actions.exportMigrationReadings = () => call('migration-readings')
+  actions.migrationPreviewStatus = signal => call('migration-preview-status', undefined, signal, { quiet: true })
+  actions.startMigrationPreview = () => call('migration-preview-start')
+  actions.stopMigrationPreview = () => call('migration-preview-stop')
   actions.setUpdateMode = async (mode) => {
     const value = await call('update-settings', { mode })
     update.set(previous => ({ ...previous, ...value }))

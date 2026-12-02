@@ -388,6 +388,27 @@
       "behavior": "Background work stays visible and interruptible after switching sessions.",
       "dataFormat": "Persisted task and chat data keep existing shapes.",
       "goTask": "P4 background reply compatibility."
+    },
+    {
+      "delta": "47f288052b1fc9347cc4e6a3ee525d70bdec18ff5eb30b418843165e51547e3e",
+      "contract": "Adds authenticated browser-only migration preview start, status and stop. The Go CLI adds migrate preview. The 0.3.x JS About page offers migration export and an opt-in candidate preview.",
+      "behavior": "The bridge copies and hashes a locally provisioned candidate, exports current readings, starts an isolated read-only Go workspace after verification, and closes the process and temporary copy on request or host shutdown.",
+      "dataFormat": "The staged snapshot and home are private temporary data. Browser status gives counts and the one-time local login, without reporting workspace content or credential values.",
+      "goTask": "P7 staged migration preview and authenticated Net/Browser acceptance, before installed-service cutover."
+    },
+    {
+      "delta": "1d8e02e66cc9dbcafbcebdf190e30ae2cadfe9a6eae334a0f01b8021ce749b30",
+      "contract": "Keeps the existing preview and migration contracts. The preview e2e follows the actual one-time-login redirect, and the migration e2e invokes the interruption suite on the packaged 0.3.x profile.",
+      "behavior": "A browser click begins navigation with the original login token before the About control switches to a normal link. The isolated bridge fixture is reimported after every checkpoint interruption.",
+      "dataFormat": "No change to stored formats.",
+      "goTask": "P7 actual About click acceptance and fourth-generation fixture resume verification."
+    },
+    {
+      "delta": "855726775432a332b0fc016839eb37598124ee7161e2f60dfd9c5a7ba1525e4a",
+      "contract": "The bridge About entry can stage and authenticate an isolated read-only Go host.",
+      "behavior": "The browser redeems a one-time login before the preview link changes.",
+      "dataFormat": "Legacy source stays intact and bridge fixture imports resume.",
+      "goTask": "P7 bridge user entry."
     }
   ]
 }
