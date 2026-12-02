@@ -60,7 +60,7 @@ func beginFixtureIMAP(t *testing.T) (*mailListener, imap.UID) {
 	listening := loopbackMailListener(t)
 	memory := imapmemserver.New()
 	user := imapmemserver.NewUser(testMailAddress, testMailPassword)
-	for _, folder := range []string{"INBOX", "Receipts"} {
+	for _, folder := range []string{"INBOX", "Receipts", "Drafts"} {
 		if err := user.Create(folder, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -314,7 +314,7 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 		}
 		return nil
 	}
-	for _, name := range []string{mailSearchName, mailReadName} {
+	for _, name := range []string{mailSearchName, mailReadName, mailDraftName} {
 		if lookup(allowedSession, name) == nil || lookup(otherSession, name) == nil {
 			t.Fatalf("configured mail tool %s absent from a Bot's tools", name)
 		}
@@ -327,7 +327,7 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 	for _, tool := range rawConnector.Tools {
 		stale[tool.Definition().Name] = tool
 	}
-	if stale[mailSearchName] == nil || stale[mailReadName] == nil {
+	if stale[mailSearchName] == nil || stale[mailReadName] == nil || stale[mailDraftName] == nil {
 		t.Fatal("could not capture the offered mail tools")
 	}
 	change := post(owner, "connector-set", object{"id": "mail", "offFor": []string{otherID}})
@@ -381,6 +381,29 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 			t.Fatal("mail_read attempted to request a thread or save attachments")
 		}
 	}
+	draft := agent.ToolCall{SessionID: otherSession, Name: mailDraftName,
+		Arguments: json.RawMessage(`{"to":"Receiver <receiver@example.test>","cc":"witness@example.test","bcc":"archive@example.test","subject":"Café draft","body":"First line\nCafé body."}`)}
+	if _, err := stale[mailDraftName].Execute(ctx, draft); err == nil || imapListener.accepted.Load() != before+3 {
+		t.Fatal("previously offered mail_draft ignored the later Bot permission")
+	}
+	draft.SessionID = allowedSession
+	badDraft := draft
+	badDraft.Arguments = json.RawMessage(`{"to":"receiver@example.test","subject":"Malformed\r\nBcc: other@example.test","body":"test"}`)
+	result, err = stale[mailDraftName].Execute(ctx, badDraft)
+	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Invalid draft fields") || imapListener.accepted.Load() != before+3 {
+		t.Fatal("mail_draft did not reject malformed headers before connecting")
+	}
+	smtpBefore := smtp.accepted.Load()
+	result, err = stale[mailDraftName].Execute(ctx, draft)
+	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Draft saved") ||
+		imapListener.accepted.Load() != before+4 || smtp.accepted.Load() != smtpBefore {
+		t.Fatalf("mail_draft did not use IMAP alone: %s %v", mustJSON(result.Content), err)
+	}
+	draftResult, err := mailbox.Read(ctx, testMailAddress, testMailPassword, accounts[0].IMAP, "Drafts", 1)
+	if err != nil || draftResult.Subject != "Café draft" || !strings.Contains(draftResult.Text, "Café body.") ||
+		!strings.Contains(draftResult.To, "receiver@example.test") {
+		t.Fatalf("draft was not readable in the IMAP Drafts folder: %+v %v", draftResult, err)
+	}
 	old := accounts[0]
 	smtp.allow.Store(false)
 	if invalid := post(owner, "mail-account-add", body); !strings.Contains(invalid.Body.String(), "SMTP") {
@@ -402,7 +425,8 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 	drop := post(owner, "mail-account-remove", object{"id": current[0].ID})
 	password, stillStored := r.secretValue(mailSecret(current[0]))
 	if !strings.Contains(drop.Body.String(), `"accounts":[]`) || password != "" || stillStored ||
-		lookup(allowedSession, mailSearchName) != nil || lookup(allowedSession, mailReadName) != nil {
+		lookup(allowedSession, mailSearchName) != nil || lookup(allowedSession, mailReadName) != nil ||
+		lookup(allowedSession, mailDraftName) != nil {
 		t.Fatal("removing the mailbox did not retire its credential and Bot tools")
 	}
 	checkRules(nil, []string{"third@example.test"}, []string{otherID})

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/mail"
 	"regexp"
@@ -472,6 +473,48 @@ func (h *connectorHub) mailForSession(sessionID string) (object, error) {
 		return nil, &agent.ToolError{Name: "PolicyError", Code: tools.CodePolicyDenied, Message: "The mailbox is turned off for this Bot."}
 	}
 	return saved, nil
+}
+
+const mailDraftName = "mail_draft"
+
+func (h *connectorHub) mailDraftTool() agent.Tool {
+	return agent.ToolFunc{Schema: llm.ToolSchema{
+		Name: mailDraftName, Description: "Save a draft in the mailbox Drafts folder. It does not send email.",
+		Parameters: json.RawMessage(`{"type":"object","required":["to","subject","body"],"properties":{"account":{"type":"string"},"to":{"type":"string"},"cc":{"type":"string"},"bcc":{"type":"string"},"subject":{"type":"string"},"body":{"type":"string"}}}`),
+	}, Run: h.mailDraft}
+}
+
+func (h *connectorHub) mailDraft(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+	saved, err := h.mailForSession(call.SessionID)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	var args struct {
+		Account string
+		mailbox.Draft
+	}
+	if err := json.Unmarshal(call.Arguments, &args); err != nil {
+		return agent.TextResult("Invalid draft fields."), nil
+	}
+	accounts := configuredMail(saved)
+	account, ok := selectMail(accounts, args.Account)
+	if !ok {
+		return agent.TextResult("Name a connected mailbox account."), nil
+	}
+	password, ok := h.mailPassword(account, accounts)
+	if !ok {
+		return agent.TextResult("Reconnect this mailbox in Settings before saving a draft."), nil
+	}
+	switch err := mailbox.SaveDraft(ctx, account.Address, password, account.IMAP, args.Draft); {
+	case errors.Is(err, mailbox.ErrInvalidDraft):
+		return agent.TextResult("Invalid draft fields."), nil
+	case errors.Is(err, mailbox.ErrNoDrafts):
+		return agent.TextResult("This account has no Drafts folder."), nil
+	case err != nil:
+		return agent.TextResult("Could not confirm the draft was saved. Check the Drafts folder before trying again."), nil
+	default:
+		return agent.TextResult("Draft saved in " + account.Address + "'s Drafts folder. It was not sent."), nil
+	}
 }
 
 func mailSearchDate(value string) (time.Time, bool) {
