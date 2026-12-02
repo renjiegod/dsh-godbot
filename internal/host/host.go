@@ -487,18 +487,15 @@ func (r *Runtime) ensureSession(ctx context.Context, id string) error {
 // group's, else its Bot's, else the default.
 func (r *Runtime) presetOf(place agent.Place) string {
 	var preset string
-	r.read(func(st *teamState) {
-		if place.RoomID != "" {
-			preset = str(st.room(place.RoomID)["permission"])
-		}
-		if preset == "" && place.BotID != "" {
-			preset = str(st.bot(place.BotID)["permission"])
-		}
-	})
+	r.read(func(st *teamState) { preset = presetForPlace(st, place) })
 	if preset == "" {
 		preset = r.defaultPreset()
 	}
 	return preset
+}
+
+func presetForPlace(st *teamState, place agent.Place) string {
+	return firstString(st.room(place.RoomID)["permission"], st.bot(place.BotID)["permission"])
 }
 
 // seedPermission pins a fresh session's permission facts (dsh
@@ -507,6 +504,14 @@ func (r *Runtime) presetOf(place agent.Place) string {
 func (r *Runtime) seedPermission(ctx context.Context, id, preset string) {
 	if r.set == nil {
 		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if live, found := r.st.idx.places[id]; found {
+		preset = presetForPlace(r.st, live)
+		if preset == "" {
+			preset = r.defaultPreset()
+		}
 	}
 	appendTo := func(ctx context.Context, drafts ...session.Draft) ([]session.Event, error) {
 		return r.db.Append(ctx, id, drafts...)
@@ -519,6 +524,46 @@ func (r *Runtime) seedPermission(ctx context.Context, id, preset string) {
 	if err != nil {
 		r.warn("godbot: the permission preset of %s was not recorded: %s", id, err)
 	}
+}
+
+// applySessionPreset records sandbox and approval changes in the same
+// transaction as the Bot or group's new permission.
+func (r *Runtime) applySessionPreset(ctx context.Context, tx *store.WriteTx, id, preset string) error {
+	if r.set == nil || preset == "" {
+		return nil
+	}
+	return r.db.AppendPermissions(ctx, tx, id, func(events []session.Event) ([]session.Draft, error) {
+		return r.set.Presets().PermissionDrafts(events, preset)
+	})
+}
+
+// registerPart makes a new live part inherit the latest roster preset, even if
+// the user's permission changed between preparing the session and publishing it.
+func (r *Runtime) registerPart(ctx context.Context, id string, register func(st *teamState) error) error {
+	if r.set == nil {
+		return r.change(ctx, register)
+	}
+	fallback := r.defaultPreset()
+	var preset string
+	return r.change(ctx, func(st *teamState) error {
+		if err := register(st); err != nil {
+			return err
+		}
+		st.reindex()
+		if place, ok := st.idx.places[id]; ok {
+			preset = firstString(presetForPlace(st, place), fallback)
+			if _, err := r.set.Presets().Resolve(preset); err != nil {
+				// Preserve the imported session's settings for an unavailable preset.
+				preset = ""
+			}
+		}
+		return nil
+	}, func(tx *store.WriteTx) error {
+		if preset == "" {
+			return nil
+		}
+		return r.applySessionPreset(ctx, tx, id, preset)
+	})
 }
 
 // cwdFor is the folder a team session works in.

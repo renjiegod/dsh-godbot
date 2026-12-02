@@ -16,6 +16,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -180,6 +181,7 @@ func (t teamView) ConversationHead(botID, part string) string {
 func (t teamView) OpenConversation(ctx context.Context, botID, part string) (string, error) {
 	r := t.r
 	var head string
+	var preset string
 	reopened := false
 	err := r.change(ctx, func(st *teamState) error {
 		bot := st.bot(botID)
@@ -199,7 +201,10 @@ func (t teamView) OpenConversation(ctx context.Context, botID, part string) (str
 		bot["openParts"] = append(listOf(bot["openParts"]), open)
 		st.touchEntity("bots", botID)
 		reopened = true
+		preset = str(bot["permission"])
 		return nil
+	}, func(tx *store.WriteTx) error {
+		return r.applySessionPreset(ctx, tx, head, preset)
 	})
 	if err != nil {
 		return "", err
@@ -223,7 +228,7 @@ func (t teamView) NewBackgroundConversation(ctx context.Context, botID, title st
 	if err := r.db.Create(ctx, session.Header{ID: id, Cwd: dir, CreatedAt: r.now()}); err != nil {
 		return "", err
 	}
-	err := r.change(ctx, func(st *teamState) error {
+	err := r.registerPart(ctx, id, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
 			return errors.New("the receiving Bot no longer exists")
@@ -236,7 +241,6 @@ func (t teamView) NewBackgroundConversation(ctx context.Context, botID, title st
 	if err != nil {
 		return "", err
 	}
-	r.seedPermission(ctx, id, r.presetOf(placeOfBot(botID)))
 	return id, nil
 }
 
@@ -308,6 +312,7 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 	}
 	busy := r.engine.Running(current) || r.engine.BackgroundWork(current)
 	archiveCurrent := false
+	var preset string
 	err := r.change(ctx, func(st *teamState) error {
 		bot := st.bot(botID)
 		if currentPart(bot) != current || conversationHead(bot, part) != head {
@@ -351,7 +356,10 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 		}
 		bot["sessionId"] = head
 		st.touchEntity("bots", botID)
+		preset = str(bot["permission"])
 		return nil
+	}, func(tx *store.WriteTx) error {
+		return r.applySessionPreset(ctx, tx, head, preset)
 	})
 	if err != nil {
 		return false, err

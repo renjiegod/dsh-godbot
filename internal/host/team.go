@@ -173,7 +173,7 @@ func (t teamView) NewConversation(ctx context.Context, botID, title string) (str
 		return "", err
 	}
 	now := t.r.now()
-	return fresh, t.r.change(ctx, func(st *teamState) error {
+	return fresh, t.r.registerPart(ctx, fresh, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
 			return errors.New("unknown Bot")

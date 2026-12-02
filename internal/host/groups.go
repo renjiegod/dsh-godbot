@@ -20,6 +20,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -126,7 +127,7 @@ func (s roomStore) MemberSession(ctx context.Context, roomID, botID string) (str
 		return "", "", err
 	}
 	kept := ""
-	err := r.change(ctx, func(st *teamState) error {
+	err := r.registerPart(ctx, id, func(st *teamState) error {
 		room := st.room(roomID)
 		if room == nil || !slices.Contains(strs(room["members"]), botID) || st.bot(botID) == nil {
 			return nil
@@ -150,9 +151,6 @@ func (s roomStore) MemberSession(ctx context.Context, roomID, botID string) (str
 	})
 	if err != nil {
 		return "", "", err
-	}
-	if kept == id {
-		r.seedPermission(ctx, id, r.presetOf(place))
 	}
 	return kept, "", nil
 }
@@ -491,10 +489,27 @@ func cloneObject(value object) object {
 	return out
 }
 
-// updateRoom changes a group's name, notice, mode, admin or members.
+// updateRoom changes a group's name, notice, mode, admin, members or permissions.
 func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 	id := str(body["id"])
 	var changes []string
+	var permissionWrites map[string]string
+	var permission, fallback string
+	rawPermission, changesPermission := body["permission"]
+	if changesPermission {
+		if r.set == nil {
+			return nil, refused("Permissions are not available in this Godbot host")
+		}
+		if rawPermission == nil || rawPermission == "" {
+			fallback = r.defaultPreset()
+		} else {
+			var err error
+			permission, err = r.set.Presets().CheckBotPreset(str(rawPermission), "a group's")
+			if err != nil {
+				return nil, refused(err.Error())
+			}
+		}
+	}
 	err := r.change(ctx, func(st *teamState) error {
 		room := st.room(id)
 		if room == nil {
@@ -574,7 +589,28 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 			room["admin"] = nil
 			changes = append(changes, "admin")
 		}
+		if changesPermission && permission != str(room["permission"]) {
+			if permission == "" {
+				delete(room, "permission")
+			} else {
+				room["permission"] = permission
+			}
+			changes = append(changes, "permission")
+			permissionWrites = map[string]string{}
+			for member, value := range obj(room["sessions"]) {
+				if part := str(value); part != "" && st.bot(member) != nil {
+					permissionWrites[part] = firstString(permission, st.bot(member)["permission"], fallback)
+				}
+			}
+		}
 		st.touchEntity("rooms", id)
+		return nil
+	}, func(tx *store.WriteTx) error {
+		for part, preset := range permissionWrites {
+			if err := r.applySessionPreset(ctx, tx, part, preset); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {

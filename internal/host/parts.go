@@ -107,7 +107,7 @@ func (p parts) Move(ctx context.Context, part, fresh string, segment agent.Segme
 	if err := decode(mustJSON(segment), &raw); err != nil {
 		return err
 	}
-	return p.r.change(ctx, func(st *teamState) error {
+	return p.r.registerPart(ctx, fresh, func(st *teamState) error {
 		if bot, i, ok := st.threadOf(part); ok {
 			if i < 0 {
 				if currentPart(bot) != part {
@@ -164,7 +164,7 @@ func listOf(value any) []any {
 // Open makes fresh the Bot's foreground thread while part goes on in the
 // background (threads.js startOpenPart).
 func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
-	return p.r.change(ctx, func(st *teamState) error {
+	return p.r.registerPart(ctx, fresh, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
 			return errors.New("unknown Bot")

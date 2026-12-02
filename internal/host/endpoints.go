@@ -147,6 +147,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		room, err := r.createRoom(ctx, body)
 		return reply(room, err), true
 	case "update-room":
+		if _, changesPermission := body["permission"]; changesPermission && !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the user can set a group's permissions."), true
+		}
 		updated, err := r.updateRoom(ctx, body)
 		return reply(updated, err), true
 	case "room-todo":

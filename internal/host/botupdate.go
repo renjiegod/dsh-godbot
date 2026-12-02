@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/renjiegod/godbot/internal/cli"
-	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -325,10 +324,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		return nil
 	}, func(tx *store.WriteTx) error {
 		for _, part := range permissionParts {
-			err := r.db.AppendPermissions(ctx, tx, part, func(events []session.Event) ([]session.Draft, error) {
-				return r.set.Presets().PermissionDrafts(events, permission)
-			})
-			if err != nil {
+			if err := r.applySessionPreset(ctx, tx, part, permission); err != nil {
 				return err
 			}
 		}

@@ -305,7 +305,11 @@ func (p *Presets) PermissionDrafts(events []session.Event, name string) ([]sessi
 	if err != nil {
 		return nil, err
 	}
-	return p.presetDrafts((Knobs{}).Fold(events), spec), nil
+	k := (Knobs{}).Fold(events)
+	if k.Preset == nil && k.Sandbox == nil && k.Approval == nil {
+		return initialPermissionDrafts(spec), nil
+	}
+	return p.presetDrafts(k, spec), nil
 }
 
 func (p *Presets) presetDrafts(k Knobs, spec Preset) []session.Draft {
@@ -336,9 +340,14 @@ func (p *Presets) Seed(ctx context.Context, sessionID string, appendTo Appender)
 	if err != nil {
 		return err
 	}
-	_, err = appendTo(ctx,
-		session.Draft{Type: "permission/preset", Data: map[string]string{"preset": spec.Name}},
-		session.Draft{Type: "sandbox/mode", Data: map[string]string{"mode": string(spec.Sandbox)}},
-		session.Draft{Type: "approval/policy", Data: map[string]string{"policy": string(spec.Approval)}})
+	_, err = appendTo(ctx, initialPermissionDrafts(spec)...)
 	return err
+}
+
+func initialPermissionDrafts(spec Preset) []session.Draft {
+	return []session.Draft{
+		{Type: "permission/preset", Data: map[string]string{"preset": spec.Name}},
+		{Type: "sandbox/mode", Data: map[string]string{"mode": string(spec.Sandbox)}},
+		{Type: "approval/policy", Data: map[string]string{"policy": string(spec.Approval)}},
+	}
 }
