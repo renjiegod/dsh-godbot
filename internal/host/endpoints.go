@@ -85,6 +85,25 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			instructions: str(body["instructions"]), brief: str(body["brief"]), avatar: obj(body["avatar"]), model: str(body["model"]),
 			effort: str(body["effort"]), workDir: str(body["workDir"])})
 		return reply(bot, err), true
+	case "secret-set", "secret-update", "secret-delete":
+		return r.secretEndpoint(ctx, caller, endpoint, body), true
+	case "folders":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Working folders require the profile owner."), true
+		}
+		return team.Success(r.knownFolders()), true
+	case "folder-pick", "folder-list":
+		return team.Failure("bot/refused", "This Godbot host has no folder chooser."), true
+	case "duplicate-bot", "delete-bot":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Bot settings require the profile owner."), true
+		}
+		id := str(body["id"])
+		if endpoint == "delete-bot" {
+			return reply(true, r.deleteBot(ctx, id)), true
+		}
+		bot, err := r.duplicateBot(ctx, id)
+		return reply(bot, err), true
 	case "create-room":
 		room, err := r.createRoom(ctx, body)
 		return reply(room, err), true
