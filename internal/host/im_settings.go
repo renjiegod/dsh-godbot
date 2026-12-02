@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"maps"
+	"slices"
 
 	"github.com/renjiegod/godbot/internal/team"
 )
@@ -31,6 +32,19 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 			return nil, err
 		}
 		result = team.IMConnectionView(connection)
+	case "im-pair":
+		sender := str(body["senderId"])
+		requests := listOf(connection["requests"])
+		index := slices.IndexFunc(requests, func(entry any) bool {
+			return sender != "" && str(obj(entry)["id"]) == sender
+		})
+		if index < 0 {
+			return nil, refused("This request is gone")
+		}
+		if yes(body["allow"]) {
+			return nil, refusal{"bot/unavailable", "Approving IM pairing requires the live IM runtime."}
+		}
+		connection["requests"] = slices.Delete(slices.Clone(requests), index, index+1)
 	case "im-unpair":
 		sender := str(body["senderId"])
 		paired := []any{}

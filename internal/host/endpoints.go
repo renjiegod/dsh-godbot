@@ -337,7 +337,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(value, err), true
 	case "im-remove":
 		return reply(true, r.removeMigratedIM(ctx, caller, str(body["id"]))), true
-	case "im-chat", "im-unpair", "im-update":
+	case "im-chat", "im-pair", "im-unpair", "im-update":
 		value, err := r.changeMigratedIM(ctx, caller, endpoint, body)
 		return reply(value, err), true
 	case "mail-account-add", "mail-account-remove", "mail-rule-set", "mail-sign-in-code":
