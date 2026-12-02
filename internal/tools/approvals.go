@@ -347,11 +347,19 @@ func (a *Approvals) card(ctx context.Context, req ApprovalRequest, owner Owner) 
 // Answer answers an open card from the team side (answerApproval): allow or
 // reject; the first answer wins and a later one is stale.
 func (a *Approvals) Answer(id, choice string) error {
+	return a.AnswerIf(id, choice, nil)
+}
+
+// AnswerIf checks access to the same card that the answer will settle.
+func (a *Approvals) AnswerIf(id, choice string, allowed func(Card) bool) error {
 	a.mu.Lock()
 	entry := a.pending[id]
 	a.mu.Unlock()
 	if entry == nil || entry.answer == nil {
 		return &Error{Code: CodeBotStale, Message: "This approval is no longer open"}
+	}
+	if allowed != nil && !allowed(entry.card) {
+		return &Error{Code: "bot/refused", Message: "This approval requires the profile owner"}
 	}
 	var outcome Outcome
 	switch choice {

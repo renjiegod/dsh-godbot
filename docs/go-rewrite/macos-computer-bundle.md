@@ -21,7 +21,7 @@
 
 新目录保存原签名应用及原始 encoder 文件。最后生成的 `computer-install.json` 保存两份签名所属角色、归档与程序摘要、源文件摘要和实际绝对路径，并为将来的管理器提供 `ProgramArguments` 与 `GODBOT_DESKTOP_FFMPEG`。路径对应应用内的可执行文件和隔离的 `bundled-encoder/<sha256>/ffmpeg`，与调用终端的环境变量无关。归档、应用和 encoder 的校验先于任何安装写入。准备命令不生成可加载的 LaunchAgent 定义。未来管理器仍须核对已安装字节和签名，才能将这些字段纳入受管定义。
 
-当前原生图形入口只运行本地 Cocoa 循环，待接入终端管理器、配对控制与编码进程。已经验收的终端 LaunchAgent 继续使用 `computer serve --headless`；离线准备结果不改变它的模式或环境。
+终端 LaunchAgent 使用 `computer serve --headless`。本机选窗由显式启动的 Cocoa 伴随应用处理。
 
 ## 候选图形归档
 
@@ -45,6 +45,10 @@ node scripts/go-rewrite/macos-computer-bundle.mjs prepare-install --release-dire
 Go 安装层核对版本与构建后，将同一批验过的字节一次发布到 `~/.local/share/godbot-computer`，提供 `current` 和 `desktop-current` 两份清单、encoder 和 `~/.local/bin/godbot-computer`。受管 LaunchAgent 使用该 launcher 启动终端服务，并把 encoder 设置为已验绝对路径。状态从受管记录和两份安装清单读回版本。正在使用的终端完成后，待停用请求删除 LaunchAgent。
 
 安装适用于首次安装和同候选重试。遇到已安装的其他构建会拒绝覆盖。跨版本伴随包的升级仍需验证。
+
+## 私密 Bot 的一次选窗
+
+启用受管伴随应用后，在团队电脑设置开启电脑功能，并为一个私密 Bot 选择允许查看的电脑权限。由所有者直接在当前私聊发起请求，Bot 须使用支持图像输入的内置模型。所有者先在聊天中批准，随后在 Mac 的伴随应用内选择窗口并点「Allow Once」。一张 PNG 只进入同一工具调用的下一次模型请求。聊天只向所有者显示模型的文字答复，后续模型上下文不会带入该答复。停用电脑权限、切换私聊或变更模型网关会使待用许可失效。
 
 ## 发布及端到端门槛
 

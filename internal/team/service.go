@@ -386,9 +386,9 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "notices":
 		return Success(s.noticesSince(body))
 	case "chat":
-		return chat(v, body)
+		return chat(v, body, caller.IsOwner())
 	case "earlier":
-		return earlier(v, body)
+		return earlier(v, body, caller.IsOwner())
 	case "room-chat":
 		return roomChat(v, body)
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file":

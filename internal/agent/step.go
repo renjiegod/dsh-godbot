@@ -34,6 +34,8 @@ type retryState struct {
 // Step runs one step (turns.Executor).
 func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, error) {
 	sid := step.SessionID
+	images := x.takeToolImages(step)
+	defer images.discard()
 	route, err := x.route(ctx, sid)
 	if err != nil {
 		return 0, err
@@ -41,6 +43,13 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 	tools, err := x.toolsFor(ctx, sid)
 	if err != nil {
 		return 0, err
+	}
+	pinModel := false
+	if x.cfg.ImageTools != nil && acceptsImages(route.Info) {
+		if extra := x.cfg.ImageTools(step); len(extra) != 0 {
+			tools = append(slices.Clone(tools), extra...)
+			pinModel = true
+		}
 	}
 	schemas := make([]llm.ToolSchema, 0, len(tools))
 	byName := map[string]Tool{}
@@ -93,10 +102,20 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		}
 		messages := x.project(view, acceptsImages(route.Info))
 		req := llm.Request{Provider: route.Provider, Model: route.Model, ReasoningEffort: route.ReasoningEffort,
-			Messages: messages, Tools: schemas, MaxTokens: route.reserve(), SessionID: sid, ResolveImage: x.resolveImage}
-		a, failure, err := x.attempt(ctx, step, req, nil)
+			Messages: messages, Tools: schemas, MaxTokens: route.reserve(), SessionID: sid, ResolveImage: x.resolveImage, PinModel: pinModel}
+		privateReply := len(step.Messages) == 0 && acceptsImages(route.Info) && images.apply(&req)
+		a, failure, err := x.attempt(ctx, step, req, nil, privateReply)
 		if err != nil {
 			return 0, err
+		}
+		if privateReply {
+			if !images.allowed() {
+				return turns.StepCompleted, nil
+			}
+			if failure != nil {
+				return 0, &llm.Failure{Code: failure.Code, Message: "The model did not complete the private window response."}
+			}
+			return turns.StepCompleted, x.writePrivateReply(ctx, step, a)
 		}
 		if failure != nil {
 			if _, err := step.Append(ctx, session.Draft{Type: session.TypeAssistantAttempt, Data: map[string]any{
@@ -141,12 +160,16 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 				x.warn("godbot: a tool's context for %s was not queued: %s", sid, injectErr)
 			}
 		}
+		if err != nil || concluded {
+			b.images.discard()
+		}
 		if err != nil {
 			return 0, err
 		}
 		if concluded {
 			return turns.StepCompleted, nil
 		}
+		x.keepToolImages(ctx, step, route, b.images)
 		return turns.StepContinue, nil
 	}
 }
@@ -167,15 +190,31 @@ func (x *Executor) toolsFor(ctx context.Context, sessionID string) ([]Tool, erro
 	return x.cfg.Tools.Tools(ctx, sessionID)
 }
 
+func (x *Executor) writePrivateReply(ctx context.Context, step *turns.Step, a *assembly) error {
+	var content []llm.Block
+	for _, block := range a.content() {
+		if block.Type == llm.BlockText {
+			content = append(content, block)
+		}
+	}
+	data := map[string]any{"turn": step.Turn, "step": step.Number,
+		"message": llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: content}}
+	if a.usage != nil {
+		data["usage"] = a.usage
+	}
+	_, err := step.Append(ctx, session.Draft{Type: session.TypePrivateAssistantReply, Data: data, Ignorable: true})
+	return err
+}
+
 // attempt runs one model call. A stopped turn records the visible prefix (or an
 // attempt) and returns ctx's cause; a failed request returns its failure with the
 // assembly for the attempt record.
 // open, when set, opens the response instead of the gateway (ExternalStep).
-func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Request, open func(context.Context) (llm.Stream, error)) (a *assembly, failure *llm.Failure, err error) {
+func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Request, open func(context.Context) (llm.Stream, error), privateReply bool) (a *assembly, failure *llm.Failure, err error) {
 	a = newAssembly()
 	frame := Frame{SessionID: step.SessionID, AttemptID: fmt.Sprintf("%s:%d", step.SessionID, x.attempts.Add(1)), Turn: step.Turn, Step: step.Number}
 	live := func(kind string, chunk *llm.Chunk, outcome string) {
-		if x.cfg.Live != nil {
+		if x.cfg.Live != nil && !privateReply {
 			f := frame
 			f.Type, f.Chunk, f.Outcome = kind, chunk, outcome
 			x.cfg.Live(f)
@@ -230,6 +269,9 @@ func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Reques
 		live("chunk", &chunk, "")
 	}
 	if ctx.Err() != nil {
+		if privateReply {
+			return nil, nil, context.Cause(ctx)
+		}
 		data := map[string]any{"turn": step.Turn, "step": step.Number, "stream": a.stream()}
 		draft := session.Draft{Type: session.TypeAssistantAttempt, Data: data}
 		stoppedAs = session.TypeAssistantAttempt

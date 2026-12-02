@@ -71,7 +71,7 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 		System: x.renderSystemPrompt(sid, true), Tools: schemas, SessionID: sid, ResolveImage: x.resolveImage}
 	a, failure, err := x.attempt(ctx, step, req, func(ctx context.Context) (llm.Stream, error) {
 		return step.External(ctx, req, func(ctx context.Context, req llm.Request) (llm.Stream, error) { return ext.Open(ctx, req.Messages) })
-	})
+	}, false)
 	if err != nil {
 		return 0, err
 	}

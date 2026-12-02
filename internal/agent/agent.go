@@ -153,10 +153,13 @@ type Config struct {
 	Routes Routes
 	// Models opens the auxiliary calls outside a step (the steward, the handoff
 	// note, an idle checkpoint): the same gateway the engine's turns.Models is.
-	Models  turns.Models
-	Tools   Toolset     // optional
-	Prompts Prompts     // optional
-	Files   Attachments // optional
+	Models turns.Models
+	Tools  Toolset // optional
+	// ImageTools adds tools to built-in model steps that accept images.
+	// Native agent CLIs and their MCP catalogs use the regular toolset.
+	ImageTools func(*turns.Step) []Tool
+	Prompts    Prompts     // optional
+	Files      Attachments // optional
 	// BeforeTool observes an admitted call before its body starts.
 	BeforeTool func(context.Context, ToolCall)
 	// Parts is the team's record of conversation parts. Without it no session is
@@ -228,6 +231,7 @@ type Executor struct {
 	logged map[string]bool // sessions whose request/header this process wrote
 	// overflow retries of dsh's compaction per session (maxOverflowRetries).
 	overflowed map[string]int
+	toolImages map[string]*nextToolImages
 
 	subs *subagents
 	cust *custodian

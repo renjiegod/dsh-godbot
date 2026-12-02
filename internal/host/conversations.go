@@ -319,6 +319,7 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 			return refusal{"bot/busy", "Another session became current meanwhile; open this one again"}
 		}
 		if i, live := botThread(bot, head); live && i >= 0 {
+			r.windowPolicy.revoke(botID)
 			opens := listOf(bot["openParts"])
 			target := obj(opens[i])
 			opens = slices.Delete(opens, i, i+1)
@@ -341,6 +342,7 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 		if !ok {
 			return refusal{"bot/not-found", "Unknown part"}
 		}
+		r.windowPolicy.revoke(botID)
 		taken := takeConversation(bot, place)
 		now := r.now()
 		if busy {
@@ -364,6 +366,7 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 	if err != nil {
 		return false, err
 	}
+	r.cancelNativeWindows(botID)
 	_, _ = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 0 WHERE id = ?", head)
 	if archiveCurrent {
 		if _, err := r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", current); err == nil {

@@ -926,7 +926,7 @@ func (p *people) page(ctx context.Context, res shareResource, cursor any) (objec
 	if cursor != nil {
 		payload["cursor"] = cursor
 	}
-	answer := p.r.teamService.Call(ctx, team.BrowserOwner, team.Request{Endpoint: endpoint, Payload: jsonText(payload)})
+	answer := p.r.teamService.Call(ctx, team.RemotePeer, team.Request{Endpoint: endpoint, Payload: jsonText(payload)})
 	if !answer.OK || answer.Value == nil {
 		return nil, badShare(503, "聊天分页未能继续")
 	}
@@ -986,7 +986,7 @@ func (p *people) botRows(ctx context.Context, res shareResource, full bool) (sha
 	}
 	for _, raw := range p.r.approvalsView() {
 		card := raw.(object)
-		if !yes(card["answerable"]) {
+		if !yes(card["answerable"]) || str(card["tool"]) == nativeWindowToolName {
 			continue
 		}
 		mine := str(card["roomId"]) == res.Subject
@@ -1319,7 +1319,7 @@ func (p *people) mutate(r *http.Request, key, action string, input object) (any,
 		var request object
 		for _, raw := range p.r.approvalsView() {
 			card := raw.(object)
-			if str(card["id"]) != str(input["id"]) || !yes(card["answerable"]) {
+			if str(card["id"]) != str(input["id"]) || !yes(card["answerable"]) || str(card["tool"]) == nativeWindowToolName {
 				continue
 			}
 			if res.Kind == "room" && str(card["roomId"]) == res.Subject ||
@@ -1340,7 +1340,7 @@ func (p *people) mutate(r *http.Request, key, action string, input object) (any,
 		}); err != nil {
 			return nil, err
 		}
-		answer := p.r.answerApproval(str(request["id"]), choice)
+		answer := p.r.answerApproval(ctx, team.RemotePeer, str(request["id"]), choice)
 		status := "applied"
 		if !answer.OK {
 			status = "stale"

@@ -70,7 +70,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":
 		return r.board.endpoint(ctx, endpoint, body)
 	case "send":
-		return reply(true, r.send(ctx, body)), true
+		return reply(true, r.send(team.WithRPCCaller(ctx, caller), body)), true
 	case "stage-image":
 		return r.stageImage(body), true
 	case "side-new", "side-ask", "side-cancel", "side-close":
@@ -263,7 +263,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		stopped, err := r.engine.StopChat(ctx, str(body["botId"]), str(body["sessionId"]))
 		return reply(stopped, err), true
 	case "approval-answer":
-		return r.answerApproval(str(body["id"]), str(body["choice"])), true
+		return r.answerApproval(ctx, caller, str(body["id"]), str(body["choice"])), true
 	case "view-reply", "dismiss-view":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "A profile owner must answer the Bot's view."), true
@@ -598,9 +598,13 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	if requestID == "" {
 		requestID = r.cfg.NewID()
 	}
+	var principal json.RawMessage
+	if caller := team.RPCCaller(ctx); nativeWindowOwner(ctx, caller) && r.nativeWindowObserver() != nil && r.nativeWindowBot(sessionID) != "" {
+		principal = mustJSON(object{"userId": nativeWindowOwnerID})
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: turns.ModeQueue, Content: content}); err != nil {
+	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: turns.ModeQueue, Content: content, Principal: principal}); err != nil {
 		return err
 	}
 	r.mu.Lock()

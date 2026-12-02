@@ -4,6 +4,8 @@ package team
 
 import (
 	"unicode/utf16"
+
+	"github.com/renjiegod/godbot/internal/session"
 )
 
 type stepWindow struct {
@@ -59,7 +61,7 @@ func firstStreamToken(records any) (int64, bool) {
 }
 
 func eventUsage(kind string, data object) object {
-	if use := obj(data["usage"]); kind == "assistant/message" && use != nil {
+	if use := obj(data["usage"]); (kind == "assistant/message" || kind == session.TypePrivateAssistantReply) && use != nil {
 		return use
 	}
 	stream := objects(data["stream"])
@@ -159,7 +161,7 @@ func runStats(v *readView, sessionID string) object {
 		kind := str(event["type"])
 		turn, stepID, now := number(data["turn"]), number(data["step"]), number(event["time"])
 		var use object
-		if kind == "assistant/attempt" || kind == "assistant/message" {
+		if kind == "assistant/attempt" || kind == "assistant/message" || kind == session.TypePrivateAssistantReply {
 			use = eventUsage(kind, data)
 			if use != nil {
 				for _, k := range keys {

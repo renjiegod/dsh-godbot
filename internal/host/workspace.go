@@ -196,7 +196,7 @@ func (r *Runtime) workspaceAnswer(ctx context.Context, req map[string]any) error
 		for _, raw := range r.approvalsView() {
 			card := raw.(object)
 			if str(card["id"]) == id && str(card["sessionId"]) == sessionID && yes(card["answerable"]) {
-				if reply := r.answerApproval(id, str(req["decision"])); !reply.OK {
+				if reply := r.answerApproval(ctx, team.RPCCaller(ctx), id, str(req["decision"])); !reply.OK {
 					return refused("这项审批已结束。")
 				}
 				return nil

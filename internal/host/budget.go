@@ -412,7 +412,7 @@ type callFold struct {
 // usageOf is an assistant event's usage: the message's own, else the last usage
 // chunk of its stream (usage.js usageChunk).
 func usageOf(kind string, data object) object {
-	if use := obj(data["usage"]); kind == session.TypeAssistantMessage && use != nil {
+	if use := obj(data["usage"]); (kind == session.TypeAssistantMessage || kind == session.TypePrivateAssistantReply) && use != nil {
 		return use
 	}
 	stream := objects(data["stream"])
@@ -439,7 +439,7 @@ func count(value any) int64 {
 func (b *budgets) observe(sessionID string, e session.Event) {
 	switch e.Type {
 	case session.TypeRequestHeader, "request/context", "llm/retry-started", session.TypeAssistantMessage,
-		session.TypeAssistantAttempt, "session/end-seed":
+		session.TypeAssistantAttempt, session.TypePrivateAssistantReply, "session/end-seed":
 	default:
 		return
 	}

@@ -113,6 +113,7 @@ func (p parts) Move(ctx context.Context, part, fresh string, segment agent.Segme
 				if currentPart(bot) != part {
 					return errNotCurrent
 				}
+				p.r.windowPolicy.revoke(str(bot["id"]))
 				bot["segments"] = append(listOf(bot["segments"]), raw)
 				bot["sessionId"] = fresh
 			} else {
@@ -164,7 +165,7 @@ func listOf(value any) []any {
 // Open makes fresh the Bot's foreground thread while part goes on in the
 // background (threads.js startOpenPart).
 func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
-	return p.r.registerPart(ctx, fresh, func(st *teamState) error {
+	err := p.r.registerPart(ctx, fresh, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
 			return errors.New("unknown Bot")
@@ -172,6 +173,7 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 		if currentPart(bot) != part {
 			return errNotCurrent
 		}
+		p.r.windowPolicy.revoke(botID)
 		open := object{"sessionId": part, "startedAt": p.r.now()}
 		if at := firstNonNil(bot["threadStartedAt"], bot["createdAt"]); at != nil {
 			open["threadStartedAt"] = at
@@ -186,6 +188,10 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 		st.touchEntity("bots", botID)
 		return nil
 	})
+	if err == nil {
+		p.r.cancelNativeWindows(botID)
+	}
+	return err
 }
 
 // Archive archives an earlier part the way dsh's workspace list did. Its

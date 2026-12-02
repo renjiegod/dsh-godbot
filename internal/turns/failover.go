@@ -514,7 +514,7 @@ func (e *Engine) stream(ctx context.Context, id string, req llm.Request, primary
 	e.mu.Lock()
 	turn := e.failover.turns[id]
 	var policy *FailoverPolicy
-	if turn != nil && !e.closed && req.Purpose == "" {
+	if turn != nil && !e.closed && req.Purpose == "" && !req.PinModel {
 		bot, ok := e.botOf(turn.botID)
 		entry := e.live[id]
 		owned := entry != nil && e.ib().InboxOwnsTurn(id, entry.turn)

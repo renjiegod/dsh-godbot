@@ -221,6 +221,9 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			if yes(private) {
 				live["private"] = true
 			} else {
+				if yes(live["private"]) {
+					r.windowPolicy.revoke(id)
+				}
 				delete(live, "private")
 			}
 		}
@@ -342,6 +345,9 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	})
 	if err != nil {
 		return nil, err
+	}
+	if privacySet && !yes(private) {
+		r.cancelNativeWindows(id)
 	}
 	// A changed role or instructions is told in the Bot's chat as context of its
 	// next turn there (prompt.js noteProfile): the edit itself starts no turn.

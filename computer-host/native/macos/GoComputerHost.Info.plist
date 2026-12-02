@@ -15,6 +15,6 @@
   <key>LSMinimumSystemVersion</key>
   <string>14.2</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>Share a window with a controller you approve on this computer.</string>
+  <string>Share a selected window with a controller you approve or share one frame with your private Bot.</string>
 </dict>
 </plist>

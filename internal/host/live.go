@@ -283,7 +283,7 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 	r.sessionFeed(sessionID, e)
 	switch e.Type {
 	case session.TypeUserMessage, session.TypeAssistantMessage, session.TypeAssistantAttempt, session.TypeTurnEnd,
-		session.TypeToolCall, session.TypeToolResult:
+		session.TypeToolCall, session.TypeToolResult, session.TypePrivateAssistantReply:
 		r.chatChanged(sessionID, eventTurn(e))
 	}
 }

@@ -328,11 +328,14 @@ func (g *gatewaySwitch) set(gateway *agent.Gateway) {
 	g.gateway = gateway
 }
 
-func (g *gatewaySwitch) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+func (g *gatewaySwitch) snapshot() *agent.Gateway {
 	g.mu.Lock()
-	gateway := g.gateway
-	g.mu.Unlock()
-	return gateway.Stream(ctx, req)
+	defer g.mu.Unlock()
+	return g.gateway
+}
+
+func (g *gatewaySwitch) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	return g.snapshot().Stream(ctx, req)
 }
 
 // routes resolves the model a session's step calls: its Bot's model and thinking

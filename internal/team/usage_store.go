@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/renjiegod/godbot/internal/session"
 )
 
 type meterCall struct {
@@ -26,7 +28,7 @@ func meterSeed(fold object) meterFold {
 	return meterFold{str(fold["provider"]), str(fold["model"]), number(retry["turn"]), number(retry["step"]), number(retry["count"])}
 }
 
-func (f *meterFold) apply(kind string, event object, session string) (string, meterCall, bool) {
+func (f *meterFold) apply(kind string, event object, sessionID string) (string, meterCall, bool) {
 	data := obj(event["data"])
 	turn, step := number(data["turn"]), number(data["step"])
 	switch kind {
@@ -45,7 +47,7 @@ func (f *meterFold) apply(kind string, event object, session string) (string, me
 		} else {
 			f.retryTurn, f.retryStep, f.retries = turn, step, 1
 		}
-	case "assistant/message", "assistant/attempt":
+	case "assistant/message", "assistant/attempt", session.TypePrivateAssistantReply:
 		usage := eventUsage(kind, data)
 		if usage == nil {
 			break
@@ -54,12 +56,12 @@ func (f *meterFold) apply(kind string, event object, session string) (string, me
 		if turn == f.retryTurn && step == f.retryStep {
 			attempt = f.retries
 		}
-		key := session + "#" + strconv.FormatInt(turn, 10) + ":" + strconv.FormatInt(step, 10) + ":" + strconv.FormatInt(attempt, 10)
+		key := sessionID + "#" + strconv.FormatInt(turn, 10) + ":" + strconv.FormatInt(step, 10) + ":" + strconv.FormatInt(attempt, 10)
 		count := usageCount{
 			max(0, number(usage["inputTokens"])), max(0, number(usage["cacheReadTokens"])),
 			max(0, number(usage["cacheWriteTokens"])), max(0, number(usage["outputTokens"])), 1,
 		}
-		return key, meterCall{session: session, provider: f.provider, model: f.model, kind: "turn", time: number(event["time"]), count: count}, true
+		return key, meterCall{session: sessionID, provider: f.provider, model: f.model, kind: "turn", time: number(event["time"]), count: count}, true
 	}
 	return "", meterCall{}, false
 }

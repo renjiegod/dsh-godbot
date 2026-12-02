@@ -38,8 +38,10 @@ func (r *Runtime) Ask(ctx context.Context, call agent.ToolCall, reason string) s
 }
 
 // answerApproval is answerApproval: the first answer wins, a later one is stale.
-func (r *Runtime) answerApproval(id, choice string) team.Reply {
-	if err := r.toolApprovals.Answer(id, choice); err != nil {
+func (r *Runtime) answerApproval(ctx context.Context, caller team.Caller, id, choice string) team.Reply {
+	if err := r.toolApprovals.AnswerIf(id, choice, func(card tools.Card) bool {
+		return card.Tool != nativeWindowToolName || nativeWindowOwner(ctx, caller)
+	}); err != nil {
 		var te *tools.Error
 		if errors.As(err, &te) {
 			return team.Failure(te.Code, te.Message)

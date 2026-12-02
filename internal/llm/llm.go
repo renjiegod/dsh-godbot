@@ -133,6 +133,8 @@ type Request struct {
 	// SessionID is the session the request belongs to. Clients send it as the
 	// x-godbot-session-id header (docs/go-rewrite/g2-e2e-map.md).
 	SessionID string
+	// PinModel keeps a private tool result on the request's chosen model route.
+	PinModel bool
 	// Purpose classifies an auxiliary call (title, compaction, memory); empty for
 	// ordinary conversation requests.
 	Purpose string

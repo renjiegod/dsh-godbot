@@ -84,6 +84,13 @@ type ToolResult struct {
 	ConcludesTurn bool
 	// AdditionalContexts join the next step's input (next-step inbox).
 	AdditionalContexts []llm.Message
+	// NextImage is returned to this call in the next model request, in memory only.
+	NextImage *ToolImage
+}
+
+type ToolImage struct {
+	llm.Image
+	Allowed func() bool
 }
 
 // Toolset lists the tools a session's step offers.
@@ -152,17 +159,18 @@ type batch struct {
 	calls  []llm.Block
 	limit  int
 	others []llm.Message // additional contexts, in model order
+	images *nextToolImages
 	// results keeps each committed result by call id when not nil (ExternalStep).
 	results map[string]ToolResult
 }
 
 // result data of a tool/result event (dsh BatchSettlement.commit).
-func toolResultDraft(step *turns.Step, newID func() string, callID string, result ToolResult, callSeq int64) session.Draft {
+func toolResultDraft(step *turns.Step, messageID, callID string, result ToolResult, callSeq int64) session.Draft {
 	content := result.Content
 	if content == nil {
 		content = []llm.Block{}
 	}
-	message := llm.Message{ID: newID(), Role: llm.RoleTool, Content: content, Source: mustJSON(map[string]string{"kind": "tool", "callId": callID}),
+	message := llm.Message{ID: messageID, Role: llm.RoleTool, Content: content, Source: mustJSON(map[string]string{"kind": "tool", "callId": callID}),
 		ToolCallID: callID, IsError: result.IsError}
 	data := map[string]any{"turn": step.Turn, "step": step.Number, "message": message}
 	if result.Error != nil && (result.Error.Name != "" || result.Error.Code != "") {
@@ -209,12 +217,23 @@ func (b *batch) start(ctx context.Context, block llm.Block) (int64, error) {
 }
 
 func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, callSeq int64) error {
-	receipt := toolResultDraft(b.step, b.x.cfg.NewID, block.ID, result, callSeq)
+	messageID := b.x.cfg.NewID()
+	receipt := toolResultDraft(b.step, messageID, block.ID, result, callSeq)
 	var drafts []session.Draft
 	if !result.IsError {
 		drafts = append(drafts, result.Events...)
 	}
 	_, err := b.step.Append(ctx, append(drafts, receipt)...)
+	if result.NextImage != nil {
+		if err == nil && !result.IsError && b.results == nil {
+			if b.images == nil {
+				b.images = &nextToolImages{byMessage: map[string]*ToolImage{}}
+			}
+			b.images.byMessage[messageID] = result.NextImage
+		} else {
+			clear(result.NextImage.Data)
+		}
+	}
 	b.others = append(b.others, result.AdditionalContexts...)
 	if b.results != nil {
 		b.results[block.ID] = result
@@ -248,6 +267,9 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 	}
 	result, err := tool.Execute(ctx, call)
 	if ctx.Err() != nil {
+		if result.NextImage != nil {
+			clear(result.NextImage.Data)
+		}
 		// A tool that never started its body (one still waiting for the user's
 		// approval) says so; any other body cut short is ABORTED.
 		if err == nil && result.Error != nil && result.Error.Code == CodeToolAbortedBeforeCall {
@@ -256,6 +278,9 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 		return abortedResult()
 	}
 	if err != nil {
+		if result.NextImage != nil {
+			clear(result.NextImage.Data)
+		}
 		return errorResult(err, nil)
 	}
 	return result

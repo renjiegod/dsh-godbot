@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -119,6 +120,7 @@ func chatCursor(body object) object {
 
 type pageOptions struct {
 	inline, statuses, room, steps, delegated, reasoning, durations, background bool
+	privateReplies                                                             bool
 }
 
 func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
@@ -160,7 +162,7 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	return object{"items": items, "cursor": next}
 }
 
-func chat(v *readView, body object) Reply {
+func chat(v *readView, body object, privateReplies bool) Reply {
 	ws := v.workspace()
 	id := str(body["botId"])
 	bot := ws.entity("bots", id)
@@ -195,7 +197,8 @@ func chat(v *readView, body object) Reply {
 	inline := yes(body["inlineTools"])
 	page := v.partPage(parts, index, floor, cursor, id,
 		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"]), durations: yes(body["turnDurations"]),
-			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"]), background: yes(body["backgroundEvents"])})
+			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"]), background: yes(body["backgroundEvents"]),
+			privateReplies: privateReplies})
 	page["sessionId"] = parts[len(parts)-1].id
 	if inline {
 		page["inlineTools"] = true
@@ -259,7 +262,7 @@ func roomChat(v *readView, body object) Reply {
 	return Success(result)
 }
 
-func earlier(v *readView, body object) Reply {
+func earlier(v *readView, body object, privateReplies bool) Reply {
 	sessionID := str(body["sessionId"])
 	ws := v.workspace()
 	var parts []chatPart
@@ -290,7 +293,7 @@ func earlier(v *readView, body object) Reply {
 	if at <= 0 || index < floor || index >= at {
 		return Success(object{"items": []any{}, "cursor": nil, "startedAt": startedAt})
 	}
-	page := v.partPage(parts, index, floor, cursor, botID, pageOptions{})
+	page := v.partPage(parts, index, floor, cursor, botID, pageOptions{privateReplies: privateReplies})
 	page["startedAt"] = startedAt
 	page["btw"] = v.asideCards(botID, parts[index].id)
 	return Success(page)
@@ -430,8 +433,8 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 					fileIndex++
 				}
 			}
-		case "assistant/message":
-			if hidden(turn) {
+		case "assistant/message", session.TypePrivateAssistantReply:
+			if hidden(turn) || event["type"] == session.TypePrivateAssistantReply && !options.privateReplies {
 				continue
 			}
 			for i, raw := range array(obj(data["message"])["content"]) {

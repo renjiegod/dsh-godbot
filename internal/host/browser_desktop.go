@@ -22,6 +22,7 @@ type desktopApproval struct {
 	botID, sessionID string
 	turn             int64
 	cancel           context.CancelFunc
+	nativeWindow     bool
 }
 
 type desktopApprovals struct {
@@ -235,7 +236,11 @@ func (r *Runtime) desktopLive() object {
 	}
 	bots := object{}
 	for request := range approvals.pending {
-		bots[request.botID] = object{"state": "waiting", "app": "Container desktop", "waitingFor": "input-approval", "steps": []any{}}
+		app, waitingFor := "Container desktop", "input-approval"
+		if request.nativeWindow {
+			app, waitingFor = "Local window", "window-approval"
+		}
+		bots[request.botID] = object{"state": "waiting", "app": app, "waitingFor": waitingFor, "steps": []any{}}
 	}
 	return object{"bots": bots, "asks": object{}, "cursors": []any{}, "holds": object{}, "leases": []any{}}
 }

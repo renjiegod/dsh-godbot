@@ -162,6 +162,7 @@ type Runtime struct {
 	browsers         *browserViews
 	computers        *computercontrol.Controller
 	desktopApprovals desktopApprovals
+	windowPolicy     nativeWindowPolicy // guarded by mu
 	secretStore      secretCache
 	remoteMu         sync.Mutex // serializes agent registration with credential rotation
 	agentSessionsMu  sync.Mutex // serializes Agent archive and removal operations
@@ -294,6 +295,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Routes:        routes{r},
 		Models:        models,
 		Tools:         r.tools,
+		ImageTools:    r.nativeWindowTools,
 		BeforeTool:    r.beforeWorkspaceTool,
 		Prompts:       prompts{r},
 		Files:         files{r},

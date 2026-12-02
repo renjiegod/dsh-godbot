@@ -33,15 +33,17 @@ const (
 	TypeSystemMessage    = "system/message"
 	TypeAssistantMessage = "assistant/message"
 	TypeAssistantAttempt = "assistant/attempt"
-	TypeToolCall         = "tool/call"
-	TypeToolResult       = "tool/result"
-	TypeRequestHeader    = "request/header"
-	TypeImageOffload     = "image/offload"
-	TypeInboxSpliced     = "agent/inbox/spliced"
-	TypeJobRegistered    = "job/registered"
-	TypeJobSettled       = "job/settled"
-	TypeSessionTitle     = "session/title"
-	TypeFilesPresented   = "deliverables/presented"
+	// TypePrivateAssistantReply is a display-only response to one local observation.
+	TypePrivateAssistantReply = "godbot/assistant/private-reply"
+	TypeToolCall              = "tool/call"
+	TypeToolResult            = "tool/result"
+	TypeRequestHeader         = "request/header"
+	TypeImageOffload          = "image/offload"
+	TypeInboxSpliced          = "agent/inbox/spliced"
+	TypeJobRegistered         = "job/registered"
+	TypeJobSettled            = "job/settled"
+	TypeSessionTitle          = "session/title"
+	TypeFilesPresented        = "deliverables/presented"
 )
 
 // SurfaceTypes are the event types that produce model-visible messages and must
