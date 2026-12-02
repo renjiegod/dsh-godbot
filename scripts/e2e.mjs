@@ -292,9 +292,11 @@ if (values.help) {
           hosts.push(host)
           return host
         }
-        const makeHost = (options = {}) => makeFixtureHost(
-          goBundledComputer && id === bundledComputerId ? bundledComputerHostOptions(options, own, companion.directory) : options,
-          goHost && !migrating ? goHostDriver : undefined)
+        const makeHost = (options = {}) => {
+          if (goBundledComputer && id === bundledComputerId) options = bundledComputerHostOptions(options, own, companion.directory)
+          if (goHost && id === 'E11') options = { ...options, shareListen: true }
+          return makeFixtureHost(options, goHost && !migrating ? goHostDriver : undefined)
+        }
         const switchHost = migrating ? async source =>
           migrateFixtureHost(source, await makeFixtureHost({}, goHostDriver), scenarioCandidate, note) : undefined
         const previousArtifact = id === 'E12' ? legacy : (goHost && !migrating ? undefined : previous)

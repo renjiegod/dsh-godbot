@@ -822,6 +822,13 @@
       "behavior": "It verifies the companion and host identities before launching the case and passes the prepared path only to the case-owned target. Missing input and failed verification have explicit outcomes.",
       "dataFormat": "The report can retain the verified companion proof. The frozen case and application protocols are unchanged.",
       "goTask": "GB-190 enforce the bundled Computer Host release gate. Guard tests and invalid-archive rejection are verified. The positive formal companion run remains pending."
+    },
+    {
+      "delta": "416795f24c18e748d1d29f4c6f7ea8da7e02a4f5ebb207f06e8aec9a0154d896",
+      "contract": "The frozen E11 Go run opts in to its own foreground share listener.",
+      "behavior": "The Go runner selects an ephemeral loopback listener for E11 without requiring a suite-wide environment variable. Other cases keep their existing listener options.",
+      "dataFormat": "The scenario, HTTP payloads, and stored records are unchanged.",
+      "goTask": "GB-190 make the sharing acceptance run reproducible without applying its foreground listener to the managed update case."
     }
   ]
 }
