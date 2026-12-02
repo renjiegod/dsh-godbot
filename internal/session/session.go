@@ -40,6 +40,7 @@ const (
 	TypeInboxSpliced     = "agent/inbox/spliced"
 	TypeJobRegistered    = "job/registered"
 	TypeJobSettled       = "job/settled"
+	TypeSessionTitle     = "session/title"
 )
 
 // SurfaceTypes are the event types that produce model-visible messages and must
@@ -67,7 +68,7 @@ func init() {
 		"feedback/message-put", "feedback/record", "goal/change", "hook/invoked", "hook/result", "image/offload",
 		"job/registered", "job/settled", "llm/retry", "llm/retry-started", "model/selection", "permission/preset",
 		"plan/mode", "request/context", "request/header", "sandbox/mode", "schedule/change",
-		"session-log-deepseek/delivery-accepted", "session/end-seed", "session/title", "session/title-llm-request",
+		"session-log-deepseek/delivery-accepted", "session/end-seed", TypeSessionTitle, "session/title-llm-request",
 		"step/end", "step/start", "subagent/catalog", "subagent/descriptor", "subagent/model-selection-policy",
 		"system/message", "team/member", "team/message/delivered", "team/message/queued", "team/mode", "team/task",
 		"todo/write", "tool-workflow/agent-end", "tool-workflow/agent-start", "tool-workflow/run-end",

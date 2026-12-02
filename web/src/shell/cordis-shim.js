@@ -376,7 +376,7 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
     // `activity` is the host's `partActivity`: each part of a Bot's own chat by its
     // last activity, the times DSH's session list gave the sidebar's order. The host's
     // time wins; a part it has not read yet (a restart sends `{}`) keeps the last one.
-    syncFromSnapshot(bots = [], rooms = [], activity = {}) {
+    syncFromSnapshot(bots = [], rooms = [], activity = {}, agents = [], titles = {}) {
       const prev = sessionsState.getSnapshot()
       const currentMain = Object.values(prev.byId).find(row => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? null
       const ids = []
@@ -414,6 +414,21 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
             displayTitle: old.displayTitle ?? '',
             updatedAt: old.updatedAt || (typeof room.lastAt === 'number' ? room.lastAt : typeof room.createdAt === 'number' ? room.createdAt : 0),
             createdAt: old.createdAt || (typeof room.createdAt === 'number' ? room.createdAt : 0),
+            retainedBy: sid === currentMain ? { mainView: 1 } : {},
+          }
+          if (!statusMap.has(sid)) statusMap.set(sid, { running: false })
+        }
+      }
+      for (const agent of agents) {
+        for (const sid of agent.sessions ?? []) {
+          if (ids.includes(sid)) continue
+          ids.push(sid)
+          const old = nextById[sid] ?? {}
+          const title = titles[sid] ?? old.title ?? ''
+          nextById[sid] = {
+            ...old, id: sid, title, displayTitle: title,
+            updatedAt: Number(activity[sid]) || old.updatedAt || 0,
+            createdAt: old.createdAt || 0,
             retainedBy: sid === currentMain ? { mainView: 1 } : {},
           }
           if (!statusMap.has(sid)) statusMap.set(sid, { running: false })
@@ -622,7 +637,7 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
   }
 
   if (initialSnapshot?.bots || initialSnapshot?.rooms) {
-    sessions.syncFromSnapshot(initialSnapshot.bots, initialSnapshot.rooms, initialSnapshot.partActivity)
+    sessions.syncFromSnapshot(initialSnapshot.bots, initialSnapshot.rooms, initialSnapshot.partActivity, initialSnapshot.agents, initialSnapshot.partTitles)
     const fallbackId = initialSnapshot.mainBotId
       ? (initialSnapshot.bots?.find(b => b.id === initialSnapshot.mainBotId)?.sessionId ?? initialSnapshot.mainBotId)
       : (initialSnapshot.bots?.[0]?.sessionId ?? initialSnapshot.bots?.[0]?.id ?? initialSnapshot.rooms?.[0]?.sessionId ?? initialSnapshot.rooms?.[0]?.id)

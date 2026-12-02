@@ -136,6 +136,36 @@ func (d *DB) Append(ctx context.Context, sessionID string, drafts ...Draft) ([]E
 	return events, err
 }
 
+// RenameRoot keeps the original root session and records the owner's title as a
+// log-only event. Archived sessions and subagents cannot be renamed here.
+func (d *DB) RenameRoot(ctx context.Context, id, title string) error {
+	c := d.session(id)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return d.write(ctx, id, func(tx *sql.Tx) error {
+		var root bool
+		if err := tx.QueryRowContext(ctx, `SELECT archived=0 AND coalesce(parent_id,'')='' AND
+			coalesce(json_extract(header,'$.origin'),'')<>'subagent' FROM sessions WHERE id=?`, id).Scan(&root); err != nil {
+			return err
+		}
+		if !root {
+			return ErrNotFound
+		}
+		_, err := d.appendLocked(ctx, tx, id, c, []Draft{{Type: TypeSessionTitle, Data: manualTitle{Title: title, MessageSeqs: []int64{}, Source: titleSource{Kind: "user"}}}})
+		return err
+	}, c)
+}
+
+type manualTitle struct {
+	Title       string      `json:"title"`
+	MessageSeqs []int64     `json:"messageSeqs"`
+	Source      titleSource `json:"source"`
+}
+
+type titleSource struct {
+	Kind string `json:"kind"`
+}
+
 // AppendPermissions joins a session's permission change to a team write. The
 // caller holds SQLite's write lock. Using a local fold avoids taking a session
 // mutex while an ordinary append may already hold it and be waiting for SQLite.

@@ -74,7 +74,7 @@ func (s *Service) loadConversationHistory() {
 		s.history = &ready
 	}
 	s.historyMu.Unlock()
-	if loaded && len(ready.tails) != 0 {
+	if loaded && (len(ready.tails) != 0 || len(obj(ready.fields["partTitles"])) != 0) {
 		s.publishLive()
 	}
 }
@@ -224,6 +224,25 @@ func (v *readView) conversationFields(ws *workspace, includeActivity bool) objec
 		}
 		if unused && str(ws.entity("botGoals", chain[earliest].id)["status"]) != "active" {
 			fresh[id] = "empty"
+		}
+	}
+	for _, agent := range ws.all("agents") {
+		for _, id := range stringsOf(agent["sessions"]) {
+			if ws.ownerOf(id) != "" || ws.roomOf(id) != nil {
+				continue
+			}
+			row := first(v.rowMap(v.db, `SELECT (SELECT json_extract(e.line,'$.data.title')
+				FROM session_events e WHERE e.session_id=s.id AND e.type='session/title' ORDER BY e.seq DESC LIMIT 1) AS title,
+				max(s.created_at, coalesce((SELECT e.time FROM session_events e WHERE e.session_id=s.id
+				AND e.type='user/message' AND json_extract(e.line,'$.data.source.kind')='user' ORDER BY e.seq DESC LIMIT 1),0)) AS updated
+				FROM sessions s WHERE s.id=? AND s.archived=0 AND coalesce(s.parent_id,'')=''
+				AND coalesce(json_extract(s.header,'$.origin'),'')<>'subagent'`, id))
+			if title := str(row["title"]); title != "" {
+				titles[id] = title
+			}
+			if includeActivity && number(row["updated"]) > 0 {
+				activity[id] = row["updated"]
+			}
 		}
 	}
 	return object{"partTitles": titles, "partActivity": activity, "emptyParts": empty, "newSessions": fresh}

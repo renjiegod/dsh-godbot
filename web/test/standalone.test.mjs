@@ -316,6 +316,23 @@ test('createStandaloneContext orders Bot sessions by the host\'s part activity',
   assert.equal(ctx.sessions.list.getSnapshot().byId['s-1'].updatedAt, 5000, 'a restarted host that has not read the chats yet keeps the order')
 })
 
+test('the DSH Agent sidebar reads and refreshes a persisted title on the original session', () => {
+  const bots = [{ id: 'bot', sessionId: 'bot-session' }]
+  const agents = [{ id: 'legacy-agent', sessions: ['legacy-session', 'bot-session'] }]
+  const ctx = createStandaloneContext({ connection: { rpc: { call: async () => ({ ok: true, value: null }) } },
+    initialSnapshot: { bots, agents, partTitles: { 'legacy-session': 'Imported title' } } })
+  const row = () => ctx.sessions.list.getSnapshot().byId['legacy-session']
+  assert.equal(row().displayTitle, 'Imported title')
+  ctx.sessions.setMainSession('legacy-session')
+  ctx.sessions.syncFromSnapshot(bots, [], {}, agents, { 'legacy-session': 'Owner title', 'bot-session': 'Wrong owner' })
+  assert.equal(row().title, 'Owner title')
+  assert.equal(row().displayTitle, 'Owner title')
+  assert.equal(row().id, 'legacy-session')
+  assert.equal(row().retainedBy.mainView, 1)
+  assert.equal(ctx.sessions.list.getSnapshot().byId['bot-session'].displayTitle, '')
+  ctx.dispose()
+})
+
 test('MarkdownText sanitizes dangerous links and primitive helpers format values', () => {
   const html = renderToStaticMarkup(h(MarkdownText, {
     text: 'Check [bad](javascript:alert(1)) and [good](https://example.com) and `code`',
