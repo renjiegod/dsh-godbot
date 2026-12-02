@@ -114,7 +114,7 @@ func startGoogleMailFixture(t *testing.T) *googleMailFixture {
 			}
 		case "/user":
 			if req.Header.Get("Authorization") != "Bearer "+googleFixtureAccess {
-				http.Error(w, "unexpected user credentials", 401)
+				http.Error(w, "unexpected user credentials", http.StatusUnauthorized)
 				return
 			}
 			email := testMailAddress
@@ -125,12 +125,12 @@ func startGoogleMailFixture(t *testing.T) *googleMailFixture {
 		case "/gmail/profile":
 			f.profiles.Add(1)
 			if f.denyGmail.Load() {
-				http.Error(w, "unexpected gmail credentials", 403)
+				http.Error(w, "unexpected gmail credentials", http.StatusForbidden)
 				return
 			}
 			auth := req.Header.Get("Authorization")
 			if auth != "Bearer "+googleFixtureNew && (auth != "Bearer "+googleFixtureAccess || (f.legacyGrant.Load() && !f.legacyAccess.Load())) {
-				http.Error(w, "unexpected gmail credentials", 401)
+				http.Error(w, "unexpected gmail credentials", http.StatusUnauthorized)
 				return
 			}
 			address := testMailAddress

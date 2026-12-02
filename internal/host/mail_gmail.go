@@ -58,7 +58,7 @@ func (h *connectorHub) mailGmailGetter(ctx context.Context, account mailAccount)
 	} else {
 		token, _, ok := h.mailGoogleCredentials(account)
 		if !ok {
-			return nil, errors.New("Google mailbox credentials are unavailable")
+			return nil, errors.New("the Google mailbox credentials are unavailable")
 		}
 		access = token
 	}

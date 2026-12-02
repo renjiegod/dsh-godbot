@@ -300,7 +300,7 @@ func (g *mailGoogle) verifyMailGoogleProfile(ctx context.Context, address, acces
 		return err
 	}
 	if !strings.EqualFold(profile.Address, address) {
-		return errors.New("Google mailbox address does not match its saved account")
+		return errors.New("the Google mailbox address does not match its saved account")
 	}
 	return nil
 }
@@ -465,7 +465,7 @@ func (h *connectorHub) refreshMailGoogle(ctx context.Context, account mailAccoun
 		return token, nil
 	}
 	if refresh == "" || !h.googleMailEnabled() {
-		return "", errors.New("Google mailbox refresh is unavailable")
+		return "", errors.New("the Google mailbox refresh is unavailable")
 	}
 	g := h.mailGoogle
 	tokens, err := g.oauth.Refresh(ctx, g.discovery, g.client, refresh)
@@ -473,13 +473,13 @@ func (h *connectorHub) refreshMailGoogle(ctx context.Context, account mailAccoun
 		if connectors.InvalidGrant(err) {
 			h.markMailGoogleSignInRequired(ctx, saved, current)
 		}
-		return "", errors.New("Google mailbox token refresh failed")
+		return "", errors.New("the Google mailbox token refresh failed")
 	}
 	if !validMailGoogleRefresh(tokens) {
-		return "", errors.New("Google mailbox token refresh was invalid")
+		return "", errors.New("the Google mailbox token refresh was invalid")
 	}
 	if err := g.verifyMailGoogleProfile(ctx, current.Address, tokens.AccessToken); err != nil {
-		return "", errors.New("Google did not confirm the mailbox after refresh")
+		return "", errors.New("mailbox identity was not confirmed by Google after refresh")
 	}
 	accessName, refreshName := mailGoogleSecretNames(current)
 	if err := h.r.cfg.Vault.PutMany(map[string]string{accessName: tokens.AccessToken, refreshName: tokens.RefreshToken}); err != nil {

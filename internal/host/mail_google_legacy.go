@@ -101,7 +101,7 @@ func (h *connectorHub) promoteLegacyMailGoogle(ctx context.Context, account mail
 		profileErr = g.verifyMailGoogleProfile(ctx, current.Address, access)
 	}
 	if profileErr != nil {
-		return mailAccount{}, "", errors.New("Google did not confirm access to the imported mailbox")
+		return mailAccount{}, "", errors.New("access to the imported Google mailbox could not be confirmed")
 	}
 	current.GoogleRevision = newMailRevision()
 	rows := mailAccountRows(saved)
