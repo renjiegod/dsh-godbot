@@ -508,7 +508,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
       h('div', { className: 'gb-cmp-left' },
         // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
         // that opens the conversation's schedules, as in the DSH shell's composer.
-        h(ComposerPlus, { sessionId, useRoster, actions }),
+        actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
         h('button', {
           type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),
           onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),

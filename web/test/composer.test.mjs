@@ -293,6 +293,20 @@ test('WritableComposer draws the card, the photo input and the approval card', (
   assert.doesNotMatch(busy, /Open Lead/, 'an own-chat approval is answered in place')
 })
 
+test('WritableComposer carries the team\'s + and the conversation schedules chip', () => {
+  const asked = []
+  const props = writableProps()
+  props.actions = { ...props.actions, godbot: { conversationSchedules: (args) => {
+    asked.push(args)
+    return h('button', { type: 'button', className: 'gb-auto-chat-chip' }, 'Scheduled task')
+  } } }
+  const html = renderToStaticMarkup(h(WritableComposer, props))
+  assert.match(html, /class="bt-plus"/)
+  assert.match(html, /gb-auto-chat-chip/)
+  assert.equal(asked.length, 1)
+  assert.deepEqual(asked[0].conversation, { id: 'bot-lead', sessionId: 'bot-lead', readOnly: false })
+})
+
 test('ReadOnlyComposer keeps the read-only badge and the host\'s reason', () => {
   const html = renderToStaticMarkup(h(ReadOnlyComposer, { mode: 'read-only', roster: team({ readOnly: 'This Godbot workspace is open read-only.' }) }))
   assert.match(html, /只读模式/)
