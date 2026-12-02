@@ -430,6 +430,13 @@
       "behavior": "Exercise the standalone startup recovery flow and the same conversation, model and settings checks. The JS shell continues to run its DSH-specific paint checks. The Android board check selects the exact user message in either rendered chat.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 E0 and paired board conversation"
+    },
+    {
+      "delta": "a18625da107a218f3f140b59f6c333624e856e652207d87cacd9b374509f8184",
+      "contract": "No frozen case, JS runtime, endpoint, golden or CLI changes.",
+      "behavior": "The Go-host acceptance registry clears the E15 stop after the frozen local and sandbox account usage and quota journey passes.",
+      "dataFormat": "No data format change.",
+      "goTask": "G4 and G6 local-agent usage and quota (GB-186)."
     }
   ]
 }

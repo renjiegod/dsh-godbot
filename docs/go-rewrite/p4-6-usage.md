@@ -1,7 +1,7 @@
 # P4.6：用量与预算（部分）
 
-实施方案 P4 第 6 项：用量与预算；额度探测（三个 Python 探针改成 Go）；多人共享与 OIDC；诊断。本步只完成了用量策略与预算，
-其余三块未做，见第 3 节。JS 参照是 0.2.71 的 `src/host/usage-policy.js`、`bot-budget.js` 和 `core/usage.js` 的 `foldCalls`，
+实施方案 P4 第 6 项包含用量、预算、额度、多人共享、OIDC 与诊断。Go 宿主实现了用量策略、预算、本机 Agent 用量与官方额度。
+JS 参照是 0.2.71 的 `src/host/usage-policy.js`、`bot-budget.js` 和 `core/usage.js` 的 `foldCalls`，
 记录集合、`godbot/dispatch` 的请求与回答保持不变。
 
 ## 1. 代码位置
@@ -13,6 +13,8 @@
 | 暂缓的工作 | `internal/host/budget_hold.go` | 回合第一步前（排在其他 pre-step 之前）检查上限：超限的输入存入 `usageDeferred`（`held`），群轮次里的成员以 working 让出（`Rounds.WorkingRoomWaiter`），到重置时间或改设置后释放为 `godbot-budget-<id>` 的 followup（定时变更通知用 inject），重启后续查；`releasing` 中断后按会话日志核对 |
 | 群自动路由 | `internal/host/workspace.go` | profile 或全部成员超限时不调用路由分类（`allowGodbotRouting`） |
 | 额度耗尽切换 | `internal/host/budget_models.go` | 模型链最外层：Bot 的路线在输出前报 `QUOTA`/`ACCOUNT_QUOTA` 时写 `usageQuotaHolds` 并改走策略的备用路线，直到 `until`；正常结束时记 `recoveredAt`。轮次已有故障转移策略时不介入（`Engine.TurnFailover`） |
+| 本机 Agent 用量 | `internal/team/local_usage.go` | 按回合尝试合并迁入的账本、已提交的事件尾部与用量回执，按提供商、历史账号、模型和 Bot 汇总 |
+| 官方账号额度 | `internal/host/provider_quota.go` | 仅手动刷新才调用所选账号的原生探针，缓存跟随账号绑定，在身份变化、过期或额度重置后隐藏旧读数 |
 | 测试时钟 | `internal/app/workspace.go` `testEpochClock` | 仅 `GODBOT_TEST=1`：`GODBOT_E2E_EPOCH`（毫秒）让宿主的时钟从该时刻起走，等同 JS 的 `fixture-clock.mjs`，用于跨 UTC 账期 |
 
 Go 入口：`go test -race -run TestP46 ./internal/app`（回执、按 Bot 的无人值守上限、暂缓跨重启保留、解除后只运行一次）。
@@ -23,16 +25,14 @@ Go 入口：`go test -race -run TestP46 ./internal/app`（回执、按 Bot 的�
 |---|---|---|
 | E7 | 通过（成员上限、手动消息照常、定时提醒暂缓、群路由不分类、profile 上限下群成员暂缓、两次重启、跨月后释放并投回原群、只运行一次） | — |
 | BOT-MANAGEMENT | 未通过（用量页“保存用量策略”、任务看板、派工与工作流已通过） | `:73` `checkBotCapabilities`：第二个 Bot 的 MCP 能力不到 ready（P4.2 能力与 P6 连接器） |
-| E15 | 未通过 | `:69` `local-provider-usage`（本机 Agent 用量与额度，本步未做）；`:74-75` 沙箱账号（P6） |
+| E15 | 通过 | 原样运行，含本机与沙箱账号、CLI 回执对账、无用量回执、Web 用量页、手动额度查询及重启保留 |
 | E11 | 未通过 | `:34` 创建个人邀请：多人共享未做；`:79` 之后还要 `task.create` |
 | NEW-SESSION-HANDOFF | 未通过 | `:44` 本机 CLI 的对话越过硬线不换段（`custodian.go` `checkLocal` 未移植 steward、交接笔记） |
 | TURN-OUTCOMES | 未通过 | `:82` Claude Code 回合带未完成工具结束时没有 interrupted 结果（`claude-bot-timeline.js`） |
 
 ## 3. 还没做
 
-- 本机 Agent 用量与额度：`local-provider-usage`、`local-agent-usage`、`local-agent-quota`、`provider-usage(-refresh)`、
-  `local-agent-add/update/remove`，以及把 `provider-usage-probe.py`、`provider-usage-claude.py`、`provider-accounts-probe.py`
-  改写为 Go。`provider-usage` 仍是 `unchecked` 占位（`internal/host/accounts.go`）。
+- 官方额度复用已打包的 Python 探针。当前覆盖 Antigravity、Claude 与 Codex，Gemini CLI 的终端额度查询待移植。
 - 多人共享与 OIDC：`automation.people.*`、`/share/` 站点、导出、事件流、组织账号登录。半成品（未编译、未测试）存在
   `~/.local/state/dsh-godbot/GB-181/p4-6/wip/`，不在仓库里。
 - 诊断：NEW-SESSION-HANDOFF 与 TURN-OUTCOMES 缺的是本机 CLI 的换段与回合结果（P3/G3），不是日志本身。

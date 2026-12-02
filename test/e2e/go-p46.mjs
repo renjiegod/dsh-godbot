@@ -13,8 +13,6 @@ export const p46Cases = {
   E15: {
     file: 'cases/E15.mjs', scope: 'full', frozen: 'cases/E15.mjs', model: 'none',
     modelReason: 'the case meters local agent CLIs; the recorded sessions are sandbox accounts (P6)',
-    rest: ['E15.mjs:69 (first stop) dispatch local-provider-usage: the local agent usage view, local-agent-usage, local-agent-add and the quota probes (P4.6, not done)',
-      'E15.mjs:74-75 sandbox-settings-set, provider-account-save: sandbox accounts (P6)'],
   },
   'NEW-SESSION-HANDOFF': {
     file: 'cases/NEW-SESSION-HANDOFF.mjs', scope: 'full', frozen: 'cases/NEW-SESSION-HANDOFF.mjs', model: 'none',
