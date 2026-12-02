@@ -4,8 +4,8 @@ import { dshForPreviousArchive, until } from '../host.mjs'
 
 // Upgrade an actual two-roster profile. Only the independent team's data
 // should disappear; the Bot must keep its own DSH conversation and settings.
-export default async function E12({ makeHost, previous, candidate, note }) {
-  const host = await makeHost()
+export default async function E12({ makeHost, switchHost, previous, candidate, note }) {
+  let host = await makeHost()
   await host.install(previous, await dshForPreviousArchive(previous))
   await host.start()
   const req = (action, fields = {}) => host.rpc('godbot/dispatch', { request: { action, requestId: randomUUID(), ...fields } })
@@ -17,6 +17,7 @@ export default async function E12({ makeHost, previous, candidate, note }) {
   await until(async () => (await host.bot('chat', { botId: bot.id })).items.some(item => item.kind === 'bot'), 'original Bot greeting')
   const previousChat = await host.bot('chat', { botId: bot.id })
   await host.stop()
+  if (switchHost) host = await switchHost(host)
   await host.install(candidate)
   await host.start()
   const upgraded = await host.snapshot()

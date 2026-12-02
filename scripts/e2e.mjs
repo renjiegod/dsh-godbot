@@ -9,6 +9,7 @@ import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
 import { all, androidCases, connectorCases, live, release, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
 import { buildGoHost, goHostDriver } from '../test/e2e/go-host.mjs'
+import { migrateFixtureHost } from '../test/e2e/go-migration-host.mjs'
 import { goCases as g2Cases, goSuite, goP41Cases, goP42Cases } from '../test/e2e/go-g2.mjs'
 import { g3Cases, g3Suite } from '../test/e2e/go-g3.mjs'
 import { p45Cases } from '../test/e2e/go-p45.mjs'
@@ -49,8 +50,11 @@ const { values } = parseArgs({ options: {
 // registered case's frozen file. The strict Go release suite uses the complete
 // release roster, including entries whose Go equivalent is still pending.
 const goUpdateCase = { UPDATE: { file: 'go/UPDATE.mjs', frozen: 'cases/UPDATE.mjs', scope: 'go-update' } }
+const goMigrationCases = Object.fromEntries(['E12', 'UPGRADE-PREVIOUS'].map(id => {
+  const file = 'cases/' + id + '.mjs'
+  return [id, { file, frozen: file, scope: 'go-migration' }]
+}))
 const goReleaseBlockers = {
-  E12: 'P7 must verify migration from the 0.1.0 JS package to Go',
   'UPGRADE-PREVIOUS': 'P7 must verify the previous public package and bridge migration to Go',
   UPDATE: 'P7 needs automatic installed-service restart and rollback after failed starts',
   'REMOTE-COMPUTERS': 'P6 needs the standalone remote computer runtime',
@@ -65,7 +69,7 @@ const androidGoCases = Object.fromEntries(androidCases.map(id => {
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'full' }]
 }))
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases, ...goUpdateCase }
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases, ...goMigrationCases, ...goUpdateCase }
 const goRelease = values.host === 'go' && values.suite === 'release'
 if (goRelease) {
   for (const id of release) {
@@ -82,8 +86,8 @@ if (values.help) {
   const goHost = (values.host ?? 'js') === 'go'
   if (!['js', 'go'].includes(values.host ?? 'js')) throw new Error('--host is js or go')
   if (goHost) {
-    if (values.artifact || values.previous || values['resume-from'] || values['record-golden']) {
-      throw new Error('--host go builds the Go host from this checkout: no --artifact, --previous, --resume-from or --record-golden (goldens are the JS host\'s)')
+    if (values.artifact || values['resume-from'] || values['record-golden']) {
+      throw new Error('--host go builds the Go host from this checkout: no --artifact, --resume-from or --record-golden (goldens are the JS host\'s)')
     }
     if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !goRelease && !goAndroid && !Object.hasOwn(goSuites, values.suite))) {
       throw new Error('--host go runs the Go host cases (' + Object.keys(goSuites).join(', ') + '): ' + Object.keys(goCases).join(', '))
@@ -183,7 +187,7 @@ if (values.help) {
     const candidate = goHost ? await buildGoHost(scratch, { publisherKey }) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
     report[goHost ? 'goBuild' : 'archive'] = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version, ...(goHost ? { clientSha256: candidate.clientSha256 } : {}) }
     const previous = values.previous ? await inspectArchive(values.previous) : undefined
-    const legacy = !goHost && cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
+    const legacy = cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
     if (previous) report.previous = { sha256: previous.sha256, buildId: previous.buildId, version: previous.version }
     if (legacy) report.legacyBaseline = { revision: upgradeBaseline, sha256: legacy.sha256, buildId: legacy.buildId, version: legacy.version }
     const launch = await openBrowser()
@@ -231,12 +235,16 @@ if (values.help) {
         // of the attempt before, and cases side by side never share one. Hosts stay in
         // the suite scratch, where installs are cloned between siblings.
         const own = await mkdtemp(join(scratch, 'case-' + id + '-'))
-        const makeHost = async (options = {}) => {
-          const host = await createHost({ scratch, browser, reportDir: dir, note, trace: trace?.host() }, options, goHost ? goHostDriver : undefined)
+        const migrating = goHost && Object.hasOwn(goMigrationCases, id)
+        const makeFixtureHost = async (options, driver) => {
+          const host = await createHost({ scratch, browser, reportDir: dir, note, trace: trace?.host() }, options, driver)
           hosts.push(host)
           return host
         }
-        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
+        const makeHost = (options = {}) => makeFixtureHost(options, goHost && !migrating ? goHostDriver : undefined)
+        const switchHost = migrating ? async source =>
+          migrateFixtureHost(source, await makeFixtureHost({}, goHostDriver), candidate, note) : undefined
+        await check({ makeHost, switchHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
         if (!evidence.some(item => item.event === 'started' && item.buildId === candidate.buildId && item.clientSha256 === candidate.clientSha256)) {
           throw new Error('Scenario did not load the candidate Host and browser client')
         }

@@ -10,8 +10,8 @@ import { channel } from './WORK-BOARD.mjs'
 // the old release must all be there afterwards: the Bot with its conversation and
 // a finished board task. The updated Host then takes new work and keeps
 // everything across a restart.
-export default async function UPGRADE_PREVIOUS({ makeHost, previous, candidate, note }) {
-  const host = await makeHost()
+export default async function UPGRADE_PREVIOUS({ makeHost, switchHost, previous, candidate, note }) {
+  let host = await makeHost()
   await host.install(previous, await dshForPreviousArchive(previous))
   await host.start()
   const req = (action, fields = {}) => host.rpc('godbot/dispatch', { request: { action, requestId: randomUUID(), ...fields } })
@@ -46,6 +46,7 @@ export default async function UPGRADE_PREVIOUS({ makeHost, previous, candidate, 
   }
   await host.stop()
 
+  if (switchHost) host = await switchHost(host)
   await host.install(candidate)
   await host.start()
   const updated = await host.snapshot()
@@ -76,7 +77,11 @@ export default async function UPGRADE_PREVIOUS({ makeHost, previous, candidate, 
   await host.restart()
   const final = await host.snapshot()
   assert.deepEqual(final.tasks.map(row => row.id).sort(), [before.id, after.id].sort())
-  assert.ok(final.bots.some(item => item.id === bot.id && item.sessionId === previousChat.sessionId))
+  const retained = final.bots.find(item => item.id === bot.id)
+  const finalChat = await host.bot('chat', { botId: bot.id })
+  note('restart-session-readback', { expected: previousChat.sessionId, snapshot: retained?.sessionId, chat: finalChat.sessionId })
+  assert.equal(retained?.sessionId, previousChat.sessionId)
+  assert.equal(finalChat.sessionId, previousChat.sessionId)
   note('updated-from-previous', { from: previous.version, fromBuild: previous.buildId, to: candidate.version, toBuild: candidate.buildId,
     botId: bot.id, sessionId: chat.sessionId, chatItems: chat.items.length, tasks: [before.id, after.id] })
 }

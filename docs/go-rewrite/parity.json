@@ -451,6 +451,13 @@
       "behavior": "Rebuild the bundled browser asset for the shared delivery row.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 PHONE-BOT-DELIVERIES"
+    },
+    {
+      "delta": "9e68642951d24593a714c8046f570275bdeb618246239d3af83d17040f912f95",
+      "contract": "No deployed endpoint shape changes.",
+      "behavior": "The frozen E12 and UPGRADE-PREVIOUS checks migrate an actual staged JS profile with the Go CLI before exercising the new writable host.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 archived migration"
     }
   ]
 }
