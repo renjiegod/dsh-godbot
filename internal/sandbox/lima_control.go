@@ -18,25 +18,32 @@ import (
 // runtime status comes from limactl. The database records owner intent, a
 // pending operation and leases held by external agents or login terminals.
 type limaRecord struct {
-	ID            string `json:"id"`
-	Registry      string `json:"registry"`
-	Kind          string `json:"kind"`
-	Folder        string `json:"folder"`
-	Registered    bool   `json:"registered"`
-	StoppedByUser bool   `json:"stoppedByUser"`
-	UpdatedAt     int64  `json:"updatedAt"`
-	Operation     *struct {
-		Action string `json:"action"`
-		PID    int    `json:"pid"`
-	} `json:"operation"`
-	Failure *struct {
+	ID            string         `json:"id"`
+	Registry      string         `json:"registry"`
+	Kind          string         `json:"kind"`
+	Folder        string         `json:"folder"`
+	Registered    bool           `json:"registered"`
+	StoppedByUser bool           `json:"stoppedByUser"`
+	UpdatedAt     int64          `json:"updatedAt"`
+	Operation     *limaOperation `json:"operation"`
+	Failure       *struct {
 		Reason string `json:"reason"`
 	} `json:"failure"`
 }
 
-func (r limaRecord) owns(registry string, account Account) bool {
+type limaOperation struct {
+	Action string `json:"action"`
+	PID    int    `json:"pid"`
+	Token  string `json:"token,omitempty"`
+}
+
+func (r limaRecord) owns(home, registry string, account Account) bool {
+	folder := r.Folder
+	if folder == "" {
+		folder = filepath.Join(home, "_godbot", account.ID, "workspace")
+	}
 	return r.ID == account.ID && r.Registry == registry && r.Registered &&
-		account.Programs[r.Kind] != "" && len(account.Workspaces) == 1 && r.Folder == account.Workspaces[0].HostPath
+		account.Programs[r.Kind] != "" && len(account.Workspaces) == 1 && folder == account.Workspaces[0].HostPath
 }
 
 func liveLimaPID(pid int) bool {
@@ -56,11 +63,7 @@ func readLimaControl(ctx context.Context, home, registry string, accounts map[st
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	if !ownedLimaPath(home, true) || !ownedLimaPath(dir, true) || !ownedLimaPath(path, false) {
-		return nil, errors.New("the Lima controller database is not owner-controlled")
-	}
-	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(1000)"}
-	db, err := sql.Open("sqlite", dsn.String())
+	db, err := openLimaControl(home, false)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +84,7 @@ func readLimaControl(ctx context.Context, home, registry string, accounts map[st
 			return nil, err
 		}
 		var record limaRecord
-		if json.Unmarshal([]byte(raw), &record) != nil || !record.owns(registry, account) {
+		if json.Unmarshal([]byte(raw), &record) != nil || !record.owns(home, registry, account) {
 			views[id] = LimaVM{Issue: "lima-control-registration"}
 			continue
 		}
@@ -109,6 +112,20 @@ func readLimaControl(ctx context.Context, home, registry string, accounts map[st
 		views[id] = projection
 	}
 	return views, nil
+}
+
+func openLimaControl(home string, write bool) (*sql.DB, error) {
+	dir := filepath.Join(home, "_godbot")
+	path := filepath.Join(dir, "control.sqlite3")
+	if !ownedLimaPath(home, true) || !ownedLimaPath(dir, true) || !ownedLimaPath(path, false) {
+		return nil, errors.New("the Lima controller database is not owner-controlled")
+	}
+	options := "mode=ro&_pragma=query_only(1)"
+	if write {
+		options = "mode=rw&_txlock=immediate"
+	}
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: options + "&_pragma=busy_timeout(1000)&_pragma=trusted_schema(0)"}
+	return sql.Open("sqlite", dsn.String())
 }
 
 func countLimaLeases(ctx context.Context, tx *sql.Tx, id string) (int, error) {

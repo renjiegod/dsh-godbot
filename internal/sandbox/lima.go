@@ -37,6 +37,7 @@ type LimaVM struct {
 	StoppedByUser bool
 	Active        int
 	UpdatedAt     int64
+	StopAvailable bool
 }
 
 type limaProbe struct {
@@ -51,7 +52,31 @@ type limaProbe struct {
 // It uses a fixed read-only command. A manifest's launchers are never invoked.
 func InspectLima(ctx context.Context, userHome string, accounts []Account) LimaReadiness {
 	registry, _ := Registry()
-	return limaProbe{runtime.GOOS, runtime.GOARCH, os.Getuid(), findLimaTool, canUseKVM, runLimaProbe}.inspect(ctx, userHome, registry, accounts)
+	return hostLimaProbe().inspect(ctx, userHome, registry, accounts)
+}
+
+func hostLimaProbe() limaProbe {
+	return limaProbe{runtime.GOOS, runtime.GOARCH, os.Getuid(), findLimaTool, canUseKVM, runLimaProbe}
+}
+
+func limaHomeEnvironment(userHome string) (string, []string, error) {
+	canonical, err := filepath.EvalSymlinks(userHome)
+	if err != nil || !canonicalPath(canonical) {
+		return "", nil, errors.New("the Lima home is unavailable")
+	}
+	home := filepath.Join(canonical, ".godbot-lima")
+	return home, []string{"HOME=" + canonical, "LIMA_HOME=" + home, "PATH=" + strings.Join(limaPath, ":"), "LANG=C.UTF-8"}, nil
+}
+
+func bundledLima(home string) string {
+	tools := filepath.Join(home, "_tools")
+	version := filepath.Join(tools, "lima-"+limaVersion)
+	bundled := filepath.Join(version, "bin", "limactl")
+	if ownedLimaPath(home, true) && ownedLimaPath(tools, true) && ownedLimaPath(version, true) &&
+		ownedLimaPath(filepath.Dir(bundled), true) && ownedLimaPath(bundled, false) && trustedCommand([]string{bundled}) {
+		return bundled
+	}
+	return ""
 }
 
 func findLimaTool(name string) string {
@@ -120,13 +145,11 @@ func (p limaProbe) prerequisites(ctx context.Context, env []string) string {
 
 func (p limaProbe) inspect(ctx context.Context, userHome, registry string, accounts []Account) LimaReadiness {
 	result := LimaReadiness{VMs: make(map[string]LimaVM)}
-	canonical, err := filepath.EvalSymlinks(userHome)
-	if err != nil || !filepath.IsAbs(canonical) {
+	home, env, err := limaHomeEnvironment(userHome)
+	if err != nil {
 		result.Issue = "lima-home"
 		return result
 	}
-	home := filepath.Join(canonical, ".godbot-lima")
-	env := []string{"HOME=" + canonical, "LIMA_HOME=" + home, "PATH=" + strings.Join(limaPath, ":"), "LANG=C.UTF-8"}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	result.Issue = p.prerequisites(ctx, env)
@@ -134,11 +157,8 @@ func (p limaProbe) inspect(ctx context.Context, userHome, registry string, accou
 		return result
 	}
 	binary := p.find("limactl")
-	tools := filepath.Join(home, "_tools")
-	pinned := filepath.Join(tools, "lima-"+limaVersion)
-	bundled := filepath.Join(pinned, "bin", "limactl")
-	if ownedLimaPath(home, true) && ownedLimaPath(tools, true) && ownedLimaPath(pinned, true) &&
-		ownedLimaPath(filepath.Dir(bundled), true) && ownedLimaPath(bundled, false) && trustedCommand([]string{bundled}) {
+	bundled := bundledLima(home)
+	if bundled != "" {
 		binary = bundled
 	}
 	if binary == "" {
@@ -200,6 +220,13 @@ func (p limaProbe) inspect(ctx context.Context, userHome, registry string, accou
 				view.State = durable.State
 			}
 			view.Issue = durable.Issue
+		}
+		account := registered[id]
+		if view.ControlKnown && view.RuntimeState == "Running" && view.Active == 0 &&
+			(view.State == "running" || view.Issue == "stop") && bundled != "" && account.Start[2] == bundled {
+			instance := filepath.Join(home, id)
+			view.StopAvailable = ownedLimaPath(filepath.Join(instance, "lima.yaml"), false) &&
+				ownedLimaPath(filepath.Join(instance, "ssh.config"), false)
 		}
 		result.VMs[id] = view
 	}

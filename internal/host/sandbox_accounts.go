@@ -12,6 +12,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 )
 
 const (
@@ -151,6 +152,18 @@ func (l *localAgents) sandboxSettingsAction(ctx context.Context, request object)
 		return object{"enabled": enabled}, err
 	case "sandbox-setup":
 		return l.sandboxSetup(ctx)
+	case "sandbox-manage":
+		if team.RPCCaller(ctx) != team.BrowserOwner {
+			return nil, refused("Only the signed-in profile owner can manage Lima instances")
+		}
+		if operation := str(request["operation"]); operation == "stop" {
+			id := str(request["id"])
+			if err := sandbox.StopLima(ctx, l.r.cfg.UserHome, l.r.home.Dir, id, l.r.liveChanged); err != nil {
+				return nil, refused(err.Error())
+			}
+			return object{"id": id}, nil
+		}
+		return nil, refused("This host can only stop previously registered Lima instances")
 	default:
 		return nil, refused("This host does not provide managed sandbox operations")
 	}
@@ -205,6 +218,9 @@ func (l *localAgents) sandboxSetup(ctx context.Context) (object, error) {
 				if view.UpdatedAt > 0 {
 					status["updatedAt"] = view.UpdatedAt
 				}
+			}
+			if view.StopAvailable && registryErr == nil {
+				row["actions"] = []any{"stop"}
 			}
 		}
 		rows = append(rows, row)
