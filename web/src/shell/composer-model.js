@@ -225,3 +225,33 @@ export function scaledSize(width, height, bytes, limit = MAX_STAGE_BYTES) {
   if (bytes > limit) scale = Math.min(scale, Math.sqrt(limit / bytes) * 0.9)
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 }
+
+// A name typed out in full after "@" is a mention the composer marks (the DSH
+// composer's text reference); a run ends at a space or punctuation.
+const MENTION_END = '(?=$|[\\s,.;:!?，。；：！？、)）\\]】])'
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// The pattern of a typed mention of one of these names, the longest first.
+export function mentionPattern(names) {
+  const list = [...new Set(names.filter(name => typeof name === 'string' && name.trim() !== ''))]
+    .sort((a, b) => b.length - a.length)
+  return list.length === 0 ? null : new RegExp('@(?:' + list.map(escapeRegExp).join('|') + ')' + MENTION_END, 'gu')
+}
+
+// Typed text split into plain runs and mention references.
+export function mentionRuns(text, pattern) {
+  if (!pattern || !text) return text ? [{ text }] : []
+  const runs = []
+  let last = 0
+  pattern.lastIndex = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > last) runs.push({ text: text.slice(last, match.index) })
+    runs.push({ text: match[0], ref: true })
+    last = match.index + match[0].length
+  }
+  if (last < text.length) runs.push({ text: text.slice(last) })
+  return runs
+}

@@ -912,6 +912,26 @@ html, body, #root {
   cursor: text;
 }
 
+/* A Bot picked from the @ menu stands as a chip; a name typed out in full is marked
+   as a reference. Both send as "@Name". */
+.gb-cmp-chip-wrap {
+  display: inline;
+  white-space: nowrap;
+}
+.gb-cmp-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--bt-accent, #4d6bfe);
+  background: var(--bt-accent-soft, rgba(77, 107, 254, 0.14));
+  font-weight: 500;
+  line-height: 1.5;
+}
+.gb-cmp-ref {
+  color: var(--bt-accent, #4d6bfe);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bt-accent, #4d6bfe) 8%, transparent);
+}
 .gb-cmp-box[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;

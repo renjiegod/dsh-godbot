@@ -14,6 +14,8 @@ import {
   isRunning,
   MAX_STAGE_BYTES,
   mentionMenu,
+  mentionPattern,
+  mentionRuns,
   menuKey,
   queueProjection,
   scaledSize,
@@ -329,4 +331,15 @@ test('SessionView picks the composer from the host\'s read-only state', () => {
   assert.match(rw, /data-composer-mode="writable"/)
   assert.match(rw, /role="textbox"/)
   assert.doesNotMatch(rw, /只读模式/)
+})
+
+test('a name typed out in full after @ is marked as a mention, the longest name first', () => {
+  const pattern = mentionPattern(['Publisher', 'Pub', 'Ed (lead)', ''])
+  assert.deepEqual(mentionRuns('@Publisher', pattern), [{ text: '@Publisher', ref: true }])
+  assert.deepEqual(mentionRuns('ask @Publisher, then @Pub. @Publ @Ed (lead)', pattern), [
+    { text: 'ask ' }, { text: '@Publisher', ref: true }, { text: ', then ' }, { text: '@Pub', ref: true },
+    { text: '. @Publ ' }, { text: '@Ed (lead)', ref: true },
+  ])
+  assert.deepEqual(mentionRuns('mail@Publisherx', pattern), [{ text: 'mail@Publisherx' }])
+  assert.deepEqual(mentionRuns('plain', null), [{ text: 'plain' }])
 })

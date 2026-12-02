@@ -6,7 +6,7 @@ import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
 import { ArrowUpIcon, CloseIcon, PaperclipIcon } from '../../../src/client/team-ui/icons.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
-import { hostText, t } from '../../../src/client/team-ui/i18n.js'
+import { hostText, language, t } from '../../../src/client/team-ui/i18n.js'
 import { submitSide } from '../../../src/client/team-ui/side-model.js'
 import {
   acceptsImage,
@@ -17,6 +17,8 @@ import {
   MAX_DRAFT_IMAGES,
   MAX_STAGE_BYTES,
   mentionMenu,
+  mentionPattern,
+  mentionRuns,
   menuKey,
   newRequestId,
   scaledSize,
@@ -28,6 +30,10 @@ import {
 } from './composer-model.js'
 
 const keepFocus = event => event.preventDefault()
+
+// The send button reads as the DSH composer's does ("发送消息" in Chinese), not as
+// the team's shorter "Send" of other surfaces.
+const sendLabel = () => (language().toLowerCase().startsWith('zh') ? '发送消息' : 'Send message')
 
 function StopIcon() {
   return h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true },
@@ -96,17 +102,30 @@ function placeCaretAtEnd(box) {
   selection.addRange(range)
 }
 
+// The caret as a point in a text node: a browser can leave it on the box between
+// two children, after the text just typed.
+function caretInText(range) {
+  let node = range.endContainer
+  let offset = range.endOffset
+  if (node.nodeType === 1) {
+    const before = node.childNodes[offset - 1]
+    if (before?.nodeType !== 3) return { node, offset }
+    node = before
+    offset = before.nodeValue.length
+  }
+  return { node, offset }
+}
+
 // Replace the `length` characters before the caret (the "@query" being typed) with
 // `text`, as typing would, so undo and the input event behave.
 function replaceBeforeCaret(box, length, text) {
   const selection = window.getSelection?.()
   if (selection && selection.rangeCount > 0) {
-    const range = selection.getRangeAt(0)
-    const node = range.endContainer
-    if (box.contains(node) && node.nodeType === 3 && range.endOffset >= length) {
+    const { node, offset } = caretInText(selection.getRangeAt(0))
+    if (box.contains(node) && node.nodeType === 3 && offset >= length) {
       const replace = document.createRange()
-      replace.setStart(node, range.endOffset - length)
-      replace.setEnd(node, range.endOffset)
+      replace.setStart(node, offset - length)
+      replace.setEnd(node, offset)
       selection.removeAllRanges()
       selection.addRange(replace)
     }
@@ -116,6 +135,136 @@ function replaceBeforeCaret(box, length, text) {
     placeCaretAtEnd(box)
     box.dispatchEvent(new Event('input', { bubbles: true }))
   }
+}
+
+// --- mentions ------------------------------------------------------------------------------
+
+// A Bot picked from the menu stands as a chip; a name typed out in full is marked as
+// a reference, as the DSH composer shows them. Both read as "@Name" in the message.
+const CHIP = 'data-composer-chip'
+const TEXT_REF = 'data-composer-text-ref'
+function isChip(node) {
+  return node?.nodeType === 1 && node.hasAttribute(CHIP)
+}
+
+// The box as segments: chips as they are, everything else as text with its line breaks.
+function boxSegments(box) {
+  const segments = []
+  const pushText = (text) => {
+    const last = segments.at(-1)
+    if (last && last.chip === undefined) last.text += text
+    else segments.push({ text })
+  }
+  for (const child of box.childNodes) {
+    if (isChip(child)) segments.push({ chip: child, text: nodeText(child) })
+    else if (child.nodeType === 3) pushText(child.nodeValue)
+    else if (child.nodeName === 'BR') pushText('\n')
+    else if (child.nodeType === 1) {
+      const block = child.nodeName === 'DIV' || child.nodeName === 'P'
+      const before = segments.at(-1)
+      if (block && before && before.text !== '' && !before.text.endsWith('\n')) pushText('\n')
+      pushText(nodeText(child))
+    }
+  }
+  return segments
+}
+
+function caretOffset(box) {
+  const before = textBeforeCaret(box)
+  return before === null ? null : before.length
+}
+
+function placeCaretAt(box, offset) {
+  const selection = window.getSelection?.()
+  if (!selection) return
+  let left = offset
+  const range = document.createRange()
+  for (const child of box.childNodes) {
+    const text = child.nodeName === 'BR' ? '\n' : nodeText(child)
+    if (left <= text.length && !(child.nodeName === 'BR' && left === 1)) {
+      if (child.nodeType === 3) range.setStart(child, left)
+      else if (isChip(child) || child.nodeName === 'BR') {
+        if (left === 0) range.setStartBefore(child)
+        else range.setStartAfter(child)
+      } else if (child.firstChild?.nodeType === 3) range.setStart(child.firstChild, left)
+      else range.setStartAfter(child)
+      range.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return
+    }
+    left -= text.length
+  }
+  placeCaretAtEnd(box)
+}
+
+// Marks the names typed out in full; the caret stays where it was. Nothing changes
+// while the text already shows as it should.
+function markMentions(box, pattern) {
+  if (!box) return
+  const desired = []
+  for (const segment of boxSegments(box)) {
+    if (segment.chip) { desired.push(segment); continue }
+    segment.text.split('\n').forEach((line, index) => {
+      if (index > 0) desired.push({ br: true })
+      for (const run of mentionRuns(line, pattern)) desired.push(run)
+    })
+  }
+  const nodes = [...box.childNodes].filter(node => node.nodeType !== 3 || node.nodeValue !== '')
+  const same = nodes.length === desired.length && nodes.every((node, index) => {
+    const want = desired[index]
+    if (want.chip) return node === want.chip
+    if (want.br) return node.nodeName === 'BR'
+    if (want.ref) return node.nodeType === 1 && node.hasAttribute(TEXT_REF) && node.textContent === want.text
+    return node.nodeType === 3 && node.nodeValue === want.text
+  })
+  if (same) return
+  const offset = box.contains(window.getSelection?.()?.anchorNode ?? null) ? caretOffset(box) : null
+  box.textContent = ''
+  for (const want of desired) {
+    if (want.chip) box.appendChild(want.chip)
+    else if (want.br) box.appendChild(document.createElement('br'))
+    else if (want.ref) {
+      const ref = document.createElement('span')
+      ref.setAttribute(TEXT_REF, '')
+      ref.className = 'gb-cmp-ref'
+      ref.textContent = want.text
+      box.appendChild(ref)
+    } else if (want.text !== '') box.appendChild(document.createTextNode(want.text))
+  }
+  if (box.lastChild?.nodeName === 'BR') box.appendChild(document.createElement('br'))
+  if (offset !== null) placeCaretAt(box, offset)
+}
+
+// Replaces the "@query" before the caret with a chip for the Bot picked.
+function insertChip(box, length, name) {
+  const selection = window.getSelection?.()
+  if (!selection || selection.rangeCount === 0) return false
+  const { node, offset } = caretInText(selection.getRangeAt(0))
+  if (!box.contains(node) || node.nodeType !== 3 || offset < length) return false
+  const target = document.createRange()
+  target.setStart(node, offset - length)
+  target.setEnd(node, offset)
+  target.deleteContents()
+  const chip = document.createElement('span')
+  chip.setAttribute(CHIP, 'godbot')
+  chip.setAttribute('contenteditable', 'false')
+  chip.className = 'gb-cmp-chip-wrap'
+  const label = document.createElement('span')
+  label.className = 'gb-cmp-chip'
+  label.title = name
+  label.textContent = '@' + name
+  chip.appendChild(label)
+  const space = document.createTextNode(' ')
+  target.insertNode(space)
+  target.insertNode(chip)
+  const after = document.createRange()
+  after.setStart(space, 1)
+  after.collapse(true)
+  selection.removeAllRanges()
+  selection.addRange(after)
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
 }
 
 function replaceAll(box, text) {
@@ -226,6 +375,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
   // Each conversation keeps its own draft in the box.
   useLayoutEffect(() => {
     writeBox(boxRef.current, drafts.get(sessionId).text)
+    markNames()
     setMenu(null)
     setNote('')
   }, [sessionId])
@@ -252,7 +402,14 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     setMenu(prev => ({ ...hit, rows, index: prev && prev.trigger === hit.trigger && prev.query === hit.query ? Math.min(prev.index, rows.length - 1) : 0 }))
   }, [rosterStore, actions, sessionId])
 
+  const markNames = useCallback(() => {
+    if (composingRef.current) return
+    const names = mentionMenu(rosterStore.getSnapshot(), sessionId, '').filter(row => row.bot).map(row => row.bot.name)
+    markMentions(boxRef.current, mentionPattern(names))
+  }, [rosterStore, sessionId])
+
   const onInput = () => {
+    markNames()
     drafts.set(sessionId, { text: readBox(boxRef.current) })
     refreshMenu()
   }
@@ -261,7 +418,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
     const box = boxRef.current
     if (!box || !menu) return
     if (menu.trigger === '@') {
-      replaceBeforeCaret(box, menu.length, row.insert)
+      if (!row.bot || !insertChip(box, menu.length, row.bot.name)) replaceBeforeCaret(box, menu.length, row.insert)
     } else if (row.run) {
       replaceAll(box, '')
       drafts.set(sessionId, { text: '' })
@@ -520,7 +677,7 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
           'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
         }, h(StopIcon)) : null,
         !running || !empty ? h('button', {
-          type: 'button', className: 'gb-cmp-send', 'aria-label': t('Send message'), title: t('Send message'),
+          type: 'button', className: 'gb-cmp-send', 'aria-label': sendLabel(), title: sendLabel(),
           disabled: empty || busy, onMouseDown: keepFocus, onClick: () => { void submit() },
         }, h(ArrowUpIcon)) : null))))
 }
