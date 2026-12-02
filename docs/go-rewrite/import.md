@@ -6,10 +6,16 @@ source is never written: it is cloned first, and every later step reads only the
 ```sh
 godbot migrate discover                                  # profiles, versions, sizes, whether the JS host runs
 godbot migrate snapshot --out MIGRATION [--allow-running]
-godbot migrate import   --migration MIGRATION --home HOME (--vault-file FILE | --keychain SERVICE)
-godbot migrate verify   --migration MIGRATION --home HOME (--vault-file FILE | --keychain SERVICE) [--seed N]
+godbot migrate import   --migration MIGRATION --home HOME (--runtime-vault | --vault-file FILE | --keychain SERVICE)
+godbot migrate verify   --migration MIGRATION --home HOME (--runtime-vault | --vault-file FILE | --keychain SERVICE) [--seed N]
 godbot migrate check    --migration MIGRATION --home HOME [--seed N]   # import + verify, secret values discarded
 ```
+
+Use `--runtime-vault` when the imported home will run Godbot. It stores secrets
+in the encrypted `<home>/vault.json` and uses the same keyring and passphrase
+settings as `godbot serve`. `GODBOT_VAULT_FILE` can set the same alternate path
+for both commands. Choose `check` for an isolated dry run with secret values
+discarded.
 
 Reports are JSON with no secret values or message text. Exit codes: 0 done, 1 blocking
 findings, 2 usage or I/O error.
