@@ -108,7 +108,7 @@ export default async function containerDesktopStop({ makeHost, candidate, scratc
     const lateReply = await lateApproval.json()
     assert.equal(lateReply.ok, false)
     assert.equal(lateReply.error?.code, 'bot/stale')
-    const { items } = await host.bot('chat', { botId: bot.id })
+    const { items } = await host.bot('chat', { botId: bot.id, turnStatuses: true })
     const turn = items.find(item => item.kind === 'user' && item.text === stopped.marker)?.turn
     assert.ok(turn)
     assert.equal(items.find(item => item.kind === 'turn-status' && item.turn === turn)?.status, 'stopped')
