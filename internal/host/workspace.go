@@ -50,6 +50,9 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 	case strings.HasPrefix(action, "components."):
 		value, err := r.componentsDispatch(ctx, req)
 		return reply(value, err)
+	case strings.HasPrefix(action, "governance."):
+		value, err := r.governanceDispatch(ctx, req)
+		return reply(value, err)
 	case action == "team-workspace.management":
 		snapshot, err := r.board.snapshot()
 		return reply(snapshot, err)

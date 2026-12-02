@@ -25,6 +25,9 @@ type Origin struct {
 
 var originKinds = []string{"person", "schedule", "workflow", "ci", "webhook", "github", "handoff", "service", "unknown"}
 
+// OriginKinds returns the origins recognized by workspace execution policies.
+func OriginKinds() []string { return slices.Clone(originKinds) }
+
 func runOrigin(kind, triggerID, actor string) *Origin {
 	if actor == "" {
 		actor = "owner"
@@ -249,4 +252,11 @@ func (e *Engine) RegisterPrompt(requestID string, origin Origin) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.origin.prompts[requestID] = &origin
+}
+
+// CurrentOrigin returns the origin tracked for the current or last turn.
+func (e *Engine) CurrentOrigin(sessionID string) Origin {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return *e.origin.current(sessionID)
 }

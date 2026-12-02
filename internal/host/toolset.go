@@ -30,6 +30,7 @@ func (r *Runtime) newToolSet() *tools.Set {
 		Log:        r.db,
 		Presets:    tools.NewPresets(r.db, tools.PresetOptions{Default: r.defaultPreset()}),
 		Approvals:  r.toolApprovals,
+		Governance: r.toolGovernance(),
 		Jobs:       tools.NewJobs(tools.JobsConfig{Notifier: engineHooks{r}, Now: r.cfg.Now, Warn: r.warn}),
 		Sandbox:    r.cfg.Sandbox,
 		Secrets:    hostSecrets{r},

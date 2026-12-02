@@ -43,8 +43,8 @@ type Rule struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Tool    string `json:"tool"`
-	BotID   string `json:"botId,omitempty"`
-	Target  string `json:"target,omitempty"`
+	BotID   string `json:"botId"`
+	Target  string `json:"target"`
 	Origin  string `json:"origin"`
 	Effect  string `json:"effect"` // deny or ask
 	Enabled bool   `json:"enabled"`
