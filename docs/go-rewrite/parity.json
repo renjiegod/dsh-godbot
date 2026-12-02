@@ -661,6 +661,48 @@
       "behavior": "Poll while a managed terminal service waits to stop or when a status request is temporarily busy.",
       "dataFormat": "The standalone host persists only its own pending stop intent.",
       "goTask": "GB-190 Web owner management of the standalone terminal service."
+    },
+    {
+      "delta": "be081058ea0070f6d1bfd9097a8437be78b0dfe49756ae6416743d1993cd6d44",
+      "contract": "The macOS helper checks permissions through its own signing identity.",
+      "behavior": "Verify a pinned desktop archive before invoking the existing read-only permission probe.",
+      "dataFormat": "The CLI reports Screen Recording and Accessibility status without persisting desktop state.",
+      "goTask": "GB-190 native desktop permission evidence."
+    },
+    {
+      "delta": "78bedb653c53a6b329de8738c1135c7922465fa4320e621f38c602dce85eca5c",
+      "contract": "The frozen macOS helper exposes its coordinator protocol and publisher-key fingerprint.",
+      "behavior": "Report the actual signed helper's bridge and whether it accepts the standalone Go host.",
+      "dataFormat": "The diagnostic includes the reported protocol, fingerprint and compatibility.",
+      "goTask": "GB-190 identify the native macOS signing and coordinator gap."
+    },
+    {
+      "delta": "06b0c1c5fbe90963f73e63ae96b940793460d897df25d8fc689836ba57603503",
+      "contract": "An owner can stop a pending Computer use action from paired chat.",
+      "behavior": "The Go container desktop cancels the pending action, releases its approval and stops the original turn before input can run.",
+      "dataFormat": "The existing live Bot IDs identify the active request. The original turn records its stopped outcome.",
+      "goTask": "GB-190 pending container desktop stop interoperability."
+    },
+    {
+      "delta": "16ba3cd796c642341f0368330043d963898fb8d6b172a28a3f4513d169a64fe4",
+      "contract": "A cancelled approval rejects a late owner answer.",
+      "behavior": "Assert the endpoint's error code in the Web wire reply.",
+      "dataFormat": "Existing approval response.",
+      "goTask": "GB-190 paired desktop stop regression evidence."
+    },
+    {
+      "delta": "074f3068d2cac1d1b5c843fe6a36d405341a71b97119520d9552309fc7d1e552",
+      "contract": "The existing turn status projection exposes a stopped outcome when requested.",
+      "behavior": "The paired desktop stop fixture opts in to the turn status projection.",
+      "dataFormat": "Existing chat response.",
+      "goTask": "GB-190 check the original stopped turn."
+    },
+    {
+      "delta": "c8db7d8631abef0491c086826b605eae4cc7cd4dcbdb8760f4f3172ebabe4588",
+      "contract": "Keep the frozen scenario rosters and their environment requirements.",
+      "behavior": "Register the paired container stop as an individually runnable Go case.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 isolate the additional Docker and relay regression."
     }
   ]
 }

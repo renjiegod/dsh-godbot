@@ -125,9 +125,17 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 `godbot computer serve --headless --home DIR --relay URL` 可单独运行有用户审批的远程终端。目录须由当前用户独占。同一目录重新启动可继续使用已保存的身份和配对。首次配对由目标电脑的所有者执行 `godbot computer pair --home DIR` 生成一次性链接。用 `godbot computer sessions --home DIR` 查询审批请求，再执行 `godbot computer approve --home DIR SESSION_ID` 或 `deny`。用 `godbot computer controllers --home DIR` 查已配对设备及授权，`revoke` 可撤销设备并关闭其终端。
 
-若同机的 Web 进程设置 `GODBOT_COMPUTER_HOME=DIR`，所有者可在 Web 远程电脑面板查看目标状态并复制配对链接。终端宿主由独立进程管理。
+若同机的 Web 进程设置 `GODBOT_COMPUTER_HOME=DIR`，所有者可在 Web 远程电脑面板查看目标状态并复制配对链接。在 macOS 上可通过面板启用或停用受管终端服务。忙时停用请求保留到会话结束，也可以在面板取消。终端宿主由独立进程管理。
 
 macOS 可以用 `godbot computer install --home DIR --relay URL` 启用单独的终端用户服务。使用同一目录执行 `godbot computer uninstall --home DIR` 时，正在请求审批、已批准或仍在运行的终端会阻止卸载。服务保留原身份、配对和授权。
+
+在有 macOS 图形登录的测试机设置 `GODBOT_RELAY_BIN`，执行签名测试归档专项：
+
+```sh
+node scripts/go-rewrite/smoke-managed-computer.mjs --candidate candidate.json --go-publisher-key PUBLIC_KEY --output managed-computer.json
+```
+
+该专项使用隔离账号目录、唯一 LaunchAgent、回环中继和两个启动自同一归档的宿主。浏览器验证启用、忙时请求停用、跨宿主重启的原终端读写及取消请求，最后关闭终端并确认服务已经自动移除。原生屏幕录制和辅助功能需要单独验收。
 
 ## 7. 还没做
 
