@@ -27,9 +27,17 @@ var errDesktopPermissionsUnavailable = errors.New("System permissions are not av
 type desktopPermissionAccess struct {
 	application func() (string, error)
 	installed   func() (desktopApplicationSnapshot, error)
+	acquire     func() (func(), error)
 	verify      func(context.Context, string) error
 	run         func(context.Context, string, ...string) ([]byte, error)
 	prompt      sync.Mutex
+}
+
+func (a *desktopPermissionAccess) holdCompanion() (func(), error) {
+	if a.acquire == nil {
+		return func() {}, nil
+	}
+	return a.acquire()
 }
 
 func (s *WebService) verifyPermissionApplication(cfg WebBundleConfig) (string, error) {
@@ -162,6 +170,11 @@ func (a *desktopPermissionAccess) execute(ctx context.Context, wait time.Duratio
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	release, err := a.holdCompanion()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	application, err := a.application()
 	if err != nil {
 		return nil, err

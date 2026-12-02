@@ -188,8 +188,10 @@ func (m launchComputerManager) install(ctx context.Context, opts Options, binary
 	return m.installWithBundle(ctx, opts, binary, env, nil)
 }
 
+type prepareBundledService func(context.Context, Options, companionPublication) (BundledTerminalInstall, error)
+
 func (m launchComputerManager) installWithBundle(ctx context.Context, opts Options, binary string, env []string,
-	prepare func(context.Context, Options) (BundledTerminalInstall, error)) error {
+	prepare prepareBundledService) error {
 	relay, err := linkproto.MachineRelayURL(opts.Relay)
 	if err != nil {
 		return err
@@ -241,21 +243,48 @@ func (m launchComputerManager) installWithBundle(ctx context.Context, opts Optio
 			return err
 		}
 	}
-	var bundle *BundledTerminalInstall
 	if prepare != nil {
 		opts.Home, opts.Relay = loc.home, relay
-		verified, err := prepare(ctx, opts)
-		if err != nil {
-			return err
-		}
-		bundle, binary = &verified, verified.Launcher
+		_, err := prepare(ctx, opts, companionPublication{
+			home: loc.home, stopped: !loaded && plan.Version == 0,
+			lockIdle: func(ctx context.Context) (*os.File, error) {
+				if status := m.run(ctx, "print", target); !errors.Is(status, errServiceNotLoaded) {
+					if status == nil {
+						return nil, errors.New("the Computer Host must remain disabled while upgrading")
+					}
+					return nil, status
+				}
+				if _, err := m.local(loc.home, "status", nil); !socketAbsent(err) {
+					return nil, errors.New("stop the standalone foreground Computer Host before upgrading its service")
+				}
+				return lockIdleComputerHome(loc.home, unix.O_CREAT)
+			},
+			activate: func(bundle BundledTerminalInstall, upgrade bool) (bool, error) {
+				if plan.Version == 1 && (plan.Bundle == nil || bundle != *plan.Bundle || bundle.Launcher != plan.Binary) {
+					return false, errors.New("disable the current Computer Host before changing its settings")
+				}
+				if upgrade {
+					return m.activateBundleUpgrade(ctx, loc, bundle, relay, opts.Name, env)
+				}
+				if plan.Version == 0 {
+					if err := m.writeBundleDefinition(loc, bundle.Launcher, relay, opts.Name, env, &bundle); err != nil {
+						return false, err
+					}
+				}
+				if loaded {
+					return false, nil
+				}
+				return false, m.run(ctx, "bootstrap", m.domain(), loc.plistPath)
+			},
+		})
+		return err
 	}
 	if plan.Version == 1 {
-		if plan.Binary != binary || bundle != nil && (plan.Bundle == nil || *bundle != *plan.Bundle) {
+		if plan.Binary != binary {
 			return errors.New("uninstall the current computer service before changing its settings")
 		}
 	} else {
-		if err := m.writeBundleDefinition(loc, binary, relay, opts.Name, env, bundle); err != nil {
+		if err := m.writeDefinition(loc, binary, relay, opts.Name, env); err != nil {
 			return err
 		}
 	}
@@ -263,6 +292,76 @@ func (m launchComputerManager) installWithBundle(ctx context.Context, opts Optio
 		return nil
 	}
 	return m.run(ctx, "bootstrap", m.domain(), loc.plistPath)
+}
+
+func (m launchComputerManager) activateBundleUpgrade(ctx context.Context, loc serviceLocation,
+	bundle BundledTerminalInstall, relay, name string, env []string) (bool, error) {
+	if err := m.writeBundleDefinition(loc, bundle.Launcher, relay, name, env, &bundle); err != nil {
+		cleanup := removeServiceFile(loc.planPath)
+		return cleanup == nil, errors.Join(err, cleanup)
+	}
+	err := m.run(ctx, "bootstrap", m.domain(), loc.plistPath)
+	if err == nil {
+		wait, cancel := context.WithTimeout(ctx, 8*time.Second)
+		err = m.waitForBundleStart(wait, loc.home, relay)
+		cancel()
+	}
+	if err == nil {
+		return false, nil
+	}
+	// A canceled or timed-out bootstrap can still have registered a service.
+	// Remove its definition and confirm it is stopped before restoring bytes.
+	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+	defer cancel()
+	plan, cleanup := loc.installed()
+	if cleanup == nil {
+		cleanup = m.removeFailedBundle(recovery, loc, plan)
+	}
+	if cleanup != nil {
+		cleanup = errors.Join(errors.New("the replacement Computer Host could not be safely stopped for rollback"), cleanup)
+	}
+	return cleanup == nil, errors.Join(err, cleanup)
+}
+
+func (m launchComputerManager) removeFailedBundle(ctx context.Context, loc serviceLocation, plan computerServicePlan) error {
+	if _, err := m.local(loc.home, "status", nil); !socketAbsent(err) {
+		return m.uninstallLocked(ctx, loc, plan)
+	}
+	// A registered launch job can have failed before opening a control socket.
+	// Holding its host lock proves it cannot admit a session during bootout.
+	lock, err := lockIdleComputerHome(loc.home, unix.O_CREAT)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	target := m.target(loc)
+	switch status := m.run(ctx, "print", target); {
+	case status == nil:
+		if err := m.run(ctx, "bootout", target); err != nil {
+			return err
+		}
+	case !errors.Is(status, errServiceNotLoaded):
+		return status
+	}
+	return loc.removeDefinition()
+}
+
+func (m launchComputerManager) waitForBundleStart(ctx context.Context, home, relay string) error {
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if data, err := m.local(home, "status", nil); err == nil {
+			var status struct{ Relay string }
+			if json.Unmarshal(data, &status) == nil && status.Relay == relay {
+				return nil
+			}
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			return errors.New("could not verify that the replacement Computer Host started with its saved relay")
+		}
+	}
 }
 
 func verifyComputerServiceRelay(home, requested string) error {
@@ -366,6 +465,10 @@ func (m launchComputerManager) uninstallLocked(ctx context.Context, loc serviceL
 	} else if !errors.Is(status, errServiceNotLoaded) {
 		return status
 	}
+	return loc.removeDefinition()
+}
+
+func (loc serviceLocation) removeDefinition() error {
 	if err := removeServiceFile(loc.plistPath); err != nil {
 		return err
 	}
@@ -378,18 +481,37 @@ func (m launchComputerManager) uninstallLocked(ctx context.Context, loc serviceL
 // The existing host lock also catches an active target whose local socket hash
 // was built with another spelling of the same directory.
 func checkComputerAvailable(home string) error {
-	fd, err := unix.Open(filepath.Join(home, ".godbot-host.lock"), unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	lock, err := lockIdleComputerHome(home, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
-	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return errors.New("another Computer Host is using this directory")
+	return lock.Close()
+}
+
+func lockIdleComputerHome(home string, flags int) (*os.File, error) {
+	path := filepath.Join(home, ".godbot-host.lock")
+	fd, err := unix.Open(path, flags|unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	lock := os.NewFile(uintptr(fd), path)
+	info, err := lock.Stat()
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || !info.Mode().IsRegular() || int(stat.Uid) != os.Getuid() || info.Mode().Perm()&0077 != 0 {
+		lock.Close()
+		return nil, errors.New("unsafe computer host lock file")
+	}
+	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, errors.New("another Computer Host is using this directory")
+	}
+	return lock, nil
 }
 
 func socketAbsent(err error) bool {

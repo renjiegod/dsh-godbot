@@ -71,7 +71,12 @@ func (s *WebService) checkBotWindowObservation(ctx context.Context) error {
 		return errMacOwnerBusy
 	}
 	defer access.prompt.Unlock()
-	_, _, err := access.verifyObservationApplication(ctx)
+	release, err := access.holdCompanion()
+	if err != nil {
+		return ErrBotWindowObservationUnavailable
+	}
+	defer release()
+	_, _, err = access.verifyObservationApplication(ctx)
 	return err
 }
 
@@ -89,6 +94,11 @@ func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObse
 		return BotWindowObservationResult{}, errMacOwnerBusy
 	}
 	defer access.prompt.Unlock()
+	release, err := access.holdCompanion()
+	if err != nil {
+		return BotWindowObservationResult{}, ErrBotWindowObservationUnavailable
+	}
+	defer release()
 	path, seal, err := access.verifyObservationApplication(ctx)
 	if err != nil {
 		return BotWindowObservationResult{}, err

@@ -44,7 +44,7 @@ node scripts/go-rewrite/macos-computer-bundle.mjs prepare-install --release-dire
 
 Go 安装层核对版本与构建后，将同一批验过的字节一次发布到 `~/.local/share/godbot-computer`，提供 `current` 和 `desktop-current` 两份清单、encoder 和 `~/.local/bin/godbot-computer`。受管 LaunchAgent 使用该 launcher 启动终端服务，并把 encoder 设置为已验绝对路径。状态从受管记录和两份安装清单读回版本。正在使用的终端完成后，待停用请求删除 LaunchAgent。
 
-安装适用于首次安装和同候选重试。遇到已安装的其他构建会拒绝覆盖。跨版本伴随包的升级仍需验证。
+升级时，先由所有者停用当前受管远程访问，并等在用终端结束。用新版本的同构建准备目录启动 Web 宿主后，再在「远程电脑 → 本机」开启远程访问。安装层核对原安装的归属、两份清单和所有文件，只允许同一电脑目录升级到更高版本。配对资料继续保存在原电脑目录中。升级期间运行的终端和受管图形请求会阻止替换。现有安装缺少归属记录时，仅支持原候选重试。新服务启动失败且已确认停止时，安装层会恢复上一个伴随包。签名权限连续性仍需正式包在 macOS 图形会话验证。
 
 ## 私密 Bot 的一次选窗
 

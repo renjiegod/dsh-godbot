@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/pkg/linkproto"
+	"golang.org/x/sys/unix"
 )
 
 // ServiceStatus reports the installed definition and its owner-requested intent.
@@ -32,7 +33,7 @@ type WebService struct {
 	manager     launchComputerManager
 	home, bin   string
 	env         []string
-	prepare     func(context.Context, Options) (BundledTerminalInstall, error)
+	prepare     prepareBundledService
 	permissions *desktopPermissionAccess
 }
 
@@ -55,14 +56,23 @@ func NewBundledWebService(home, binary string, env []string, cfg WebBundleConfig
 	}
 	s.manager.bundled = true
 	account := filepath.Dir(filepath.Dir(s.manager.agents))
-	s.prepare = func(ctx context.Context, opts Options) (BundledTerminalInstall, error) {
-		return InstallPreparedDesktop(ctx, opts, binary, cfg.Prepared, account, cfg.Version, cfg.BuildID)
+	s.prepare = func(ctx context.Context, opts Options, publication companionPublication) (BundledTerminalInstall, error) {
+		return installPreparedDesktop(ctx, opts, binary, cfg.Prepared, account, cfg.Version, cfg.BuildID, publication)
 	}
 	s.permissions = &desktopPermissionAccess{
 		application: func() (string, error) { return s.verifyPermissionApplication(cfg) },
 		installed:   func() (desktopApplicationSnapshot, error) { return s.readPermissionApplication(cfg) },
-		verify:      verifyPermissionSignature,
-		run:         desktopProbeCommand,
+		acquire: func() (func(), error) {
+			// The publication lock already exists whenever a companion is
+			// installed. A graphical operation must never create it.
+			f, err := lockCompanion(filepath.Join(account, ".local", "share"), unix.O_RDONLY, unix.LOCK_SH)
+			if err != nil {
+				return nil, errDesktopPermissionsUnavailable
+			}
+			return func() { _ = f.Close() }, nil
+		},
+		verify: verifyPermissionSignature,
+		run:    desktopProbeCommand,
 	}
 	return s, nil
 }
