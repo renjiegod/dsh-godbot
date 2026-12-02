@@ -395,7 +395,7 @@ func (b *board) project(t *btx, env *boardEnv, row *cardRow) bool {
 // changed bumps the board revision and, once the transaction commits, tells the
 // clients (work-board feed event).
 func (b *board) changed(t *btx) {
-	t.exec("UPDATE board_version SET revision=revision+1 WHERE id=1")
+	t.exec("INSERT INTO board_version(id, revision) VALUES(1, 1) ON CONFLICT(id) DO UPDATE SET revision=revision+1")
 	t.then(b.notify)
 }
 

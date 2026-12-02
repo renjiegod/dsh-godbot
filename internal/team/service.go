@@ -466,6 +466,7 @@ func (s *Service) snapshot(v *readView) Reply {
 	}
 	rooms := projectRooms(v, ws)
 	tasks := v.records("tasks")
+	messages := v.records("messages")
 	teams := v.records("teams")
 	main := first(stringsOf(ws.fields["mainBotIds"]))
 	models, defaultModel := v.catalog()
@@ -485,12 +486,15 @@ func (s *Service) snapshot(v *readView) Reply {
 		}
 		workspace = object{"id": "godbot-workspace", "name": "Bot 团队", "leadId": lead, "stopped": false}
 		teamID = "godbot-workspace"
+		foreignTeam := func(row object) bool { return row["teamId"] != teamID }
+		tasks = slices.DeleteFunc(tasks, foreignTeam)
+		messages = slices.DeleteFunc(messages, foreignTeam)
 	}
 	return Success(object{
 		"buildId": s.config.BuildID, "clientSha256": s.config.ClientSHA256, "version": s.config.Version,
 		"workspaceRuntime": object{"mode": "standalone", "version": s.config.Version},
 		"workspace":        workspace, "teamId": teamID,
-		"mainBotId": textOrNil(main), "bots": bots, "rooms": rooms, "tasks": tasks, "messages": v.records("messages"),
+		"mainBotId": textOrNil(main), "bots": bots, "rooms": rooms, "tasks": tasks, "messages": messages,
 		"dshModels": models, "dshDefault": textOrNil(defaultModel), "readOnly": s.snapshotReadOnly(),
 	})
 }
