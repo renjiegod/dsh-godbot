@@ -11,6 +11,7 @@ import (
 
 const usage = `godbot office — inspect .docx, .pptx and .xlsx packages
 
+check <file> [--against original]
 docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
@@ -21,6 +22,7 @@ xlsx read <file> --sheet <name> [--range A1:H40]`
 type options struct {
 	json      bool
 	changes   bool
+	against   string
 	slides    []string
 	sheet     string
 	cellRange *string
@@ -50,7 +52,7 @@ func parseOptions(args []string) (options, error) {
 			} else {
 				out.changes = true
 			}
-		case "--sheet", "--range", "--slides":
+		case "--sheet", "--range", "--slides", "--against":
 			if !supplied {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
 					return options{}, bad("usage", "%s requires a value", flag)
@@ -65,6 +67,8 @@ func parseOptions(args []string) (options, error) {
 				out.cellRange = &value
 			case "--slides":
 				out.slides = append(out.slides, value)
+			case "--against":
+				out.against = value
 			}
 		default:
 			return options{}, bad("usage", "unknown option %s", flag)
@@ -103,14 +107,10 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	status := 0
-	if layout, ok := data.(layoutReport); ok && len(layout.Findings) != 0 {
+	if findings, ok := data.(inspectionFindings); ok && findings.hasFindings() {
 		status = 1
 		if !opts.json {
-			// The frozen CLI's plain formatter reads package part/message fields.
-			// Presentation layout findings carry geometry instead.
-			for range layout.Findings {
-				fmt.Fprintln(stdout, "undefined: undefined")
-			}
+			findings.printFindings(stdout)
 			return status
 		}
 	}
@@ -127,6 +127,11 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	return status
 }
 
+type inspectionFindings interface {
+	hasFindings() bool
+	printFindings(io.Writer)
+}
+
 type failure struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -139,6 +144,9 @@ func writeJSON(w io.Writer, data any) error {
 }
 
 func inspect(opts options) (any, error) {
+	if len(opts.args) == 2 && opts.args[0] == "check" {
+		return checkOffice(opts.args[1], opts.against)
+	}
 	if len(opts.args) != 3 {
 		return nil, bad("usage", "%s", usage)
 	}

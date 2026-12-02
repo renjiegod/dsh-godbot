@@ -1,6 +1,10 @@
 package office
 
-import "math"
+import (
+	"fmt"
+	"io"
+	"math"
+)
 
 const layoutNote = "Text overflowing inside a box still needs a render to see."
 
@@ -8,6 +12,16 @@ type layoutReport struct {
 	Findings       []any    `json:"findings"`
 	AutofitApplied []string `json:"autofitApplied"`
 	Note           string   `json:"note"`
+}
+
+func (report layoutReport) hasFindings() bool { return len(report.Findings) != 0 }
+
+func (report layoutReport) printFindings(w io.Writer) {
+	// The frozen plain formatter reads package part/message fields.
+	// Presentation layout findings carry geometry instead.
+	for range report.Findings {
+		fmt.Fprintln(w, "undefined: undefined")
+	}
 }
 
 type offSlideFinding struct {
