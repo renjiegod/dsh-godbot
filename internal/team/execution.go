@@ -89,7 +89,7 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 		wanted := str(body["toolId"])
 		for _, event := range events {
 			if wanted != "" && str(event["type"]) == "tool" && str(event["id"]) == wanted && !interactiveTool(str(event["name"])) {
-				return Success(toolDetail(event))
+				return Success(toolDetail(event, v.order))
 			}
 		}
 		return Failure("bot/refused", "Tool call unavailable")
@@ -238,7 +238,10 @@ func (v *readView) privateDelegation(botID, sessionID string, turn int64) bool {
 	return false
 }
 
-func toolDetail(event object) object {
+// toolDetail is the frozen host's mobileToolDetail fields: strings as they are,
+// other values as JSON.stringify(value, elideBase64, 2) in their stored key order,
+// cut at 8192 UTF-16 units (or marked cut when the history already cut them).
+func toolDetail(event object, order keyOrder) object {
 	fields := object{}
 	for _, key := range []string{"cwd", "input", "output", "error", "changes"} {
 		data := event[key]
@@ -247,40 +250,14 @@ func toolDetail(event object) object {
 		}
 		text, ok := data.(string)
 		if !ok {
-			encoded, _ := json.MarshalIndent(stripInlineData(data), "", "  ")
-			text = string(encoded)
+			text = jsStringify(data, stringifyOptions{indent: "  ", order: order, elideBase64: true})
 		}
-		safe := clip(text, 8192)
-		for _, field := range stringsOf(event["truncatedFields"]) {
-			if field == key && safe == text {
-				safe += "…"
-			}
+		if short := head(text, 8192); short != text || slices.Contains(stringsOf(event["truncatedFields"]), key) {
+			text = short + "…"
 		}
-		fields[key] = safe
+		fields[key] = text
 	}
 	return fields
-}
-
-func stripInlineData(value any) any {
-	if row := obj(value); row != nil {
-		out := object{}
-		for key, v := range row {
-			if key == "data" && str(row["type"]) == "base64" {
-				out[key] = "…"
-				continue
-			}
-			out[key] = stripInlineData(v)
-		}
-		return out
-	}
-	if rows := array(value); rows != nil {
-		out := make([]any, 0, len(rows))
-		for _, row := range rows {
-			out = append(out, stripInlineData(row))
-		}
-		return out
-	}
-	return value
 }
 
 func backgroundOutput(v *readView, sessionID, taskID string) Reply {

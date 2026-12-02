@@ -14,7 +14,7 @@ func (v *readView) executionEvents(part string, turn int64) []object {
 		}
 		return logged
 	}
-	events := v.jsonRowsOn(v.history, "SELECT data FROM execution_events WHERE part=? AND turn=? ORDER BY seq", part, turn)
+	events := v.orderedRowsOn(v.history, "SELECT data FROM execution_events WHERE part=? AND turn=? ORDER BY seq", part, turn)
 	for _, row := range events {
 		seq, ok := integer(row["messageSeq"])
 		if !ok || str(row["type"]) != "text" || len(objects(row["layout"])) != 0 {
@@ -32,7 +32,7 @@ func (v *readView) executionEvents(part string, turn int64) []object {
 // Before execution_history was populated, ordinary DSH calls and replies
 // lived only in the numbered Session turn's events.
 func (v *readView) loggedExecution(part string, turn int64) []object {
-	logged := v.jsonRows(`WITH start AS (
+	logged := v.orderedRowsOn(v.db, `WITH start AS (
 		SELECT seq FROM session_events WHERE session_id=?1 AND type='turn/start' AND json_extract(line,'$.data.turn')=?2
 		ORDER BY seq DESC LIMIT 1)
 		SELECT line FROM session_events, start WHERE session_id=?1 AND session_events.seq>start.seq

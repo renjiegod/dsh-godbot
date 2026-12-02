@@ -283,7 +283,7 @@ func encodeJSJSON(value any) []byte {
 	encoder := json.NewEncoder(&b)
 	encoder.SetEscapeHTML(false)
 	_ = encoder.Encode(value)
-	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+	return unescapeLineSeparators(bytes.TrimSuffix(b.Bytes(), []byte("\n")))
 }
 
 func boardSortKey(row boardRow, mode string) any {
