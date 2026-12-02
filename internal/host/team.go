@@ -403,7 +403,11 @@ func (h hooks) CloseCards(sessionID string) {
 				if id := str(card["id"]); id != "" {
 					entry["id"] = id
 				}
-				closed[sessionID] = entry
+				if field == "views" {
+					closeComponentView(st, sessionID, card, "replied")
+				} else {
+					closed[sessionID] = entry
+				}
 				delete(cards, sessionID)
 				st.touch(field)
 				st.touch("closedCards")

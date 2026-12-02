@@ -44,6 +44,9 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 	}
 	plainNumbers(req)
 	switch action := str(req["action"]); {
+	case strings.HasPrefix(action, "components."):
+		value, err := r.componentsDispatch(ctx, req)
+		return reply(value, err)
 	case action == "team-workspace.management":
 		snapshot, err := r.board.snapshot()
 		return reply(snapshot, err)

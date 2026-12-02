@@ -11,7 +11,7 @@ import (
 
 func interactiveTool(name string) bool {
 	switch name {
-	case "ask_user", "request_secret", "show_view", "group_relay":
+	case "ask_user", "request_secret", "show_view", "show_component", "group_relay":
 		return true
 	default:
 		return false

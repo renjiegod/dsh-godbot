@@ -334,6 +334,7 @@ func (v *readView) hiddenTurn(id string, turn int64) bool {
 func (v *readView) chatItems(events []object, partID, owner string, turn int64, options pageOptions) []object {
 	items := []object{}
 	presented := map[int64][]object{}
+	componentCalls := map[string]bool{}
 	hiddenTurns := map[int64]bool{}
 	hidden := func(n int64) bool {
 		if value, ok := hiddenTurns[n]; ok {
@@ -393,6 +394,32 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 					item["delegatedTools"] = object{"botId": owner, "sessionId": partID, "turn": opened}
 				}
 				stamp(item)
+			}
+		case "tool/call", "tool/ptc-dispatch-start":
+			name := strings.TrimPrefix(strings.TrimPrefix(str(data["name"]), "mcp__godbot__"), "mcp_godbot_")
+			if name == "show_component" {
+				componentCalls[firstString(data["callId"], data["subCallId"])] = true
+			}
+		case "tool/result", "tool/ptc-dispatch":
+			message := obj(data["message"])
+			callID := firstString(data["subCallId"], message["toolCallId"], data["callId"])
+			if callID == "" || !componentCalls[callID] || yes(message["isError"]) || message["ok"] == false || yes(data["isError"]) {
+				continue
+			}
+			text := contentText(nonNull(message["content"], data["content"]))
+			var receipt object
+			if len(text) > 16_384 || decodeStored(text, &receipt) != nil || receipt["kind"] != "godbot-component-v1" ||
+				str(obj(receipt["view"])["type"]) == "" {
+				continue
+			}
+			closed := obj(obj(v.workspace().fields["closedCards"])[partID])[callID]
+			row := object{"title": receipt["title"], "view": receipt["view"], "callId": callID}
+			if closed != nil {
+				row["kind"], row["closed"] = "closed", closed
+				stamp(row)
+			} else if !yes(receipt["interactive"]) && !hidden(turn) {
+				row["kind"] = "view"
+				stamp(row)
 			}
 		case "deliverables/presented":
 			fileIndex := 0

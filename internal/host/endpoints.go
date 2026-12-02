@@ -144,6 +144,14 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(stopped, err), true
 	case "approval-answer":
 		return r.answerApproval(str(body["id"]), str(body["choice"])), true
+	case "view-reply", "dismiss-view":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "A profile owner must answer the Bot's view."), true
+		}
+		if endpoint == "view-reply" {
+			return reply(true, r.answerComponentView(ctx, body)), true
+		}
+		return reply(true, r.dismissComponentView(ctx, str(body["sessionId"]))), true
 	case "answer-question":
 		sessionID, ok := body["sessionId"].(string)
 		if !ok {

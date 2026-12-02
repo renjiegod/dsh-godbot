@@ -117,6 +117,7 @@ var writeAnswers = map[string]bool{
 	"background-stop": true,
 	"set-main":        true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 	"delete-room": true,
+	"view-reply":  true, "dismiss-view": true,
 }
 
 type Service struct {
