@@ -9,13 +9,16 @@ import (
 	"strings"
 )
 
-const usage = `godbot office — inspect .xlsx workbooks
+const usage = `godbot office — inspect .docx documents and .xlsx workbooks
 
+docx read <file> [--changes]
+docx fields <file>
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
 
 type options struct {
 	json      bool
+	changes   bool
 	sheet     string
 	cellRange *string
 	args      []string
@@ -35,11 +38,15 @@ func parseOptions(args []string) (options, error) {
 		}
 		flag, value, supplied := strings.Cut(arg, "=")
 		switch flag {
-		case "--json":
+		case "--json", "--changes":
 			if supplied {
-				return options{}, bad("usage", "--json takes no value")
+				return options{}, bad("usage", "%s takes no value", flag)
 			}
-			out.json = true
+			if flag == "--json" {
+				out.json = true
+			} else {
+				out.changes = true
+			}
 		case "--sheet", "--range":
 			if !supplied {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
@@ -114,18 +121,33 @@ func writeJSON(w io.Writer, data any) error {
 }
 
 func inspect(opts options) (any, error) {
-	if len(opts.args) != 3 || opts.args[0] != "xlsx" {
+	if len(opts.args) != 3 {
 		return nil, bad("usage", "%s", usage)
 	}
-	command, name := opts.args[1], opts.args[2]
-	if command != "inventory" && command != "read" {
-		return nil, bad("usage", "xlsx inventory|read")
+	format, command, name := opts.args[0], opts.args[1], opts.args[2]
+	switch format {
+	case "docx":
+		if command != "read" && command != "fields" {
+			return nil, bad("usage", "docx read|fields")
+		}
+	case "xlsx":
+		if command != "read" && command != "inventory" {
+			return nil, bad("usage", "xlsx inventory|read")
+		}
+	default:
+		return nil, bad("usage", "%s", usage)
 	}
-	pkg, file, err := openSpreadsheet(name)
+	pkg, file, err := openDocument(name)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
+	if format == "docx" {
+		if command == "fields" {
+			return docxFields(pkg)
+		}
+		return docxRead(pkg, opts.changes)
+	}
 	if command == "read" && opts.sheet == "" {
 		return nil, bad("usage", "xlsx read needs --sheet <name>")
 	}

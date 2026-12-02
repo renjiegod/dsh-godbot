@@ -34,11 +34,12 @@ func bad(code, format string, args ...any) error {
 	return commandError{code: code, message: fmt.Sprintf(format, args...)}
 }
 
-type spreadsheetPackage struct {
-	parts map[string]*zip.File
+type documentPackage struct {
+	parts     map[string]*zip.File
+	partNames []string
 }
 
-func openSpreadsheet(name string) (*spreadsheetPackage, *os.File, error) {
+func openDocument(name string) (*documentPackage, *os.File, error) {
 	// A named pipe or device must not be treated as a local document.
 	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -55,7 +56,7 @@ func openSpreadsheet(name string) (*spreadsheetPackage, *os.File, error) {
 	return pkg, file, nil
 }
 
-func readPackage(file *os.File) (*spreadsheetPackage, error) {
+func readPackage(file *os.File) (*documentPackage, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, err
@@ -77,6 +78,7 @@ func readPackage(file *os.File) (*spreadsheetPackage, error) {
 		return nil, bad("zip", "workbook has too many ZIP members")
 	}
 	parts := make(map[string]*zip.File, len(archive.File))
+	partNames := make([]string, 0, len(archive.File))
 	expanded := uint64(0)
 	for _, member := range archive.File {
 		name := strings.TrimSuffix(member.Name, "/")
@@ -98,8 +100,9 @@ func readPackage(file *os.File) (*spreadsheetPackage, error) {
 		}
 		expanded += member.UncompressedSize64
 		parts[name] = member
+		partNames = append(partNames, name)
 	}
-	pkg := &spreadsheetPackage{parts: parts}
+	pkg := &documentPackage{parts: parts, partNames: partNames}
 	if parts["[Content_Types].xml"] == nil {
 		return nil, bad("package", "[Content_Types].xml missing")
 	}
@@ -147,7 +150,7 @@ func validPartName(name string) bool {
 	return name != "." && fs.ValidPath(name) && !strings.ContainsAny(name, "\\:\x00")
 }
 
-func (p *spreadsheetPackage) xml(name string) (*element, error) {
+func (p *documentPackage) xml(name string) (*element, error) {
 	member := p.parts[name]
 	if member == nil {
 		return nil, bad("package", "%s missing", name)
@@ -175,7 +178,7 @@ type relationship struct {
 	kind, target, mode string
 }
 
-func (p *spreadsheetPackage) relationships(owner string) (map[string]relationship, error) {
+func (p *documentPackage) relationships(owner string) (map[string]relationship, error) {
 	rels := make(map[string]relationship)
 	name := path.Join(path.Dir(owner), "_rels", path.Base(owner)+".rels")
 	if p.parts[name] == nil {
@@ -208,6 +211,7 @@ func followPart(owner string, rel relationship) (string, error) {
 
 type element struct {
 	name    string
+	space   string
 	attrs   []xml.Attr
 	content []xmlContent
 }
@@ -241,7 +245,7 @@ func readXML(input io.Reader) (*element, error) {
 			if count > maxXMLElements || len(stack) >= maxXMLDepth {
 				return nil, errors.New("XML structure exceeds workbook limits")
 			}
-			child := &element{name: value.Name.Local, attrs: value.Attr}
+			child := &element{name: value.Name.Local, space: value.Name.Space, attrs: value.Attr}
 			if len(stack) == 0 {
 				if root != nil {
 					return nil, errors.New("multiple XML roots")
@@ -310,7 +314,7 @@ func (el *element) first(name string) *element {
 }
 
 func (el *element) each(name string, visit func(*element)) {
-	if el.name == name {
+	if name == "" || el.name == name {
 		visit(el)
 	}
 	for _, item := range el.content {

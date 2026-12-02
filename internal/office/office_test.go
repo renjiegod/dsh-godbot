@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -125,7 +126,13 @@ func zipFixture(t *testing.T, parts map[string]string) string {
 	t.Helper()
 	var archive bytes.Buffer
 	zipper := zip.NewWriter(&archive)
-	for name, data := range parts {
+	names := make([]string, 0, len(parts))
+	for name := range parts {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		data := parts[name]
 		entry, err := zipper.Create(name)
 		if err != nil {
 			t.Fatal(err)

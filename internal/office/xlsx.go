@@ -50,12 +50,12 @@ type workbookInventory struct {
 }
 
 type workbook struct {
-	pkg    *spreadsheetPackage
+	pkg    *documentPackage
 	xml    *element
 	sheets []workbookSheet
 }
 
-func loadWorkbook(pkg *spreadsheetPackage) (*workbook, error) {
+func loadWorkbook(pkg *documentPackage) (*workbook, error) {
 	doc, err := pkg.xml(workbookPart)
 	if err != nil {
 		return nil, err
