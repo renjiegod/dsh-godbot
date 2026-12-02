@@ -21,10 +21,10 @@ export function splitRenderSegments(items) {
       flushStandard()
       if (tools.length > 0 && tools[0].turn !== item.turn) flushTools()
       tools.push(item)
-    } else if (item?.kind === 'turn-status') {
+    } else if (item?.kind === 'turn-status' || item?.kind === 'turn-completion') {
       flushTools()
       flushStandard()
-      segments.push({ kind: 'turn-status', item })
+      segments.push({ kind: item.kind, item })
     } else {
       flushTools()
       if (

@@ -170,15 +170,20 @@ func nativeToolName(tool cli.ToolEvent) string { return cli.ToolName(tool) }
 // native records a CLI's own tool call (cli.ExecutorConfig.Native) and keeps it
 // as the running turn's work.
 func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
-	if tool.ID != "" && h.r.engine != nil {
+	if tool.ID == "" {
+		return
+	}
+	if tool.Late {
+		if err := h.r.home.History.QueryRow(`SELECT turn FROM execution_events WHERE part=? AND identity=?
+			ORDER BY turn DESC LIMIT 1`, sessionID, "tool:"+tool.ID).Scan(&turn); err != nil {
+			return
+		}
+	} else if h.r.engine != nil {
 		trace := turns.NativeTrace{ID: tool.ID, Name: nativeToolName(tool), Status: tool.Status}
 		if len(tool.Input) > 0 {
 			trace.Args = string(tool.Input)
 		}
 		h.r.engine.TraceNativeTool(sessionID, trace)
-	}
-	if tool.ID == "" {
-		return
 	}
 	row := historyRow{"type": "tool", "id": tool.ID}
 	if name := nativeToolName(tool); name != "" {
@@ -248,6 +253,10 @@ func (h *execHistory) observe(sessionID string, e session.Event) {
 		Args    json.RawMessage `json:"arguments"`
 		Meta    json.RawMessage `json:"meta"`
 		Reason  json.RawMessage `json:"reason"`
+		Stream  []struct {
+			Type  string   `json:"type"`
+			Texts []string `json:"texts"`
+		} `json:"stream"`
 	}
 	_ = json.Unmarshal(e.Data, &data)
 	if data.Turn != nil && *data.Turn != turn {
@@ -264,6 +273,18 @@ func (h *execHistory) observe(sessionID string, e session.Event) {
 	case session.TypeAssistantMessage:
 		if row := assistantRow(message.Content); row != nil {
 			h.record(sessionID, turn, row, e.Seq)
+		}
+	case session.TypeAssistantAttempt:
+		var text strings.Builder
+		for _, block := range data.Stream {
+			if block.Type == "text-chunks" {
+				for _, delta := range block.Texts {
+					text.WriteString(delta)
+				}
+			}
+		}
+		if value := strings.TrimSpace(text.String()); value != "" {
+			h.record(sessionID, turn, historyRow{"type": "text", "text": value}, e.Seq)
 		}
 	case session.TypeUserMessage:
 		var source struct {

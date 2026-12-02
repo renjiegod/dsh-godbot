@@ -240,6 +240,13 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		HeldBackDelay: cfg.HeldBackDelay,
 		Platform:      platformFact(),
 		LocalContext:  r.localContext,
+		LocalAsk: func(ctx context.Context, sessionID, system, prompt string) (string, error) {
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			stop := context.AfterFunc(r.ctx, cancel)
+			defer stop()
+			return r.local.exec.Ask(ctx, sessionID, system, prompt)
+		},
 	})
 	r.history = newExecHistory(r)
 	r.local = newLocalAgents(r)

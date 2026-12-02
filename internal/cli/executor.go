@@ -116,6 +116,7 @@ func NewExecutor(cfg ExecutorConfig) *Executor {
 	}
 	x := &Executor{cfg: cfg, turns: map[string]*liveTurn{}, servers: map[string]*TeamServer{}, shown: map[string]string{}}
 	rc := cfg.Runner
+	rc.toolOutcomes = true
 	rc.OnEvent = x.onEvent
 	rc.OnRecord = func(sessionID string, record Record) {
 		if cfg.SaveRecord != nil {
@@ -482,6 +483,12 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 	x.mu.Lock()
 	lt := x.turns[sessionID]
 	x.mu.Unlock()
+	if e.Type == EventTool && e.Tool != nil && e.Tool.Late {
+		if x.cfg.Native != nil {
+			x.cfg.Native(sessionID, 0, *e.Tool)
+		}
+		return
+	}
 	if e.Type == EventBackground && e.Background != nil {
 		// One turn of Godbot's shows one turn of the CLI's own: it opens at the
 		// first words and ends with the CLI's result.
@@ -507,8 +514,19 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		}
 		return
 	}
-	if lt == nil || lt.background || (e.TurnID != "" && e.TurnID != lt.id) {
+	if lt == nil || lt.background {
 		return
+	}
+	lt.mu.Lock()
+	id := lt.id
+	lt.mu.Unlock()
+	if e.TurnID != "" && e.TurnID != id {
+		return
+	}
+	// Save receipts in protocol order so a late result can always find the
+	// running call it belongs to, independently of the active step's reader.
+	if e.Type == EventTool && e.Tool != nil && x.cfg.Native != nil && lt.turn > 0 {
+		x.cfg.Native(sessionID, lt.turn, *e.Tool)
 	}
 	switch e.Type {
 	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventDone:
@@ -800,9 +818,6 @@ func (s *turnStream) read(it item) {
 		u := *s.usage
 		s.emit(llm.Chunk{Type: llm.ChunkUsage, Usage: &u})
 	case EventTool:
-		if e.Tool != nil && x.cfg.Native != nil && lt.turn > 0 {
-			x.cfg.Native(lt.sessionID, lt.turn, *e.Tool)
-		}
 		if e.Tool != nil {
 			// The call's activity line stands in the reasoning where it ran, which is
 			// where the chat shows it (adapter.js drain, activity).

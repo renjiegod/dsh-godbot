@@ -91,6 +91,7 @@ type ToolEvent struct {
 	Input     json.RawMessage `json:"input,omitempty"`
 	Output    json.RawMessage `json:"output,omitempty"`
 	ExitCode  *int            `json:"exitCode,omitempty"`
+	Late      bool            `json:"late,omitempty"` // receipt after its native turn ended
 	Locations json.RawMessage `json:"locations,omitempty"`
 	Content   json.RawMessage `json:"content,omitempty"`
 	// Kind is the activity kind a CLI reports for the call (read, search, edit, …),
