@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/im/weixin"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
@@ -41,7 +42,8 @@ func TestWeixinOwnerPrivateRepliesAndContextVault(t *testing.T) {
 	const editedToken = "isolated-edited-wechat-context"
 	const removedToken = "isolated-removed-wechat-context"
 	const recoverToken = "isolated-canceled-wechat-context"
-	credentials := []string{fixtureWeixinToken, firstToken, secondToken, revokedToken, disabledToken, uncertainToken, editedToken, removedToken, recoverToken}
+	const deletedToken = "isolated-deleted-bot-wechat-context"
+	credentials := []string{fixtureWeixinToken, firstToken, secondToken, revokedToken, disabledToken, uncertainToken, editedToken, removedToken, recoverToken, deletedToken}
 	noSecrets := func(data []byte) bool {
 		for _, token := range credentials {
 			if bytes.Contains(data, []byte(token)) {
@@ -452,6 +454,52 @@ func TestWeixinOwnerPrivateRepliesAndContextVault(t *testing.T) {
 		return err == nil && len(items) == 1
 	})
 	noSend()
+
+	// Keep the provider's poll unanswered while exercising the precise ordering
+	// where the first eligibility check has observed the Bot but the claim has
+	// not yet been written. Deletion uses the normal authenticated roster path.
+	call("im-chat", object{"id": id, "chatKey": fixtureWeixinOwner, "target": object{"botId": fixtureTelegramBotB}})
+	client, account, err := r.telegramIM.weixinConnection(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := weixin.Batch{Messages: []weixin.Message{{
+		ID: "deleted-bot", Sender: fixtureWeixinOwner, Recipient: account,
+		Text: "held before claiming the reply", ContextToken: deletedToken,
+	}}}
+	if err := r.telegramIM.stageWeixin(ctx, id, account, "eighth", batch); err != nil {
+		t.Fatal(err)
+	}
+	outbox, err := r.home.ReadRecords(ctx, weixinReplies(id))
+	if err != nil || len(outbox) != 1 {
+		t.Fatal("expected one staged reply before deleting its Bot")
+	}
+	var stale weixinReply
+	if err := json.Unmarshal(outbox[0].Data, &stale); err != nil || !r.telegramIM.weixinReplyAllowed(id, account, stale) {
+		t.Fatal("staged reply did not pass the initial eligibility check")
+	}
+	response := post(true, team.Request{Endpoint: "delete-bot", Payload: mustJSON(object{"id": fixtureTelegramBotB})})
+	var deletion team.Reply
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &deletion) != nil || !deletion.OK {
+		t.Fatal("could not delete the non-main Bot before the reply claim")
+	}
+	sending := stale
+	sending.State, sending.Total = "sending", 1
+	if allowed, claimed, err := r.claimWeixinReply(ctx, id, account, outbox[0].Data, sending); allowed || claimed || err != nil {
+		t.Fatal("durable claim accepted a reply whose Bot was deleted after the initial check")
+	}
+	if data, found, err := r.home.ReadRecord(ctx, weixinReplies(id), stale.RequestID); err != nil || !found || !bytes.Equal(data, outbox[0].Data) {
+		t.Fatal("denied claim changed the persisted reply")
+	}
+	if more, err := r.telegramIM.flushWeixinReply(ctx, id, account, stale.RequestID, client); err != nil || more {
+		t.Fatal("the deleted Bot's reply remained eligible")
+	}
+	checkReceipt("revoked", 0, 0)
+	if _, found, err := cfg.Vault.Get(stale.TokenRef); err != nil || found {
+		t.Fatal("deleted Bot's reply context was retained")
+	}
+	noSend()
+
 	for _, token := range credentials {
 		var plaintext int
 		if err := r.home.Main.QueryRowContext(ctx, `SELECT

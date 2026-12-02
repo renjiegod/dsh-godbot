@@ -139,18 +139,19 @@ func (h *telegramWorkers) flushWeixinReply(ctx context.Context, id, account, req
 
 	clientDigest := sha256.Sum256([]byte(fmt.Sprintf("%s/%d", requestID, reply.Confirmed)))
 	clientID := "godbot-" + hex.EncodeToString(clientDigest[:8])
-	reply.State, reply.Total, reply.TextHash = "sending", len(parts), textHash
-	claimed := false
-	if err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
-		latest, exists, err := tx.Record(weixinReplies(id), requestID)
-		if err != nil || !exists || !bytes.Equal(latest, raw) {
-			return err
-		}
-		claimed = true
-		return tx.PutRecord(weixinReplies(id), requestID, mustJSON(reply))
-	}); err != nil || !claimed {
+	sending := reply
+	sending.State, sending.Total, sending.TextHash = "sending", len(parts), textHash
+	allowed, claimed, err := r.claimWeixinReply(ctx, id, account, raw, sending)
+	if err != nil {
 		return false, err
 	}
+	if !allowed {
+		return false, h.settleWeixinReply(ctx, id, reply, "revoked", "")
+	}
+	if !claimed {
+		return false, nil
+	}
+	reply = sending
 
 	outcome := client.SendText(ctx, reply.Sender, token, clientID, parts[reply.Confirmed])
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -172,16 +173,39 @@ func (h *telegramWorkers) flushWeixinReply(ctx context.Context, id, account, req
 	return err == nil, err
 }
 
+// Serialize the final eligibility check and sending claim with roster changes.
+// The host lock ends before the provider request.
+func (r *Runtime) claimWeixinReply(ctx context.Context, id, account string, previous []byte, reply weixinReply) (allowed, claimed bool, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !weixinReplyAllowed(r.st, id, account, reply) {
+		return false, false, nil
+	}
+	err = r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
+		latest, exists, err := tx.Record(weixinReplies(id), reply.RequestID)
+		if err != nil || !exists || !bytes.Equal(latest, previous) {
+			return err
+		}
+		claimed = true
+		return tx.PutRecord(weixinReplies(id), reply.RequestID, mustJSON(reply))
+	})
+	return true, claimed && err == nil, err
+}
+
 func (h *telegramWorkers) weixinReplyAllowed(id, account string, reply weixinReply) bool {
 	var allowed bool
 	h.host.read(func(st *teamState) {
-		bot, _, epoch := weixinRoute(st, id, account, reply.Sender)
-		connection := obj(obj(obj(st.fields["im"])["connections"])[id])
-		owner := st.idx.owners[reply.SessionID]
-		allowed = epoch != "" && epoch == reply.Epoch && bot == reply.BotID &&
-			owner.Kind == turns.PrivateChat && owner.BotID == bot && connection["weixinLogin"] == reply.Login
+		allowed = weixinReplyAllowed(st, id, account, reply)
 	})
 	return allowed
+}
+
+func weixinReplyAllowed(st *teamState, id, account string, reply weixinReply) bool {
+	bot, _, epoch := weixinRoute(st, id, account, reply.Sender)
+	connection := obj(obj(obj(st.fields["im"])["connections"])[id])
+	owner := st.idx.owners[reply.SessionID]
+	return epoch != "" && epoch == reply.Epoch && bot == reply.BotID && st.bot(bot) != nil &&
+		owner.Kind == turns.PrivateChat && owner.BotID == bot && connection["weixinLogin"] == reply.Login
 }
 
 func matchingWeixinReply(tx *store.WriteTx, id string, expected weixinReply) (bool, error) {
