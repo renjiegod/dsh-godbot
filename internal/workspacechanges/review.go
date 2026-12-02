@@ -39,8 +39,19 @@ type Baseline struct {
 	before    string
 }
 
-func Open(ctx context.Context, dir, git string) *Baseline {
-	w, err := openWorkspace(ctx, dir, git)
+func Open(ctx context.Context, dir string, git func(context.Context) string) *Baseline {
+	if !filepath.IsAbs(dir) {
+		return nil
+	}
+	canonical, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil
+	}
+	root := repositoryRoot(canonical)
+	if root == "" {
+		return nil
+	}
+	w, err := openWorkspace(ctx, dir, canonical, root, git(ctx))
 	if err != nil {
 		return nil
 	}

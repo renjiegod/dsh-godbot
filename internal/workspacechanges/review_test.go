@@ -1,6 +1,7 @@
 package workspacechanges
 
 import (
+	"context"
 	"crypto/sha256"
 	"os"
 	"os/exec"
@@ -21,7 +22,7 @@ func TestWorkspaceReviewMatchesFrozenChangeShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	sourceIndex := sha256.Sum256(index)
-	baseline := Open(t.Context(), work, git)
+	baseline := Open(t.Context(), work, func(context.Context) string { return git })
 	if baseline == nil || baseline.before != expectedBefore {
 		t.Fatal("could not record the repository before any changes")
 	}
@@ -57,6 +58,23 @@ func TestWorkspaceReviewMatchesFrozenChangeShape(t *testing.T) {
 	index, err = os.ReadFile(filepath.Join(work, ".git", "index"))
 	if err != nil || sha256.Sum256(index) != sourceIndex {
 		t.Fatal("source index changed during private snapshots or review")
+	}
+}
+
+func TestWorkspaceReviewRejectsConfiguredRootOutsideTheGitMarker(t *testing.T) {
+	work, git, run := testWorkspace(t)
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run("config", "core.worktree", outside)
+	if got := run("rev-parse", "--show-toplevel"); got != outside {
+		t.Fatalf("redirected git fixture resolved %q, expected %q", got, outside)
+	}
+	baseline := Open(t.Context(), work, func(context.Context) string { return git })
+	if baseline != nil {
+		baseline.Close()
+		t.Fatal("source git configuration could expand the snapshot outside its worktree marker")
 	}
 }
 

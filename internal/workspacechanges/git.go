@@ -59,16 +59,34 @@ func (w workspace) local() []string {
 	}
 }
 
-func openWorkspace(ctx context.Context, cwd, git string) (_ *workspace, err error) {
-	if git == "" || !filepath.IsAbs(cwd) {
+// The nearest canonical directory with a real .git marker is the maximum
+// work tree the configured working directory can discover. In particular, a
+// repository's core.worktree cannot redirect the recorder to another directory.
+func repositoryRoot(cwd string) string {
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
+			if info.IsDir() || info.Mode().IsRegular() {
+				return dir
+			}
+			return ""
+		}
+		if !errors.Is(err, os.ErrNotExist) || filepath.Dir(dir) == dir {
+			return ""
+		}
+	}
+}
+
+func openWorkspace(ctx context.Context, cwd, canonicalCwd, root, git string) (_ *workspace, err error) {
+	if git == "" {
 		return nil, errors.New("git or working directory unavailable")
 	}
-	w := workspace{cwd: cwd, git: git}
+	w := workspace{cwd: cwd, canonicalCwd: canonicalCwd, root: root, git: git}
 	// Before creating scratch space, use only the read-only path lookup command.
 	// The environment deliberately does not inherit git overrides or credentials.
 	path, err := w.run(ctx, cwd, w.local(), 16<<10, "rev-parse", "--is-inside-work-tree", "--show-toplevel", "--path-format=absolute", "--git-path", "index", "--git-path", "objects", "--show-object-format")
 	parts := strings.Split(strings.TrimSuffix(string(path), "\n"), "\n")
-	if err != nil || len(parts) != 5 || parts[0] != "true" || !filepath.IsAbs(parts[1]) || !filepath.IsAbs(parts[2]) || !filepath.IsAbs(parts[3]) {
+	if err != nil || len(parts) != 5 || parts[0] != "true" || parts[1] != root || !filepath.IsAbs(parts[2]) || !filepath.IsAbs(parts[3]) {
 		return nil, errors.New("no suitable git working tree")
 	}
 	format := parts[4]
@@ -77,11 +95,6 @@ func openWorkspace(ctx context.Context, cwd, git string) (_ *workspace, err erro
 	}
 	if strings.ContainsRune(parts[3], os.PathListSeparator) {
 		return nil, errors.New("unsupported git object directory")
-	}
-	w.root = parts[1]
-	w.canonicalCwd, err = filepath.EvalSymlinks(cwd)
-	if err != nil {
-		return nil, err
 	}
 	w.temp, err = os.MkdirTemp("", "godbot-changes-")
 	if err != nil {

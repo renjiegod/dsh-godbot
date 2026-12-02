@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -82,25 +81,6 @@ func (r *Runtime) beginWorkspaceReview(ctx context.Context, id string, turn int6
 	}
 }
 
-// Check for a directory or worktree marker without invoking Git in ordinary
-// non-repository workspaces. Git still validates a discovered marker.
-func hasRepository(cwd string) bool {
-	dir, err := filepath.EvalSymlinks(cwd)
-	if err != nil || !filepath.IsAbs(dir) {
-		return false
-	}
-	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
-}
-
 func (c *changeReviews) begin(ctx context.Context, id string, turn int64, cwd string) {
 	c.mu.Lock()
 	if existing, ok := c.pending[id]; ok {
@@ -122,12 +102,9 @@ func (c *changeReviews) begin(ctx context.Context, id string, turn int64, cwd st
 	c.mu.Unlock()
 	defer close(ready)
 
-	var baseline *workspacechanges.Baseline
-	if hasRepository(cwd) {
-		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		baseline = workspacechanges.Open(ctx, cwd, c.resolveGit(ctx))
-	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	baseline := workspacechanges.Open(ctx, cwd, c.resolveGit)
 	c.mu.Lock()
 	row, keep := c.pending[id]
 	if keep && !c.closed && row.ready == ready {
