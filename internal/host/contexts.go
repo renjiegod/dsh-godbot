@@ -151,7 +151,7 @@ func (r *Runtime) contexts(ctx context.Context, sessionID string, input []turns.
 	if local {
 		wanted = append(wanted, named{"godbot-memory", r.memory.sectionFor(sessionID)})
 	}
-	wanted = append(wanted, named{"godbot-profile", r.profileContext(sessionID)})
+	wanted = append(wanted, named{"godbot-profile", r.profileContext(sessionID)}, named{"godbot-learning", r.learning.context(sessionID)})
 	shown := r.contextShown(ctx, sessionID)
 	var out []turns.Message
 	r.ctxCache.mu.Lock()

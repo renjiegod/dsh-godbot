@@ -245,3 +245,129 @@ func (l *learningStore) forget(name string) {
 		_ = l.save(state)
 	}
 }
+
+// --- the godbot-learning context ----------------------------------------------------------
+
+const learningSettledTold = 5
+const skillHome = "the team's shared capabilities (Settings → Capabilities) and attached to you. A saved skill is not a file: there is no SKILL.md or folder on disk to point to"
+
+func editLine(edit map[string]any) string {
+	why := ""
+	if text := str(edit["why"]); text != "" {
+		why = " (why: " + text + ")"
+	}
+	quote := func(value any) string { return string(mustJSON(str(value))) }
+	switch str(edit["op"]) {
+	case "add":
+		where := "at the end"
+		if after := str(edit["after"]); after != "" {
+			where = "after the line " + quote(after)
+		}
+		return "add " + quote(edit["text"]) + " " + where + why
+	case "remove":
+		return "remove " + quote(edit["old"]) + why
+	}
+	return "replace " + quote(edit["old"]) + " with " + quote(edit["text"]) + why
+}
+
+func toldLines(entry map[string]any, outcome, outside string) []string {
+	if str(entry["kind"]) == "agents" {
+		file := firstString(entry["path"], filepath.Join(str(entry["folder"]), "AGENTS.md"))
+		switch outcome {
+		case "approved":
+			return []string{"- A change to " + file + ": approved, and the file was updated."}
+		case "declined":
+			return []string{"- A change to " + file + ": declined; the file is unchanged."}
+		}
+		lines := []string{"- A change to " + file + ", waiting for the user's answer. If approved, the file is rewritten in place with these edits:"}
+		for _, edit := range objects(entry["edits"]) {
+			lines = append(lines, "  - "+editLine(edit))
+		}
+		return lines
+	}
+	what := fmt.Sprintf("A new skill %q", str(entry["name"]))
+	if str(entry["action"]) == "update" {
+		what = fmt.Sprintf("An update to your learned skill %q", str(entry["name"]))
+	}
+	switch outcome {
+	case "approved":
+		return []string{"- " + what + ": approved. It is saved in " + skillHome + "."}
+	case "declined":
+		return []string{"- " + what + ": declined. Nothing was saved, and the review does not propose it again unless later work shows something new."}
+	}
+	lines := []string{"- " + what + ", waiting for the user's answer.", "  When to use it: " + str(entry["description"])}
+	if why := str(entry["why"]); why != "" {
+		lines = append(lines, "  Why it was proposed: "+why)
+	}
+	if outside == "" {
+		lines = append(lines, "  If approved, it is saved in "+skillHome+".")
+	} else {
+		lines = append(lines, "  You run on "+outside+", which does not read team skills, so approving it would change nothing for you. The card says so and lets the user only decline it.")
+	}
+	lines = append(lines, "  Its text:")
+	for _, line := range strings.Split(str(entry["content"]), "\n") {
+		lines = append(lines, "    "+line)
+	}
+	return lines
+}
+
+// context is the godbot-learning context of a Bot's current chat: the cards it
+// shows, waiting ones in full, answered ones by how they ended.
+func (l *learningStore) context(sessionID string) string {
+	view := teamView{l.r}
+	owner := view.Owner(sessionID)
+	if owner.BotID == "" || view.ChatOf(owner.BotID) != sessionID {
+		return ""
+	}
+	l.mu.Lock()
+	state, err := l.load()
+	l.mu.Unlock()
+	if err != nil {
+		return ""
+	}
+	outside := ""
+	l.r.read(func(st *teamState) {
+		ref := firstString(st.bot(owner.BotID)["model"], st.bot(owner.BotID)["appliedModel"])
+		switch {
+		case strings.HasPrefix(ref, "remote-agent/"):
+			outside = "a remote agent"
+		case isLocalRef(ref):
+			outside = "a local agent"
+		}
+	})
+	byTime := func(rows []map[string]any, key string) []map[string]any {
+		slices.SortStableFunc(rows, func(a, b map[string]any) int {
+			x, _ := integer(a[key])
+			y, _ := integer(b[key])
+			return int(x - y)
+		})
+		return rows
+	}
+	var waiting, settled []map[string]any
+	for _, value := range obj(state["proposals"]) {
+		if entry := obj(value); str(entry["botId"]) == owner.BotID {
+			waiting = append(waiting, entry)
+		}
+	}
+	for _, value := range obj(state["settled"]) {
+		if entry := obj(value); str(entry["botId"]) == owner.BotID && str(entry["sessionId"]) == sessionID {
+			settled = append(settled, entry)
+		}
+	}
+	if len(waiting) == 0 && len(settled) == 0 {
+		return ""
+	}
+	waiting, settled = byTime(waiting, "at"), byTime(settled, "settledAt")
+	if len(settled) > learningSettledTold {
+		settled = settled[len(settled)-learningSettledTold:]
+	}
+	lines := []string{"## Learning cards in this chat",
+		"A background review of your recent work, run apart from this conversation, proposed the changes below. The user sees each one as a card in this chat and approves or declines it there; you cannot answer a card yourself, and nothing changes until the user approves."}
+	for _, entry := range waiting {
+		lines = append(lines, toldLines(entry, "", outside)...)
+	}
+	for _, entry := range settled {
+		lines = append(lines, toldLines(entry, str(entry["outcome"]), outside)...)
+	}
+	return "<system-reminder>\n" + sessionReminder + "\n\n" + strings.Join(lines, "\n") + "\n</system-reminder>"
+}

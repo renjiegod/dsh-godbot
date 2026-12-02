@@ -164,6 +164,13 @@
       "behavior": "JS runs and the JS client are unchanged. On the Go host the web composer runs /goal through bot-goal-command, lists the goal first in the / menu, queues an Enter pressed before the previous send is answered, and the details panel re-reads run stats when a turn ends.",
       "dataFormat": "None for the JS host; the Go host writes the JS formats (memory files and journal, state.botGoals, capabilities, bot.disabledSkills, learning/state.json).",
       "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
+    },
+    {
+      "delta": "7ba6aeed71f4c92a295f05626cd0e8f9007ef923e4a8ac4b06b70f4cb7ff6735",
+      "contract": "No frozen case, endpoint or golden changes: go-g2.mjs records BOT-FAILOVER-SECTIONS' first stop on the Go host at line 220.",
+      "behavior": "None for the JS host; the Go host tells a Bot its learning cards (godbot-learning context) and its read path shows a started goal attempt as running.",
+      "dataFormat": "None.",
+      "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
     }
   ]
 }

@@ -145,7 +145,7 @@ export const goP42Cases = {
   'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
     modelReason: 'the recorded group task runs through the work board (P4.3)',
     rest: [
-      'BOT-FAILOVER-SECTIONS.mjs:221 (first stop) ROOM-BACKUP: a group member\'s turn handed to backup Bots in the round (P4.1 rounds)',
-      'BOT-FAILOVER-SECTIONS.mjs:222-260 the replacement opens and reports a work item: work_open, work_submit, board-view, board-item (P4.3)',
+      'BOT-FAILOVER-SECTIONS.mjs:220 (first stop) ROOM-BACKUP: a group member\'s turn handed to backup Bots in the round (P4.1 rounds)',
+      'BOT-FAILOVER-SECTIONS.mjs:221-260 the replacement opens and reports a work item: work_open, work_submit, board-view, board-item (P4.3)',
     ] },
 }

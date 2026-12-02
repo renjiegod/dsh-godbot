@@ -217,11 +217,13 @@ func formatBotGoal(ws *workspace, goal, conversation object) object {
 	tip := str(conversation["head"])
 	view := selectKeys(goal, "id", "botId", "objective", "acceptance", "status", "turns", "checkpoint", "reason", "revision", "history")
 	view["conversationId"], view["sessionId"], view["activity"] = conversation["id"], tip, nil
-	if str(goal["status"]) == "active" {
+	switch {
+	case str(goal["status"]) == "active" && ws.entity("questions", tip) != nil:
+		view["activity"] = "waiting"
+	case obj(goal["attempt"])["startedAt"] != nil:
+		view["activity"] = "running"
+	case str(goal["status"]) == "active":
 		view["activity"] = "queued"
-		if ws.entity("questions", tip) != nil {
-			view["activity"] = "waiting"
-		}
 	}
 	return view
 }
