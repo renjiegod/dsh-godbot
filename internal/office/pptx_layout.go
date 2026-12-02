@@ -12,6 +12,7 @@ type layoutReport struct {
 	Findings       []any    `json:"findings"`
 	AutofitApplied []string `json:"autofitApplied"`
 	Note           string   `json:"note"`
+	File           string   `json:"file,omitempty"`
 }
 
 func (report layoutReport) hasFindings() bool { return len(report.Findings) != 0 }

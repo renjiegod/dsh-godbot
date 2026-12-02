@@ -40,7 +40,7 @@ func packOffice(directory, target, baseline string) (packageWriteReport, error) 
 	}
 	name := file.Name()
 	defer os.Remove(name)
-	writeErr := writeOfficeArchive(file, pkg)
+	writeErr := writeOfficeArchive(file, pkg, true)
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return packageWriteReport{}, err
 	}
@@ -54,7 +54,7 @@ func packOffice(directory, target, baseline string) (packageWriteReport, error) 
 	return packageWriteReport{File: target, Findings: checked.Findings}, nil
 }
 
-func writeOfficeArchive(output io.Writer, pkg *documentPackage) error {
+func writeOfficeArchive(output io.Writer, pkg *documentPackage, normalizeWhitespace bool) error {
 	archive := zip.NewWriter(output)
 	// The content type manifest goes first, as in the frozen writer.
 	names := []string{"[Content_Types].xml"}
@@ -66,7 +66,11 @@ func writeOfficeArchive(output io.Writer, pkg *documentPackage) error {
 	for _, name := range names {
 		dest, err := archive.Create(name)
 		if err == nil {
-			err = writeOfficePart(dest, name, pkg.parts[name], false)
+			if normalizeWhitespace {
+				err = writeOfficePart(dest, name, pkg.parts[name], false)
+			} else {
+				err = copyOfficePart(dest, name, pkg.parts[name])
+			}
 		}
 		if err != nil {
 			archive.Close()
@@ -77,20 +81,30 @@ func writeOfficeArchive(output io.Writer, pkg *documentPackage) error {
 }
 
 func writeOfficePart(output io.Writer, name string, part *documentPart, pretty bool) error {
+	if part.size > maxXMLBytes || (!strings.HasSuffix(name, ".xml") && !strings.HasSuffix(name, ".rels")) {
+		return copyOfficePart(output, name, part)
+	}
 	file, err := part.open()
 	if err != nil {
 		return bad("package", "%s: %v", name, err)
 	}
 	defer file.Close()
-	input := &io.LimitedReader{R: file, N: int64(part.size) + 1}
-	if part.size <= maxXMLBytes && (strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".rels")) {
-		source, err := io.ReadAll(input)
-		if err != nil || uint64(len(source)) != part.size {
-			return bad("package", "%s could not be read at its declared size", name)
-		}
-		_, err = output.Write(formatPackageXML(source, pretty))
-		return err
+	input := io.LimitReader(file, int64(part.size)+1)
+	source, err := io.ReadAll(input)
+	if err != nil || uint64(len(source)) != part.size {
+		return bad("package", "%s could not be read at its declared size", name)
 	}
+	_, err = output.Write(formatPackageXML(source, pretty))
+	return err
+}
+
+func copyOfficePart(output io.Writer, name string, part *documentPart) error {
+	file, err := part.open()
+	if err != nil {
+		return bad("package", "%s: %v", name, err)
+	}
+	defer file.Close()
+	input := io.LimitReader(file, int64(part.size)+1)
 	written, err := io.Copy(output, input)
 	if err != nil {
 		return err

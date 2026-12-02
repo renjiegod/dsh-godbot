@@ -18,7 +18,7 @@ sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
 docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
-pptx layout <file> [--slides position-or-part]
+pptx layout <file> [--slides position-or-part] [--autofit -o <new-file>|--in-place]
 pptx clean <file> --dry-run
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
@@ -27,6 +27,8 @@ type options struct {
 	json      bool
 	changes   bool
 	dryRun    bool
+	autofit   bool
+	inPlace   bool
 	against   string
 	output    string
 	columns   string
@@ -51,7 +53,7 @@ func parseOptions(args []string) (options, error) {
 		}
 		flag, value, supplied := strings.Cut(arg, "=")
 		switch flag {
-		case "--json", "--changes", "--dry-run":
+		case "--json", "--changes", "--dry-run", "--autofit", "--in-place":
 			if supplied {
 				return options{}, bad("usage", "%s takes no value", flag)
 			}
@@ -62,6 +64,10 @@ func parseOptions(args []string) (options, error) {
 				out.changes = true
 			case "--dry-run":
 				out.dryRun = true
+			case "--autofit":
+				out.autofit = true
+			case "--in-place":
+				out.inPlace = true
 			}
 		case "--sheet", "--range", "--slides", "--against", "-o", "--o", "--cols", "--width":
 			if !supplied {
@@ -213,7 +219,7 @@ func inspect(opts options) (any, error) {
 	if format == "pptx" {
 		switch command {
 		case "layout":
-			return pptxLayout(pkg, opts.slides)
+			return pptxLayoutOutput(pkg, opts, name)
 		case "clean":
 			return previewOfficeClean(pkg)
 		default:

@@ -2,6 +2,9 @@ package office
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -46,6 +49,59 @@ func TestPresentationLayoutReadOnly(t *testing.T) {
 	if status != 1 || stdout.String() != "undefined: undefined\nundefined: undefined\n" || stderr.Len() != 0 {
 		t.Fatalf("plain findings status %d, stdout %q, stderr %q", status, stdout.String(), stderr.String())
 	}
+}
+
+func TestPresentationAutofitPreservesOtherParts(t *testing.T) {
+	fixture := presentationFixture()
+	master := "ppt/slideMasters/slideMaster1.xml"
+	fixture[master] = strings.Replace(fixture[master], `y="914400"`, `y="457200"`, 1)
+	const slide = "ppt/slides/slide1.xml"
+	fixture[slide] = strings.Replace(fixture[slide], `<p:txBody><a:p>`, `<p:txBody><a:bodyPr><a:noAutofit/><a:extLst/></a:bodyPr><a:p>`, 1)
+	fixture[slide] = strings.Replace(fixture[slide], `<p:txBody><a:p>`, `<p:txBody><a:bodyPr rot="0"/><a:p>`, 1)
+	input := zipFixture(t, fixture)
+	before, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "fitted.pptx")
+	const report = `{"ok":true,"data":{"findings":[{"slide":1,"rule":"overlap",
+	"shapes":["Layout placeholder","Master placeholder"],"area":1,"shareOfSmaller":0.5}],
+	"autofitApplied":["1:Layout placeholder","1:Master placeholder"],
+	"note":"Text overflowing inside a box still needs a render to see.","file":`
+	checkCLI(t, []string{"pptx", "layout", input, "--autofit", "-o", output, "--json"}, 1,
+		report+strconv.Quote(output)+`}}`)
+	if current, err := os.ReadFile(input); err != nil || !bytes.Equal(before, current) {
+		t.Fatalf("input changed: %v", err)
+	}
+
+	checkCLI(t, []string{"pptx", "layout", input, "--autofit", "--in-place", "--json"}, 1,
+		report+strconv.Quote(input)+`}}`)
+	for _, filename := range []string{input, output} {
+		pkg, closer, err := openDocument(filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, original := range fixture {
+			part, err := readCleanPart(pkg.parts[name])
+			if err != nil {
+				closer.Close()
+				t.Fatal(err)
+			}
+			expected := original
+			if name == slide {
+				expected = strings.ReplaceAll(expected, `<a:noAutofit/>`, `<a:normAutofit/>`)
+				expected = strings.ReplaceAll(expected, `<a:bodyPr rot="0"/>`, `<a:bodyPr rot="0"><a:normAutofit/></a:bodyPr>`)
+			}
+			if string(part) != expected {
+				t.Errorf("%s changed unexpectedly in %s", name, filename)
+			}
+		}
+		closer.Close()
+	}
+	checkCLI(t, []string{"pptx", "layout", input, "--autofit", "--json"}, 1,
+		`{"ok":true,"data":{"findings":[{"slide":1,"rule":"overlap",
+		"shapes":["Layout placeholder","Master placeholder"],"area":1,"shareOfSmaller":0.5}],
+		"autofitApplied":[],"note":"Text overflowing inside a box still needs a render to see."}}`)
 }
 
 func presentationFixture() map[string]string {
