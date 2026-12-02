@@ -2069,6 +2069,42 @@
       ]
     },
     {
+      "name": "migration-preview-start",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "migration-preview-status",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "migration-preview-stop",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
       "name": "migration-readings",
       "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
       "readOnly": false,
@@ -2076,6 +2112,7 @@
         "web"
       ],
       "callers": [
+        "web",
         "e2e"
       ]
     },

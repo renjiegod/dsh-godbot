@@ -276,6 +276,13 @@
       "behavior": "The JS bridge collects all pages of Bot and group chats and board cards, schedules, per-scope memory and per-Bot usage through its read APIs. Migration verify compares a staged Go home before cutover.",
       "dataFormat": "Schema 1 private migration-readings.json is sealed by the snapshot manifest and retained as verification evidence. The report lists counts and fixed codes.",
       "goTask": "P7 bridge readout export and comparison, including legacy structural check and rejection of altered or missing bridge evidence."
+    },
+    {
+      "delta": "47f288052b1fc9347cc4e6a3ee525d70bdec18ff5eb30b418843165e51547e3e",
+      "contract": "Adds authenticated browser-only migration preview start, status and stop. The Go CLI adds migrate preview. The 0.3.x JS About page offers migration export and an opt-in candidate preview.",
+      "behavior": "The bridge copies and hashes a locally provisioned candidate, exports current readings, starts an isolated read-only Go workspace after verification, and closes the process and temporary copy on request or host shutdown.",
+      "dataFormat": "The staged snapshot and home are private temporary data. Browser status gives counts and the one-time local login, without reporting workspace content or credential values.",
+      "goTask": "P7 staged migration preview and authenticated Net/Browser acceptance, before installed-service cutover."
     }
   ]
 }

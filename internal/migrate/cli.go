@@ -73,6 +73,7 @@ const usage = `Usage:
   godbot migrate import --migration DIR --home DIR VAULT
   godbot migrate verify --migration DIR --home DIR VAULT [--seed N]
   godbot migrate check --migration DIR --home DIR [--seed N]
+  godbot migrate preview --out DIR --dsh-home DIR --share-home DIR [--profile web]
 
 VAULT is --runtime-vault (the encrypted vault used by godbot serve),
 --vault-file FILE (an isolated test file), or --keychain SERVICE (a legacy

@@ -9,6 +9,7 @@ import { GitHubMark } from './connector-marks.js'
 import { whenText } from './feedback.js'
 import { hostText, t } from './i18n.js'
 import { showsDshRow } from './dsh-offer.js'
+import { MigrationPreviewRow } from './migration-preview.js'
 
 // What an automatic install waits for, read from the host's busy reasons.
 function waitingText(waiting) {
@@ -179,6 +180,7 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
     h(Section, { key: 'updates', title: t('Updates') },
       h(Row, { label: 'Godbot', hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? h('a', linkProps(update.notesUrl), t("What's new")) : null),
       modeControl,
+      version.startsWith('0.3.') && actions.migrationPreviewStatus ? h(MigrationPreviewRow, { actions, Row, run }) : null,
       dsh?.current ? h(Row, { label: 'DeepSeek Harness', hint: dshHint(dsh, dshShown) }, dshControl) : null,
       update.restartError || update.restart?.error ? h('div', { className: 'bt-error', role: 'alert' }, update.restartError ?? hostText(update.restart.error)) : null),
     h(Section, { key: 'links', title: t('Links') },

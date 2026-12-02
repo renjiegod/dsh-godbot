@@ -11,6 +11,7 @@ import { validateViewAnswer } from 'deep-view/core'
 import { COLORS, EXTRA_COLORS, HISTORY_TIMEOUT_MS, ROUTE } from './constants.js'
 import { dshRestart } from './dsh-restart.js'
 import { exportMigrationReadings } from './migration-readings.js'
+import { migrationPreview } from './migration-preview.js'
 
 const STAGED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const STAGED_MS = 30 * 60_000
@@ -61,6 +62,16 @@ export function install(rt) {
   // Photos staged by `stage-image`, kept until the message that names them is sent.
   const staged = new Map()
   let migrationExport = false
+  const exportReadings = async signal => {
+    if (migrationExport) throw Object.assign(new Error('A migration export is already running.'), { code: 'bot/migration-busy' })
+    migrationExport = true
+    try {
+      return await exportMigrationReadings(rt.home, (name, input) => handle(name, input, signal, { profileOwner: true }), signal)
+    } finally {
+      migrationExport = false
+    }
+  }
+  const preview = migrationPreview(rt, exportReadings)
   const ok = value => ({ ok: true, value })
   const fail = (message, code = 'bot/error') => ({ ok: false, error: { code, message, details: {} } })
   const partCreation = new Map()
@@ -388,15 +399,10 @@ export function install(rt) {
       // Only the authenticated Web route can restart its DSH process.
       if (browser && endpoint === 'update-restart') return ok(restart.schedule(body.mode))
       if (browser && endpoint === 'update-restart-cancel') return ok(restart.cancel())
-      if (browser && endpoint === 'migration-readings') {
-        if (migrationExport) return fail('A migration export is already running.', 'bot/migration-busy')
-        migrationExport = true
-        try {
-          return ok(await exportMigrationReadings(rt.home, (name, input) => handle(name, input, signal, { profileOwner: true }), signal))
-        } finally {
-          migrationExport = false
-        }
-      }
+      if (browser && endpoint === 'migration-readings') return ok(await exportReadings(signal))
+      if (browser && endpoint === 'migration-preview-status') return ok(preview.status())
+      if (browser && endpoint === 'migration-preview-start') return ok(preview.start())
+      if (browser && endpoint === 'migration-preview-stop') return ok(preview.stop())
       switch (endpoint) {
         case 'state': {
           if (typeof body.locale === 'string' && /^[a-z]{2,3}(-[\w-]+)?$/i.test(body.locale)) uiLocale = body.locale
@@ -1202,6 +1208,6 @@ export function install(rt) {
     // Registered last, so this disposer runs before the state lock is released.
     // In-flight side questions abort here; their entries stay answering for the
     // next owner.
-    return () => Promise.all([rt.btwDispose?.(), rt.sideDispose?.()])
+    return () => Promise.all([rt.btwDispose?.(), rt.sideDispose?.(), preview.dispose()])
   }, 'godbot: load state')
 }

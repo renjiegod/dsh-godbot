@@ -44,14 +44,16 @@ const lines = drift => Object.values(drift).flat().join('\n')
 
 describe('contract counts from the 0.2.71 baseline', () => {
   const contract = extract(root)
-  test('team channel: 212 baseline endpoints and a browser-only migration export', () => {
+  test('team channel: 212 baseline endpoints and browser-only migration controls', () => {
     const endpoints = contract['team-channel'].endpoints
-    assert.equal(endpoints.filter(entry => entry.name !== 'migration-readings').length, 212)
-    assert.deepEqual(endpoints.find(entry => entry.name === 'migration-readings').transports, ['web'])
+    const migration = endpoints.filter(entry => entry.name.startsWith('migration-'))
+    assert.equal(endpoints.length - migration.length, 212)
+    assert.deepEqual(migration.map(entry => entry.name), ['migration-preview-start', 'migration-preview-status', 'migration-preview-stop', 'migration-readings'])
+    for (const entry of migration) assert.deepEqual(entry.transports, ['web'])
     assert.equal(endpoints.filter(entry => entry.readOnly).length, 61)
     assert.equal(endpoints.filter(entry => entry.name.startsWith('computer-')).length, 16)
     assert.deepEqual(endpoints.filter(entry => !entry.transports.includes('phone-link')).map(entry => entry.name).sort(),
-      ['migration-readings', 'phone-pair', 'phone-pair-cancel', 'phone-remove', 'phone-set', 'update-restart', 'update-restart-cancel'])
+      ['migration-preview-start', 'migration-preview-status', 'migration-preview-stop', 'migration-readings', 'phone-pair', 'phone-pair-cancel', 'phone-remove', 'phone-set', 'update-restart', 'update-restart-cancel'])
   })
   test('typert: 13 godbot methods and godbotTeam call/feed', () => {
     const [godbot, team] = contract.rpc.namespaces
