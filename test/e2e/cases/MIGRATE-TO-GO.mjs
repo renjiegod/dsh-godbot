@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { repository } from '../artifacts.mjs'
 import { buildGoHost } from '../go-host.mjs'
 import { dshForPreviousArchive, until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
@@ -61,6 +62,14 @@ export default async function migrateToGo({ makeHost, candidate, previous, scrat
     const repeated = await cmd('check', '--migration', migration, '--home', absoluteHome, '--seed', '181')
     assert.deepEqual(repeated.verify, checked.verify)
     assert.equal(repeated.import.sessionsImported, 0)
+    if (!legacy && artifact.version.startsWith('0.3.')) {
+      const args = ['test', './internal/migrate', '-run', '^Test(EveryInterruptionResumesIdentically|RepeatedImportIsIdenticalForEachVersion)$/^v0.3.0-bridge$', '-count=1', '-v']
+      const { stdout } = await run('go', args, { cwd: repository, timeout: 120_000,
+        env: { ...process.env, GODBOT_TEST_BRIDGE_DSH_HOME: host.home, GODBOT_TEST_BRIDGE_SHARE_HOME: share } })
+      const interruptionPoints = Number(stdout.match(/verified-interruption-points=(\d+)/u)?.[1])
+      assert.ok(interruptionPoints > 0, 'the bridge fixture verified after every resumed interruption')
+      note('bridge-fixture-resume', { interruptionPoints, repeatedImport: true })
+    }
     if (!legacy) {
       const message = readings.checks.flatMap(check => check.endpoint === 'chat' ? check.value : [])
         .find(item => item.text === 'Migration fixture message')

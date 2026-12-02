@@ -48,7 +48,7 @@ export default async function migrationPreview({ makeHost, candidate, scratch, n
     preview = await host.page.context().newPage()
     await preview.goto(status.url)
   }
-  await preview.waitForURL(origin + '/*')
+  await preview.waitForURL(url => url.origin === origin && !url.searchParams.has('token'))
   await preview.waitForLoadState('domcontentloaded')
   // The browser consumed the one-time login and the new process answers the
   // normal Go HTTP channel with its own owner cookie.
@@ -56,7 +56,7 @@ export default async function migrationPreview({ makeHost, candidate, scratch, n
     headers: { Origin: origin }, data: { endpoint, payload },
   }).then(r => r.json())
   const loaded = await request('state')
-  assert.equal(loaded.ok, true)
+  assert.equal(loaded.ok, true, loaded.error?.code)
   assert.equal(loaded.value.revision, source.revision)
   assert.match(loaded.value.readOnly, /read-only/u)
   const chat = await request('chat', { botId: main })

@@ -39,7 +39,13 @@ export function MigrationPreviewRow({ actions, Row, run }) {
   } else if (preview.phase === 'ready') {
     hint = t('Read-only preview verified ({checks} checks, {warnings} warnings).', { checks: preview.checks, warnings: preview.warnings })
     controls = h('div', null, h('a', { className: buttonClass, href: opened === preview.url ? new URL(preview.url).origin : preview.url,
-      target: '_blank', rel: 'noopener noreferrer', onClick: () => setOpened(preview.url) }, t('Open read-only preview')), stop)
+      target: '_blank', rel: 'noopener noreferrer', onClick: event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        // Start navigation with the original one-time link before React changes href.
+        window.open(event.currentTarget.href, '_blank', 'noopener,noreferrer')
+        setOpened(preview.url)
+      } }, t('Open read-only preview')), stop)
   } else if (preview.phase === 'closing') {
     hint = t('Closing the standalone preview…')
   } else if (preview.phase === 'preparing') {

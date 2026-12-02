@@ -4,19 +4,39 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 )
 
 var fixtureVersions = []string{"v0.1.0", "v0.2.70", "v0.2.71"}
 
+const bridgeFixtureVersion = "v0.3.0-bridge"
+
+func resumeFixtures() []string {
+	if os.Getenv("GODBOT_TEST_BRIDGE_DSH_HOME") == "" {
+		return fixtureVersions
+	}
+	return append(append([]string{}, fixtureVersions...), bridgeFixtureVersion)
+}
+
+func resumeFixtureSource(t *testing.T, version string) Source {
+	t.Helper()
+	if version == bridgeFixtureVersion {
+		return Source{DshHome: os.Getenv("GODBOT_TEST_BRIDGE_DSH_HOME"),
+			ShareHome: os.Getenv("GODBOT_TEST_BRIDGE_SHARE_HOME"), Profile: "web"}
+	}
+	src, _ := fixture(t, version)
+	return src
+}
+
 // Release condition 3: for every fixture generation, an import stopped before any
 // step, or partway through the sessions, resumes to exactly what one uninterrupted
 // import writes, and verifies with no blocking finding.
 func TestEveryInterruptionResumesIdentically(t *testing.T) {
-	for _, version := range fixtureVersions {
+	for _, version := range resumeFixtures() {
 		t.Run(version, func(t *testing.T) {
-			src, _ := fixture(t, version)
+			src := resumeFixtureSource(t, version)
 			dir := t.TempDir()
 			migration := filepath.Join(dir, "migration")
 			if _, err := Snapshot(src, migration); err != nil {
@@ -62,11 +82,12 @@ func TestEveryInterruptionResumesIdentically(t *testing.T) {
 					if got := logicalDump(t, home); got != want {
 						t.Fatalf("resuming after %s gave a different home", point)
 					}
-					if v, err := Verify(context.Background(), migration, home, vault, 1); err != nil || len(v.Blocking) != 0 {
+					if v, err := Verify(context.Background(), migration, home, vault, 1); err != nil || len(v.Blocking) != 0 || version == bridgeFixtureVersion && v.Checks["bridgeReadings"] == 0 {
 						t.Fatalf("resumed import after %s: %v %v", point, err, v.Blocking)
 					}
 				})
 			}
+			t.Logf("verified-interruption-points=%d", len(points))
 		})
 	}
 }
@@ -74,9 +95,9 @@ func TestEveryInterruptionResumesIdentically(t *testing.T) {
 // Two snapshots of one source import to the same content, and importing again over
 // a finished home changes nothing, for every fixture generation.
 func TestRepeatedImportIsIdenticalForEachVersion(t *testing.T) {
-	for _, version := range fixtureVersions {
+	for _, version := range resumeFixtures() {
 		t.Run(version, func(t *testing.T) {
-			src, _ := fixture(t, version)
+			src := resumeFixtureSource(t, version)
 			_, homeA, _, _ := run(t, src)
 			dir, homeB, vault, _ := run(t, src)
 			first := logicalDump(t, homeA)
@@ -90,7 +111,7 @@ func TestRepeatedImportIsIdenticalForEachVersion(t *testing.T) {
 			if report.SessionsImported != 0 || logicalDump(t, homeB) != first {
 				t.Fatalf("a repeated import changed the home: %+v", report)
 			}
-			if v, err := Verify(context.Background(), filepath.Join(dir, "migration"), homeB, vault, 7); err != nil || len(v.Blocking) != 0 {
+			if v, err := Verify(context.Background(), filepath.Join(dir, "migration"), homeB, vault, 7); err != nil || len(v.Blocking) != 0 || version == bridgeFixtureVersion && v.Checks["bridgeReadings"] == 0 {
 				t.Fatalf("verify after a repeated import: %v %v", err, v.Blocking)
 			}
 		})

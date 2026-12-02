@@ -283,6 +283,13 @@
       "behavior": "The bridge copies and hashes a locally provisioned candidate, exports current readings, starts an isolated read-only Go workspace after verification, and closes the process and temporary copy on request or host shutdown.",
       "dataFormat": "The staged snapshot and home are private temporary data. Browser status gives counts and the one-time local login, without reporting workspace content or credential values.",
       "goTask": "P7 staged migration preview and authenticated Net/Browser acceptance, before installed-service cutover."
+    },
+    {
+      "delta": "1d8e02e66cc9dbcafbcebdf190e30ae2cadfe9a6eae334a0f01b8021ce749b30",
+      "contract": "Keeps the existing preview and migration contracts. The preview e2e follows the actual one-time-login redirect, and the migration e2e invokes the interruption suite on the packaged 0.3.x profile.",
+      "behavior": "A browser click begins navigation with the original login token before the About control switches to a normal link. The isolated bridge fixture is reimported after every checkpoint interruption.",
+      "dataFormat": "No change to stored formats.",
+      "goTask": "P7 actual About click acceptance and fourth-generation fixture resume verification."
     }
   ]
 }

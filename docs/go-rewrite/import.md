@@ -70,7 +70,9 @@ endpoint or different IDs, membership, messages, schedules, memory entries or
 board cards produces a blocking code. Differences in the remaining projected
 fields are counted as warnings. Reports carry endpoint names, counts and fixed
 codes. A pre-bridge source without an export has `bridgeReadings: 0` and still
-receives the structural verification.
+receives the structural verification. `MIGRATE-TO-GO` also feeds the isolated
+0.3.x profile produced during the case into the interruption test. It compares
+each resumed import with a straight import and verifies the captured readouts.
 
 ### Read-only preview
 

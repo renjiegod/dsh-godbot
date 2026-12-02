@@ -42513,7 +42513,12 @@ function MigrationPreviewRow({ actions, Row: Row4, run: run2 }) {
       href: opened === preview.url ? new URL(preview.url).origin : preview.url,
       target: "_blank",
       rel: "noopener noreferrer",
-      onClick: () => setOpened(preview.url)
+      onClick: (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        window.open(event.currentTarget.href, "_blank", "noopener,noreferrer");
+        setOpened(preview.url);
+      }
     }, t("Open read-only preview")), stop);
   } else if (preview.phase === "closing") {
     hint = t("Closing the standalone preview…");
