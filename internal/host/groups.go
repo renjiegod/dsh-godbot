@@ -581,9 +581,6 @@ func (r *Runtime) deleteRoom(ctx context.Context, id string) error {
 		return refused("Unknown group chat")
 	}
 	r.rounds.StopRound(id)
-	for _, s := range append(sessions, roomSession) {
-		_ = r.engine.Cancel(ctx, s, turns.Cause{Kind: turns.CauseUser}, false)
-	}
 	err := r.change(ctx, func(st *teamState) error {
 		rooms := obj(st.fields["rooms"])
 		if _, ok := rooms[id]; !ok {
@@ -597,10 +594,7 @@ func (r *Runtime) deleteRoom(ctx context.Context, id string) error {
 		return err
 	}
 	r.ledger.drop("group-" + id)
-	for _, s := range append(sessions, roomSession) {
-		_, _ = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", s)
-	}
-	return nil
+	return r.archiveRemovedSessions(context.WithoutCancel(ctx), append(sessions, roomSession))
 }
 
 // stopRoomWork stops everything at work in a group: its round, then each member's

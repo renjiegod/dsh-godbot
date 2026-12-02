@@ -29,7 +29,13 @@ func RuntimeVault(home string) *Vault {
 	if path == "" {
 		path = filepath.Join(home, "vault.json")
 	}
-	return &Vault{Path: path, Keyring: System(), Passphrase: func() (string, bool) {
+	keyring := System()
+	if os.Getenv("GODBOT_TEST") == "1" {
+		// A fixture host restarts with its own encrypted files and never opens
+		// the interactive user's keychain.
+		keyring = unavailable{}
+	}
+	return &Vault{Path: path, Keyring: keyring, Passphrase: func() (string, bool) {
 		passphrase, ok, err := PassphraseFromEnv(os.Getenv)
 		return passphrase, ok && err == nil
 	}}

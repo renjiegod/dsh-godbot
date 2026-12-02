@@ -11,6 +11,7 @@ import (
 	"github.com/renjiegod/godbot/internal/connectors"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 )
 
 // The connectors keep their credentials as team secrets, as core/connectors did
@@ -143,41 +144,113 @@ func (r *Runtime) redactStored(text string) string {
 // setSecret stores a value under name: a new entry no Bot may use, an existing
 // one keeps its scope and gets the value.
 func (r *Runtime) setSecret(ctx context.Context, name, value, purpose string) error {
+	_, err := r.storeSecret(ctx, name, value, &purpose, nil, false, false)
+	return err
+}
+
+func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *string, scope *secrets.Scope, edit, defaultAll bool) (object, error) {
 	if r.cfg.Vault == nil {
-		return errors.New("this Godbot home has no secret vault")
+		return nil, errors.New("this Godbot home has no secret vault")
 	}
 	c := &r.secretStore
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.loaded = false
 	if err := c.load(ctx, r); err != nil {
-		return err
+		return nil, err
 	}
 	if c.locked {
-		return errSecretsLocked
+		return nil, errSecretsLocked
 	}
-	item := secretVaultItem(name)
-	if err := r.cfg.Vault.Put(item, value); err != nil {
-		return err
+	at := slices.IndexFunc(c.entries, func(entry secrets.Entry) bool { return entry.Name == name })
+	if at < 0 && edit {
+		return nil, refused("No such key")
 	}
 	now := r.now()
-	found := false
-	for i := range c.entries {
-		if c.entries[i].Name != name {
-			continue
+	entry := secrets.Entry{Name: name, Scope: secrets.Scope{All: defaultAll}, CreatedAt: now}
+	if at >= 0 {
+		entry = c.entries[at]
+	}
+	if !edit {
+		item := firstString(entry.VaultItem, secretVaultItem(name))
+		if err := r.cfg.Vault.Put(item, value); err != nil {
+			return nil, err
 		}
-		found = true
-		c.entries[i].Value, c.entries[i].VaultItem, c.entries[i].UpdatedAt = "", item, now
-		if purpose = strings.TrimSpace(purpose); purpose != "" {
-			c.entries[i].Purpose = clip(purpose, 300)
+		entry.Value, entry.VaultItem = "", item
+		c.values[name] = value
+	}
+	if scope != nil {
+		entry.Scope = *scope
+	}
+	if purpose != nil {
+		if description := strings.TrimSpace(*purpose); edit || description != "" {
+			entry.Purpose = clip(description, 300)
 		}
 	}
-	if !found {
-		c.entries = append(c.entries, secrets.Entry{Name: name, VaultItem: item, Purpose: clip(strings.TrimSpace(purpose), 300),
-			Scope: secrets.Scope{Bots: []string{}}, CreatedAt: now, UpdatedAt: now})
+	entry.UpdatedAt = now
+	if at >= 0 {
+		c.entries[at] = entry
+	} else {
+		c.entries = append(c.entries, entry)
 	}
-	c.values[name] = value
-	return r.saveSecretsLocked(ctx)
+	if err := r.saveSecretsLocked(ctx); err != nil {
+		return nil, err
+	}
+	view := object{"name": entry.Name, "purpose": entry.Purpose, "scope": entry.Scope, "requestedBy": entry.RequestedBy,
+		"createdAt": entry.CreatedAt, "updatedAt": entry.UpdatedAt}
+	if entry.LastUsedAt != nil {
+		view["lastUsedAt"] = *entry.LastUsedAt
+	}
+	return view, nil
+}
+
+func (r *Runtime) secretEndpoint(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
+	if !caller.IsOwner() {
+		return team.Failure("bot/refused", "Secret settings require the profile owner.")
+	}
+	if body["requestId"] != nil {
+		return team.Failure("bot/refused", "This secret request is unavailable.")
+	}
+	name := secrets.NormalizeName(str(body["name"]))
+	if !secrets.NamePattern.MatchString(name) {
+		return team.Failure("bot/refused", "A name uses capitals, digits, and underscores, and starts with a letter.")
+	}
+	if endpoint == "secret-delete" {
+		return reply(true, r.deleteSecret(ctx, name))
+	}
+	var scope *secrets.Scope
+	if raw, ok := body["scope"]; ok {
+		scope = &secrets.Scope{All: raw == "all"}
+		if !scope.All {
+			ids, ok := raw.([]any)
+			if !ok {
+				return team.Failure("bot/refused", "Choose every Bot or a list of Bots.")
+			}
+			r.read(func(st *teamState) {
+				for _, value := range ids {
+					id := str(value)
+					if st.bot(id) != nil && !slices.Contains(scope.Bots, id) {
+						scope.Bots = append(scope.Bots, id)
+					}
+				}
+			})
+		}
+	}
+	value := strings.TrimSpace(str(body["value"]))
+	if endpoint == "secret-set" {
+		if n := utf16Length(value); n < secrets.MinValue || n > secrets.MaxValue {
+			return team.Failure("bot/refused", "A key must have 4 to 16384 characters.")
+		}
+	}
+	var purpose *string
+	if description, ok := body["purpose"].(string); ok {
+		purpose = &description
+	}
+	view, err := r.storeSecret(ctx, name, value, purpose, scope, endpoint == "secret-update", true)
+	if errors.Is(err, errSecretsLocked) {
+		return team.Failure("bot/refused", errSecretsLocked.Error())
+	}
+	return reply(view, err)
 }
 
 // deleteSecret removes a stored secret and its vault value.

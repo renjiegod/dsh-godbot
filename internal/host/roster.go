@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -51,8 +53,10 @@ func (r *Runtime) uiLanguage() string {
 // botOptions are create-bot's fields.
 type botOptions struct {
 	name, role, instructions, brief, model, effort, color, workDir string
+	copyName, sectionID                                            string
 	main                                                           bool
 	avatar                                                         object
+	modelOptions                                                   object
 }
 
 // nameProblem is roster.js nameProblem for a Bot's name.
@@ -122,6 +126,8 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	switch {
 	case o.main:
 		kickoff = "You were just set up as the user's Main Bot. Greet the user in one or two short messages: say you will run their Bot team and that they can come to you for anything that needs a decision. Then ask in one short question what they want the team to help with first. " + writeIn(language)
+	case o.copyName != "":
+		kickoff = "The user just made you as a copy of " + o.copyName + ": same job, fresh memory. Greet the user in one short message, then ask in one short question what this copy should focus on."
 	case o.brief != "":
 		kickoff = "The user just created you and sent this first message:\n\n" + o.brief + "\n\nIntroduce yourself in one short line, then help with it."
 	}
@@ -139,6 +145,9 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	}
 	if model != "" {
 		bot["model"] = model
+		if len(o.modelOptions) > 0 {
+			bot["modelOptions"] = o.modelOptions
+		}
 	}
 	if effort != "" {
 		bot["effort"] = effort
@@ -154,10 +163,19 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		bot["kickoff"] = greeting
 	}
 	err := r.change(ctx, func(st *teamState) error {
-		for _, other := range st.all("bots") {
-			if strings.EqualFold(str(other["name"]), name) {
-				return refused("A Bot named " + name + " already exists")
+		if o.copyName != "" {
+			stem := name
+			for n := 2; botNameTaken(st, name); n++ {
+				name = stem + " " + strconv.Itoa(n)
 			}
+			bot["name"] = name
+		} else if botNameTaken(st, name) {
+			return refused("A Bot named " + name + " already exists")
+		}
+		if o.sectionID != "" && slices.ContainsFunc(objects(st.fields["sections"]), func(section object) bool {
+			return str(section["id"]) == o.sectionID
+		}) {
+			bot["sectionId"] = o.sectionID
 		}
 		st.objectField("bots")[id] = bot
 		st.touchEntity("bots", id)
@@ -192,6 +210,110 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		}
 	})
 	return out, nil
+}
+
+func botNameTaken(st *teamState, name string) bool {
+	return slices.ContainsFunc(st.all("bots"), func(bot object) bool {
+		return strings.EqualFold(str(bot["name"]), name)
+	})
+}
+
+func (r *Runtime) duplicateBot(ctx context.Context, id string) (object, error) {
+	var bot object
+	r.read(func(st *teamState) { bot = cloneObject(st.bot(id)) })
+	if bot == nil {
+		return nil, refused("Unknown Bot")
+	}
+	name := str(bot["name"])
+	if yes(bot["private"]) {
+		return nil, refused(name + " is private, so it cannot be copied")
+	}
+	opts := botOptions{name: runesPrefix(name+" copy", 34), copyName: name, role: str(bot["role"]),
+		instructions: str(bot["instructions"]), color: str(bot["color"]), avatar: cloneObject(obj(bot["avatar"])), sectionID: str(bot["sectionId"])}
+	if dir := str(bot["workDir"]); dir != "" {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			opts.workDir = dir
+		}
+	}
+	if model := str(bot["model"]); model != "" {
+		if _, err := r.resolveModel(ctx, model); err == nil {
+			opts.model, opts.effort, opts.modelOptions = model, str(bot["effort"]), cloneObject(obj(bot["modelOptions"]))
+		}
+	}
+	return r.createBot(ctx, opts)
+}
+
+func (r *Runtime) deleteBot(ctx context.Context, id string) error {
+	var sessions []string
+	if err := r.change(ctx, func(st *teamState) error {
+		bot := st.bot(id)
+		if bot == nil {
+			return refused("Unknown Bot")
+		}
+		if slices.Contains(st.mainBotIDs(), id) {
+			return refused("A Main Bot cannot be deleted; remove its Main Bot role first")
+		}
+		sessions = append(sessions, id)
+		for part, owner := range st.idx.owners {
+			if owner.BotID == id && part != id {
+				sessions = append(sessions, part)
+			}
+		}
+		slices.Sort(sessions)
+		if yes(bot["private"]) {
+			archive := object{"id": id, "name": bot["name"], "sessionIds": anyList(sessions)}
+			if dir := str(bot["workDir"]); dir != "" {
+				archive["workDir"] = dir
+			}
+			st.fields["privateArchives"] = append(listOf(st.fields["privateArchives"]), archive)
+			st.touch("privateArchives")
+		}
+		delete(st.objectField("bots"), id)
+		st.dropEntity("bots", id)
+		for _, part := range sessions {
+			for _, field := range []string{"questions", "views", "closedCards", "exchangeTurns", "switching"} {
+				if entries := obj(st.fields[field]); entries[part] != nil {
+					delete(entries, part)
+					st.touch(field)
+				}
+			}
+		}
+		for _, room := range st.all("rooms") {
+			members := strs(room["members"])
+			if !slices.Contains(members, id) {
+				continue
+			}
+			members = slices.DeleteFunc(members, func(member string) bool { return member == id })
+			room["members"] = anyList(members)
+			if !yes(room["named"]) {
+				room["name"] = r.autoRoomName(st, members)
+			}
+			if str(room["admin"]) == id {
+				room["admin"] = nil
+			}
+			for _, field := range []string{"sessions", "seen", "memberDirs"} {
+				delete(obj(room[field]), id)
+			}
+			st.touchEntity("rooms", str(room["id"]))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return r.archiveRemovedSessions(context.WithoutCancel(ctx), sessions)
+}
+
+func (r *Runtime) archiveRemovedSessions(ctx context.Context, sessions []string) error {
+	var errs []error
+	for _, id := range sessions {
+		_ = r.engine.Cancel(ctx, id, turns.Cause{Kind: turns.CauseUser}, false)
+		r.terminals.closeSession(id)
+		r.local.exec.Runner().Close(ctx, id, "conversation deleted")
+		errs = append(errs, r.sched.Tasks.StopSession(ctx, id))
+		_, err := r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", id)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 func anys(list []string) []any {

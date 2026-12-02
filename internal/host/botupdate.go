@@ -45,6 +45,14 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	if bot == nil {
 		return nil, refused("Unknown Bot")
 	}
+	var workDir *string
+	if value, ok := body["workDir"]; ok {
+		path, err := r.cleanBotFolder(str(value), id)
+		if err != nil {
+			return nil, err
+		}
+		workDir = &path
+	}
 	current := firstString(bot["model"], bot["appliedModel"])
 	var modelRef *string
 	if value, ok := body["model"]; ok {
@@ -191,6 +199,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				delete(live, "color")
 			} else if color := str(value); color != "" {
 				live["color"] = color
+			}
+		}
+		if workDir != nil {
+			if *workDir == "" {
+				delete(live, "workDir")
+			} else {
+				live["workDir"] = *workDir
 			}
 		}
 		if modelRef != nil {

@@ -677,6 +677,20 @@ func (b *botTerminals) close(id string) bool {
 	return true
 }
 
+func (b *botTerminals) closeSession(sessionID string) {
+	b.mu.Lock()
+	var ids []string
+	for _, entry := range b.byChat {
+		if entry.sessionID == sessionID {
+			ids = append(ids, entry.id)
+		}
+	}
+	b.mu.Unlock()
+	for _, id := range ids {
+		b.close(id)
+	}
+}
+
 // dispose ends every terminal as the host stops.
 func (b *botTerminals) dispose() {
 	b.mu.Lock()
