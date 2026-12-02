@@ -195,36 +195,44 @@ func (s shareResource) view(role string) object {
 	return out
 }
 
-// resource resolves a grant key: a Bot or group that is not private and whose
-// members are not.
-func (p *people) resource(key string) (shareResource, bool) {
+// findShareResource resolves a grant key against one workspace snapshot.
+func findShareResource(key string, get func(collection, id string) object) (shareResource, bool) {
 	if !resourceShape.MatchString(key) {
 		return shareResource{}, false
 	}
 	kind, id, _ := strings.Cut(key, ":")
-	var out shareResource
-	found := false
-	p.r.read(func(st *teamState) {
-		if kind == "room" {
-			room := st.room(id)
-			if room == nil || yes(room["private"]) {
-				return
-			}
-			for _, member := range strs(room["members"]) {
-				if bot := st.bot(member); bot == nil || yes(bot["private"]) {
-					return
-				}
-			}
-			out, found = shareResource{key, str(room["name"]), kind, id}, true
-			return
+	if kind == "room" {
+		room := get("rooms", id)
+		if room == nil || yes(room["private"]) {
+			return shareResource{}, false
 		}
-		bot := st.bot(id)
-		if bot == nil || yes(bot["private"]) {
-			return
+		for _, member := range strs(room["members"]) {
+			if bot := get("bots", member); bot == nil || yes(bot["private"]) {
+				return shareResource{}, false
+			}
 		}
-		out, found = shareResource{key, str(bot["name"]), kind, id}, true
+		return shareResource{key, str(room["name"]), kind, id}, true
+	}
+	bot := get("bots", id)
+	if bot == nil || yes(bot["private"]) {
+		return shareResource{}, false
+	}
+	return shareResource{key, str(bot["name"]), kind, id}, true
+}
+
+func (p *people) resource(key string) (shareResource, bool) {
+	var res shareResource
+	var ok bool
+	p.r.read(func(st *teamState) { res, ok = findShareResource(key, st.entity) })
+	return res, ok
+}
+
+func shareResourceIn(t *btx, key string) bool {
+	_, ok := findShareResource(key, func(collection, id string) object {
+		row := t.row("SELECT data FROM entities WHERE kind = ? AND id = ?", collection, id)
+		return decodeRecord(str(row["data"]), nil)
 	})
-	return out, found
+	return ok
 }
 
 func (p *people) choices() []any {
@@ -295,6 +303,9 @@ func requireSharePermission(t *btx, personID, key, role string) {
 	person := t.get("humanPeople", personID)
 	if !activeSharePerson(person, personID) {
 		throw(shareNoAuth())
+	}
+	if !shareResourceIn(t, key) {
+		throw(shareDenied())
 	}
 	must(sharePermission(person, key, role))
 }
@@ -430,7 +441,7 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 		}
 		permissions := object{}
 		for key, role := range input {
-			if _, ok := p.resource(key); !ok || !slices.Contains(shareRoles, str(role)) {
+			if !resourceShape.MatchString(key) || !slices.Contains(shareRoles, str(role)) {
 				return nil, shareDenied()
 			}
 			permissions[key] = role
@@ -439,6 +450,11 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 			current := t.get("humanPeople", id)
 			if !activeSharePerson(current, id) {
 				throw(shareDenied())
+			}
+			for key := range permissions {
+				if !shareResourceIn(t, key) {
+					throw(shareDenied())
+				}
 			}
 			revision, _ := integer(current["revision"])
 			if expected, ok := req["revision"]; ok && expected != nil {

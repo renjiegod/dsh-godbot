@@ -52,7 +52,7 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.listen, "listen", defaultListen, "loopback address and port")
 	flags.StringVar(&cfg.automationListen, "automation-listen", "", "independent automation loopback address")
-	flags.StringVar(&cfg.shareListen, "share-listen", "", "independent shared workspace loopback address")
+	flags.StringVar(&cfg.shareListen, "share-listen", "", "enable shared workspaces on a dedicated loopback address (writable host)")
 	flags.BoolVar(&cfg.noOpen, "no-open", false, "print the login link without opening a browser")
 	flags.StringVar(&cfg.phoneRelay, "phone-relay", "", "run the phone link against this relay instead of the stored one")
 	readOnly := flags.Bool("read-only", true, "open the imported team read-only")

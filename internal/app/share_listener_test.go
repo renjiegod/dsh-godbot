@@ -29,6 +29,10 @@ func TestShareListenerRoutes(t *testing.T) {
 		{"automation fallback IPv6", "[::1]:0", "::1", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.dedicated {
+				t.Setenv("GODBOT_TEST", "0")
+				t.Setenv("GODBOT_TEST_SHARE", "0")
+			}
 			args := []string{"--no-open", "--writable", "--automation-listen", tc.address}
 			if tc.dedicated {
 				args = append(args, "--share-listen", tc.address)
@@ -155,7 +159,7 @@ func TestShareListenerPublicOrigin(t *testing.T) {
 	shareRequest(t, person, http.MethodPost, local+"/share/api/join", http.StatusOK, shareRequestInput{host: publicHost, origin: publicOrigin, body: input})
 }
 
-func TestShareListenerGateRequiresBothFlags(t *testing.T) {
+func TestShareListenerCompatibilityRequiresBothFlags(t *testing.T) {
 	t.Setenv("GODBOT_UPDATE_CHECK", "0")
 	for _, missing := range []string{"GODBOT_TEST", "GODBOT_TEST_SHARE"} {
 		t.Run(missing, func(t *testing.T) {
@@ -163,12 +167,11 @@ func TestShareListenerGateRequiresBothFlags(t *testing.T) {
 			t.Setenv("GODBOT_TEST_SHARE", "1")
 			t.Setenv(missing, "0")
 			h := newG2Host(t)
-			local := startShareFixture(h, serveConfig{listen: "127.0.0.1:0", shareListen: "127.0.0.1:0", noOpen: true, writable: true})
+			h.startWithConfig(serveConfig{listen: "127.0.0.1:0", noOpen: true, writable: true})
 			if r := h.rpc("dispatch", map[string]any{"request": shareInviteRequest()}, nil); r.OK {
 				t.Fatal("owner invited a person without both test flags")
 			}
 			automation := h.automationGrant("inspect")
-			shareRequest(t, h.client, http.MethodGet, local+"/share/", http.StatusServiceUnavailable, shareRequestInput{})
 			shareRequest(t, h.client, http.MethodGet, automation.url+"/share/", http.StatusServiceUnavailable, shareRequestInput{})
 		})
 	}

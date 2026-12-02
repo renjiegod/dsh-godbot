@@ -295,6 +295,10 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       openedBoot = 0
       const args = options.managed ? ['service', 'supervise', '--listen', '127.0.0.1:' + port]
         : ['serve', '--writable', '--no-open', '--listen', '127.0.0.1:' + port]
+      if (process.env.GODBOT_E2E_SHARE_LISTEN === '1') {
+        if (options.managed) throw new Error('A dedicated fixture share listener requires a foreground Go host')
+        args.push('--share-listen', '127.0.0.1:0')
+      }
       if (options.phoneRelay) {
         if (options.managed) throw new Error('A fixture phone relay override requires a foreground Go host')
         args.push('--phone-relay', options.phoneRelay)

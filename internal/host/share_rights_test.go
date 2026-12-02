@@ -191,3 +191,44 @@ func TestSharedWritesRequireAuditAndReviewOnlyOwnTeam(t *testing.T) {
 	_, err = p.mutate(req, key, "files", object{"name": "fixture.txt", "data": "Zml4dHVyZQ=="})
 	assertShareStatus(t, err, http.StatusUnauthorized)
 }
+
+func TestSharedWriteUsesResourceVisibilityAtCommit(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	p := newPeople(r)
+	const botID, roomID, personID = "share-bot", "share-room", "share-person"
+	setPrivate := func(private bool) {
+		t.Helper()
+		if err := r.change(ctx, func(st *teamState) error {
+			st.objectField("bots")[botID] = object{"id": botID, "name": "Shared fixture", "private": private}
+			st.touchEntity("bots", botID)
+			st.objectField("rooms")[roomID] = object{"id": roomID, "name": "Fixture room", "members": []any{botID}}
+			st.touchEntity("rooms", roomID)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPrivate(false)
+	if err := r.transact(func(tx *btx) {
+		tx.put("humanPeople", object{"id": personID, "teamId": botWorkspaceID,
+			"permissions": object{"bot:" + botID: "chat", "room:" + roomID: "chat"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	checks := []string{"bot:" + botID, "room:" + roomID}
+	for _, key := range checks {
+		// Model a request that read its grant before the owner changed privacy.
+		if _, _, err := p.rights(personID, key, "chat"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.transact(func(tx *btx) { requireSharePermission(tx, personID, key, "chat") }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPrivate(true)
+	for _, key := range checks {
+		err := r.transact(func(tx *btx) { requireSharePermission(tx, personID, key, "chat") })
+		assertShareStatus(t, err, http.StatusNotFound)
+	}
+}

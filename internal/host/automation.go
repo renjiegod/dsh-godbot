@@ -46,12 +46,13 @@ func (r *Runtime) newScheduler() *schedule.Scheduler {
 		// Runs start on the host's work board (board_automation.go).
 		runs = boardRuns{r}
 	}
-	// Exercise the existing personal-invite port only in the isolated fixture.
+	// A writable host can opt in with a dedicated local listener. The frozen
+	// release fixture also exercises the previous same-listener configuration.
 	var sharing schedule.People
-	if enabled, _ := r.cfg.LookupEnv("GODBOT_TEST_SHARE"); enabled == "1" {
-		if test, _ := r.cfg.LookupEnv("GODBOT_TEST"); test == "1" {
-			sharing = newPeople(r)
-		}
+	isolated, _ := r.cfg.LookupEnv("GODBOT_TEST")
+	compatibility, _ := r.cfg.LookupEnv("GODBOT_TEST_SHARE")
+	if r.cfg.ShareListener != "" || (isolated == "1" && compatibility == "1") {
+		sharing = newPeople(r)
 	}
 	return schedule.New(schedule.Config{
 		People: sharing,
