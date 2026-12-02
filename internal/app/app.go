@@ -17,13 +17,17 @@ import (
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/runs"
+	"github.com/renjiegod/godbot/internal/service"
 	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/update"
 )
 
 // hostCommands are the help lines of the host's own commands, after the
 // automation and workspace commands of bin/godbot.mjs.
 const hostCommands = `godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate discover|snapshot|import|verify|check
+godbot update check|apply|rollback|status
+godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090]
 godbot --version`
 
 // Run returns the exit code for a Godbot command.
@@ -34,6 +38,12 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "migrate" {
 		return migrate.Main(args[1:], stdout, stderr)
+	}
+	if args[0] == "update" {
+		return update.Main(args[1:], version, stdout, stderr)
+	}
+	if args[0] == "service" {
+		return service.Main(args[1:], stdout, stderr)
 	}
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Fprintln(stdout, "godbot", version)
