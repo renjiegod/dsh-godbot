@@ -53,11 +53,12 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const allowedCall = "toolu_local_window_allowed"
 	const cancelledCall = "toolu_local_window_cancelled"
 	const rotatedCall = "toolu_local_window_gateway_changed"
+	const takenCall = "toolu_local_window_taken"
 	requests := make(chan computer.BotWindowObservationRequest, 4)
 	gatewayRotated := make(chan struct{})
 	observer := &fixtureWindowObserver{observe: func(ctx context.Context, req computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error) {
 		requests <- req
-		if req.CallID == cancelledCall {
+		if req.CallID == cancelledCall || req.CallID == takenCall {
 			<-ctx.Done()
 		}
 		if req.CallID == rotatedCall {
@@ -111,6 +112,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const allowPrompt = "Share the fixture window once"
 	const cancelPrompt = "Cancel the second fixture window"
 	const rotatePrompt = "Replace the fixture gateway before its frame is returned"
+	const takePrompt = "Take over while the fixture is waiting for a window"
 	const remotePrompt = "Try to request a frame from an untrusted prompt"
 	const privateText = "Private fixture pixel description"
 	model.Respond(func(_ context.Context, req fakemessages.Call) any {
@@ -133,6 +135,8 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			return []map[string]any{fakemessages.ToolUse(cancelledCall, nativeWindowToolName, object{})}
 		case strings.Contains(input, rotatePrompt):
 			return []map[string]any{fakemessages.ToolUse(rotatedCall, nativeWindowToolName, object{})}
+		case strings.Contains(input, takePrompt):
+			return []map[string]any{fakemessages.ToolUse(takenCall, nativeWindowToolName, object{})}
 		default:
 			return "Finished."
 		}
@@ -262,6 +266,70 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	close(gatewayRotated)
 	if result := resultFor(rotatedCall); strings.Contains(result, `"type":"image"`) || !strings.Contains(result, `"is_error":true`) {
 		t.Fatalf("a replacement gateway obtained a frame: %s", result)
+	}
+	waitFor("rotated turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+
+	ownerCall("approval-answer", approval(takePrompt))
+	observe(takenCall)
+	botBody := object{"botId": botID}
+	for _, caller := range []team.Caller{team.RemotePeer, team.PhoneOwner} {
+		if reply := call(caller, "computer-takeover", botBody); reply.OK || reply.Error == nil || reply.Error.Code != "bot/refused" {
+			t.Fatalf("caller %v could take over the private observation: %+v", caller, reply)
+		}
+	}
+	beforeTakeover := r.nativeWindowPermit(sid)
+	ownerCall("computer-takeover", botBody)
+	hold := func() object {
+		return obj(obj(r.desktopLive()["holds"])[botID])
+	}
+	holdID := str(hold()["id"])
+	if holdID == "" || hold()["by"] != "user" || obj(obj(r.desktopLive()["bots"])[botID])["state"] != "user" {
+		t.Fatalf("live takeover state was not projected: %+v", r.desktopLive())
+	}
+	ownerCall("computer-takeover", botBody)
+	if hold()["id"] != holdID || r.nativeWindowBot(sid) != "" {
+		t.Fatal("repeated takeover changed the hold or admitted an observation")
+	}
+	if result := resultFor(takenCall); strings.Contains(result, `"type":"image"`) || !strings.Contains(result, `"is_error":true`) {
+		t.Fatalf("a taken-over observation returned a frame: %s", result)
+	}
+	if answer := call(team.BrowserOwner, "computer-hold-answer", object{"botId": botID, "callId": "stale", "outcome": "skip"}); !answer.OK || answer.Value == nil || *answer.Value != false {
+		t.Fatalf("a stale answer settled a newer hold: %+v", answer)
+	}
+	ownerCall("computer-handback", botBody)
+	if reopened := r.nativeWindowPermit(sid); reopened.botID != botID || reopened == beforeTakeover || hold() != nil {
+		t.Fatal("handback left a hold or reused the frame permit")
+	}
+	if answer := call(team.BrowserOwner, "computer-handback", botBody); !answer.OK || answer.Value == nil || *answer.Value != false {
+		t.Fatalf("a duplicate handback queued another input: %+v", answer)
+	}
+	countFollowups := func(marker string) int {
+		t.Helper()
+		count := 0
+		for _, req := range model.Calls() {
+			if req.Session() == sid && strings.Contains(req.LastUserInput(), marker) {
+				if slices.Contains(req.ToolNames(), nativeWindowToolName) {
+					t.Fatal("a follow-up obtained authority to request another window")
+				}
+				count++
+			}
+		}
+		return count
+	}
+	const handback = "The user handed the computer back."
+	waitFor("handback follow-up", func() bool { return countFollowups(handback) == 1 })
+	waitFor("handback turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+	ownerCall("computer-takeover", botBody)
+	skip := object{"botId": botID, "callId": hold()["id"], "outcome": "skip"}
+	ownerCall("computer-hold-answer", skip)
+	if answer := call(team.BrowserOwner, "computer-hold-answer", skip); !answer.OK || answer.Value == nil || *answer.Value != false {
+		t.Fatalf("a duplicate hold answer queued another input: %+v", answer)
+	}
+	const skipped = "The user skipped this step and took the computer back."
+	waitFor("skipped handoff follow-up", func() bool { return countFollowups(skipped) == 1 })
+	waitFor("skipped handoff turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+	if hold() != nil || countFollowups(handback) != 1 || countFollowups(skipped) != 1 {
+		t.Fatal("settled control left a hold or duplicated a follow-up")
 	}
 	log, err := r.db.Read(ctx, sid, 0)
 	if err != nil {

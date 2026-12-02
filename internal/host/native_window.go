@@ -18,6 +18,7 @@ import (
 
 const nativeWindowToolName = "godbot_observe_local_window"
 const nativeWindowOwnerID = "godbot-native-window-owner"
+const nativeWindowHoldNote = "The user is operating the computer."
 
 type botWindowObserver interface {
 	BotWindowObservationConfigured() bool
@@ -27,6 +28,7 @@ type botWindowObserver interface {
 type nativeWindowPolicy struct {
 	global uint64
 	bots   map[string]uint64
+	holds  map[string]string
 }
 
 func (p *nativeWindowPolicy) revoke(botID string) {
@@ -103,7 +105,7 @@ func (r *Runtime) nativeWindowPermit(sessionID string) nativeWindowPermit {
 	r.read(func(st *teamState) {
 		owner := st.idx.owners[sessionID]
 		if owner.Kind != turns.PrivateChat || owner.Background || !browserProfileID.MatchString(owner.BotID) ||
-			!yes(obj(st.fields["computer"])["enabled"]) {
+			r.windowPolicy.holds[owner.BotID] != "" || !yes(obj(st.fields["computer"])["enabled"]) {
 			return
 		}
 		bot := st.bot(owner.BotID)
@@ -112,6 +114,87 @@ func (r *Runtime) nativeWindowPermit(sessionID string) nativeWindowPermit {
 		}
 	})
 	return permit
+}
+
+func (r *Runtime) nativeWindowControl(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
+	if !nativeWindowOwner(ctx, caller) {
+		return team.Failure("bot/refused", "Local window control requires the profile owner.")
+	}
+	botID := str(body["botId"])
+	if !browserProfileID.MatchString(botID) {
+		return reply(nil, invalid("Unknown Bot."))
+	}
+	outcome := str(body["outcome"])
+	callID := str(body["callId"])
+	takeover := endpoint == "computer-takeover" || endpoint == "computer-hold-answer" && outcome == "takeover"
+	canTakeover := takeover && r.nativeWindowObserver() != nil
+	r.windowControlMu.Lock()
+	defer r.windowControlMu.Unlock()
+
+	var sessionID, holdID string
+	r.read(func(st *teamState) {
+		bot := st.bot(botID)
+		if bot == nil || !yes(bot["private"]) {
+			return
+		}
+		sessionID = currentPart(bot)
+		holdID = r.windowPolicy.holds[botID]
+		eligible := yes(obj(st.fields["computer"])["enabled"]) && str(obj(bot["computer"])["level"]) != "off"
+		if canTakeover && eligible && holdID == "" && sessionID != "" && callID == "" {
+			if r.windowPolicy.holds == nil {
+				r.windowPolicy.holds = map[string]string{}
+			}
+			holdID = r.cfg.NewID()
+			r.windowPolicy.holds[botID] = holdID
+			// Invalidate a frame already acquired by the outgoing tool, including
+			// when the owner returns control before the model reads the frame.
+			r.windowPolicy.revoke(botID)
+		}
+	})
+	if sessionID == "" {
+		return reply(nil, refused("Local window control requires a private Bot chat."))
+	}
+	if endpoint == "computer-hold-answer" && callID != "" && callID != holdID {
+		return team.Success(false)
+	}
+	if takeover {
+		if holdID == "" {
+			return reply(nil, refused("Local window observation is unavailable for this Bot."))
+		}
+		r.cancelNativeWindows(botID)
+		r.liveChanged()
+		return team.Success(true)
+	}
+	if holdID == "" {
+		return team.Success(false)
+	}
+	if err := r.ensureSession(ctx, sessionID); err != nil {
+		return reply(nil, err)
+	}
+	if endpoint == "computer-handback" {
+		const message = "The user handed the computer back. Look at the app again before you go on."
+		if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: "computer-handback:" + holdID,
+			SessionID: sessionID, Mode: turns.ModeQueue, Content: []llm.Block{llm.Text(message)}}); err != nil {
+			return reply(nil, err)
+		}
+	} else {
+		settled, message := "done", "The user finished this step and gave the computer back. Look at the app again before you go on."
+		if outcome == "skip" {
+			settled, message = "skipped", "The user skipped this step and took the computer back. Do not retry it. Do what you can without it, or tell the user you cannot."
+		}
+		text := jsStringify(object{"kind": "answer_to_pending_handoff", "tool": "computer_handoff",
+			"callId": holdID, "reason": "takeover", "note": nativeWindowHoldNote, "outcome": settled, "message": message})
+		source := turns.Source{Kind: turns.KindQuestionReply, CallID: holdID, Outcome: "answered"}
+		if err := r.engine.Followup(ctx, sessionID, turns.Message{Role: llm.RoleUser,
+			Content: []llm.Block{llm.Text(text)}, Source: mustJSON(source)}); err != nil {
+			return reply(nil, err)
+		}
+	}
+	r.mu.Lock()
+	delete(r.windowPolicy.holds, botID)
+	r.mu.Unlock()
+	r.liveChanged()
+	return team.Success(true)
 }
 
 func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCall, permit nativeWindowPermit, gateway *agent.Gateway) (agent.ToolResult, error) {

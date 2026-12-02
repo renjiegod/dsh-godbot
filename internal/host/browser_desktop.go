@@ -228,10 +228,18 @@ func (r *Runtime) stopDesktopInput(ctx context.Context, caller team.Caller, body
 }
 
 func (r *Runtime) desktopLive() object {
+	holds := object{}
+	r.read(func(st *teamState) {
+		for botID, id := range r.windowPolicy.holds {
+			if bot := st.bot(botID); bot != nil && yes(bot["private"]) {
+				holds[botID] = object{"id": id, "by": "user", "surface": "computer", "reason": "takeover", "note": nativeWindowHoldNote}
+			}
+		}
+	})
 	approvals := &r.desktopApprovals
 	approvals.mu.Lock()
 	defer approvals.mu.Unlock()
-	if len(approvals.pending) == 0 {
+	if len(approvals.pending) == 0 && len(holds) == 0 {
 		return nil
 	}
 	bots := object{}
@@ -242,5 +250,8 @@ func (r *Runtime) desktopLive() object {
 		}
 		bots[request.botID] = object{"state": "waiting", "app": app, "waitingFor": waitingFor, "steps": []any{}}
 	}
-	return object{"bots": bots, "asks": object{}, "cursors": []any{}, "holds": object{}, "leases": []any{}}
+	for botID := range holds {
+		bots[botID] = object{"state": "user", "steps": []any{}}
+	}
+	return object{"bots": bots, "asks": object{}, "cursors": []any{}, "holds": holds, "leases": []any{}}
 }

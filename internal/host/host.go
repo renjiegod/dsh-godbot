@@ -163,6 +163,7 @@ type Runtime struct {
 	computers        *computercontrol.Controller
 	desktopApprovals desktopApprovals
 	windowPolicy     nativeWindowPolicy // guarded by mu
+	windowControlMu  sync.Mutex         // serializes owner takeover and settlement
 	secretStore      secretCache
 	remoteMu         sync.Mutex // serializes agent registration with credential rotation
 	agentSessionsMu  sync.Mutex // serializes Agent archive and removal operations

@@ -172,6 +172,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(true, r.setComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
 	case "computer-stop":
 		return r.stopDesktopInput(ctx, caller, body), true
+	case "computer-takeover", "computer-handback", "computer-hold-answer":
+		return r.nativeWindowControl(ctx, caller, endpoint, body), true
 	case "folders", "folder-list", "team-workspace":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Working folders require the profile owner."), true

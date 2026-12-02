@@ -361,6 +361,10 @@ func (r *Runtime) deleteBot(ctx context.Context, id string) error {
 		return err
 	}
 	r.browsers.closeBot(id)
+	r.mu.Lock()
+	delete(r.windowPolicy.holds, id)
+	r.mu.Unlock()
+	r.cancelNativeWindows(id)
 	return r.archiveRemovedSessions(context.WithoutCancel(ctx), sessions)
 }
 
