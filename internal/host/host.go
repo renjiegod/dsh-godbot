@@ -18,6 +18,7 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -177,7 +178,15 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		cfg.Keys = noKeys{}
 	}
 	if cfg.WorkDir == "" {
+		var imported string
+		err := cfg.Home.Main.QueryRowContext(ctx, "SELECT value FROM meta WHERE key='teamWorkFolder'").Scan(&imported)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("read the imported team workspace: %w", err)
+		}
 		cfg.WorkDir = filepath.Join(cfg.Home.Dir, "workspace")
+		if filepath.IsAbs(imported) {
+			cfg.WorkDir = filepath.Clean(imported)
+		}
 	}
 	if cfg.LookupEnv == nil {
 		cfg.LookupEnv = os.LookupEnv

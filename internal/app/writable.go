@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -35,7 +34,6 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	hc := host.Config{
 		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},
 		Keys: host.VaultKeys{Home: home, Vault: vault}, UserHome: userHome,
-		WorkDir:   filepath.Join(cfg.home, "workspace"),
 		MCPBridge: bridgeCommand(),
 		// Bots' shell commands run in the OS sandbox when one is usable
 		// (sandbox-exec or bwrap), as dsh-bash-sandbox ran them.

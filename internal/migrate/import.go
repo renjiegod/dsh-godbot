@@ -261,12 +261,16 @@ func (im *importer) importTeam() error {
 		}
 	}
 	var revision int64
+	var workspaceID string
 	for i, key := range keys {
 		value := values[i]
 		if key == "revision" {
 			if err := json.Unmarshal(value, &revision); err != nil {
 				return fmt.Errorf("state.json revision: %w", err)
 			}
+		}
+		if key == "workspaceId" {
+			_ = json.Unmarshal(value, &workspaceID)
 		}
 		if keyedFields[key] && isObject(value) {
 			ids, entities, err := orderedFields(value)
@@ -308,7 +312,7 @@ func (im *importer) importTeam() error {
 		"revision": fmt.Sprint(revision), "sourceVersion": version, "teamDirectory": im.manifest.TeamDirectory,
 		"sourceProfile": im.manifest.Profile, "teamFieldOrder": string(order),
 		// The team's own work folder stays at its original absolute path.
-		"teamWorkFolder": filepath.Join(im.manifest.DshHome, "godbot", im.manifest.Profile, im.manifest.TeamDirectory, "workspace"),
+		"teamWorkFolder": im.sourceWorkFolder(workspaceID),
 		"filesRoot":      store.FilesDir,
 	}
 	for _, key := range sortedKeys(metaValues) {
@@ -317,6 +321,29 @@ func (im *importer) importTeam() error {
 		}
 	}
 	return tx.Commit()
+}
+
+// sourceWorkFolder preserves the JS team's selected workspace. With no saved
+// selection, its default folder is alongside the original team state.
+func (im *importer) sourceWorkFolder(workspaceID string) string {
+	if workspaceID != "" {
+		data, err := os.ReadFile(filepath.Join(im.snap, snapDsh, "storages", "workspace.json"))
+		if err == nil {
+			var registry struct {
+				Tables struct {
+					Workspaces map[string]struct {
+						Path string `json:"path"`
+					} `json:"workspaces"`
+				} `json:"tables"`
+			}
+			if json.Unmarshal(data, &registry) == nil {
+				if dir := registry.Tables.Workspaces[workspaceID].Path; filepath.IsAbs(dir) {
+					return filepath.Clean(dir)
+				}
+			}
+		}
+	}
+	return filepath.Join(im.manifest.DshHome, "godbot", im.manifest.Profile, im.manifest.TeamDirectory, "workspace")
 }
 
 // ---------------------------------------------------------------------------
