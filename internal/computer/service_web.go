@@ -87,7 +87,7 @@ func (s *WebService) Status() (ServiceStatus, error) {
 func (s *WebService) Enable(ctx context.Context, relay string) error {
 	relay = strings.TrimSpace(relay)
 	if relay == "" || len(relay) > 2048 {
-		return errors.New("Invalid Computer Host relay")
+		return errors.New("invalid Computer Host relay")
 	}
 	return s.manager.install(ctx, Options{Home: s.home, Relay: relay}, s.bin, s.env)
 }

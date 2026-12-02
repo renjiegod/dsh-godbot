@@ -182,7 +182,7 @@ func (c *Controller) ScheduleRestart() (RestartStatus, error) {
 		return c.restartStatusLocked(), nil
 	}
 	if !c.canScheduleLocked() {
-		return RestartStatus{}, errors.New("No verified update is ready for a scheduled restart.")
+		return RestartStatus{}, errors.New("no verified update is ready for a scheduled restart")
 	}
 	c.restart = &scheduledRestart{id: uuid.NewString(), after: time.Now().Add(restartReplyGrace)}
 	c.restartError = ""
@@ -194,10 +194,10 @@ func (c *Controller) CancelRestart() (RestartStatus, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.enabled || !c.managed {
-		return RestartStatus{}, errors.New("This host does not support a scheduled restart.")
+		return RestartStatus{}, errors.New("this host does not support a scheduled restart")
 	}
 	if c.restart != nil && c.installed != "" {
-		return RestartStatus{}, errors.New("Godbot is already restarting.")
+		return RestartStatus{}, errors.New("the host is already restarting")
 	}
 	if c.restart != nil {
 		c.waiting = nil
