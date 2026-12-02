@@ -8,6 +8,7 @@ Run these commands through the installed `godbot office` executable. They work o
 - `godbot office pptx layout <file> [--slides position-or-part] --json` reports overlap and off-slide findings from the resolved boxes. Rendering is needed to see overflow inside a text box.
 - `godbot office xlsx inventory <file>` reads sheet dimensions, formulas and cached errors.
 - `godbot office xlsx read <file> --sheet <name> [--range A1:H40]` reads cached values and formulas.
+- `godbot office unpack <file> <directory>` prepares editable package parts. Use `godbot office pack <directory> <file> --against <original>` after a format-aware edit.
 - `godbot office check <file> [--against original]` finds structural repair risks. The optional baseline filters findings already present in the original.
 - `godbot office sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]` creates a numbered contact sheet from rendered PNG pages.
 

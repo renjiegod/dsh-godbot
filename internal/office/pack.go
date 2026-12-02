@@ -1,0 +1,102 @@
+package office
+
+import (
+	"archive/zip"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type packageWriteReport struct {
+	File     string           `json:"file"`
+	Findings []packageFinding `json:"findings,omitempty"`
+}
+
+func (report packageWriteReport) hasFindings() bool { return len(report.Findings) != 0 }
+
+func (report packageWriteReport) printFindings(w io.Writer) {
+	checkReport{Findings: report.Findings}.printFindings(w)
+}
+
+func packOffice(directory, target, baseline string) (packageWriteReport, error) {
+	info, err := os.Stat(directory)
+	if err != nil {
+		return packageWriteReport{}, err
+	}
+	if !info.IsDir() {
+		return packageWriteReport{}, bad("usage", "pack requires an unpacked directory")
+	}
+	pkg, root, err := openDocumentDirectory(directory, info)
+	if err != nil {
+		return packageWriteReport{}, err
+	}
+	defer root.Close()
+
+	file, err := os.CreateTemp(filepath.Dir(target), ".godbot-office-pack-")
+	if err != nil {
+		return packageWriteReport{}, err
+	}
+	name := file.Name()
+	defer os.Remove(name)
+	writeErr := writeOfficeArchive(file, pkg)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return packageWriteReport{}, err
+	}
+	checked, err := checkOffice(name, baseline)
+	if err != nil {
+		return packageWriteReport{}, err
+	}
+	if err := os.Rename(name, target); err != nil {
+		return packageWriteReport{}, err
+	}
+	return packageWriteReport{File: target, Findings: checked.Findings}, nil
+}
+
+func writeOfficeArchive(output io.Writer, pkg *documentPackage) error {
+	archive := zip.NewWriter(output)
+	// The content type manifest goes first, as in the frozen writer.
+	names := []string{"[Content_Types].xml"}
+	for _, name := range pkg.partNames {
+		if name != names[0] {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		dest, err := archive.Create(name)
+		if err == nil {
+			err = writeOfficePart(dest, name, pkg.parts[name], false)
+		}
+		if err != nil {
+			archive.Close()
+			return err
+		}
+	}
+	return archive.Close()
+}
+
+func writeOfficePart(output io.Writer, name string, part *documentPart, pretty bool) error {
+	file, err := part.open()
+	if err != nil {
+		return bad("package", "%s: %v", name, err)
+	}
+	defer file.Close()
+	input := &io.LimitedReader{R: file, N: int64(part.size) + 1}
+	if part.size <= maxXMLBytes && (strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".rels")) {
+		source, err := io.ReadAll(input)
+		if err != nil || uint64(len(source)) != part.size {
+			return bad("package", "%s could not be read at its declared size", name)
+		}
+		_, err = output.Write(formatPackageXML(source, pretty))
+		return err
+	}
+	written, err := io.Copy(output, input)
+	if err != nil {
+		return err
+	}
+	if uint64(written) != part.size {
+		return bad("package", "%s could not be read at its declared size", name)
+	}
+	return nil
+}

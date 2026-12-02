@@ -12,6 +12,8 @@ import (
 const usage = `godbot office — inspect .docx, .pptx and .xlsx packages
 
 check <file> [--against original]
+pack <directory> <file> [--against original]
+unpack <file> <directory>
 sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
 docx read <file> [--changes]
 docx fields <file>
@@ -154,6 +156,12 @@ func writeJSON(w io.Writer, data any) error {
 }
 
 func inspect(opts options) (any, error) {
+	if len(opts.args) == 3 && opts.args[0] == "unpack" {
+		return unpackOffice(opts.args[1], opts.args[2])
+	}
+	if len(opts.args) == 3 && opts.args[0] == "pack" {
+		return packOffice(opts.args[1], opts.args[2], opts.against)
+	}
 	if len(opts.args) > 0 && opts.args[0] == "sheet" {
 		return contactSheet(opts.args[1:], opts.output, opts.columns, opts.width)
 	}
