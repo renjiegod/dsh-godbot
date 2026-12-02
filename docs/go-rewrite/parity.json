@@ -500,6 +500,20 @@
       "behavior": "The owner saves, publishes and grants a component. The Bot opens the granted form inside the user chat and the validated owner reply resumes the session. The next frozen phase stops at the Bot browser.",
       "dataFormat": "No change to the acceptance or golden report format.",
       "goTask": "GB-186 workspace business-component parity and exact frozen blocker tracking."
+    },
+    {
+      "delta": "6edf5240fe69eaa230cade7040b844e15fc53cb2a9106bea9ce2e6797b1c9d3c",
+      "contract": "The Go E2E runner accepts a four-platform candidate manifest and the trusted public publisher key.",
+      "behavior": "Run the verified packaged executable and compare its binary digest, version, build ID and Web digest. UPDATE records a separate same-commit test-signed build.",
+      "dataFormat": "Candidate metadata records all asset and executable digests. New Go evidence fields bind the test to the archive and manifest.",
+      "goTask": "GB-186 standalone artifact verification and strict candidate identity"
+    },
+    {
+      "delta": "1c8671a9620ab4d861d343bfab560816749ea9a67755e14502a9610d3ffd98fb",
+      "contract": "Check a prebuilt Go host's manifest, byte digest, version and served Web hash.",
+      "behavior": "Run strict isolates on the supplied Go archive and record the ephemeral UPDATE fixture separately.",
+      "dataFormat": "No host data format changes.",
+      "goTask": "GB-186 host archive verification"
     }
   ]
 }

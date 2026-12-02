@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { release as osRelease, tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { verifyHostManifest } from './go-rewrite/host-artifact.mjs'
 import { buildArchive, inspectArchive, repository, saveEvidence, sha256 } from '../test/e2e/artifacts.mjs'
 import { createHost, EnvironmentError, installedVersions, openBrowser, redact } from '../test/e2e/host.mjs'
 import { all, androidCases, connectorCases, live, release, longestFirst, needsRelay, routineFiles, sideBySide, suites } from '../test/e2e/suites.mjs'
@@ -38,10 +39,11 @@ const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|al
   '              p4-4 runs the scheduling and automation cases (test/e2e/go-p4-4.mjs) from their frozen files; --suite\n' +
   '              p4-6 runs the usage, sharing and diagnostics cases (test/e2e/go-p46.mjs); --suite\n' +
   '              web runs the Web shell and chat surface cases (test/e2e/go-web.mjs)\n' +
+  '--artifact candidate.json --go-publisher-key FILE   on --host go, attest and run the signed host archive for this platform\n' +
   '--go-frozen   with --host go, run the unchanged frozen files of the G2 parts, to show where each stops'
 
 const { values } = parseArgs({ options: {
-  case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' },
+  case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' },
   previous: { type: 'string' }, 'resume-from': { type: 'string' }, 'report-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' },
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
   jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
@@ -83,9 +85,13 @@ if (values.help) {
   if (values.case && values.suite) throw new Error('Select a case or a suite')
   const goHost = (values.host ?? 'js') === 'go'
   if (!['js', 'go'].includes(values.host ?? 'js')) throw new Error('--host is js or go')
+  const goArtifact = goHost && values.artifact
+  if (Boolean(goArtifact) !== Boolean(values['go-publisher-key'])) {
+    throw new Error('--host go --artifact candidate.json needs --go-publisher-key FILE')
+  }
   if (goHost) {
-    if (values.artifact || values['resume-from'] || values['record-golden']) {
-      throw new Error('--host go builds the Go host from this checkout: no --artifact, --resume-from or --record-golden (goldens are the JS host\'s)')
+    if (values['resume-from'] || values['record-golden']) {
+      throw new Error('--resume-from and --record-golden apply only to JS host suites')
     }
     if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !goRelease && !goAndroid && !Object.hasOwn(goSuites, values.suite))) {
       throw new Error('--host go runs the Go host cases (' + Object.keys(goSuites).join(', ') + '): ' + Object.keys(goCases).join(', '))
@@ -182,8 +188,25 @@ if (values.help) {
   try {
     const updatePublisher = goHost && cases.includes('UPDATE') ? generateKeyPairSync('ed25519') : undefined
     const publisherKey = updatePublisher?.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64')
-    const candidate = goHost ? await buildGoHost(scratch, { publisherKey }) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
-    report[goHost ? 'goBuild' : 'archive'] = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version, ...(goHost ? { clientSha256: candidate.clientSha256 } : {}) }
+    const buildIdentity = artifact => ({ sha256: artifact.sha256, buildId: artifact.buildId, version: artifact.version,
+      clientSha256: artifact.clientSha256, ...(artifact.archiveSha256 ? { archiveSha256: artifact.archiveSha256, manifestSha256: artifact.manifestSha256 } : {}) })
+    let candidate, updateFixture
+    if (goArtifact) {
+      const platform = process.platform + '-' + (process.arch === 'x64' ? 'amd64' : process.arch)
+      const trustedPublisher = await readFile(values['go-publisher-key'], 'utf8')
+      const destination = await mkdtemp(join(scratch, 'verified-host-'))
+      const verified = await verifyHostManifest(resolve(goArtifact), trustedPublisher, { destination, platform })
+      if (verified.manifest.commit !== report.revision) throw new Error('Go host candidate commit differs from this test checkout')
+      candidate = verified.artifact
+      if (updatePublisher) {
+        updateFixture = await buildGoHost(scratch, { publisherKey })
+        report.goUpdateFixture = { ...buildIdentity(updateFixture), sourceCommit: report.revision, purpose: 'temporary-publisher-update' }
+      }
+    } else {
+      candidate = goHost ? await buildGoHost(scratch, { publisherKey }) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
+    }
+    if (goHost) report.goBuild = buildIdentity(candidate)
+    else report.archive = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version }
     const previous = values.previous ? await inspectArchive(values.previous) : undefined
     const legacy = cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
     if (previous) report.previous = { sha256: previous.sha256, buildId: previous.buildId, version: previous.version }
@@ -234,6 +257,9 @@ if (values.help) {
         // the suite scratch, where installs are cloned between siblings.
         const own = await mkdtemp(join(scratch, 'case-' + id + '-'))
         const migrating = goHost && Object.hasOwn(goMigrationCases, id)
+        const scenarioCandidate = id === 'UPDATE' && updateFixture ? updateFixture : candidate
+        if (goArtifact) record.goBuild = { ...buildIdentity(scenarioCandidate),
+          source: scenarioCandidate === candidate ? 'signed-archive' : 'temporary-publisher-update' }
         const makeFixtureHost = async (options, driver) => {
           const host = await createHost({ scratch, browser, reportDir: dir, note, trace: trace?.host() }, options, driver)
           hosts.push(host)
@@ -241,9 +267,10 @@ if (values.help) {
         }
         const makeHost = (options = {}) => makeFixtureHost(options, goHost && !migrating ? goHostDriver : undefined)
         const switchHost = migrating ? async source =>
-          migrateFixtureHost(source, await makeFixtureHost({}, goHostDriver), candidate, note) : undefined
-        await check({ makeHost, switchHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
-        if (!evidence.some(item => item.event === 'started' && item.buildId === candidate.buildId && item.clientSha256 === candidate.clientSha256)) {
+          migrateFixtureHost(source, await makeFixtureHost({}, goHostDriver), scenarioCandidate, note) : undefined
+        await check({ makeHost, switchHost, candidate: scenarioCandidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
+        if (!evidence.some(item => item.event === 'started' && item.buildId === scenarioCandidate.buildId &&
+          item.clientSha256 === scenarioCandidate.clientSha256 && (!scenarioCandidate.archiveSha256 || item.binarySha256 === scenarioCandidate.sha256))) {
           throw new Error('Scenario did not load the candidate Host and browser client')
         }
         record.status = 'passed'

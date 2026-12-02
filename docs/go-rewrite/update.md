@@ -16,6 +16,23 @@ listed, separated by commas, to rotate keys. A build without a key refuses every
 release key belongs on the release machine next to the macOS signing identity, never in the
 repository.
 
+### Package verification
+
+Run `node scripts/go-rewrite/host-artifact.mjs create --dir DIST --version VERSION --publisher-key PUBLIC_KEY_FILE`
+from the same clean commit used for `package-host.sh`. `PUBLIC_KEY_FILE` contains the trusted publisher's
+base64 Ed25519 **public** key. The output `candidate.json` records the commit, version, embedded Web digest,
+publisher fingerprint, and the size and SHA-256 of the seven package assets and each executable. Run
+`node scripts/go-rewrite/host-artifact.mjs verify --dir DIST --publisher-key PUBLIC_KEY_FILE` to recheck
+all archives against the signed sums and check the four executable headers. Keep the resulting manifest
+digest with the build record to attest the exact installer and manifest in later steps.
+
+Pass `--host go --artifact DIST/candidate.json --go-publisher-key PUBLIC_KEY_FILE` to `scripts/e2e.mjs`
+in the candidate commit. The runner verifies the four archives and starts the packaged executable for
+its own platform. The test report records the archive, executable and manifest digests and each start
+reads back the version, build ID and Web shell digest from the running host. The UPDATE fault scenario
+uses a separate same-commit build with a temporary publisher key and records that build's own digest
+on its attempt. Apple code-signing and user-service checks are separate release steps.
+
 ## Install
 
 `install.sh` detects the platform, reads the latest release (or `GODBOT_VERSION`) from the

@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.0
-      - run: node --test scripts/go-rewrite/check-parity.test.mjs
+      - run: node --test scripts/go-rewrite/check-parity.test.mjs scripts/go-rewrite/host-artifact.test.mjs
       - run: node scripts/go-rewrite/check-parity.mjs
       # The Go phone link reproduces the shipped TypeScript link byte for byte.
       - run: node scripts/go-rewrite/link-vectors.mjs --check

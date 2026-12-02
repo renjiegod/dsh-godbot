@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -13,6 +13,7 @@ import { startModel } from './model.mjs'
 import { EnvironmentError, redact, until } from './js-host.mjs'
 import { fetchObserved, openFeed, postJson, tapBrowser } from './trace-http.mjs'
 import { workspaceHome } from '../../src/host/workspace-home.js'
+import { embeddedClientSha256 } from '../../scripts/go-rewrite/host-artifact.mjs'
 
 // The Go host as a HostDriver (test/e2e/host.mjs): `godbot serve --writable` on a
 // fresh GODBOT_HOME, its official DeepSeek route on the frozen fixture model
@@ -76,28 +77,8 @@ export async function buildGoHost(destination, { publisherKey, version: requeste
   } catch (error) {
     throw new EnvironmentError('Building the Go host failed: ' + redact(error.stderr || error.message))
   }
-  return { kind: 'go', path, version, buildId, clientSha256: await assetsHash(join(repository, 'internal', 'httpapi', 'web')),
+  return { kind: 'go', path, version, buildId, clientSha256: await embeddedClientSha256(join(repository, 'internal', 'httpapi', 'web')),
     sha256: sha256(await readFile(path)) }
-}
-
-// internal/httpapi AssetsHash: every embedded file in fs.WalkDir order, its path,
-// a NUL and the SHA-256 of its body.
-async function assetsHash(root) {
-  const hash = createHash('sha256')
-  const walk = async prefix => {
-    const names = (await readdir(join(root, prefix), { withFileTypes: true })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-    for (const entry of names) {
-      const path = prefix ? prefix + '/' + entry.name : entry.name
-      if (entry.isDirectory()) await walk(path)
-      else {
-        hash.update(path)
-        hash.update(Buffer.from([0]))
-        hash.update(createHash('sha256').update(await readFile(join(root, path))).digest())
-      }
-    }
-  }
-  await walk('')
-  return hash.digest('hex')
 }
 
 const handedOut = new Set()
@@ -261,10 +242,13 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       if (artifact?.kind !== 'go') throw new EnvironmentError('The Go host driver runs a Go host build (scripts/e2e.mjs --host go)')
       host.artifact = artifact
       await installCommand(home, godbotHome, artifact.path)
-      note('installed', { binary: artifact.sha256, expectedBuild: artifact.buildId, via: 'go-build' })
+      note('installed', { binary: artifact.sha256, expectedBuild: artifact.buildId,
+        via: artifact.archiveSha256 ? 'signed-go-archive' : 'go-build', ...(artifact.archiveSha256 ? { archiveSha256: artifact.archiveSha256 } : {}) })
     },
     async start() {
       if (child || !host.artifact) throw new Error('Install a Go host build into a stopped Host first')
+      const binarySha256 = host.artifact.archiveSha256 ? sha256(await readFile(host.artifact.path)) : undefined
+      if (binarySha256 && binarySha256 !== host.artifact.sha256) throw new Error('Staged Go host differs from the signed archive')
       // Team fields a case changed while the host was stopped go into the store.
       if (stateView !== undefined && existsSync(stateFile) && existsSync(mainDb)) {
         const text = await readFile(stateFile, 'utf8')
@@ -322,6 +306,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         }, 'the writable Go host', 45_000)
         if (snapshot.buildId !== host.artifact.buildId) throw new Error('Loaded Go host build ' + snapshot.buildId + ', expected ' + host.artifact.buildId)
         if (snapshot.clientSha256 !== host.artifact.clientSha256) throw new Error('Served Web shell ' + snapshot.clientSha256 + ', expected ' + host.artifact.clientSha256)
+        if (snapshot.version !== host.artifact.version) throw new Error('Loaded Go host version ' + snapshot.version + ', expected ' + host.artifact.version)
         if (trace) closeFeed = await openFeed(context, url, trace)
         await syncJournal()
         mirror = setInterval(() => { syncJournal().catch(() => {}) }, 40)
@@ -330,7 +315,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
           stateMirror = setInterval(() => { syncState().catch(() => {}) }, 250)
         }
         note('started', { buildId: snapshot.buildId, clientSha256: snapshot.clientSha256, workspaceMode: snapshot.workspaceRuntime.rawMode,
-          version: snapshot.version })
+          version: snapshot.version, ...(binarySha256 ? { binarySha256 } : {}) })
       } catch (error) { throw new Error(redact(error.message) + '\n' + redact(output.slice(-3500))) }
     },
     async nextManagedBoot(artifact) {
