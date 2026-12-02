@@ -11,7 +11,7 @@ import (
 
 const usage = `godbot office — inspect .docx, .pptx and .xlsx packages
 
-check <file> [--against original]
+check <file|directory> [--against original] [--fix (-o <new-file>|--in-place)]
 pack <directory> <file> [--against original]
 unpack <file> <directory>
 sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
@@ -25,6 +25,7 @@ xlsx read <file> --sheet <name> [--range A1:H40]`
 
 type options struct {
 	json      bool
+	fix       bool
 	changes   bool
 	dryRun    bool
 	autofit   bool
@@ -53,13 +54,15 @@ func parseOptions(args []string) (options, error) {
 		}
 		flag, value, supplied := strings.Cut(arg, "=")
 		switch flag {
-		case "--json", "--changes", "--dry-run", "--autofit", "--in-place":
+		case "--json", "--fix", "--changes", "--dry-run", "--autofit", "--in-place":
 			if supplied {
 				return options{}, bad("usage", "%s takes no value", flag)
 			}
 			switch flag {
 			case "--json":
 				out.json = true
+			case "--fix":
+				out.fix = true
 			case "--changes":
 				out.changes = true
 			case "--dry-run":
@@ -177,6 +180,9 @@ func inspect(opts options) (any, error) {
 		return contactSheet(opts.args[1:], opts.output, opts.columns, opts.width)
 	}
 	if len(opts.args) == 2 && opts.args[0] == "check" {
+		if opts.fix {
+			return fixOffice(opts.args[1], opts)
+		}
 		return checkOffice(opts.args[1], opts.against)
 	}
 	if len(opts.args) != 3 {

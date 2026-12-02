@@ -39,7 +39,10 @@ func unpackOffice(name, target string) (unpackReceipt, error) {
 	if err != nil {
 		return unpackReceipt{}, err
 	}
+	return unpackOfficePackage(pkg, target)
+}
 
+func unpackOfficePackage(pkg *documentPackage, target string) (unpackReceipt, error) {
 	output := filepath.Clean(target)
 	parent := filepath.Dir(output)
 	if output == "." || parent == output {

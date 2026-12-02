@@ -11,6 +11,7 @@ Run these commands through the installed `godbot office` executable. They work o
 - `godbot office xlsx read <file> --sheet <name> [--range A1:H40]` reads cached values and formulas.
 - `godbot office unpack <file> <directory>` prepares editable package parts. Use `godbot office pack <directory> <file> --against <original>` after a format-aware edit.
 - `godbot office check <file> [--against original]` finds structural repair risks. The optional baseline filters findings already present in the original.
+- `godbot office check <file> --fix -o <new-file>` repairs supported whitespace, ID, content type and dangling relationship issues. Review any remaining findings before sharing the result.
 - `godbot office sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]` creates a numbered contact sheet from rendered PNG pages.
 
 Use `--json` for structured output. Exit code 0 means the command completed without findings. Exit code 1 returns findings from a completed inspection. Exit code 2 means usage or command failure. Compare against the untouched original after using any available format-specific editing tools.
