@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { release as osRelease, tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -22,6 +22,7 @@ import { p46Cases, p46Suite } from '../test/e2e/go-p46.mjs'
 import { compareGolden, compareModelRequests } from '../test/e2e/compare-golden.mjs'
 import { assertTrace, createTrace, readGolden, writeGolden } from '../test/e2e/golden.mjs'
 import { completedCases } from '../test/e2e/release-checkpoint.mjs'
+import { bundledComputerBlocker, bundledComputerHostOptions, prepareBundledComputerFixture } from '../test/e2e/bundled-computer-host.mjs'
 
 const goSuites = { g2: goSuite, g3: g3Suite, 'p4-1': Object.keys(goP41Cases), 'p4-2': Object.keys(goP42Cases), 'p4-3': goP43Suite, 'p4-4': p44Suite, 'p4-5': Object.keys(p45Cases), 'p4-6': p46Suite, web: webSuite }
 const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|g3|p4-1|p4-2|p4-3|p4-4|p4-5|p4-6|web] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
@@ -41,10 +42,11 @@ const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|al
   '              p4-6 runs the usage, sharing and diagnostics cases (test/e2e/go-p46.mjs); --suite\n' +
   '              web runs the Web shell and chat surface cases (test/e2e/go-web.mjs)\n' +
   '--artifact candidate.json --go-publisher-key FILE   on --host go, attest and run the signed host archive for this platform\n' +
+  '--go-macos-companion DIR   run the bundled Computer Host case with the matching formal macOS companion release on an isolated Mac login\n' +
   '--go-frozen   with --host go, run the unchanged frozen files of the G2 parts, to show where each stops'
 
 const { values } = parseArgs({ options: {
-  case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' },
+  case: { type: 'string' }, suite: { type: 'string' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' }, 'go-macos-companion': { type: 'string' },
   previous: { type: 'string' }, 'resume-from': { type: 'string' }, 'report-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' },
   strict: { type: 'boolean' }, retries: { type: 'string' }, 'allow-skip': { type: 'string', multiple: true }, 'waiver-reason': { type: 'string' },
   jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, 'capture-trace': { type: 'boolean' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
@@ -57,12 +59,12 @@ const goMigrationCases = Object.fromEntries(['E12', 'UPGRADE-PREVIOUS'].map(id =
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'go-migration' }]
 }))
+const bundledComputerId = 'BUNDLED-COMPUTER-HOST'
+const bundledComputerCaseFile = 'cases/' + bundledComputerId + '.mjs'
 const goComputerCase = {
+  [bundledComputerId]: { file: bundledComputerCaseFile, frozen: bundledComputerCaseFile, scope: 'full' },
   'REMOTE-COMPUTERS': { file: 'cases/REMOTE-COMPUTERS.mjs', frozen: 'cases/REMOTE-COMPUTERS.mjs', scope: 'full' },
   'CONTAINER-DESKTOP-STOP': { file: 'go/CONTAINER-DESKTOP-STOP.mjs', scope: 'go-container-desktop' },
-}
-const goReleaseBlockers = {
-  'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',
 }
 const phoneCases = Object.fromEntries(['PHONE', 'PHONE-PAGES'].map(id => {
   const file = 'cases/' + id + '.mjs'
@@ -79,7 +81,7 @@ if (goRelease) {
   for (const id of release) {
     const entry = goCases[id]
     const file = entry?.scope === 'go-update' ? entry.file : entry?.frozen ?? 'cases/' + id + '.mjs'
-    const reason = goReleaseBlockers[id] ?? (!entry && 'The frozen scenario has no Go host registration')
+    const reason = !entry && 'The frozen scenario has no Go host registration'
     goCases[id] = { ...entry, file, frozen: entry?.frozen ?? file, scope: 'full', ...(reason ? { reason } : {}) }
   }
 }
@@ -116,6 +118,13 @@ if (values.help) {
   }
   if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
   const cases = values.case ? [values.case] : goAndroid ? androidCases : goHost && !goRelease ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
+  const goBundledComputer = goHost && cases.includes(bundledComputerId)
+  const companionDirectory = values['go-macos-companion']
+  if (companionDirectory !== undefined && (!goBundledComputer || !goArtifact || !companionDirectory.trim())) {
+    throw new Error('--go-macos-companion needs a Go host candidate archive and a run that includes BUNDLED-COMPUTER-HOST')
+  }
+  const companionBlocker = goBundledComputer && bundledComputerBlocker({ platform: process.platform, arch: process.arch,
+    uid: process.getuid?.(), releaseDirectory: companionDirectory, hostManifest: goArtifact })
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
   const suite = values.case ? null : values.suite ?? (goHost ? 'g2' : 'release')
@@ -156,9 +165,11 @@ if (values.help) {
     throw new Error('--resume-from needs a strict release suite, an archive, a previous archive and a new report directory')
   }
   if (sourceReport && existsSync(join(reportDir, 'report.json'))) throw new Error('Use a new report directory to preserve the earlier evidence')
-  const expected = replayGoldenDir ? new Map(await Promise.all(cases.filter(id => !goHost || !goCases[id].reason)
+  const expected = replayGoldenDir ? new Map(await Promise.all(cases.filter(id => !goHost || (!goCases[id].reason && !(id === bundledComputerId && companionBlocker)))
     .map(async id => [id, await readGolden(replayGoldenDir, id)]))) : null
-  const scratch = await mkdtemp(join(tmpdir(), 'godbot-e2e-'))
+  const temp = await mkdtemp(join(tmpdir(), 'godbot-e2e-'))
+  // LaunchAgent labels and long socket paths are hashed from the canonical directory in Go.
+  const scratch = goBundledComputer && !companionBlocker ? await realpath(temp) : temp
   const report = { startedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     platform: process.platform + '-' + process.arch, versions: installedVersions(), host: goHost ? 'go' : 'js', cases: cases.map(id => ({ id, status: 'not-run', evidence: [],
       ...(goHost ? { scope: values['go-frozen'] ? 'frozen-probe' : goCases[id].scope, frozen: goCases[id].frozen, ...(goCases[id].rest?.length ? { rest: goCases[id].rest } : {}) } : {}) })),
@@ -195,7 +206,7 @@ if (values.help) {
     const publisherKey = updatePublisher?.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64')
     const buildIdentity = artifact => ({ sha256: artifact.sha256, buildId: artifact.buildId, version: artifact.version,
       clientSha256: artifact.clientSha256, ...(artifact.archiveSha256 ? { archiveSha256: artifact.archiveSha256, manifestSha256: artifact.manifestSha256 } : {}) })
-    let candidate, updateFixture
+    let candidate, updateFixture, companion, companionFailure
     if (goArtifact) {
       const platform = process.platform + '-' + (process.arch === 'x64' ? 'amd64' : process.arch)
       const trustedPublisher = await readFile(values['go-publisher-key'], 'utf8')
@@ -203,6 +214,15 @@ if (values.help) {
       const verified = await verifyHostManifest(resolve(goArtifact), trustedPublisher, { destination, platform })
       if (verified.manifest.commit !== report.revision) throw new Error('Go host candidate commit differs from this test checkout')
       candidate = verified.artifact
+      if (goBundledComputer && !companionBlocker) {
+        try {
+          companion = await prepareBundledComputerFixture({ scratch, releaseDirectory: resolve(companionDirectory),
+            hostManifest: resolve(goArtifact), publisherKey: trustedPublisher, artifact: candidate })
+          report.goMacosCompanion = companion.proof
+        } catch (error) {
+          companionFailure = redact(error.message)
+        }
+      }
       if (updatePublisher) {
         updateFixture = await buildGoHost(scratch, { publisherKey })
         report.goUpdateFixture = { ...buildIdentity(updateFixture), sourceCommit: report.revision, purpose: 'temporary-publisher-update' }
@@ -216,10 +236,12 @@ if (values.help) {
     const legacy = cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
     if (previous) report.previous = { sha256: previous.sha256, buildId: previous.buildId, version: previous.version }
     if (legacy) report.legacyBaseline = { revision: upgradeBaseline, sha256: legacy.sha256, buildId: legacy.buildId, version: legacy.version }
-    const launch = await openBrowser()
-    browser = launch.browser
-    report.browser = { engine: browser.browserType().name(), version: browser.version(), source: launch.source }
-    console.log('Browser: ' + report.browser.engine + ' ' + report.browser.version + ' (' + launch.source + ')')
+    if (!goBundledComputer || companion || cases.length > 1) {
+      const launch = await openBrowser()
+      browser = launch.browser
+      report.browser = { engine: browser.browserType().name(), version: browser.version(), source: launch.source }
+      console.log('Browser: ' + report.browser.engine + ' ' + report.browser.version + ' (' + launch.source + ')')
+    }
 
     const reused = new Set()
     if (sourceReport) {
@@ -270,7 +292,9 @@ if (values.help) {
           hosts.push(host)
           return host
         }
-        const makeHost = (options = {}) => makeFixtureHost(options, goHost && !migrating ? goHostDriver : undefined)
+        const makeHost = (options = {}) => makeFixtureHost(
+          goBundledComputer && id === bundledComputerId ? bundledComputerHostOptions(options, own, companion.directory) : options,
+          goHost && !migrating ? goHostDriver : undefined)
         const switchHost = migrating ? async source =>
           migrateFixtureHost(source, await makeFixtureHost({}, goHostDriver), scenarioCandidate, note) : undefined
         const previousArtifact = id === 'E12' ? legacy : (goHost && !migrating ? undefined : previous)
@@ -338,7 +362,9 @@ if (values.help) {
       const scenarioFile = goHost ? (values['go-frozen'] ? goCases[id].frozen : goCases[id].file) : connectorCases.includes(id) ? 'live-connectors.mjs' : (routineFiles[id] ?? 'cases/' + id + '.mjs')
       const file = new URL('../test/e2e/' + scenarioFile, import.meta.url)
       // PHONE needs a godbot-server relay binary (renjiegod/godbot-server, go build ./cmd/godbot-relay).
-      const skip = goHost && goCases[id].reason ? { status: 'not-run', reason: goCases[id].reason }
+      const skip = goBundledComputer && id === bundledComputerId && companionBlocker ? { status: 'not-run', reason: companionBlocker }
+        : goBundledComputer && id === bundledComputerId && companionFailure !== undefined ? { status: 'environment-failure', reason: 'Could not verify the macOS companion: ' + companionFailure }
+        : goHost && goCases[id].reason ? { status: 'not-run', reason: goCases[id].reason }
         : !existsSync(file) ? { status: 'not-run', reason: 'Scenario has no implementation' }
         : id === 'E12' && !legacy ? { status: 'skipped', reason: 'The 0.1.0 upgrade baseline ' + upgradeBaseline + ' is not in this checkout' }
         : id === 'UPGRADE-PREVIOUS' && !previous ? { status: 'skipped', reason: 'Pass --previous <tgz>, the newest published archive, to run UPGRADE-PREVIOUS' }

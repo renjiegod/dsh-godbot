@@ -50,4 +50,8 @@ Go 安装层核对版本与构建后，将同一批验过的字节一次发布�
 
 冻结的 `BUNDLED-COMPUTER-HOST` 要求全新安装默认关闭入站、所有者在浏览器显式开启、未授权请求被拒绝、同版 core 和 desktop manifest、固定标识的已签名 macOS 应用包、从打包目录加载的 encoder、配对、真实 PTY、宿主重启保留配对与终端、停用删除 LaunchAgent。它不打开图形会话。
 
-冻结用例须在隔离账户使用正式双签同候选包运行。真实窗口批准、TCC 更新连续性及媒体另需实际环境证据。
+在隔离 Apple Silicon Mac 登录中，使用正式同候选双签包运行冻结用例。设置 GODBOT_RELAY_BIN 指向用例自己的本地中继二进制。伴随包目录须包含 COMPUTER-SHA256SUMS、对应签名和同版本归档。
+
+    node scripts/e2e.mjs --host go --case BUNDLED-COMPUTER-HOST --strict --artifact DIST/candidate.json --go-publisher-key PUB --go-macos-companion DIST
+
+同一参数可用于严格发布套件。驱动先核对发布归档和两个 Apple 签名身份，再将准备目录仅提供给冻结用例的目标宿主。省略伴随包参数时标记未运行，验证失败会记录环境失败。两种结果都不能算作发布通过。真实窗口批准、TCC 更新连续性及媒体另需实际环境证据。
