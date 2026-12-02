@@ -147,6 +147,9 @@ func Start(ctx context.Context, opts Options) (*Host, error) {
 	if err != nil {
 		return nil, err
 	}
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		account.HomeDir = home
+	}
 	h := &Host{dir: dir, account: account, control: socket, lock: lock, config: cfg, sessions: make(map[string]*session)}
 	if err := h.config.save(h.dir); err != nil {
 		return nil, err
