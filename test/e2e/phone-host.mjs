@@ -8,10 +8,10 @@
 //   POST /pair                      a fresh pairing link        → {uri}
 //   POST /channel {endpoint, payload} the team channel, as the window calls it → its value
 //   POST /reply {text}              what the fixture model answers from now on
-//   GET  /info                      {relay, pairing}
+//   GET  /info                      {relay, pairing, workspace}
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -29,7 +29,10 @@ if (Boolean(values['go-publisher-key']) !== (goHost && Boolean(values.artifact))
 }
 const scratch = await mkdtemp(join(tmpdir(), 'godbot-phone-host-'))
 const reportDir = join(scratch, 'report')
+const fixtureWorkspace = join(scratch, 'phone-folder')
 await mkdir(reportDir, { recursive: true })
+await mkdir(fixtureWorkspace)
+const workspace = await realpath(fixtureWorkspace)
 const note = (event, detail) => console.error(`[note] ${event} ${JSON.stringify(detail ?? {})}`)
 
 let candidate
@@ -72,7 +75,7 @@ const control = createServer((req, res) => {
     const send = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }
     try {
       const input = body ? JSON.parse(body) : {}
-      if (req.method === 'GET' && req.url === '/info') return send(200, { relay: relay.url, pairing })
+      if (req.method === 'GET' && req.url === '/info') return send(200, { relay: relay.url, pairing, workspace })
       if (req.method === 'POST' && req.url === '/pair') {
         pairing = (await channel('phone-pair')).pairing.uri
         return send(200, { uri: pairing })
