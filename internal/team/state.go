@@ -375,34 +375,7 @@ func imView(ws *workspace) object {
 		if id == "" || str(entry["id"]) != id {
 			continue
 		}
-		public := imConnectionSettings(str(entry["platform"]))
-		config := obj(entry["settings"])
-		settings := object{}
-		for _, key := range public {
-			if text, ok := config[key].(string); ok {
-				settings[key] = text
-			}
-		}
-		references := obj(entry["secrets"])
-		secretFields := make([]string, 0, len(references))
-		for name := range references {
-			secretFields = append(secretFields, name)
-		}
-		sort.Strings(secretFields)
-		chats := obj(entry["chats"])
-		if chats == nil {
-			chats = object{}
-		}
-		var account any
-		if values := obj(entry["account"]); values != nil {
-			account = selectKeys(values, "id", "name")
-		}
-		connections = append(connections, object{
-			"id": id, "platform": entry["platform"], "account": account, "botId": entry["botId"],
-			"settings": settings, "secrets": secretFields, "enabled": entry["enabled"] != false,
-			"paired": append([]object{}, objects(entry["paired"])...), "requests": append([]object{}, objects(entry["requests"])...),
-			"chats": chats, "createdAt": entry["createdAt"],
-		})
+		connections = append(connections, IMConnectionView(entry))
 	}
 	if len(saved) == 0 {
 		for _, entry := range ws.all("im") {
@@ -417,6 +390,39 @@ func imView(ws *workspace) object {
 		return str(connections[i]["id"]) < str(connections[j]["id"])
 	})
 	return object{"connections": connections, "platforms": []string{"telegram", "weixin", "feishu", "dingtalk", "wecom", "qq", "discord", "slack"}}
+}
+
+// IMConnectionView projects the public view for both team state and connection
+// updates. Secret references expose field names, never vault item names or values.
+func IMConnectionView(entry map[string]any) map[string]any {
+	public := imConnectionSettings(str(entry["platform"]))
+	config := obj(entry["settings"])
+	settings := object{}
+	for _, key := range public {
+		if text, ok := config[key].(string); ok {
+			settings[key] = text
+		}
+	}
+	references := obj(entry["secrets"])
+	secretFields := make([]string, 0, len(references))
+	for name := range references {
+		secretFields = append(secretFields, name)
+	}
+	sort.Strings(secretFields)
+	chats := obj(entry["chats"])
+	if chats == nil {
+		chats = object{}
+	}
+	var account any
+	if values := obj(entry["account"]); values != nil {
+		account = selectKeys(values, "id", "name")
+	}
+	return object{
+		"id": entry["id"], "platform": entry["platform"], "account": account, "botId": entry["botId"],
+		"settings": settings, "secrets": secretFields, "enabled": entry["enabled"] != false,
+		"paired": append([]object{}, objects(entry["paired"])...), "requests": append([]object{}, objects(entry["requests"])...),
+		"chats": chats, "createdAt": entry["createdAt"],
+	}
 }
 
 // The versioned JS IM configuration stored public settings and secret
