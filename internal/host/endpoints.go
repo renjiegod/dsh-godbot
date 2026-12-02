@@ -143,6 +143,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return reply(nil, err), true
 		}
 		return team.Reply{}, false
+	case "btw-delete":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Side chat settings require the profile owner."), true
+		}
+		deleted, err := r.deleteAside(ctx, str(body["sessionId"]), str(body["cardId"]))
+		return reply(object{"deleted": deleted}, err), true
 	case "create-room":
 		room, err := r.createRoom(ctx, body)
 		return reply(room, err), true

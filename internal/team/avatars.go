@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/store"
 )
 
 // Keep the same index and image paths used by the JS host so existing imports
@@ -211,7 +211,7 @@ func storeAvatarPhoto(home *os.Root, entry object, data []byte) error {
 	if err := home.MkdirAll(avatarFiles, 0o700); err != nil {
 		return errors.New("could not create the avatar library")
 	}
-	if err := replaceAvatarFile(home, avatarPhotoPath(entry), data); err != nil {
+	if err := store.ReplaceRootFile(home, avatarPhotoPath(entry), data); err != nil {
 		return errors.New("could not save the avatar image")
 	}
 	return nil
@@ -222,20 +222,5 @@ func storeAvatarIndex(home *os.Root, index []object) error {
 	if err != nil {
 		return err
 	}
-	return replaceAvatarFile(home, avatarIndexPath, data)
-}
-
-func replaceAvatarFile(home *os.Root, path string, data []byte) error {
-	temp := path + "." + uuid.NewString() + ".tmp"
-	f, err := home.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	defer home.Remove(temp)
-	_, writeErr := f.Write(data)
-	syncErr := f.Sync()
-	if err := errors.Join(writeErr, syncErr, f.Close()); err != nil {
-		return err
-	}
-	return home.Rename(temp, path)
+	return store.ReplaceRootFile(home, avatarIndexPath, data)
 }

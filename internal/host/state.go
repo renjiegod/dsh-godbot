@@ -32,6 +32,7 @@ type teamState struct {
 	dirtyFields   map[string]bool
 	dirtyEntities map[[2]string]bool
 	gone          map[[2]string]bool
+	revisionOnly  bool // a team file changed outside SQLite
 
 	idx index
 }
@@ -116,10 +117,11 @@ func (st *teamState) reset() {
 	st.dirtyFields = map[string]bool{}
 	st.dirtyEntities = map[[2]string]bool{}
 	st.gone = map[[2]string]bool{}
+	st.revisionOnly = false
 }
 
 func (st *teamState) dirty() bool {
-	return len(st.dirtyFields) > 0 || len(st.dirtyEntities) > 0 || len(st.gone) > 0
+	return st.revisionOnly || len(st.dirtyFields) > 0 || len(st.dirtyEntities) > 0 || len(st.gone) > 0
 }
 
 // touch marks a plain field changed.
