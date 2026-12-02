@@ -59,6 +59,7 @@ const goMigrationCases = Object.fromEntries(['E12', 'UPGRADE-PREVIOUS'].map(id =
 }))
 const goComputerCase = {
   'REMOTE-COMPUTERS': { file: 'cases/REMOTE-COMPUTERS.mjs', frozen: 'cases/REMOTE-COMPUTERS.mjs', scope: 'full' },
+  'CONTAINER-DESKTOP-STOP': { file: 'go/CONTAINER-DESKTOP-STOP.mjs', scope: 'go-container-desktop' },
 }
 const goReleaseBlockers = {
   'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',

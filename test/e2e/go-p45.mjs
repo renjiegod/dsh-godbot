@@ -38,10 +38,6 @@ export const p45Cases = {
     modelReason: 'the Bot browser through the model (P4, P6)',
     rest: ['E10.mjs:218 cloud is optional and was not run. The Go provider uses a local Docker Unix socket.'],
   },
-  'CONTAINER-DESKTOP-STOP': {
-    file: 'go/CONTAINER-DESKTOP-STOP.mjs', scope: 'go-container-desktop',
-    model: 'none', modelReason: 'the isolated stop fixture runs its own deterministic tool turns',
-  },
   E11: {
     file: 'cases/E11.mjs', scope: 'full', frozen: 'cases/E11.mjs', model: 'none',
     modelReason: 'shared workspace members through the tickets MCP connector (P4.6)',
