@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/renjiegod/godbot/internal/sandbox"
 )
@@ -34,21 +35,27 @@ func openSandbox(ctx context.Context, def Definition, target sandbox.Target, o O
 }
 
 func (e *Engine) startACP(cwd string) (*process, error) {
+	var spec procSpec
 	if e.Launch.guest != nil {
 		command, err := e.Launch.guest.Command(e.Def.Args)
 		if err != nil {
 			return nil, err
 		}
-		return startProcess(procSpec{Path: command.Path, Args: command.Args[1:], Env: command.Env, Dir: command.Dir,
-			DiscardStderr: true})
+		spec = procSpec{Path: command.Path, Args: command.Args[1:], Env: command.Env, Dir: command.Dir, DiscardStderr: true}
+	} else {
+		bin, args, err := e.executable()
+		if err != nil {
+			return nil, err
+		}
+		env, err := e.env(nil)
+		if err != nil {
+			return nil, err
+		}
+		spec = procSpec{Path: bin, Args: args, Env: env, Dir: cwd}
 	}
-	bin, args, err := e.executable()
+	proc, err := startProcess(spec)
 	if err != nil {
-		return nil, err
+		return nil, coded(CodeExit, fmt.Sprintf("%s could not start: %v", e.Def.Name, err))
 	}
-	env, err := e.env(nil)
-	if err != nil {
-		return nil, err
-	}
-	return startProcess(procSpec{Path: bin, Args: args, Env: env, Dir: cwd})
+	return proc, nil
 }

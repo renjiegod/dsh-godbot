@@ -254,7 +254,9 @@ func (l *localAgents) closeSandboxParts(ctx context.Context) error {
 		if !l.r.terminals.closeSandboxPart(id) {
 			err = errors.Join(err, refused("Could not confirm that the sandbox terminal closed"))
 		}
-		l.exec.Runner().Close(ctx, id, "Sandbox accounts are disabled")
+		if closeErr := l.exec.Runner().CloseVerified(ctx, id, "Sandbox accounts are disabled"); closeErr != nil {
+			err = errors.Join(err, refused("Could not confirm sandbox chat cleanup"))
+		}
 	}
 	return err
 }
@@ -341,7 +343,9 @@ func (l *localAgents) bindSandboxBot(ctx context.Context, request object) (objec
 		}
 	}
 	for _, id := range ids {
-		l.exec.Runner().Close(ctx, id, cli.TextSessionClosed)
+		if err := l.exec.Runner().CloseVerified(ctx, id, cli.TextSessionClosed); err != nil {
+			return nil, refused("Could not confirm cleanup of the previous sandbox session")
+		}
 	}
 
 	var out object

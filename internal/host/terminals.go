@@ -312,7 +312,9 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 	}
 	runner := r.local.exec.Runner()
 	if runner.Live(part) {
-		runner.Close(ctx, part, cli.TextSessionClosed)
+		if err := runner.CloseVerified(ctx, part, cli.TextSessionClosed); err != nil {
+			return nil, refused("Could not confirm the sandbox chat released its native session")
+		}
 		if r.cfg.Diag != nil {
 			r.cfg.Diag.Note(turns.Diagnostic{Level: "info", Source: "local-agent", SessionID: part,
 				Text: "The native session's CLI process closed for the owner's terminal (terminal-handoff)", Cause: "terminal-handoff"})

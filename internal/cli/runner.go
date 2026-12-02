@@ -246,7 +246,9 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	if lv == nil || lv.engine != engine || lv.sandboxTag != tag {
 		if lv != nil {
 			r.mu.Unlock()
-			r.closeLive(ctx, lv, TextSessionClosed, CodeInterrupted)
+			if err := r.closeLive(ctx, lv, TextSessionClosed, CodeInterrupted); err != nil {
+				return err
+			}
 			r.mu.Lock()
 		}
 		lv = &live{id: turn.SessionID, def: def, engine: engine, sandboxTag: tag, record: turn.Record, pending: map[string]Request{}}
@@ -256,6 +258,10 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	r.mu.Unlock()
 
 	lv.mu.Lock()
+	if lv.sandboxDetached {
+		lv.mu.Unlock()
+		return coded(CodeBusy, "Sandbox process cleanup is still pending")
+	}
 	if lv.turn != "" {
 		lv.mu.Unlock()
 		return ErrBusy
@@ -1069,7 +1075,7 @@ func (r *Runner) idleOut(lv *live, gen int) {
 
 // closeSession closes a conversation's CLI session; a running turn ends with the
 // detail and code. The native session survives for a later resume.
-func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string) {
+func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string) error {
 	lv.mu.Lock()
 	session := lv.session
 	if lv.sandboxOpening != nil {
@@ -1077,9 +1083,15 @@ func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string
 	}
 	lv.mu.Unlock()
 	if session == nil {
-		return
+		return nil
 	}
-	_ = session.closeFor(ctx, detail, code)
+	err := session.closeFor(ctx, detail, code)
+	if err != nil && lv.sandboxTag != "" {
+		lv.mu.Lock()
+		lv.sandboxDetached = true
+		lv.mu.Unlock()
+		return err
+	}
 	// The end of the closed turn reaches the engine before anything else happens to
 	// the conversation.
 	select {
@@ -1096,6 +1108,7 @@ func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string
 	lv.stopTimer(&lv.timeout)
 	lv.mu.Unlock()
 	r.releaseEngine(ctx, lv.engine)
+	return nil
 }
 
 // dropSession lets go of a session whose turn is being replaced or reopened.
@@ -1117,31 +1130,39 @@ func (r *Runner) releaseEngine(ctx context.Context, engine *Engine) {
 	}
 }
 
-func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) {
+func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) error {
 	if lv.sandboxTag != "" {
 		lv.mu.Lock()
 		lv.sandboxDetached = true
 		lv.mu.Unlock()
 	}
-	r.closeSession(ctx, lv, detail, code)
+	if err := r.closeSession(ctx, lv, detail, code); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	if r.live[lv.id] == lv {
 		delete(r.live, lv.id)
 	}
 	r.mu.Unlock()
+	return nil
 }
 
 // Close closes a conversation's CLI session; a running turn ends with reason. Its
 // record stays with the host for a later resume.
 func (r *Runner) Close(ctx context.Context, sessionID, reason string) {
+	_ = r.CloseVerified(ctx, sessionID, reason)
+}
+
+// CloseVerified refuses a native handoff until guest process cleanup is confirmed.
+func (r *Runner) CloseVerified(ctx context.Context, sessionID, reason string) error {
 	lv := r.get(sessionID)
 	if lv == nil {
-		return
+		return nil
 	}
 	if reason == "" {
 		reason = TextSessionClosed
 	}
-	r.closeLive(ctx, lv, reason, CodeInterrupted)
+	return r.closeLive(ctx, lv, reason, CodeInterrupted)
 }
 
 // Shutdown closes every conversation and engine. With recover, running turns end

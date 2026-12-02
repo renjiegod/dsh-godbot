@@ -115,15 +115,17 @@ func (e *Execution) Command(args []string) (*exec.Cmd, error) {
 func (e *Execution) Close() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed {
-		return nil
+	if !e.closed {
+		e.closed = true
+		defer e.tunnel.close()
 	}
-	e.closed = true
-	defer e.tunnel.close()
 	if len(e.units) == 0 {
 		return nil
 	}
 	_, err := e.guest.run(context.Background(), 15*time.Second+time.Duration(len(e.units))*10*time.Second, "stop", e.units...)
+	if err == nil {
+		e.units = nil
+	}
 	return err
 }
 

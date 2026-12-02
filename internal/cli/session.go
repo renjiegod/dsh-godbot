@@ -757,6 +757,9 @@ func (s *Session) close(ctx context.Context, force bool, detail, code string) er
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
+		if s.engine.Launch.guest != nil {
+			return s.engine.Launch.guest.Close()
+		}
 		return nil
 	}
 	turn := s.active

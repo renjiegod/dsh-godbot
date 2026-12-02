@@ -101,7 +101,7 @@ func (a *acpProto) startPeer() (*peer, error) {
 	name := a.engine.Def.Name
 	proc, err := a.engine.startACP(a.cwd)
 	if err != nil {
-		return nil, coded(CodeExit, fmt.Sprintf("%s could not start: %v", name, err))
+		return nil, err
 	}
 	p := newPeer(proc.write)
 	p.onNotify = a.onNotice
