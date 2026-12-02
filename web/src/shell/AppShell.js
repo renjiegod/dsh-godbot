@@ -378,7 +378,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       }) : null),
     mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h('div', { className: 'gb-sv-empty', role: 'status' }, t('Setting up your Main Bot…'))),
   h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
-  h(WorkspaceReview, { state: ctx.get('workspaceReview'), client }),
+  h(WorkspaceReview, { state: ctx.get('workspaceReview') }),
   rosterStore ? h(TeamSessionSync, {
     ctx,
     useRoster: (sel) => useSyncExternalStore(rosterStore.subscribe, () => sel(rosterStore.getSnapshot()), () => sel(rosterStore.getSnapshot())),
