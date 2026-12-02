@@ -156,7 +156,7 @@ export default async function check(context) {
     await detail.getByRole('button', { name: openBot }).click()
     await detail.waitFor({ state: 'hidden' })
     await until(async () => (await host.bot('chat', { botId: bot.id })).sessionId === originalSession, 'Web reopened the exact session')
-    await host.page.locator('.bt-umsg').filter({ hasText: prompt }).waitFor()
+    await host.page.locator('[data-chat-flow]').getByText(prompt, { exact: true }).waitFor()
     context.note('android-work-lifecycle', { id, attempt: updated.attempt, evidenceRevision: 2,
       milestoneComment: comment.id, originalSession, newSession })
   }).finally(() => {

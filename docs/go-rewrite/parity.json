@@ -423,6 +423,13 @@
       "behavior": "The Go-host acceptance registry removes the obsolete E4-FULL stop after the frozen Bot- and group-bound full-team CI case passes.",
       "dataFormat": "No data format change.",
       "goTask": "G4 full-team CI runs and the Work Board (GB-186)."
+    },
+    {
+      "delta": "fb9ac7b701797c7a5dce3b71ff6fb429cfb7a9e10682d30309386a53f48b49d7",
+      "contract": "No API shape changes.",
+      "behavior": "Exercise the standalone startup recovery flow and the same conversation, model and settings checks. The JS shell continues to run its DSH-specific paint checks. The Android board check selects the exact user message in either rendered chat.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 E0 and paired board conversation"
     }
   ]
 }

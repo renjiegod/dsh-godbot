@@ -155,3 +155,51 @@ export async function verifySidebarPaint(host, note) {
     await page.evaluate(() => window.__godbotSidebarPaint?.stop())
   }
 }
+
+
+// The standalone document owns every frame, including its recovery UI. Hold
+// the real snapshot response on both an initial deep link and a reload.
+export async function verifyStandaloneSidebarPaint(host, note) {
+  const { page } = host
+  const pattern = '**/api/godbot/snapshot'
+  const start = async (enter, unavailable) => {
+    const seen = page.waitForRequest(pattern, { timeout: 10000 })
+    const release = Promise.withResolvers()
+    await page.route(pattern, async route => {
+      if (await release.promise) {
+        await route.fulfill({ json: { ok: false, error: { code: 'bot/test', message: 'E0 workspace snapshot unavailable' } } })
+      } else {
+        await route.continue()
+      }
+    }, { times: 1 })
+    try {
+      await enter()
+      await seen
+      await page.getByRole('status').getByText('正在连接 Godbot…', { exact: true }).waitFor()
+      const painting = await page.evaluate(async selector => {
+        let native = 0, team = 0
+        for (let n = 0; n < 8; n++) {
+          await new Promise(requestAnimationFrame)
+          if (document.querySelector(selector)?.checkVisibility()) native++
+          if (document.querySelector('.bt-leftcol')?.checkVisibility()) team++
+        }
+        return { native, team, frames: 8 }
+      }, nativeControls)
+      assert.deepEqual(painting, { native: 0, team: 0, frames: 8 })
+      note('standalone-snapshot-held', { phase: unavailable ? 'reload with failed snapshot' : 'cold deep link', ...painting })
+    } finally {
+      release.resolve(unavailable)
+    }
+  }
+
+  await page.goto('about:blank')
+  await start(() => page.goto(host.url + '/#/godbot', { waitUntil: 'domcontentloaded' }), false)
+  const team = page.locator('.bt-leftcol')
+  await team.waitFor({ state: 'visible' })
+  await start(() => page.reload({ waitUntil: 'domcontentloaded' }), true)
+  await page.getByRole('alert').getByText('E0 workspace snapshot unavailable', { exact: true }).waitFor()
+  await team.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '重试连接' }).click()
+  await team.waitFor({ state: 'visible' })
+  assert.equal(await page.locator(nativeControls).count(), 0)
+}

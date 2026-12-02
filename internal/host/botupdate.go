@@ -249,6 +249,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			}
 			modelChanged = true
 		}
+		if modelChanged && str(live["appliedModel"]) != "" {
+			if level := str(live["effort"]); level != "" {
+				live["appliedEffort"] = level
+			} else {
+				delete(live, "appliedEffort")
+			}
+		}
 		if failoverSet {
 			if failover == nil {
 				delete(live, "failover")

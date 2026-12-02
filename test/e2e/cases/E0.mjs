@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '../host.mjs'
 import { openBotChat, openFullTeam, openTaskBoard } from '../native-ui.mjs'
-import { verifySidebarPaint } from '../sidebar-paint.mjs'
+import { verifySidebarPaint, verifyStandaloneSidebarPaint } from '../sidebar-paint.mjs'
 import { openProviderSettingsFromTeam } from '../provider-settings.mjs'
 
 export default async function E0({ makeHost, candidate, note }) {
@@ -13,7 +13,8 @@ export default async function E0({ makeHost, candidate, note }) {
   a.model.models = ['deepseek-flash', 'deepseek-v4-pro']
   await a.install(candidate)
   await a.start()
-  await verifySidebarPaint(a, note)
+  if (candidate.kind === 'go') await verifyStandaloneSidebarPaint(a, note)
+  else await verifySidebarPaint(a, note)
   // The paint scenario finishes on deliberately stale pre-upgrade HTML with a
   // rejected startup snapshot. Begin the chat journey in the candidate document.
   await a.page.goto('about:blank')
@@ -87,7 +88,7 @@ export default async function E0({ makeHost, candidate, note }) {
   assert.ok(!other.bots.some(item => item.id === bot.id))
   assert.ok(!JSON.stringify(other).includes(marker))
   note('isolated-install-and-restart', { botId: bot.id, sessionId: before.sessionId, turn: turn.turn,
-    fixtureModelCalls: a.model.calls.length, secondBotCount: other.bots.length, directInstallWithAutoPeers: true })
+    fixtureModelCalls: a.model.calls.length, secondBotCount: other.bots.length, directInstallWithAutoPeers: candidate.kind !== 'go', standaloneInstall: candidate.kind === 'go' })
 }
 
 async function verifyBotModelHeader(host, godbot, note) {
