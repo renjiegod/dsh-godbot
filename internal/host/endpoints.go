@@ -323,6 +323,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)
 		return reply(value, err), true
+	case "im-remove":
+		return reply(true, r.removeMigratedIM(ctx, caller, str(body["id"]))), true
 	case "im-chat", "im-unpair":
 		value, err := r.changeMigratedIM(ctx, caller, endpoint, body)
 		return reply(value, err), true

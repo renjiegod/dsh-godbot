@@ -233,6 +233,8 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	if err := r.recoverSecretLayout(ctx); err != nil {
 		r.warn("godbot: the team secret vault is waiting for recovery")
+	} else if err := r.recoverIMRemovals(ctx); err != nil {
+		r.warn("godbot: removed IM data is waiting for cleanup")
 	}
 	r.computers = computercontrol.New(r.ctx, r.home.Dir)
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
