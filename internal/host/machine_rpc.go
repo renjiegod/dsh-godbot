@@ -33,7 +33,7 @@ func (r *Runtime) machineRPC(ctx context.Context, method string, args json.RawMe
 		return team.Failure("bot/invalid", "Choose a computer action.")
 	}
 	if method == "machineHost" {
-		return r.localMachineHost(req.Action)
+		return r.localMachineHost(ctx, req.Action, req.Relay)
 	}
 	value, err := r.computers.Handle(ctx, *req)
 	if err != nil {

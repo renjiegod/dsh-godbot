@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -82,7 +82,13 @@ func TestManagedComputerUsesSeparateProcessAndKeepsControllerState(t *testing.T)
 	})
 	var calls []string
 	starts := 0
-	manager := launchComputerManager{agents: agents, uid: 501, local: Local}
+	var busy atomic.Bool
+	manager := launchComputerManager{agents: agents, uid: 501, local: func(home, method string, args []string) (json.RawMessage, error) {
+		if method == "prepare-stop" && busy.Load() {
+			return nil, errComputerBusy
+		}
+		return Local(home, method, args)
+	}}
 	manager.run = func(_ context.Context, args ...string) error {
 		calls = append(calls, args[0])
 		switch args[0] {
@@ -120,14 +126,23 @@ func TestManagedComputerUsesSeparateProcessAndKeepsControllerState(t *testing.T)
 			return errors.New("unexpected launch manager command")
 		}
 	}
-	opts := Options{Home: home, Relay: "ws://127.0.0.1:1/v1/link"}
-	if err := manager.install(t.Context(), opts, binary, []string{"HOME=" + home, "GH_TOKEN=fixture-secret"}); err != nil {
+	const relay = "ws://127.0.0.1:1/v1/link"
+	service := WebService{manager: manager, home: home, bin: binary, env: []string{"HOME=" + home, "GH_TOKEN=fixture-secret"}}
+	absent := service
+	absent.home = filepath.Join(home, "not-configured")
+	if got, err := absent.Status(); err != nil || got.Installed {
+		t.Fatalf("unexpected status for missing directory: %+v %v", got, err)
+	}
+	if _, err := os.Stat(absent.home); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read-only status created the computer directory: %v", err)
+	}
+	if err := service.Enable(t.Context(), relay); err != nil {
 		t.Fatal(err)
 	}
 	pid := child.Process.Pid
 	// A second CLI/Web lifetime can inspect the existing service without replacing it.
-	recreated := manager
-	if err := recreated.install(t.Context(), opts, binary, nil); err != nil || child.Process.Pid != pid || starts != 1 {
+	recreated := service
+	if err := recreated.Enable(t.Context(), relay); err != nil || child.Process.Pid != pid || starts != 1 {
 		t.Fatalf("idempotent install: %v %v", err, calls)
 	}
 	var paired []struct {
@@ -139,8 +154,63 @@ func TestManagedComputerUsesSeparateProcessAndKeepsControllerState(t *testing.T)
 		paired[0].DeviceID != id || !slices.Equal(paired[0].Grants, []string{"terminal"}) {
 		t.Fatalf("pairing or grants were lost: %v %s", err, raw)
 	}
-	if err := recreated.uninstall(t.Context(), home); err != nil {
+	busy.Store(true)
+	if err := service.Disable(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	if state, err := recreated.Status(); err != nil || !state.Installed || !state.PendingDisable || state.Relay != relay {
+		t.Fatalf("recreated Web service did not recover pending stop: %+v %v", state, err)
+	}
+	if err := recreated.Enable(t.Context(), relay); err == nil {
+		t.Fatal("enable overwrote the pending stop")
+	}
+	if err := recreated.CancelDisable(); err != nil {
+		t.Fatal(err)
+	}
+	busy.Store(false)
+	if err := recreated.disable(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := recreated.Status(); err != nil || !got.Installed || got.PendingDisable || child.Process.Pid != pid {
+		t.Fatalf("canceled request stopped the child: %+v %v", got, err)
+	}
+	busy.Store(true)
+	if err := recreated.Disable(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	busy.Store(false)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	warnings := make(chan error, 1)
+	go func() {
+		defer close(done)
+		recreated.Run(ctx, func(err error) {
+			select {
+			case warnings <- err:
+			default:
+			}
+		})
+	}()
+	defer func() { cancel(); <-done }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if state, err := recreated.Status(); err == nil && !state.Installed && !state.PendingDisable && state.Relay == relay {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the reconciler did not remove the pending service")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	select {
+	case err := <-warnings:
+		t.Fatal(err)
+	default:
+	}
+	if child != nil || starts != 1 || !slices.Contains(calls, "bootout") {
+		t.Fatalf("pending Web stop did not unload the original child: %v", calls)
 	}
 	if got, err := os.ReadDir(agents); err != nil || len(got) != 0 {
 		t.Fatalf("launch definition survived uninstall: %v %v", got, err)
@@ -173,8 +243,13 @@ func TestManagedComputerStopRejectsLiveAndPendingSessions(t *testing.T) {
 		_, err := Local(home, "prepare-stop", []string{"service-disable-token"})
 		return err
 	}
-	if err := stop(); err == nil || !strings.Contains(err.Error(), "awaiting approval") {
+	if err := stop(); !errors.Is(err, errComputerBusy) {
 		t.Fatalf("pending session was not protected: %v", err)
+	}
+	var status struct{ Busy bool }
+	raw, err := Local(home, "status", nil)
+	if err != nil || json.Unmarshal(raw, &status) != nil || !status.Busy {
+		t.Fatalf("status did not report the pending remote session: %v %s", err, raw)
 	}
 	if _, err := Local(home, "approve", []string{id}); err != nil {
 		t.Fatal(err)
@@ -263,5 +338,53 @@ func TestFailedComputerServiceStopReopensAdmission(t *testing.T) {
 	}
 	if err := manager.install(t.Context(), Options{Home: home, Relay: "ws://127.0.0.1:2/v1/link"}, "/bin/godbot", nil); err == nil {
 		t.Fatal("a different relay was allowed to replace the service")
+	}
+}
+
+func TestManagedComputerWebDoesNotAffectForegroundHost(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const relay = "ws://127.0.0.1:1/v1/link"
+	host, err := Start(t.Context(), Options{Home: home, Relay: relay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := WebService{
+		home: home, bin: binary,
+		manager: launchComputerManager{
+			agents: t.TempDir(), uid: 501, local: Local,
+			run: func(_ context.Context, args ...string) error {
+				if args[0] != "print" {
+					t.Fatalf("foreground host led to a launch service write: %v", args)
+				}
+				return errServiceNotLoaded
+			},
+		},
+	}
+	if err := service.Disable(t.Context()); err == nil {
+		t.Fatal("foreground host allowed managed disable")
+	}
+	if err := service.CancelDisable(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".launch-agent.lock")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("disable or cancel wrote to an unmanaged home: %v", err)
+	}
+	if err := service.Enable(t.Context(), relay); err == nil {
+		t.Fatal("foreground host was taken over without its shutdown")
+	}
+	if _, err := Local(home, "status", nil); err != nil {
+		t.Fatalf("foreground host stopped: %v", err)
 	}
 }

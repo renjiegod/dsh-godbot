@@ -30,6 +30,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/computercontrol"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/schedule"
@@ -42,6 +43,16 @@ import (
 	"github.com/renjiegod/godbot/internal/update"
 )
 
+// LocalComputerService is the lifecycle of an explicitly configured headless
+// Computer Host running separately from the web process.
+type LocalComputerService interface {
+	Status() (computer.ServiceStatus, error)
+	Enable(context.Context, string) error
+	Disable(context.Context) error
+	CancelDisable() error
+	Run(context.Context, func(error))
+}
+
 // Config wires a Runtime.
 type Config struct {
 	Home *store.Home
@@ -51,9 +62,10 @@ type Config struct {
 	BrowserContainerImage string
 	// RemotePrivateOrigins admits specific HTTP or private DNS/IP AG-UI origins.
 	RemotePrivateOrigins []string
-	// ComputerHostHome identifies a separately launched local headless target.
-	// The Web owner can see it and issue pairing offers without managing its process.
+	// ComputerHostHome identifies a local headless target for status and pairing.
 	ComputerHostHome string
+	// ComputerService enables lifecycle operations for the configured home.
+	ComputerService LocalComputerService
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.
@@ -333,6 +345,11 @@ func (r *Runtime) Start(ctx context.Context) error {
 	go r.local.scan()
 	r.connectors.start()
 	r.goals.start()
+	if managed := r.cfg.ComputerService; managed != nil {
+		go managed.Run(r.ctx, func(err error) {
+			r.warn("godbot: pending Computer Host stop failed: %s", err)
+		})
+	}
 	go func() {
 		if err := r.browsers.recoverContainers(r.ctx); err != nil {
 			r.warn("godbot: browser container recovery failed: %s", err)

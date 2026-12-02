@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+var errComputerBusy = errors.New("a remote terminal is active or awaiting approval")
+
 // serviceStop is only available on the private Unix control socket. Closing
 // admission and checking active sessions use the same lock as session.open.
 func (h *Host) stopPending(now time.Time) bool {
@@ -31,13 +33,20 @@ func (h *Host) serviceStop(method, token string) error {
 		return errors.New("another caller is disabling remote access")
 	}
 	h.collect(now)
-	for _, session := range h.sessions {
-		if session.live() || stillClosing(session) {
-			return errors.New("a remote terminal is active or awaiting approval")
-		}
+	if h.terminalsBusy(now) {
+		return errComputerBusy
 	}
 	h.stopping, h.stopUntil = token, now.Add(45*time.Second)
 	return nil
+}
+
+func (h *Host) terminalsBusy(now time.Time) bool {
+	for _, s := range h.sessions {
+		if s.live() && now.Before(s.expires) || stillClosing(s) {
+			return true
+		}
+	}
+	return false
 }
 
 func stillClosing(s *session) bool {

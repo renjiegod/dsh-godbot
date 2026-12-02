@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
@@ -42,6 +43,13 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	}
 	hc.AutomationListen = cfg.automationListen
 	hc.ComputerHostHome = strings.TrimSpace(os.Getenv("GODBOT_COMPUTER_HOME"))
+	if hc.ComputerHostHome != "" {
+		if binary, err := os.Executable(); err == nil {
+			if managed, err := computer.NewWebService(hc.ComputerHostHome, binary, os.Environ()); err == nil {
+				hc.ComputerService = managed
+			}
+		}
+	}
 	for _, origin := range strings.Split(os.Getenv("GODBOT_REMOTE_AGENT_PRIVATE_ORIGINS"), ",") {
 		if origin = strings.TrimSpace(origin); origin != "" {
 			hc.RemotePrivateOrigins = append(hc.RemotePrivateOrigins, origin)

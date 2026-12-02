@@ -224,6 +224,7 @@ type controlReply struct {
 	OK      bool   `json:"ok"`
 	Result  any    `json:"result,omitempty"`
 	Message string `json:"message,omitempty"`
+	Code    string `json:"code,omitempty"`
 }
 
 func (h *Host) serveControl() {
@@ -252,6 +253,9 @@ func (h *Host) serveControl() {
 			reply := controlReply{OK: err == nil, Result: result}
 			if err != nil {
 				reply.Message = err.Error()
+				if errors.Is(err, errComputerBusy) {
+					reply.Code = "COMPUTER_BUSY"
+				}
 			}
 			_ = json.NewEncoder(c).Encode(reply)
 		}()
@@ -297,11 +301,15 @@ func Local(home, method string, args []string) (json.RawMessage, error) {
 		OK      bool            `json:"ok"`
 		Result  json.RawMessage `json:"result"`
 		Message string          `json:"message"`
+		Code    string          `json:"code"`
 	}
 	if !line.Scan() || json.Unmarshal(line.Bytes(), &reply) != nil {
 		return nil, errors.New("invalid computer host response")
 	}
 	if !reply.OK {
+		if reply.Code == "COMPUTER_BUSY" {
+			return nil, errComputerBusy
+		}
 		return nil, errors.New(reply.Message)
 	}
 	return reply.Result, nil
@@ -347,6 +355,9 @@ func (h *Host) manage(req controlRequest) (any, error) {
 		view["deviceId"], view["relay"] = h.config.identity.DeviceID, h.config.relay
 		view["fingerprint"], _ = linkproto.IdentityFingerprint(h.config.identity.PublicKey)
 		view["status"] = h.link.Status()
+		h.mu.Lock()
+		view["busy"] = h.terminalsBusy(time.Now())
+		h.mu.Unlock()
 		return view, nil
 	case "revoke":
 		removed, _ := h.trust.Revoke(id)

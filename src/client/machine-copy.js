@@ -19,6 +19,15 @@ const labels = {
     'L’hôte sans interface accepte les demandes de terminal. Utilisez godbot computer pour le démarrer ou l’arrêter.',
     'Der Computer Host ohne Oberfläche nimmt Terminalanfragen an. Verwende godbot computer zum Starten oder Stoppen.',
   ],
+  'Paired devices can request terminal sessions on this computer.': [
+    '已配对的设备可以请求使用本机终端。', 'ペアリング済みの端末から、このコンピューターのターミナルセッションをリクエストできます。',
+    '페어링한 기기에서 이 컴퓨터의 터미널 세션을 요청할 수 있습니다.', 'Los dispositivos emparejados pueden solicitar sesiones de terminal en este equipo.',
+    'Les appareils associés peuvent demander des sessions de terminal sur cet ordinateur.', 'Gekoppelte Geräte können Terminalsitzungen auf diesem Computer anfordern.',
+  ],
+  'Could not cancel the pending stop.': [
+    '无法撤回关闭请求。', '保留中の停止を取り消せませんでした。', '대기 중인 중지를 취소하지 못했습니다.',
+    'No se pudo cancelar la desactivación pendiente.', 'Impossible d’annuler l’arrêt en attente.', 'Das ausstehende Beenden konnte nicht abgebrochen werden.',
+  ],
   'This computer': ['本机', 'このコンピューター', '이 컴퓨터', 'Este equipo', 'Cet ordinateur', 'Dieser Computer'],
   'End this session and open this computer’s settings?': [
     '结束当前会话并打开本机设置？', 'このセッションを終了して、このコンピューターの設定を開きますか？',

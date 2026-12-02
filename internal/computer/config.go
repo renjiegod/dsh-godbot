@@ -38,6 +38,10 @@ func privateDir(name string) error {
 	if err := os.MkdirAll(name, 0700); err != nil {
 		return err
 	}
+	return validatePrivateDir(name)
+}
+
+func validatePrivateDir(name string) error {
 	info, err := os.Lstat(name)
 	if err != nil {
 		return err

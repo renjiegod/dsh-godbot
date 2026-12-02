@@ -87,33 +87,43 @@ type serviceLocation struct {
 	home, label, planPath, plistPath string
 }
 
-func (m launchComputerManager) lock(home string, create bool) (serviceLocation, *os.File, error) {
+func (m launchComputerManager) locate(home string, create bool) (serviceLocation, error) {
 	if home == "" {
 		var err error
 		if home, err = DefaultHome(); err != nil {
-			return serviceLocation{}, nil, err
+			return serviceLocation{}, err
 		}
 	}
 	abs, err := filepath.Abs(home)
 	if err != nil {
-		return serviceLocation{}, nil, err
+		return serviceLocation{}, err
 	}
 	if create {
-		if err := privateDir(abs); err != nil {
-			return serviceLocation{}, nil, err
-		}
+		err = privateDir(abs)
+	} else {
+		err = validatePrivateDir(abs)
+	}
+	if err != nil {
+		return serviceLocation{}, err
 	}
 	abs, err = filepath.EvalSymlinks(abs)
 	if err != nil {
-		return serviceLocation{}, nil, err
+		return serviceLocation{}, err
 	}
-	if err := privateDir(abs); err != nil {
-		return serviceLocation{}, nil, err
+	if err := validatePrivateDir(abs); err != nil {
+		return serviceLocation{}, err
 	}
 	sum := sha256.Sum256([]byte(abs))
 	label := "io.github.renjiegod.godbot.computer." + hex.EncodeToString(sum[:8])
-	loc := serviceLocation{abs, label, filepath.Join(abs, "launch-agent.json"), filepath.Join(m.agents, label+".plist")}
-	fd, err := unix.Open(filepath.Join(abs, ".launch-agent.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0600)
+	return serviceLocation{abs, label, filepath.Join(abs, "launch-agent.json"), filepath.Join(m.agents, label+".plist")}, nil
+}
+
+func (m launchComputerManager) lock(home string, create bool) (serviceLocation, *os.File, error) {
+	loc, err := m.locate(home, create)
+	if err != nil {
+		return serviceLocation{}, nil, err
+	}
+	fd, err := unix.Open(filepath.Join(loc.home, ".launch-agent.lock"), unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return serviceLocation{}, nil, err
 	}
@@ -173,6 +183,13 @@ func (m launchComputerManager) install(ctx context.Context, opts Options, binary
 	plan, err := loc.installed()
 	if err != nil {
 		return err
+	}
+	pending, err := loc.pendingDisable(plan)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return errors.New("cancel the pending stop before enabling remote access")
 	}
 	digest := sha256.Sum256([]byte(loc.home))
 	legacy := filepath.Join(m.agents, "io.github.godbot.computer."+hex.EncodeToString(digest[:6])+".plist")
@@ -262,6 +279,9 @@ func (m launchComputerManager) writeDefinition(loc serviceLocation, binary, rela
 	if err := removeServiceFile(loc.planPath); err != nil {
 		return err
 	}
+	if err := removeServiceFile(loc.pendingDisablePath()); err != nil {
+		return err
+	}
 	if err := createServiceFile(loc.planPath, data); err != nil {
 		return err
 	}
@@ -278,6 +298,10 @@ func (m launchComputerManager) uninstall(ctx context.Context, home string) error
 	if err != nil {
 		return err
 	}
+	return m.uninstallLocked(ctx, loc, plan)
+}
+
+func (m launchComputerManager) uninstallLocked(ctx context.Context, loc serviceLocation, plan computerServicePlan) error {
 	if plan.Version == 0 {
 		return removeServiceFile(loc.planPath)
 	}
@@ -303,7 +327,10 @@ func (m launchComputerManager) uninstall(ctx context.Context, home string) error
 	if err := removeServiceFile(loc.plistPath); err != nil {
 		return err
 	}
-	return removeServiceFile(loc.planPath)
+	if err := removeServiceFile(loc.planPath); err != nil {
+		return err
+	}
+	return removeServiceFile(loc.pendingDisablePath())
 }
 
 // The existing host lock also catches an active target whose local socket hash

@@ -21,6 +21,7 @@ import (
 
 type Request struct {
 	Action                   string                     `json:"action"`
+	Relay                    string                     `json:"relay"`
 	ViewID                   string                     `json:"viewId"`
 	ID                       string                     `json:"id"`
 	Offer                    string                     `json:"offer"`
