@@ -799,7 +799,7 @@ func (w *botTasks) replied(id, text string, answeredIn int64) {
 	env := b.env()
 	var botID string
 	var notice object
-	_ = b.transact(func(t *btx) {
+	err := b.transact(func(t *btx) {
 		delivery := t.get("botTaskDeliveries", id)
 		if delivery == nil || !ownedStates[str(delivery["state"])] {
 			return
@@ -846,14 +846,20 @@ func (w *botTasks) replied(id, text string, answeredIn int64) {
 				target = "room/" + str(origin["roomId"])
 			}
 			if env.allowed[target] {
-				notice = object{"kind": "done", "botId": firstString(origin["botId"], botID), "roomId": origin["roomId"],
-					"sessionId": origin["sessionId"], "workItemId": cardID(num(submitted["boardNumber"])),
-					"text": cardID(num(submitted["boardNumber"])) + " · 待验收"}
+				card := cardID(num(submitted["boardNumber"]))
+				notice = object{"kind": "done", "botId": firstString(origin["botId"], botID), "workItemId": card, "text": card + " · 待验收"}
+				for _, key := range []string{"roomId", "sessionId"} {
+					if value, ok := origin[key]; ok {
+						notice[key] = value
+					}
+				}
 			}
 		}
 	})
 	b.mu.Unlock()
-	_ = notice
+	if err == nil && notice != nil && b.r.teamService != nil {
+		b.r.teamService.Notify(notice)
+	}
 	if botID != "" {
 		w.mu.Lock()
 		if w.active[botID] == id {

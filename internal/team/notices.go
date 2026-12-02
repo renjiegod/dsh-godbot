@@ -75,11 +75,16 @@ func noticeText(value any) string {
 	if value != nil {
 		text = jsText(value) // String(text ?? '')
 	}
-	line := strings.TrimSpace(whitespace.ReplaceAllString(text, " "))
+	line := FlattenNoticeText(text)
 	if utf16Length(line) > noticeTextMax {
 		return cutUTF16(line, noticeTextMax) + "…"
 	}
 	return line
+}
+
+// FlattenNoticeText folds JavaScript whitespace before a caller limits the text.
+func FlattenNoticeText(text string) string {
+	return strings.Trim(whitespace.ReplaceAllString(text, " "), " ")
 }
 
 // notices answers a client's cursor: the notices after it, or reset when the host

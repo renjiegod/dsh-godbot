@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -1116,8 +1117,9 @@ func (d *discussion) reply(id, text string, running map[string]int64) {
 	b.mu.Lock()
 	env := b.env()
 	var number int64
+	var notice object
 	state := ""
-	_ = b.transact(func(t *btx) {
+	err := b.transact(func(t *btx) {
 		run := t.row("SELECT * FROM board_comment_runs WHERE id=?", id)
 		if run == nil || !runningRunStates[str(run["state"])] {
 			return
@@ -1153,14 +1155,26 @@ func (d *discussion) reply(id, text string, running map[string]int64) {
 		conversation := env.conversationOf(object{"botId": run["bot_id"], "sessionId": run["session_id"], "turnId": turn})
 		commentID := d.insertComment(t, number, parent, object{"body": body, "botId": run["bot_id"], "conversation": nilObject(conversation)})
 		t.exec("UPDATE board_comment_runs SET reply_id=?,state='answered' WHERE id=?", commentID, id)
+		card := cardID(number)
+		notice = object{"kind": "message", "botId": run["bot_id"], "name": allowed[str(run["bot_id"])]["name"],
+			"workItemId": card, "commentId": commentID, "text": card + " · " + utf16Head(team.FlattenNoticeText(body), 160)}
+		if sessionID := str(run["session_id"]); sessionID != "" {
+			notice["sessionId"] = sessionID
+		}
 	})
 	b.mu.Unlock()
+	if err != nil {
+		return
+	}
 	if state != "" {
 		d.update(id, state, "")
 		return
 	}
 	if number != 0 {
 		d.changed(number)
+	}
+	if notice != nil && b.r.teamService != nil {
+		b.r.teamService.Notify(notice)
 	}
 }
 
