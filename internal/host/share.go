@@ -116,8 +116,9 @@ type shareConfig struct {
 
 // people is the shared workspace (SharedWorkspace).
 type people struct {
-	r   *Runtime
-	cfg shareConfig
+	r    *Runtime
+	cfg  shareConfig
+	oidc *sharedOIDC
 
 	mu      sync.Mutex
 	streams map[*shareStream]bool
@@ -126,6 +127,7 @@ type people struct {
 func newPeople(r *Runtime) *people {
 	p := &people{r: r, streams: map[*shareStream]bool{}}
 	p.cfg = r.shareConfig()
+	p.oidc = newSharedOIDC(p.cfg, r.cfg.LookupEnv, r.cfg.Now)
 	return p
 }
 
@@ -320,7 +322,7 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 		for _, row := range audit {
 			auditRows = append(auditRows, row)
 		}
-		return object{"sso": false, "resources": p.choices(), "people": peopleRows, "audit": auditRows}, nil
+		return object{"sso": p.oidc.enabled(), "resources": p.choices(), "people": peopleRows, "audit": auditRows}, nil
 	}
 	id := str(req["id"])
 	var existing object
@@ -351,6 +353,15 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 				}
 				person = object{"id": p.r.cfg.NewID(), "createdAt": isoMillis(p.r.now()), "teamId": botWorkspaceID, "name": name,
 					"permissions": object{}, "revision": float64(0)}
+				if p.oidc.enabled() {
+					email, err := p.validateEmail(t, req["email"], "")
+					if err != nil {
+						throw(err)
+					}
+					if email != "" {
+						person["oidcEmail"] = email
+					}
+				}
 				person = t.put("humanPeople", person)
 			}
 			expires := p.r.now() + inviteLifetime.Milliseconds()
@@ -388,7 +399,28 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 					throw(badShare(409, "权限已更新，请重新读取"))
 				}
 			}
-			t.update("humanPeople", str(current["id"]), object{"permissions": permissions, "revision": float64(revision + 1)})
+			before := str(current["oidcEmail"])
+			email := before
+			if _, given := req["oidcEmail"]; p.oidc.enabled() && given {
+				checked, err := p.validateEmail(t, req["oidcEmail"], str(current["id"]))
+				if err != nil {
+					throw(err)
+				}
+				email = checked
+			}
+			patch := object{"permissions": permissions, "revision": float64(revision + 1)}
+			if email != before {
+				patch["oidcEmail"], patch["oidcSubject"] = textOrNil(email), nil
+			}
+			t.update("humanPeople", str(current["id"]), patch)
+			if email != before {
+				for _, session := range t.all("humanSessions") {
+					if str(session["personId"]) == str(current["id"]) && str(session["method"]) == "oidc" {
+						t.remove("humanSessions", str(session["id"]))
+					}
+				}
+				p.audit(t, actor, "sso-mapping", "", str(current["id"]))
+			}
 			old := obj(current["permissions"])
 			keys := map[string]bool{}
 			for key := range old {
@@ -574,8 +606,12 @@ func (p *people) handle(w http.ResponseWriter, r *http.Request) error {
 		case "/share/icon.png":
 			return p.asset(w, "icon.png", "image/png")
 		case "/share/api/sign-in":
-			shareJSON(w, 200, object{"sso": false})
+			shareJSON(w, 200, object{"sso": p.oidc.enabled() && r.Host == p.oidc.publicHost()})
 			return nil
+		case "/share/oidc/start":
+			return p.oidc.begin(w, r)
+		case "/share/oidc/callback":
+			return p.signIn(w, r)
 		}
 	}
 	if r.Method == http.MethodPost && route == "/share/api/join" {
@@ -733,6 +769,48 @@ func (p *people) redeem(w http.ResponseWriter, input object) error {
 	}
 	p.issueCookie(w, sessionID, key)
 	shareJSON(w, 200, object{"ok": true})
+	return nil
+}
+
+// signIn finishes an organization sign-in: the verified email names exactly one
+// person, whose first sign-in binds the identity's subject.
+func (p *people) signIn(w http.ResponseWriter, r *http.Request) error {
+	identity, err := p.oidc.identity(r)
+	if err != nil {
+		return err
+	}
+	key := opaqueToken()
+	var sessionID string
+	err = p.r.transact(func(t *btx) {
+		var matches []object
+		for _, person := range t.all("humanPeople") {
+			if str(person["teamId"]) == botWorkspaceID && !yes(person["revoked"]) && str(person["oidcEmail"]) == identity.email {
+				matches = append(matches, person)
+			}
+		}
+		if len(matches) != 1 {
+			throw(shareNoAuth())
+		}
+		person := matches[0]
+		if subject := str(person["oidcSubject"]); subject != "" && subject != identity.subject {
+			throw(shareNoAuth())
+		}
+		if str(person["oidcSubject"]) == "" {
+			t.update("humanPeople", str(person["id"]), object{"oidcSubject": identity.subject})
+		}
+		p.audit(t, str(person["id"]), "sso-sign-in", "", str(person["id"]))
+		sessionID = p.r.cfg.NewID()
+		t.put("humanSessions", object{"id": sessionID, "createdAt": isoMillis(p.r.now()), "personId": person["id"],
+			"hash": digestHex([]byte(key)), "method": "oidc", "expires": p.r.now() + sessionLifetime.Milliseconds()})
+	})
+	if err != nil {
+		return err
+	}
+	p.issueCookie(w, sessionID, key)
+	w.Header().Set("Location", "/share/")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(http.StatusSeeOther)
 	return nil
 }
 
