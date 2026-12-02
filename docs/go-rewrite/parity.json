@@ -318,6 +318,13 @@
       "behavior": "A CSS viewport bound applies until the sidebar sends its resized geometry.",
       "dataFormat": "No stored layout preference changes.",
       "goTask": "P4 narrow work-board acceptance."
+    },
+    {
+      "delta": "780b2b0763d523a02790559a61c53ff2d494f06bd1980fd7a10704152e0f5766",
+      "contract": "The E14 check follows the current automation link and checks the same task ID.",
+      "behavior": "Android cases can run against an isolated Go host and relay.",
+      "dataFormat": "Evidence preserves the candidate build identity.",
+      "goTask": "P4 and P5 compatibility verification."
     }
   ]
 }

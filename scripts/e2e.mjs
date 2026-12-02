@@ -58,7 +58,12 @@ const phoneCases = Object.fromEntries(['PHONE', 'PHONE-PAGES'].map(id => {
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'full' }]
 }))
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases }
+const goAndroid = values.host === 'go' && values.suite === 'android'
+const androidGoCases = Object.fromEntries(androidCases.map(id => {
+  const file = 'cases/' + id + '.mjs'
+  return [id, { file, frozen: file, scope: 'full' }]
+}))
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases }
 const goRelease = values.host === 'go' && values.suite === 'release'
 if (goRelease) {
   for (const id of release) {
@@ -78,7 +83,7 @@ if (values.help) {
     if (values.artifact || values.previous || values['resume-from'] || values['record-golden']) {
       throw new Error('--host go builds the Go host from this checkout: no --artifact, --previous, --resume-from or --record-golden (goldens are the JS host\'s)')
     }
-    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !goRelease && !Object.hasOwn(goSuites, values.suite))) {
+    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !goRelease && !goAndroid && !Object.hasOwn(goSuites, values.suite))) {
       throw new Error('--host go runs the Go host cases (' + Object.keys(goSuites).join(', ') + '): ' + Object.keys(goCases).join(', '))
     }
   } else if (Object.hasOwn(goSuites, values.suite ?? '') || values['go-frozen']) throw new Error('--suite ' + Object.keys(goSuites).join(', ') + ' and --go-frozen run on --host go')
@@ -96,7 +101,7 @@ if (values.help) {
     }
   }
   if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
-  const cases = values.case ? [values.case] : goHost && !goRelease ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
+  const cases = values.case ? [values.case] : goAndroid ? androidCases : goHost && !goRelease ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
   const suite = values.case ? null : values.suite ?? (goHost ? 'g2' : 'release')
@@ -143,7 +148,8 @@ if (values.help) {
     platform: process.platform + '-' + process.arch, versions: installedVersions(), host: goHost ? 'go' : 'js', cases: cases.map(id => ({ id, status: 'not-run', evidence: [],
       ...(goHost ? { scope: values['go-frozen'] ? 'frozen-probe' : goCases[id].scope, frozen: goCases[id].frozen, ...(goCases[id].rest?.length ? { rest: goCases[id].rest } : {}) } : {}) })),
     suite, ...(tracing ? { golden: { mode: expected ? 'replay' : 'record' } } : {}), ...(strictRelease ? { checkpointVersion: 1, osRelease: osRelease() } : {}), strict: values.strict === true, retries, jobs, waived: allowSkip.map(id => ({ id, reason: waiverReason })),
-    level: goHost ? 'Go host (godbot serve --writable) / browser / fixture models'
+    level: goHost ? (cases.some(id => androidCases.includes(id)) ? 'packaged Android app / emulator / relay / Go host / fixture models'
+      : 'Go host (godbot serve --writable) / browser / fixture models')
       : values.case === 'SANDBOX-SETUP' ? 'packaged DSH Web / browser / disposable Lima guest and provider CLI'
       : androidCases.includes(values.case) ? 'packaged Android app / emulator / relay / packaged DSH Web / fixture agents'
       : cases.some(id => live.includes(id)) ? 'packaged DSH Web / browser / authenticated native CLI / local test application' : 'packaged DSH Web / browser / fixture models' }

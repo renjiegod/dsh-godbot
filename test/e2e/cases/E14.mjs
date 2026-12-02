@@ -65,7 +65,11 @@ export default async function E14({ makeHost, candidate, note }) {
   const manual = (await call('history', { id: plan.id })).items[0]
   assert.ok(manual.runId && manual.rootTaskId)
   await card.getByRole('button', { name: '查看任务' }).click()
-  await page.locator('[id="gb-task-' + manual.rootTaskId + '"]').getByRole('heading', { name: title }).waitFor()
+  const detail = page.locator('.wb-detail')
+  await detail.getByRole('heading', { name: title, exact: true }).waitFor()
+  const work = await host.bot('board-item', { taskId: manual.rootTaskId })
+  assert.match(work.id, /^GB-\d+$/)
+  await detail.getByRole('button', { name: new RegExp(`${work.id}$`, 'u') }).waitFor()
   await until(() => host.model.calls.some(c => JSON.stringify(c.body.messages).includes(criteria)), 'scheduled Bot assignment reaching fixture model')
   await openRoutines()
   if (await card.locator('.gb-auto-row').getAttribute('aria-expanded') !== 'true') await card.locator('.gb-auto-row').click()
