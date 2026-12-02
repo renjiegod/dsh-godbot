@@ -572,6 +572,51 @@ html, body, #root {
   background: var(--bt-tag-bg, rgba(20, 20, 20, 0.06));
 }
 
+.gb-turn-duration, .gb-turn-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-block: 4px 6px;
+  color: var(--bt-ink-2, var(--dsw-alias-label-secondary));
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.gb-turn-duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-turn-outcome-label {
+  padding: 2px 9px;
+  border: 1px solid var(--bt-line-2);
+  border-radius: 999px;
+  background: var(--bt-tag-bg);
+}
+
+.gb-turn-outcome[data-outcome="interrupted"] .gb-turn-outcome-label {
+  border-color: color-mix(in srgb, var(--bt-danger) 30%, transparent);
+  background: var(--bt-danger-soft);
+  color: var(--bt-danger);
+}
+
+.gb-turn-attempt {
+  margin-block: 4px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--bt-line);
+  border-radius: 10px;
+  background: var(--bt-card);
+  color: var(--bt-ink-2);
+}
+
+.gb-turn-attempt > summary {
+  cursor: pointer;
+}
+
+.gb-turn-attempt[open] > summary {
+  margin-block-end: 8px;
+}
+
 .gb-sv-streaming {
   margin: 6px 0 10px;
   padding: 10px 12px;

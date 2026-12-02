@@ -6,7 +6,8 @@ import { ProcessIcon, processLabel } from '../../../src/client/team-ui/process-a
 import { toolKind } from '../../../src/host/team-runtime/shared/tool-kind.js'
 import { ChevronDownIcon, ChevronRightIcon } from '../../../src/client/team-ui/icons.js'
 import { hostText, mdLabels, t } from '../../../src/client/team-ui/i18n.js'
-import { clockLabel, messageClock } from '../../../src/client/team-ui/text.js'
+import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
+import { usesConversationLayout } from '../../../src/client/team-ui/themes.js'
 import { MarkdownText } from '../shims/dsh-primitives.js'
 import { callTeam } from '../transport/http-client.js'
 import {
@@ -41,6 +42,29 @@ function statusLabel(item) {
     default:
       return item.status || t('Settled')
   }
+}
+
+function TurnOutcome({ item, client, botId, sessionId }) {
+  const [open, setOpen] = useState(false)
+  const outcome = item.status === 'interrupted' || item.status === 'stopped'
+  const attempt = outcome && item.status === 'interrupted' && botId &&
+    (item.restart || ['LOCAL_AGENT_INTERRUPTED', 'LOCAL_AGENT_EXIT'].includes(item.code))
+  const label = item.status === 'stopped' ? t('Turn stopped') : t('Turn interrupted')
+  const detail = outcome && (item.cause === 'steered' || item.cause === 'output-limit' || item.cause === 'update-restart')
+    ? statusLabel(item) : null
+  return h(Fragment, null,
+    h('div', { className: outcome ? 'gb-turn-outcome' : 'gb-sv-turnstatus',
+      'data-status': item.status, 'data-outcome': item.status, role: 'status' },
+    h('span', { className: outcome ? 'gb-turn-outcome-label' : 'gb-sv-turnstatus-label' }, outcome ? label : statusLabel(item)),
+    detail ? h('span', null, detail) : null,
+    Number.isFinite(item.time) ? h('span', { className: 'gb-sv-turnstatus-time', title: clockLabel(item.time) }, messageClock(item.time)) : null),
+    attempt ? h('details', { className: 'gb-turn-attempt', onToggle: event => setOpen(event.currentTarget.open) },
+      h('summary', null, t('Work before the interruption')),
+      open ? h(ExecutionProcess, { client, botId, sessionId, turn: item.turn, running: false }) : null) : null)
+}
+
+function loadChatPage(req) {
+  return callTeam(req.endpoint, req.endpoint === 'chat' ? { ...req.payload, turnDurations: true } : req.payload)
 }
 
 function InlineToolCard({ item, defaultBotId, defaultSessionId }) {
@@ -277,7 +301,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     }
     try {
       const req = paginateRequestFor({ target: cur, cursor: null })
-      const res = await callTeam(req.endpoint, req.payload)
+      const res = await loadChatPage(req)
       if (gen !== generationRef.current) return
       const incoming = Array.isArray(res?.items) ? res.items : []
       setItems((prev) => {
@@ -349,7 +373,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     setError('')
     try {
       const req = paginateRequestFor({ target: cur, cursor })
-      const res = await callTeam(req.endpoint, req.payload)
+      const res = await loadChatPage(req)
       if (gen !== generationRef.current) return
       const older = Array.isArray(res?.items) ? res.items : []
       setItems(prev => [...older, ...prev])
@@ -566,9 +590,15 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
                 h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster: hooks.useRoster,
                   useTurnClock: turnClock, actions }))
             }
-            return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnstatus', 'data-status': it.status, 'data-outcome': it.status },
-              h('span', { className: 'gb-sv-turnstatus-label' }, statusLabel(it)),
-              Number.isFinite(it.time) ? h('span', { className: 'gb-sv-turnstatus-time', title: clockLabel(it.time) }, messageClock(it.time)) : null)
+            return h(TurnOutcome, { key: `ts-${it.timelineId ?? it.seq ?? idx}`, item: it, client,
+              botId: target.botId, sessionId: target.sessionId })
+          }
+          if (seg.kind === 'turn-completion') {
+            const it = seg.item
+            return usesConversationLayout(roster, target.botId)
+              ? h('div', { key: it.timelineId, className: 'gb-turn-duration' },
+                t('Completed in {duration}', { duration: elapsedLabel(Math.max(1000, it.durationMs)) }))
+              : null
           }
           const rowsTurn = target.kind === 'bot' ? [...new Set(seg.items.map(it => it.turn).filter(Number.isSafeInteger))].at(-1) : undefined
           return h(Fragment, { key: `std-${anchorKey}` },

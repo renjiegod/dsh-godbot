@@ -36,6 +36,10 @@ export const g3Cases = {
     file: 'cases/BOT-USER-FOLLOWUP.mjs', scope: 'full', frozen: 'cases/BOT-USER-FOLLOWUP.mjs', model: 'none',
     modelReason: 'the model only starts the delegation (message_bot); what the case checks runs on the Codex CLI fixture',
   },
+  'TURN-OUTCOMES': {
+    file: 'cases/TURN-OUTCOMES.mjs', scope: 'full', frozen: 'cases/TURN-OUTCOMES.mjs', model: 'none', followup: true,
+    modelReason: 'the outcomes come from the Claude Code CLI fixture',
+  },
   // The real-CLI smoke (live suite): the user's own signed-in Claude Code and Codex
   // read and write the tickets MCP connector. Never part of --suite g3.
   'L-CLAUDE': {
@@ -50,4 +54,4 @@ export const g3Cases = {
   },
 }
 
-export const g3Suite = Object.keys(g3Cases).filter(id => !g3Cases[id].live)
+export const g3Suite = Object.keys(g3Cases).filter(id => !g3Cases[id].live && !g3Cases[id].followup)

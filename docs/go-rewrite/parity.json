@@ -269,6 +269,13 @@
       "behavior": "JS runs are unchanged. On --host go E1 still runs its frozen file; the note names its new first stop (E1.mjs:182).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: record E1's stop after the connectors and the G3 closeout merged."
+    },
+    {
+      "delta": "7005af1481c60e323b5b7aa3c5dc77e0db80585aa0d944179359604c37184589",
+      "contract": "Registers TURN-OUTCOMES on the Go e2e runner without changing the frozen case or golden.",
+      "behavior": "The Go host classifies interrupted Claude turns, keeps late receipts and captured text in the original turn, and exposes completion timings when requested by the standalone Web shell.",
+      "dataFormat": "The Web shell opts into turn-completion rows. The existing mobile response shape and the persistence schema stay compatible.",
+      "goTask": "G4 closeout: local Claude turn outcomes and late tool receipts."
     }
   ]
 }
