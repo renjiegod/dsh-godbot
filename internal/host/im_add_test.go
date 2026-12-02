@@ -34,7 +34,7 @@ func TestTelegramIMRegistrationStagesDisabledConnection(t *testing.T) {
 	r.Close()
 	config := r.cfg
 	var mode, calls int
-	config.telegramRegistrationTransport = registrationTransport(func(req *http.Request) (*http.Response, error) {
+	config.telegramAccountTransport = registrationTransport(func(req *http.Request) (*http.Response, error) {
 		calls++
 		if req.URL.Scheme != "https" || req.URL.Host != "api.telegram.org" || req.URL.Path != "/bot"+token+"/getMe" ||
 			req.URL.RawQuery != "" || req.Method != http.MethodPost {
@@ -95,9 +95,9 @@ func TestTelegramIMRegistrationStagesDisabledConnection(t *testing.T) {
 		}
 	}
 	original := mustJSON(state(service))
-	r.cfg.telegramRegistrationTransport = nil
+	r.cfg.telegramAccountTransport = nil
 	expectFault(service.Call(ctx, team.BrowserOwner, add), "bot/unavailable")
-	r.cfg.telegramRegistrationTransport = config.telegramRegistrationTransport
+	r.cfg.telegramAccountTransport = config.telegramAccountTransport
 	expectFault(service.Call(ctx, team.RemotePeer, add), "bot/forbidden")
 	expectFault(service.Call(ctx, team.BrowserOwner, request("weixin", botID, token)), "bot/unavailable")
 	expectFault(service.Call(ctx, team.BrowserOwner, request("telegram", "unknown", token)), "bot/refused")

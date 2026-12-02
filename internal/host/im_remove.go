@@ -52,9 +52,10 @@ func reservedIMSecrets(id, platform string, connection object) map[string]string
 }
 
 type imRemoval struct {
-	Platform   string   `json:"platform,omitempty"`
-	VaultRefs  []string `json:"vaultRefs,omitempty"`
-	PendingAdd bool     `json:"pendingAdd,omitempty"`
+	Platform       string   `json:"platform,omitempty"`
+	VaultRefs      []string `json:"vaultRefs,omitempty"`
+	PendingAdd     bool     `json:"pendingAdd,omitempty"`
+	KeepConnection bool     `json:"keepConnection,omitempty"`
 }
 
 type imSecretRemoval struct {
@@ -80,10 +81,10 @@ func (r *Runtime) removeMigratedIM(ctx context.Context, caller team.Caller, id s
 	if id == "" || str(connection["id"]) != id {
 		return refused("No such IM bot")
 	}
-	next := maps.Clone(saved)
-	nextConnections := maps.Clone(connections)
-	delete(nextConnections, id)
-	next["connections"] = nextConnections
+	if err := r.finishPendingIMCredentialCleanup(ctx, id); err != nil {
+		return err
+	}
+	next := withIMConnection(saved, id, nil)
 
 	var plan imSecretRemoval
 	canonical := imConnectionID.MatchString(id)
@@ -245,8 +246,22 @@ func (r *Runtime) recoverIMRemovals(ctx context.Context) error {
 	return errors.Join(failed...)
 }
 
+func (r *Runtime) finishPendingIMCredentialCleanup(ctx context.Context, id string) error {
+	data, found, err := r.home.ReadRecord(ctx, imRemovalRecords, id)
+	if err != nil || !found {
+		return err
+	}
+	var cleanup imRemoval
+	if err := json.Unmarshal(data, &cleanup); err != nil {
+		return err
+	}
+	return r.cleanIMRemoval(ctx, id, cleanup)
+}
+
 func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval) error {
-	if !imConnectionID.MatchString(id) || obj(obj(r.st.fields["im"])["connections"])[id] != nil {
+	exists := obj(obj(r.st.fields["im"])["connections"])[id] != nil
+	if !imConnectionID.MatchString(id) || exists && !item.KeepConnection ||
+		item.KeepConnection && (item.PendingAdd || item.Platform != "telegram" || len(item.VaultRefs) != 1) {
 		return errors.New("invalid or reused IM cleanup record")
 	}
 	policy := imSecretFields[item.Platform]
@@ -265,7 +280,7 @@ func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval)
 			return err
 		}
 	}
-	if !item.PendingAdd {
+	if !item.PendingAdd && !item.KeepConnection {
 		if err := removeIMRuntimeFile(r.home.Dir, id); err != nil {
 			return err
 		}

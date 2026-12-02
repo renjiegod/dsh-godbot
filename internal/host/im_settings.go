@@ -8,11 +8,14 @@ import (
 	"github.com/renjiegod/godbot/internal/team"
 )
 
-// changeMigratedIM handles the persisted parts of IM settings without
-// contacting providers or changing credentials.
+// changeMigratedIM handles writes to persisted IM settings. Credential
+// refresh is enabled only with the isolated Telegram account checker.
 func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endpoint string, body object) (any, error) {
 	if !caller.IsOwner() {
 		return nil, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
+	}
+	if _, changingFields := body["fields"]; endpoint == "im-update" && changingFields && r.cfg.telegramAccountTransport != nil {
+		return r.refreshTelegramIM(ctx, body)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

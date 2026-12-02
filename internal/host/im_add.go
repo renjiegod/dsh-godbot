@@ -21,7 +21,7 @@ func (r *Runtime) addIM(ctx context.Context, caller team.Caller, body object) (o
 	if !caller.IsOwner() {
 		return nil, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
 	}
-	if str(body["platform"]) != "telegram" || r.cfg.telegramRegistrationTransport == nil {
+	if str(body["platform"]) != "telegram" || r.cfg.telegramAccountTransport == nil {
 		return nil, refusal{"bot/unavailable", "IM registration requires the live IM runtime."}
 	}
 	botID := str(body["botId"])
@@ -31,16 +31,24 @@ func (r *Runtime) addIM(ctx context.Context, caller team.Caller, body object) (o
 		return nil, refused("Choose a Bot first")
 	}
 	token := strings.TrimSpace(str(obj(body["fields"])["token"]))
-	checkCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	account, err := telegram.CheckRegistration(checkCtx, token, r.cfg.telegramRegistrationTransport)
-	if errors.Is(err, telegram.ErrRegistrationToken) {
-		return nil, refused(err.Error())
-	}
+	account, err := r.checkTelegramIMToken(ctx, token)
 	if err != nil {
-		return nil, refused("Telegram could not verify this Bot token.")
+		return nil, err
 	}
 	return r.saveTelegramRegistration(ctx, botID, account, token)
+}
+
+func (r *Runtime) checkTelegramIMToken(ctx context.Context, token string) (telegram.Account, error) {
+	checkCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	account, err := telegram.CheckRegistration(checkCtx, token, r.cfg.telegramAccountTransport)
+	if errors.Is(err, telegram.ErrRegistrationToken) {
+		return telegram.Account{}, refused(err.Error())
+	}
+	if err != nil {
+		return telegram.Account{}, refused("Telegram could not verify this Bot token.")
+	}
+	return account, nil
 }
 
 // saveTelegramRegistration writes a disabled connection. The two SQLite rows
@@ -107,57 +115,82 @@ func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, ac
 		"settings": object{}, "secrets": object{"token": name}, "enabled": false, "paired": []any{},
 		"requests": []any{}, "chats": object{}, "createdAt": now,
 	}
+	if err := r.commitIMCredential(ctx, imCredentialWrite{
+		id: id, stagedRef: ref, token: token, prior: prior, metadata: nextSecrets,
+		teamIM: withIMConnection(saved, id, connection),
+	}); err != nil {
+		return nil, err
+	}
+	return team.IMConnectionView(connection), nil
+}
+
+func withIMConnection(saved object, id string, connection object) object {
 	next := maps.Clone(saved)
 	if next == nil {
 		next = object{}
 	}
-	nextConnections := maps.Clone(connections)
-	if nextConnections == nil {
-		nextConnections = object{}
+	connections := maps.Clone(obj(saved["connections"]))
+	if connections == nil {
+		connections = object{}
 	}
-	nextConnections[id] = connection
-	next["connections"] = nextConnections
-	if err := r.commitIMRegistration(ctx, id, ref, token, prior, nextSecrets, next); err != nil {
-		return nil, err
+	if connection == nil {
+		delete(connections, id)
+	} else {
+		connections[id] = connection
 	}
-	cache.clearLayout()
-	r.announceTeamSaved()
-	return team.IMConnectionView(connection), nil
+	next["connections"] = connections
+	return next
 }
 
-func (r *Runtime) commitIMRegistration(ctx context.Context, id, ref, token string, prior, nextSecrets []byte, nextIM object) error {
-	cleanup := imRemoval{Platform: "telegram", VaultRefs: []string{ref}, PendingAdd: true}
+type imCredentialWrite struct {
+	id, stagedRef, retiredRef, token string
+	prior, metadata                  []byte
+	teamIM                           object
+}
+
+// commitIMCredential stages a new vault item and publishes its reference and
+// connection together. For a rotation the final commit exchanges the staging
+// marker for a marker covering the previously published vault item.
+func (r *Runtime) commitIMCredential(ctx context.Context, change imCredentialWrite) error {
+	rotating := change.retiredRef != ""
+	cleanup := imRemoval{Platform: "telegram", VaultRefs: []string{change.stagedRef}, PendingAdd: !rotating, KeepConnection: rotating}
 	if err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
-		_, exists, err := tx.Record(imRemovalRecords, id)
+		_, exists, err := tx.Record(imRemovalRecords, change.id)
 		if err != nil {
 			return err
 		}
 		if exists {
-			return refused("The IM connection identifier collided. Try again.")
+			return refused("This IM connection has pending credential cleanup. Try again.")
 		}
-		return tx.PutRecord(imRemovalRecords, id, mustJSON(cleanup))
+		return tx.PutRecord(imRemovalRecords, change.id, mustJSON(cleanup))
 	}); err != nil {
 		return err
 	}
 
 	var revision int64
-	err := r.cfg.Vault.Put(ref, token)
+	err := r.cfg.Vault.Put(change.stagedRef, change.token)
 	if err == nil {
 		err = r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
 			current, err := layoutSetting(tx, "secrets")
 			if err != nil {
 				return err
 			}
-			if !bytes.Equal(current, prior) {
-				return errors.New("the team secret storage changed during IM registration")
+			if !bytes.Equal(current, change.prior) {
+				return errors.New("the team secret storage changed during the IM credential update")
 			}
-			if err := tx.PutSettings("secrets", nextSecrets); err != nil {
+			if err := tx.PutSettings("secrets", change.metadata); err != nil {
 				return err
 			}
-			if err := tx.SetField("im", mustJSON(nextIM)); err != nil {
+			if err := tx.SetField("im", mustJSON(change.teamIM)); err != nil {
 				return err
 			}
-			if err := tx.DeleteRecord(imRemovalRecords, id); err != nil {
+			if rotating {
+				if err := tx.PutRecord(imRemovalRecords, change.id, mustJSON(imRemoval{
+					Platform: "telegram", VaultRefs: []string{change.retiredRef}, KeepConnection: true,
+				})); err != nil {
+					return err
+				}
+			} else if err := tx.DeleteRecord(imRemovalRecords, change.id); err != nil {
 				return err
 			}
 			revision, err = tx.BumpRevision()
@@ -165,14 +198,23 @@ func (r *Runtime) commitIMRegistration(ctx context.Context, id, ref, token strin
 		})
 	}
 	if err != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if r.cleanIMRemoval(cleanupCtx, id, cleanup) != nil {
-			r.warn("godbot: staged IM credentials are waiting for cleanup")
-		}
+		r.tryIMCredentialCleanup(ctx, change.id)
 		return err
 	}
-	r.st.fields["im"], r.st.revision = nextIM, revision
+	r.st.fields["im"], r.st.revision = change.teamIM, revision
 	delete(r.st.dirtyFields, "im")
+	r.secretStore.clearLayout()
+	r.announceTeamSaved()
+	if rotating {
+		r.tryIMCredentialCleanup(ctx, change.id)
+	}
 	return nil
+}
+
+func (r *Runtime) tryIMCredentialCleanup(ctx context.Context, id string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if r.finishPendingIMCredentialCleanup(cleanupCtx, id) != nil {
+		r.warn("godbot: IM credentials are waiting for cleanup")
+	}
 }
