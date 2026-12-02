@@ -55,14 +55,16 @@ type Config struct {
 	// AutomationListen is a fixed loopback address for the automation API; empty
 	// uses the saved port, else any free port.
 	AutomationListen string
+	// ShareListener is the already-bound address of the dedicated share site.
+	// When empty, the site uses the automation listener.
+	ShareListener string
 	// CommitGate is the e2e crash probe's gate file (GODBOT_E2E_COMMIT_GATE, only
 	// with GODBOT_TEST=1): when it names a run request, the host kills itself just
 	// before or just after the commit that stores the request's receipt, before
 	// the caller hears back (test/e2e/receipt-probe.mjs).
 	CommitGate string
-	// People is the shared workspace (automation.people.* and the /share/ routes on
-	// the automation listener, shared-workspace.js); nil answers that sharing is not
-	// available.
+	// People is the shared workspace (automation.people.* and the /share/
+	// routes); nil answers that sharing is not available.
 	People People
 }
 

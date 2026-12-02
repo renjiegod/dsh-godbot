@@ -1,5 +1,5 @@
 // Shared workspaces: the people the owner invites, what each may see and do, their
-// browser sessions, the audit, and the shared site on the automation listener.
+// browser sessions, the audit, and the shared site.
 // Ported from Godbot 0.2.71 src/host/shared-workspace.js; the site's page, script and
 // style are src/host/shared-web/ as they were.
 
@@ -145,8 +145,11 @@ func (r *Runtime) shareConfig() shareConfig {
 	return entry.Config.Automation
 }
 
-// apiURL is the automation listener's base URL ("" before it starts).
-func (p *people) apiURL() string { return p.r.sched.API.URL() }
+// ShareHandler serves the dedicated share listener when configured and enabled.
+func (r *Runtime) ShareHandler() http.Handler { return r.sched.API.ShareHandler() }
+
+// apiURL is the share site's loopback base URL.
+func (p *people) apiURL() string { return p.r.sched.API.ShareURL() }
 
 // origin is where invitations point: the public HTTPS origin when one is set,
 // else the loopback listener.
@@ -335,8 +338,10 @@ func (p *people) owner(ctx context.Context, req object) (any, error) {
 	const actor = "owner"
 	switch action {
 	case "automation.people.invite":
-		if _, err := p.r.sched.API.Start(ctx); err != nil {
-			return nil, err
+		if p.apiURL() == "" {
+			if _, err := p.r.sched.API.Start(ctx); err != nil {
+				return nil, err
+			}
 		}
 		origin, err := p.origin()
 		if err != nil {

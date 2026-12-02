@@ -157,10 +157,17 @@ var loginLine = regexp.MustCompile(`Godbot listening at (http://\S+)`)
 
 // start runs the host in this process.
 func (h *g2Host) start() {
+	h.startWithConfig(serveConfig{listen: "127.0.0.1:0", noOpen: true, writable: true})
+}
+
+func (h *g2Host) startWithConfig(cfg serveConfig) {
 	h.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	stdout, writer := io.Pipe()
-	cfg := serveConfig{home: h.home, listen: "127.0.0.1:0", noOpen: true, writable: true, configure: h.configure}
+	cfg.home = h.home
+	if cfg.configure == nil {
+		cfg.configure = h.configure
+	}
 	h.cancel, h.done = cancel, make(chan error, 1)
 	go func() {
 		err := serve(ctx, cfg, "g2-test", writer, slog.New(slog.NewTextHandler(testLog{h.t}, &slog.HandlerOptions{Level: slog.LevelWarn})))

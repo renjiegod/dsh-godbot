@@ -530,7 +530,7 @@ func (a *API) Start(ctx context.Context) (string, error) {
 	a.server = &http.Server{Handler: a, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() { _ = a.server.Serve(listener) }()
-	a.url = "http://127.0.0.1:" + strconv.Itoa(port)
+	a.url = "http://" + listener.Addr().String()
 	a.listenError = ""
 	if err := a.put(ctx, settingsCollection, map[string]any{"id": "listener", "port": port}); err != nil {
 		a.s.warn("automation listener port not saved: %s", err)
@@ -543,6 +543,33 @@ func (a *API) URL() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.url
+}
+
+// ShareURL is the share site's loopback base URL.
+func (a *API) ShareURL() string {
+	if address := a.s.cfg.ShareListener; address != "" {
+		return "http://" + address
+	}
+	return a.URL()
+}
+
+func isSharePath(path string) bool {
+	return path == "/share" || strings.HasPrefix(path, "/share/")
+}
+
+// ShareHandler exposes the shared site alone on its dedicated listener.
+func (a *API) ShareHandler() http.Handler {
+	people := a.s.cfg.People
+	if people == nil || a.s.cfg.ShareListener == "" {
+		return nil
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isSharePath(r.URL.Path) {
+			http.NotFound(w, r)
+			return
+		}
+		people.ServeHTTP(w, r)
+	})
 }
 
 // restore starts the listener at host start when one was configured or used.
@@ -575,9 +602,13 @@ var (
 
 // ServeHTTP answers the CI runner, the CLI and webhooks.
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/share" || strings.HasPrefix(r.URL.Path, "/share/") {
+	if isSharePath(r.URL.Path) {
 		if a.s.cfg.People == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Shared workspaces are not available on this Godbot host yet."})
+			return
+		}
+		if a.s.cfg.ShareListener != "" {
+			http.NotFound(w, r)
 			return
 		}
 		a.s.cfg.People.ServeHTTP(w, r)

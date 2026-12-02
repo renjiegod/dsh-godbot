@@ -22,7 +22,7 @@ import (
 // databases read-write and migrated, the turn engine and agent loop over them,
 // and the team channel's write endpoints. Interrupted work resumes after the
 // start delay.
-func openWritable(ctx context.Context, cfg serveConfig, version string, diagnostics *team.Diagnostics, publish func(string, any) error, phone team.PhoneLink) (*team.Service, func(), error) {
+func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnostics *team.Diagnostics, publish func(string, any) error, phone team.PhoneLink) (*team.Service, func(), error) {
 	home, err := store.OpenHome(ctx, cfg.home)
 	if err != nil {
 		return nil, nil, err
@@ -43,6 +43,9 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		Sandbox: tools.DetectRunner(),
 	}
 	hc.AutomationListen = cfg.automationListen
+	if cfg.shareListener != nil {
+		hc.ShareListener = cfg.shareListener.Addr().String()
+	}
 	hc.ComputerHostHome = strings.TrimSpace(os.Getenv("GODBOT_COMPUTER_HOME"))
 	computerHome := hc.ComputerHostHome
 	if computerHome == "" {
@@ -109,6 +112,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		closeAll()
 		return nil, nil, errors.Join(errors.New("start the team"), err)
 	}
+	cfg.shareHandler = rt.ShareHandler()
 	return service, closeAll, nil
 }
 

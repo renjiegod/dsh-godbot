@@ -57,7 +57,7 @@ func (r *Runtime) newScheduler() *schedule.Scheduler {
 		People: sharing,
 		Home:   r.home, Deliver: schedDeliverer{r}, Team: schedTeam{r}, Runs: runs,
 		Now: r.cfg.Now, NewID: r.cfg.NewID, Warn: r.warn, GitHubAPI: r.cfg.GitHubAPI,
-		AutomationListen: r.cfg.AutomationListen, CommitGate: r.cfg.CommitGate,
+		AutomationListen: r.cfg.AutomationListen, ShareListener: r.cfg.ShareListener, CommitGate: r.cfg.CommitGate,
 	})
 }
 

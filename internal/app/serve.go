@@ -35,6 +35,9 @@ type serveConfig struct {
 	// writable runs the team (--writable); the default serves an imported copy
 	// read-only.
 	writable bool
+	// The share listener is bound before the writable runtime starts.
+	shareListener net.Listener
+	shareHandler  http.Handler
 	// configure adjusts a writable host before it starts (tests inject tools and
 	// clocks through it).
 	configure           func(*host.Config)
@@ -142,25 +145,25 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 
 	main := listenerServer{listener, httpServer(ctx, handler)}
 	servers := []listenerServer{main}
-	for _, extra := range []struct {
-		name, address string
-		paths         []string
-	}{
-		{"automation", cfg.automationListen, []string{"/runs", "/runs/", "/hooks/"}},
-		{"share", cfg.shareListen, []string{"/share", "/share/"}},
-	} {
-		// A writable host serves the automation API itself (internal/schedule).
-		if extra.address == "" || (extra.name == "automation" && cfg.writable) {
-			continue
-		}
-		aux, err := net.Listen("tcp", extra.address)
+	// A writable host serves the automation API itself (internal/schedule).
+	if cfg.automationListen != "" && !cfg.writable {
+		aux, err := net.Listen("tcp", cfg.automationListen)
 		if err != nil {
-			return fmt.Errorf("listen for %s: %w", extra.name, err)
+			return fmt.Errorf("listen for automation: %w", err)
 		}
 		defer aux.Close()
-		handler := httpapi.InactiveService(aux.Addr().String(), extra.paths)
+		handler := httpapi.InactiveService(aux.Addr().String(), []string{"/runs", "/runs/", "/hooks/"})
 		servers = append(servers, listenerServer{aux, httpServer(ctx, handler)})
-		logger.Info("Godbot listener", "service", extra.name, "address", aux.Addr().String())
+		logger.Info("Godbot listener", "service", "automation", "address", aux.Addr().String())
+	}
+	if cfg.shareListener != nil {
+		address := cfg.shareListener.Addr().String()
+		handler := cfg.shareHandler
+		if handler == nil {
+			handler = httpapi.InactiveService(address, []string{"/share", "/share/"})
+		}
+		servers = append(servers, listenerServer{cfg.shareListener, httpServer(ctx, handler)})
+		logger.Info("Godbot listener", "service", "share", "address", address)
 	}
 	done := make(chan error, len(servers))
 	for _, server := range servers {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -145,6 +146,13 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 		return err
 	}
 	defer lock.Close()
+	if cfg.shareListen != "" {
+		cfg.shareListener, err = net.Listen("tcp", cfg.shareListen)
+		if err != nil {
+			return fmt.Errorf("listen for share: %w", err)
+		}
+		defer cfg.shareListener.Close()
+	}
 
 	// This home's own diagnostics; the JS host's log is not migrated.
 	diagnostics := team.OpenDiagnostics(filepath.Join(cfg.home, "logs", "diagnostics.jsonl"))
@@ -166,7 +174,7 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	var service *team.Service
 	var closeWorkspace func()
 	if cfg.writable {
-		service, closeWorkspace, err = openWritable(ctx, cfg, version, diagnostics, events.Publish, phone)
+		service, closeWorkspace, err = openWritable(ctx, &cfg, version, diagnostics, events.Publish, phone)
 	} else {
 		service, closeWorkspace, err = openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish, phone)
 	}

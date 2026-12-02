@@ -115,6 +115,8 @@ type Config struct {
 	// AutomationListen is a fixed loopback address for the automation API;
 	// empty starts it on first use, on the port it used before.
 	AutomationListen string
+	// ShareListener is the already-bound address of the dedicated share site.
+	ShareListener string
 	// CommitGate is the e2e crash probe's gate file (schedule.Config.CommitGate).
 	CommitGate string
 }
