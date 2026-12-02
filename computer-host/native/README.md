@@ -23,6 +23,8 @@ godbot computer desktop-status --archive godbot-computer-desktop-0.1.2-darwin-ar
 
 The diagnostic checks the screen and Accessibility permissions for the helper in the current graphical session. The coordinator result reports whether its signed bridge supports the standalone Go host. The check does not request permissions or start a remote session.
 
+A Go build with cgo on macOS can run `godbot computer desktop-status` without an archive. This queries the permission state of the Go executable's own signing identity. The command reads the current login session, Screen Recording and Accessibility status without prompting or activating capture.
+
 ## Linux
 
 Install Go, FFmpeg with libvpx, and the desktop dependencies on the target, then build under the logged-in user. On Debian-family distributions the packages for the runtime include:

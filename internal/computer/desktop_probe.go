@@ -41,6 +41,14 @@ type DesktopPermissions struct {
 	Coordinator     DesktopCoordinator `json:"coordinator"`
 }
 
+// NativeDesktopPermissions reports the current Godbot process's macOS permissions.
+type NativeDesktopPermissions struct {
+	Console         string `json:"console"`
+	ScreenRecording bool   `json:"screenRecordingAvailable"`
+	Accessibility   bool   `json:"accessibilityAvailable"`
+	Reason          string `json:"reason,omitempty"`
+}
+
 // DesktopCoordinator reports which signed host the native helper can attach to.
 type DesktopCoordinator struct {
 	Protocol           int    `json:"protocol"`

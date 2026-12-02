@@ -15,7 +15,7 @@ import (
 )
 
 const computerUsage = `Usage: godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
-       godbot computer desktop-status --archive FILE
+       godbot computer desktop-status [--archive FILE]
        godbot computer install --relay URL [--home DIR] [--name NAME]
        godbot computer install --prepared-desktop DIR --check --relay URL [--home DIR] [--name NAME]
        godbot computer uninstall [--home DIR]
@@ -101,11 +101,13 @@ func computerMain(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if cmd == "desktop-status" {
-		if archive == "" {
-			flags.Usage()
-			return 2
+		var report any
+		var err error
+		if archive != "" {
+			report, err = computer.ProbeDesktopPermissions(context.Background(), archive)
+		} else {
+			report, err = computer.ProbeNativeDesktopPermissions()
 		}
-		report, err := computer.ProbeDesktopPermissions(context.Background(), archive)
 		if err == nil {
 			err = json.NewEncoder(stdout).Encode(report)
 		}
