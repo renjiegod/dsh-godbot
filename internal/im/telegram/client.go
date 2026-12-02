@@ -1,5 +1,5 @@
-// Package telegram is an isolated, loopback-only Bot API protocol adapter.
-// It has no host registration or default provider endpoint.
+// Package telegram adapts the Telegram Bot API. Polling and sending are
+// available only through its loopback client.
 package telegram
 
 import (
@@ -52,7 +52,7 @@ type Client struct {
 func New(cfg Config) (*Client, error) {
 	u, err := url.Parse(cfg.Endpoint)
 	if err != nil || u.Scheme != "http" || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
-		u.ForceQuery || len(cfg.Token) > 256 || !tokenPattern.MatchString(cfg.Token) {
+		u.ForceQuery || !validToken(cfg.Token) {
 		return nil, ErrInvalid
 	}
 	address, err := netip.ParseAddr(u.Hostname())
@@ -67,6 +67,8 @@ func New(cfg Config) (*Client, error) {
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{base: u, token: cfg.Token, http: &httpClient, wait: waitContext}, nil
 }
+
+func validToken(token string) bool { return len(token) <= 256 && tokenPattern.MatchString(token) }
 
 // APIError deliberately omits upstream text and network URLs, which may
 // contain a token or private content. Unknown means an effect could have landed.

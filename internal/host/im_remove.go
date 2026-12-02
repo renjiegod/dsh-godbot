@@ -52,8 +52,9 @@ func reservedIMSecrets(id, platform string, connection object) map[string]string
 }
 
 type imRemoval struct {
-	Platform  string   `json:"platform,omitempty"`
-	VaultRefs []string `json:"vaultRefs,omitempty"`
+	Platform   string   `json:"platform,omitempty"`
+	VaultRefs  []string `json:"vaultRefs,omitempty"`
+	PendingAdd bool     `json:"pendingAdd,omitempty"`
 }
 
 type imSecretRemoval struct {
@@ -264,8 +265,10 @@ func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval)
 			return err
 		}
 	}
-	if err := removeIMRuntimeFile(r.home.Dir, id); err != nil {
-		return err
+	if !item.PendingAdd {
+		if err := removeIMRuntimeFile(r.home.Dir, id); err != nil {
+			return err
+		}
 	}
 	return r.home.WriteDurable(ctx, func(tx *store.WriteTx) error { return tx.DeleteRecord(imRemovalRecords, id) })
 }
