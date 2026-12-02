@@ -19,6 +19,7 @@ type Target struct {
 	Account Account
 	Kind    string
 	Binding Binding
+	Lima    LimaScope
 }
 
 type Execution struct {
@@ -40,7 +41,7 @@ func (t Target) Open(ctx context.Context, endpoint, token string) (*Execution, e
 	}
 	tunnel, err := openTunnel(ctx, t.Account, port)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, guest.use.release())
 	}
 	return &Execution{guest: guest, tunnel: tunnel}, nil
 }
@@ -53,12 +54,21 @@ func (t Target) prepare(ctx context.Context) (guest, error) {
 	if g.binding != t.Binding {
 		return guest{}, errors.New("sandbox workspace binding changed")
 	}
-	return g, g.prepare(ctx)
+	if Reserved(t.Account.ID) {
+		g.use, err = t.Lima.acquire(ctx, hostLimaProbe(), t.Account)
+		if err != nil {
+			return guest{}, err
+		}
+	}
+	if err := g.prepare(ctx); err != nil {
+		return guest{}, errors.Join(err, g.use.release())
+	}
+	return g, nil
 }
 
 // Terminal validates the guest and prepares a TTY command for its pinned
 // provider. Cleanup confirms that the guest unit let go of the native session.
-func (t Target) Terminal(ctx context.Context, args []string) (*exec.Cmd, func() error, error) {
+func (t Target) Terminal(ctx context.Context, args []string) (*exec.Cmd, func(started bool) error, error) {
 	guest, err := t.prepare(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -66,11 +76,17 @@ func (t Target) Terminal(ctx context.Context, args []string) (*exec.Cmd, func() 
 	unit := "godbot-agent-" + uuid.NewString() + ".service"
 	cmd, err := guest.command(context.Background(), "-tt", "terminal", append([]string{unit}, args...))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, guest.use.release())
 	}
-	cleanup := func() error {
-		_, err := guest.run(context.Background(), 25*time.Second, "stop", unit)
-		return err
+	stopped := false
+	cleanup := func(started bool) error {
+		if started && !stopped {
+			if _, err := guest.run(context.Background(), 25*time.Second, "stop", unit); err != nil {
+				return err
+			}
+			stopped = true
+		}
+		return guest.use.release()
 	}
 	return cmd, cleanup, nil
 }
@@ -115,18 +131,26 @@ func (e *Execution) Command(args []string) (*exec.Cmd, error) {
 func (e *Execution) Close() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.closed {
-		e.closed = true
-		defer e.tunnel.close()
+	e.closed = true
+	var stopErr error
+	if len(e.units) > 0 {
+		_, stopErr = e.guest.run(context.Background(), 15*time.Second+time.Duration(len(e.units))*10*time.Second, "stop", e.units...)
+		if stopErr == nil {
+			e.units = nil
+		}
 	}
-	if len(e.units) == 0 {
-		return nil
+	if e.tunnel != nil {
+		e.tunnel.close()
+		e.tunnel = nil
 	}
-	_, err := e.guest.run(context.Background(), 15*time.Second+time.Duration(len(e.units))*10*time.Second, "stop", e.units...)
-	if err == nil {
-		e.units = nil
+	if stopErr != nil {
+		return stopErr
 	}
-	return err
+	if err := e.guest.use.release(); err != nil {
+		return err
+	}
+	e.guest.use = nil
+	return nil
 }
 
 type sshTunnel struct {

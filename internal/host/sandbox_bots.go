@@ -18,6 +18,10 @@ type sandboxBotSelection struct {
 	binding              sandbox.Binding
 }
 
+func (r *Runtime) limaScope() sandbox.LimaScope {
+	return sandbox.LimaScope{UserHome: r.cfg.UserHome, ProfileHome: r.home.Dir}
+}
+
 // sandboxBotForCreation follows a provider preference only when a new Bot is
 // created from the base route. Existing Bots retain their recorded bindings.
 func (l *localAgents) sandboxBotForCreation(ctx context.Context, ref, dir string) (*sandboxBotSelection, error) {
@@ -73,9 +77,6 @@ func (l *localAgents) sandboxBotForCreation(ctx context.Context, ref, dir string
 				return refused("The preferred sandbox account has changed. Re-select it in provider settings")
 			}
 		}
-		if sandbox.Reserved(id) {
-			return refused("Managed sandbox lifecycle is unavailable")
-		}
 		if model != "default" {
 			return refused("Select the CLI default model for the sandbox account")
 		}
@@ -89,6 +90,9 @@ func (l *localAgents) sandboxBotForCreation(ctx context.Context, ref, dir string
 		}
 		if tag != "" && tag != pinned.Tag() {
 			return refused("The sandbox route belongs to a different workspace")
+		}
+		if err := l.r.limaScope().CheckBinding(ctx, account); err != nil {
+			return refused(err.Error())
 		}
 		if !explicit {
 			route = sandbox.Route(kind, id)
@@ -154,7 +158,7 @@ func (l *localAgents) sandboxTurnTarget(ctx context.Context, sessionID, route st
 		return nil, refused("Sandbox accounts are disabled")
 	}
 	account, err := sandbox.Read(id)
-	if err != nil || sandbox.Reserved(id) {
+	if err != nil {
 		return nil, refused("The sandbox account is unavailable")
 	}
 	selection, err := account.Select(kind, str(bot["workDir"]))
@@ -169,7 +173,7 @@ func (l *localAgents) sandboxTurnTarget(ctx context.Context, sessionID, route st
 	if err := l.r.rememberSandboxSource(ctx, sessionID); err != nil {
 		return nil, err
 	}
-	return &sandbox.Target{Account: account, Kind: kind, Binding: selection.Binding}, nil
+	return &sandbox.Target{Account: account, Kind: kind, Binding: selection.Binding, Lima: l.r.limaScope()}, nil
 }
 
 func (r *Runtime) rememberSandboxSource(ctx context.Context, part string) error {

@@ -7,6 +7,9 @@ import _ "embed"
 //go:embed src/drivers/external/sandbox-guest.py
 var SandboxGuestProgram string
 
+//go:embed src/host/sandbox-ssh.sh
+var SandboxSSHLauncher string
+
 //go:embed src/host/provider-accounts-probe.py
 var SandboxAccountProbe string
 

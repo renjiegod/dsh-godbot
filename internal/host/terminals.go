@@ -378,14 +378,14 @@ func (b *botTerminals) sandboxTarget(ctx context.Context, owner terminalOwner) (
 		return nil, refused("Sandbox accounts are disabled")
 	}
 	account, err := sandbox.Read(owner.sandboxID)
-	if err != nil || sandbox.Reserved(owner.sandboxID) {
+	if err != nil {
 		return nil, refused("The sandbox account is unavailable")
 	}
 	pin, err := account.Select(owner.sandboxKind, owner.cwd)
 	if err != nil || pin.Binding != owner.sandboxBinding {
 		return nil, refused("The sandbox workspace binding changed")
 	}
-	return &sandbox.Target{Account: account, Kind: owner.sandboxKind, Binding: pin.Binding}, nil
+	return &sandbox.Target{Account: account, Kind: owner.sandboxKind, Binding: pin.Binding, Lima: b.r.limaScope()}, nil
 }
 
 // launch is how the terminal starts the Bot's CLI on its native session
@@ -597,6 +597,7 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 	var path, dir string
 	var args, env []string
 	var cleanup func() error
+	var abort func() error
 	dir = lease.cwd
 	if lease.sandbox != nil {
 		nativeArgs, planErr := terminalArgsFor(lease)
@@ -606,10 +607,17 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 		}
 		cmd, stop, planErr := lease.sandbox.Terminal(ctx, nativeArgs)
 		if planErr != nil || !lease.stillCurrent() {
+			if stop != nil {
+				if err := stop(false); err != nil {
+					b.r.warn("could not release the sandbox terminal lease")
+				}
+			}
 			b.releaseClaim(lease.part, lease.claim)
 			return nil, refused("The sandbox terminal binding could not be verified")
 		}
-		path, args, env, dir, cleanup = cmd.Path, cmd.Args[1:], cmd.Env, cmd.Dir, stop
+		path, args, env, dir = cmd.Path, cmd.Args[1:], cmd.Env, cmd.Dir
+		cleanup = func() error { return stop(true) }
+		abort = func() error { return stop(false) }
 	} else {
 		path, args, env, err = b.launch(lease)
 		if err != nil {
@@ -626,6 +634,11 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 	term, err := cli.StartNativeTerminal(cli.NativeTerminalOptions{Path: path, Args: args, Dir: dir, Env: env,
 		Cols: cols, Rows: rows, TrustFolder: trust, OnExit: func() { go b.release(entry) }})
 	if err != nil {
+		if abort != nil {
+			if err := abort(); err != nil {
+				b.r.warn("could not release the sandbox terminal lease")
+			}
+		}
 		b.releaseClaim(lease.part, lease.claim)
 		return nil, refused("原生终端无法启动：" + err.Error())
 	}

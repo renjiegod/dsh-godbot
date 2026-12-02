@@ -129,12 +129,10 @@ type guest struct {
 	account Account
 	binding Binding
 	spec    string
+	use     *limaUse
 }
 
 func (a Account) guest(kind, cwd string) (guest, error) {
-	if Reserved(a.ID) {
-		return guest{}, errors.New("managed sandbox lifecycle is unavailable")
-	}
 	selection, err := a.Select(kind, cwd)
 	if err != nil {
 		return guest{}, err
@@ -148,6 +146,9 @@ func (a Account) guest(kind, cwd string) (guest, error) {
 }
 
 func (g guest) start(ctx context.Context) error {
+	if Reserved(g.account.ID) {
+		return errors.New("managed Lima execution requires a controller lease")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	cmd, err := sandboxCommand(ctx, g.account.Start)
@@ -161,8 +162,10 @@ func (g guest) start(ctx context.Context) error {
 }
 
 func (g guest) prepare(ctx context.Context) error {
-	if err := g.start(ctx); err != nil {
-		return err
+	if g.use == nil {
+		if err := g.start(ctx); err != nil {
+			return err
+		}
 	}
 	output, err := g.run(ctx, 30*time.Second, "check")
 	if err != nil || string(output) != "ready" {
@@ -172,6 +175,9 @@ func (g guest) prepare(ctx context.Context) error {
 }
 
 func (g guest) command(ctx context.Context, tty, action string, args []string) (*exec.Cmd, error) {
+	if Reserved(g.account.ID) && g.use == nil {
+		return nil, errors.New("managed Lima execution requires a controller lease")
+	}
 	argv := append(append([]string{}, g.account.SSH...), tty, "--", "/usr/bin/python3", "-I", "-c",
 		godbot.SandboxGuestProgram, action, g.spec)
 	return sandboxCommand(ctx, append(argv, args...))

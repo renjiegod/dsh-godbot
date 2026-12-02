@@ -69,6 +69,11 @@ type limaStartFiles struct {
 	identifier [32]byte
 }
 
+func (files limaStartFiles) same(other limaStartFiles) bool {
+	return os.SameFile(files.disk, other.disk) && os.SameFile(files.workspace, other.workspace) &&
+		files.config == other.config && files.identifier == other.identifier
+}
+
 func ownedLimaFile(path string, limit int64) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || !ownerControlled(info, false) || info.Size() < 1 || info.Size() > limit {
@@ -248,28 +253,34 @@ func (p limaProbe) performStart(ctx context.Context, op *limaLifecycle, binary s
 		}
 	}
 	after, err := checkLimaStartFiles(op.home, binary, op.account)
-	if err != nil || !os.SameFile(before.disk, after.disk) || !os.SameFile(before.workspace, after.workspace) ||
-		before.config != after.config || before.identifier != after.identifier {
+	if err != nil || !before.same(after) {
 		return errors.New("the Lima disk, configuration, virtual machine or project changed during startup")
 	}
+	if err := p.verifyStartGuest(ctx, op.home, binary, op.account, environment); err != nil {
+		return err
+	}
+	if p.status(ctx, binary, id, "vz", environment) != "Running" {
+		return errors.New("the verified Lima instance is no longer running")
+	}
+	return nil
+}
+
+func (p limaProbe) verifyStartGuest(ctx context.Context, home, binary string, account Account, environment []string) error {
 	var program string
-	for _, path := range op.account.Programs {
+	for _, path := range account.Programs {
 		program = path
 	}
-	workspace := op.account.Workspaces[0]
-	if !ownedLimaPath(filepath.Join(op.home, id, "ssh.config"), false) {
+	workspace := account.Workspaces[0]
+	if !ownedLimaPath(filepath.Join(home, account.ID, "ssh.config"), false) {
 		return errors.New("the registered Lima guest connection is unavailable")
 	}
 	verify, cancel := context.WithTimeout(ctx, 20*time.Second)
 	raw, err := p.run(verify, binary, []string{"--tty=false", "shell", "--start=false", "--preserve-env=false", "--workdir=/",
-		"--", id, "/usr/bin/python3", "-I", "-c", limaStartGuestProbe, strconv.Itoa(op.account.UID), op.account.MachineID,
+		"--", account.ID, "/usr/bin/python3", "-I", "-c", limaStartGuestProbe, strconv.Itoa(account.UID), account.MachineID,
 		workspace.GuestPath, workspace.Source, program, strconv.FormatBool(*workspace.ReadOnly)}, environment)
 	cancel()
 	if err != nil || !bytes.Equal(bytes.TrimSpace(raw), []byte("ready")) {
 		return errors.New("could not verify the registered guest identity, program and exclusive project mount")
-	}
-	if p.status(ctx, binary, id, "vz", environment) != "Running" {
-		return errors.New("the verified Lima instance is no longer running")
 	}
 	return nil
 }

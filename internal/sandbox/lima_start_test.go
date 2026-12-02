@@ -8,7 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+
+	godbot "github.com/renjiegod/godbot"
 )
 
 func TestLimaStartGuardsDiskAndPreservesManualStopUntilGuestVerified(t *testing.T) {
@@ -188,6 +192,104 @@ func TestLimaStartGuardsDiskAndPreservesManualStopUntilGuestVerified(t *testing.
 	if row := record(); row.StoppedByUser || row.Operation != nil || row.Failure != nil {
 		t.Fatal("verified guest did not settle its start")
 	}
+	t.Run("registered use claims a controller lease before inspecting the guest", func(t *testing.T) {
+		t.Setenv(registryEnv, registry)
+		write(account.SSH[1], godbot.SandboxSSHLauncher, 0o600)
+		scope := LimaScope{UserHome: userHome, ProfileHome: profile}
+		if err := scope.CheckBinding(t.Context(), account); err != nil {
+			t.Fatal(err)
+		}
+
+		leaseCount := func() int {
+			t.Helper()
+			var count int
+			if err := db.QueryRow("SELECT count(*) FROM leases WHERE id = ? AND pid = ?", id, os.Getpid()).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			return count
+		}
+		acquireInputs := 0
+		readOnlyProbe := probe
+		readOnlyProbe.run = func(ctx context.Context, tool string, args, env []string) ([]byte, error) {
+			acquireInputs++
+			if leaseCount() == 0 {
+				return nil, errors.New("guest probe ran before lease commit")
+			}
+			if tool == binary && len(args) == 17 && slices.Equal(args[:3], []string{"--tty=false", "shell", "--start=false"}) &&
+				slices.Equal(args[11:], []string{"1234", machine, "/mnt/godbot-workspace", "mount0", "/usr/bin/true", "false"}) {
+				return []byte(observation), nil
+			}
+			if tool != binary || !slices.Equal(args, []string{"--tty=false", "list", "--json", id}) {
+				return nil, errors.New("managed use requested a mutating command")
+			}
+			return probe.run(ctx, tool, args, env)
+		}
+
+		setStoppedByUser := func(stopped bool) {
+			t.Helper()
+			value, err := json.Marshal(stopped)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec("UPDATE instances SET data = json_set(data, '$.stoppedByUser', json(?)) WHERE id = ?", string(value), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setStoppedByUser(true)
+		if err := scope.CheckBinding(t.Context(), account); err != nil {
+			t.Fatalf("manual stop should not block a durable Bot binding: %v", err)
+		}
+		if _, err := scope.acquire(t.Context(), readOnlyProbe, account); err == nil || acquireInputs != 0 || leaseCount() != 0 {
+			t.Fatal("usage bypassed manual stop state")
+		}
+		setStoppedByUser(false)
+		state = "Stopped"
+		if _, err := scope.acquire(t.Context(), readOnlyProbe, account); err == nil || acquireInputs != 1 || leaseCount() != 0 {
+			t.Fatal("usage started the guest implicitly or kept its unsuccessful lease")
+		}
+		state = "Running"
+		observation = "wrong guest"
+		if _, err := scope.acquire(t.Context(), readOnlyProbe, account); err == nil || leaseCount() != 0 {
+			t.Fatal("usage accepted failed guest attestation or kept its unsuccessful lease")
+		}
+		observation = "ready"
+		first, err := scope.acquire(t.Context(), readOnlyProbe, account)
+		if err != nil || leaseCount() != 1 {
+			t.Fatalf("registered running guest did not obtain a lease: %v", err)
+		}
+		t.Cleanup(func() { _ = first.release() })
+		second, err := scope.acquire(t.Context(), readOnlyProbe, account)
+		if err != nil || leaseCount() != 2 {
+			t.Fatalf("a second legitimate guest execution did not obtain its own lease: %v", err)
+		}
+		t.Cleanup(func() { _ = second.release() })
+		if err := probe.manage(t.Context(), userHome, profile, registry, account, "stop", nil); err == nil ||
+			!strings.Contains(err.Error(), "active or unverified leases") {
+			t.Fatalf("stop did not honor the shared execution leases: %v", err)
+		}
+		for range 2 {
+			if err := first.release(); err != nil || leaseCount() != 1 {
+				t.Fatalf("release was not idempotent or revoked another lease: %v", err)
+			}
+		}
+		if err := second.release(); err != nil || leaseCount() != 0 {
+			t.Fatalf("the second lease did not release: %v", err)
+		}
+		if _, err := db.Exec("UPDATE instances SET data = json_set(data, '$.operation', json(?)) WHERE id = ?", `{"action":"stop","pid":`+strconv.Itoa(os.Getpid())+`}`, id); err != nil {
+			t.Fatal(err)
+		}
+		calls := acquireInputs
+		if _, err := scope.acquire(t.Context(), readOnlyProbe, account); err == nil || acquireInputs != calls || leaseCount() != 0 {
+			t.Fatal("usage raced a committed stop")
+		}
+		if _, err := db.Exec("UPDATE instances SET data = json_set(data, '$.operation', null) WHERE id = ?", id); err != nil {
+			t.Fatal(err)
+		}
+		write(account.SSH[1], "changed launcher", 0o600)
+		if _, err := scope.acquire(t.Context(), readOnlyProbe, account); err == nil || acquireInputs != calls || leaseCount() != 0 {
+			t.Fatal("usage admitted a changed SSH launcher")
+		}
+	})
 	if err := doStart(); err == nil || starts != 1 {
 		t.Fatal("a new workflow could claim an unrelated Running VM")
 	}

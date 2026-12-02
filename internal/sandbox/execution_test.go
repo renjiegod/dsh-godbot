@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,10 +39,41 @@ func TestGuestCleanupRetriesTheSameUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { input.Close() })
+	controlDir := filepath.Join(work, "_godbot")
+	if err := os.Mkdir(controlDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(controlDir, "control.sqlite3")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.Exec("CREATE TABLE leases (id TEXT NOT NULL, token TEXT PRIMARY KEY, pid INTEGER NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dbPath, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO leases VALUES ('fixture', 'execution-token', ?)", os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	guest.use = &limaUse{home: work, id: "fixture", token: "execution-token"}
+	countLeases := func() int {
+		t.Helper()
+		var count int
+		if err := db.QueryRow("SELECT count(*) FROM leases").Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
 	e := &Execution{guest: guest, tunnel: &sshTunnel{input: input, done: done},
 		units: []string{"godbot-agent-12345678-1234-1234-1234-123456789abc.service"}}
 	if err := e.Close(); err == nil {
 		t.Fatal("the first guest stop was reported as successful")
+	}
+	if countLeases() != 1 {
+		t.Fatal("an unconfirmed guest cleanup released the shared lease")
 	}
 	if _, err := e.Command(nil); err == nil {
 		t.Fatal("execution accepted a new launch while cleanup was pending")
@@ -51,5 +83,8 @@ func TestGuestCleanupRetriesTheSameUnit(t *testing.T) {
 	}
 	if len(e.units) != 0 {
 		t.Fatal("confirmed units remain pending")
+	}
+	if countLeases() != 0 {
+		t.Fatal("confirmed cleanup left the shared lease active")
 	}
 }
