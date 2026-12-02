@@ -63790,11 +63790,12 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
   }, [selection, item, commentFocus]);
   const toggleList = (phase) => setUi((old) => ({ ...old, collapsed: { ...old.collapsed, [phase]: !old.collapsed[phase] } }));
   const statusLists = ["list", "board"].includes(layout) && display.groupBy === "phase";
+  const left = ui3.focus ? 0 : `min(${column2}px, max(${RAIL_WIDTH}px, calc(100% - ${MIN_CHAT}px)))`;
   return (0, import_react96.createElement)(
     "section",
     {
       className: "wb-shell",
-      style: { left: ui3.focus ? 0 : column2 },
+      style: { left },
       "aria-label": t("Work board"),
       "data-focus": ui3.focus || void 0,
       "data-drawer": open || void 0,

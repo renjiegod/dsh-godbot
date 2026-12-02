@@ -3,6 +3,7 @@ import { call } from './team-ui/api.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
 import { CloseIcon, PlusIcon } from './team-ui/icons.js'
 import { writeClipboard } from './team-ui/dsh-primitives.js'
+import { MIN_CHAT, RAIL_WIDTH } from './team-ui/frame-layout.js'
 import {
   actionNames,
   boardInput,
@@ -470,10 +471,12 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
   }, [selection, item, commentFocus])
   const toggleList = phase => setUi(old => ({ ...old, collapsed: { ...old.collapsed, [phase]: !old.collapsed[phase] } }))
   const statusLists = ['list', 'board'].includes(layout) && display.groupBy === 'phase'
+  // The viewport can resize before the sidebar publishes its new column width.
+  const left = ui.focus ? 0 : `min(${column}px, max(${RAIL_WIDTH}px, calc(100% - ${MIN_CHAT}px)))`
 
   return h(
     'section',
-    { className: 'wb-shell', style: { left: ui.focus ? 0 : column }, 'aria-label': t('Work board'), 'data-focus': ui.focus || undefined,
+    { className: 'wb-shell', style: { left }, 'aria-label': t('Work board'), 'data-focus': ui.focus || undefined,
       'data-drawer': open || undefined, 'data-wide-drawer': open && ui.wide || undefined },
     h('style', null, style),
     h(

@@ -311,6 +311,13 @@
       "behavior": "Each Go release case runs its complete file or records a blocking reason.",
       "dataFormat": "Reports retain candidate and per-case provenance.",
       "goTask": "P4 and P8 verification."
+    },
+    {
+      "delta": "aa11ce6356997f7cac4b53a9be6b20c1d5bbfe63cc2164639392a1238d3c97de",
+      "contract": "Work-board routes and card actions carry the same requests.",
+      "behavior": "A CSS viewport bound applies until the sidebar sends its resized geometry.",
+      "dataFormat": "No stored layout preference changes.",
+      "goTask": "P4 narrow work-board acceptance."
     }
   ]
 }
