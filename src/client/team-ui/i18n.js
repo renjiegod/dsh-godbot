@@ -743,7 +743,7 @@ const ZH = {
   'This Mac host must support hardware virtualization to use Lima.': '本机需支持硬件虚拟化才能运行 Lima。',
   'The host could not resolve the home folder used for sandbox instances.': '宿主无法定位用于沙箱实例的用户主目录。',
   'No trusted Lima runtime was found for sandbox inspection.': '未找到可用于检查沙箱的可信 Lima 运行时。',
-  'Eligible registered Lima sandboxes can be stopped. Creating and starting sandboxes are unavailable.': '可停止符合条件的已登记 Lima 沙箱，暂不支持创建或启动。',
+  'Eligible registered Lima sandboxes can be stopped. Compatible stopped instances can also start on Apple Silicon. Automatic creation is unavailable.': '可停止符合条件的已登记 Lima 沙箱。在 Apple 芯片 Mac 上也可启动符合条件的已停止实例。暂不支持自动创建。',
   'Godbot could not verify this sandbox registration against its management directory.': '无法根据管理目录验证此沙箱的登记信息。',
   'The sandbox virtualization backend or registered filesystem does not match this host.': '沙箱的虚拟化后端或登记的文件系统与当前宿主不符。',
   'Godbot could not read the current sandbox state from Lima.': 'Godbot 无法从 Lima 读取当前沙箱状态。',
