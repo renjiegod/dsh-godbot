@@ -305,6 +305,23 @@ func (e *Engine) StopWorkTurn(sessionID, exchangeID string, turn int64) bool {
 	return true
 }
 
+// StopPrivateTurn interrupts the private turn that owned a pending desktop
+// action. A delayed stop must not clear other turns or queued messages.
+func (e *Engine) StopPrivateTurn(botID, sessionID string, turn int64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry, a := e.live[sessionID], e.agents[sessionID]
+	if a == nil || !a.running || entry == nil || !entry.hasTurn || entry.turn != turn {
+		return
+	}
+	owner := e.owner(sessionID)
+	if owner.Kind != PrivateChat || owner.BotID != botID {
+		return
+	}
+	e.stopSubagents(sessionID)
+	e.cancelLocked(a, Cause{Kind: CauseUser}, true)
+}
+
 // ReleaseBot runs before a deleted Bot leaves the team (SEM-ROUTE-022): its
 // sessions stop with it, and every Bot still waiting for its reply hears once that
 // it was deleted: a turn's trigger, requests that joined it, requests it has not

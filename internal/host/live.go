@@ -598,6 +598,9 @@ func (r *Runtime) Live() map[string]any {
 	if holds := r.browsers.legacyHolds(); len(holds) > 0 {
 		state["browserHolds"] = holds
 	}
+	if desktop := r.desktopLive(); desktop != nil {
+		state["computerLive"] = desktop
+	}
 	return state
 }
 

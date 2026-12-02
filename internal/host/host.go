@@ -148,11 +148,12 @@ type Runtime struct {
 	natives   nativeCache
 	sides     sideRuntime
 	// connectors mounts the MCP connectors (P6).
-	connectors  *connectorHub
-	browsers    *browserViews
-	computers   *computercontrol.Controller
-	secretStore secretCache
-	remoteMu    sync.Mutex // serializes agent registration with credential rotation
+	connectors       *connectorHub
+	browsers         *browserViews
+	computers        *computercontrol.Controller
+	desktopApprovals desktopApprovals
+	secretStore      secretCache
+	remoteMu         sync.Mutex // serializes agent registration with credential rotation
 	// sched is the one scheduler: conversation schedules, routines, GitHub polls
 	// and the automation API (P4.4).
 	sched   *schedule.Scheduler

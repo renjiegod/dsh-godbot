@@ -9,12 +9,25 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"sync"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/browser"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
 )
+
+type desktopApproval struct {
+	botID, sessionID string
+	turn             int64
+	cancel           context.CancelFunc
+}
+
+type desktopApprovals struct {
+	mu      sync.Mutex
+	pending map[*desktopApproval]bool
+}
 
 var desktopBrowserTools = []llm.ToolSchema{
 	{Name: "godbot_desktop_view", Description: "Read your assigned container desktop, including its focused window and frame ID.",
@@ -136,7 +149,7 @@ func (r *Runtime) desktopTool(ctx context.Context, call agent.ToolCall) (agent.T
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
-	if r.Ask(ctx, call, "批准此 Bot 对分配容器桌面执行一次 "+action.Kind+" 操作") != AllowedOnce {
+	if !r.confirmDesktopInput(ctx, botID, call, action.Kind) {
 		return agent.ToolResult{}, refused("桌面操作未获批准")
 	}
 	entry.mu.Lock()
@@ -155,4 +168,74 @@ func (r *Runtime) desktopTool(ctx context.Context, call agent.ToolCall) (agent.T
 		return agent.ToolResult{}, err
 	}
 	return agent.TextResult("Desktop input delivered."), nil
+}
+
+func (r *Runtime) confirmDesktopInput(parent context.Context, botID string, call agent.ToolCall, kind string) bool {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	request := &desktopApproval{botID: botID, sessionID: call.SessionID, turn: call.Turn, cancel: cancel}
+	approvals := &r.desktopApprovals
+	approvals.mu.Lock()
+	if approvals.pending == nil {
+		approvals.pending = map[*desktopApproval]bool{}
+	}
+	approvals.pending[request] = true
+	approvals.mu.Unlock()
+	r.liveChanged()
+
+	outcome := r.Ask(ctx, call, "批准此 Bot 对分配容器桌面执行一次 "+kind+" 操作")
+	// Claim permission to dispatch under the same lock that Stop uses to revoke
+	// it. Even a concurrently accepted approval cannot dispatch after Stop won.
+	approvals.mu.Lock()
+	pending := approvals.pending[request]
+	delete(approvals.pending, request)
+	approvals.mu.Unlock()
+	if pending {
+		r.liveChanged()
+	}
+	return pending && outcome == AllowedOnce && ctx.Err() == nil
+}
+
+func (r *Runtime) stopDesktopInput(ctx context.Context, caller team.Caller, body object) team.Reply {
+	if caller != team.BrowserOwner && (caller != team.PhoneOwner || team.PhoneDevice(ctx) == "") {
+		return team.Failure("bot/refused", "Stopping desktop input requires the profile owner.")
+	}
+	botID, all := str(body["botId"]), yes(body["all"])
+	if !all && !browserProfileID.MatchString(botID) {
+		return team.Failure("bot/invalid", "Choose a Bot whose desktop input is pending.")
+	}
+
+	approvals := &r.desktopApprovals
+	var stopped []*desktopApproval
+	approvals.mu.Lock()
+	for request := range approvals.pending {
+		if all || request.botID == botID {
+			stopped = append(stopped, request)
+			delete(approvals.pending, request)
+		}
+	}
+	approvals.mu.Unlock()
+	if len(stopped) == 0 {
+		return team.Failure("bot/stale", "There is no pending container desktop input to stop.")
+	}
+	for _, request := range stopped {
+		r.engine.StopPrivateTurn(request.botID, request.sessionID, request.turn)
+		request.cancel()
+	}
+	r.liveChanged()
+	return team.Success(true)
+}
+
+func (r *Runtime) desktopLive() object {
+	approvals := &r.desktopApprovals
+	approvals.mu.Lock()
+	defer approvals.mu.Unlock()
+	if len(approvals.pending) == 0 {
+		return nil
+	}
+	bots := object{}
+	for request := range approvals.pending {
+		bots[request.botID] = object{"state": "waiting", "app": "Container desktop", "waitingFor": "input-approval", "steps": []any{}}
+	}
+	return object{"bots": bots, "asks": object{}, "cursors": []any{}, "holds": object{}, "leases": []any{}}
 }
