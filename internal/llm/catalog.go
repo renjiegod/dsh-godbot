@@ -204,8 +204,17 @@ func parseListing(protocol Protocol, raw []byte) ([]ListedModel, error) {
 		case DeepSeek:
 			model.Usable, model.Reason = deepSeekCapabilities(row, &model.ModelSpec)
 		case AnthropicMessages:
-			model.ContextWindow = firstPositive(row, "max_input_tokens", "context_window")
-			model.MaxTokens = firstPositive(row, "max_tokens", "max_output_tokens")
+			model.Name = firstString(row, "name", "display_name", "displayName")
+			model.ContextWindow = firstPositive(row, "contextWindow", "context_window", "context_length", "max_input_tokens")
+			model.MaxTokens = firstPositive(row, "maxOutputTokens", "max_output_tokens", "maxTokens", "max_tokens")
+			if inputs, ok := row["inputModalities"].([]any); ok {
+				model.InputModalities = make([]string, 0, len(inputs))
+				for _, input := range inputs {
+					if kind, ok := input.(string); ok {
+						model.InputModalities = append(model.InputModalities, kind)
+					}
+				}
+			}
 		default:
 			model.ContextWindow = firstPositive(row, "context_window", "context_length", "max_context_length", "max_input_tokens")
 			model.MaxTokens = firstPositive(row, "max_output_tokens", "max_completion_tokens", "max_tokens")

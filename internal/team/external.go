@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/llm"
 )
 
 // ExternalReads gives the isolated acceptance harness an update source and
@@ -77,6 +79,9 @@ func (s *Service) discoverModels(v *readView, body object) Reply {
 	if strings.ContainsAny(key, "\r\n") {
 		return Failure("bot/invalid", "Invalid provider key.")
 	}
+	if api == string(llm.AnthropicMessages) {
+		return s.discoverAnthropicModels(v.ctx, base.String(), key)
+	}
 	base.Path = strings.TrimRight(base.Path, "/") + "/models"
 	var result struct {
 		Data []object `json:"data"`
@@ -86,21 +91,54 @@ func (s *Service) discoverModels(v *readView, body object) Reply {
 	}
 	out := []object{}
 	for _, model := range result.Data[:min(500, len(result.Data))] {
-		id := str(model["id"])
-		if id == "" {
+		if str(model["id"]) == "" {
 			continue
 		}
-		projected := selectKeys(model, "id", "name", "contextWindow", "maxTokens", "inputModalities")
-		if str(projected["name"]) == "" {
-			projected["name"] = id
-		}
-		if id == "deepseek-flash" {
-			projected["contextWindow"] = nonNull(model["contextWindow"], 1_000_000)
-			projected["inputModalities"] = nonNull(model["inputModalities"], []string{"text", "image"})
-		}
-		out = append(out, projected)
+		out = append(out, discoveredModelView(model))
 	}
 	return Success(out)
+}
+
+func (s *Service) discoverAnthropicModels(ctx context.Context, baseURL, key string) Reply {
+	client := s.config.External.Client
+	if client == nil {
+		client = readClient
+	}
+	models, err := llm.ListModels(ctx, llm.AnthropicMessages, llm.Config{
+		BaseURL: baseURL, APIKey: key, HTTPClient: client, UserAgent: "Godbot/" + s.config.Version,
+	})
+	if err != nil {
+		return Failure("bot/refused", "Could not list the provider's models.")
+	}
+	limit := min(500, len(models))
+	out := make([]object, 0, limit)
+	for _, model := range models[:limit] {
+		row := object{"id": model.ID, "name": model.Name}
+		if model.ContextWindow > 0 {
+			row["contextWindow"] = model.ContextWindow
+		}
+		if model.MaxTokens > 0 {
+			row["maxTokens"] = model.MaxTokens
+		}
+		if model.InputModalities != nil {
+			row["inputModalities"] = model.InputModalities
+		}
+		out = append(out, discoveredModelView(row))
+	}
+	return Success(out)
+}
+
+func discoveredModelView(model object) object {
+	projected := selectKeys(model, "id", "name", "contextWindow", "maxTokens", "inputModalities")
+	id := str(model["id"])
+	if str(projected["name"]) == "" {
+		projected["name"] = id
+	}
+	if id == "deepseek-flash" {
+		projected["contextWindow"] = nonNull(model["contextWindow"], 1_000_000)
+		projected["inputModalities"] = nonNull(model["inputModalities"], []string{"text", "image"})
+	}
+	return projected
 }
 
 type starReceipt struct {
