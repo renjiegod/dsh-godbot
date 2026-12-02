@@ -147,6 +147,7 @@ type liveTurn struct {
 	carry    []Input // input a refused steer left for a turn of its own
 	messages []llm.Message
 	binding  Binding
+	abort    sync.Once
 }
 
 type item struct {
@@ -433,6 +434,15 @@ func (x *Executor) abandon(sessionID string, cause error) {
 	if lt == nil {
 		return
 	}
+	x.abandonTurn(lt, cause)
+}
+
+func (x *Executor) abandonTurn(lt *liveTurn, cause error) {
+	lt.abort.Do(func() { x.stopTurn(lt, cause) })
+}
+
+func (x *Executor) stopTurn(lt *liveTurn, cause error) {
+	sessionID := lt.sessionID
 	lt.mu.Lock()
 	pending := lt.pending
 	lt.pending = map[string]pendingCall{}
@@ -691,6 +701,13 @@ type turnStream struct {
 }
 
 func (s *turnStream) Close() error { return nil }
+
+// Abort stops native work a failed step must leave before a backup begins.
+func (s *turnStream) Abort() {
+	if !s.lt.isEnded() {
+		s.x.abandonTurn(s.lt, context.Cause(s.ctx))
+	}
+}
 
 func (s *turnStream) emit(c ...llm.Chunk) { s.out = append(s.out, c...) }
 

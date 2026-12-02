@@ -507,9 +507,9 @@ func (e *Engine) remoteRef(ref string) bool {
 
 // stream opens a step's model call. With a failover policy the call can switch to
 // a backup Agent within the same step (turns.md §8.1).
-func (e *Engine) stream(ctx context.Context, id string, req llm.Request) (llm.Stream, error) {
-	if e.cfg.Models == nil {
-		return nil, errors.New("no model gateway is configured")
+func (e *Engine) stream(ctx context.Context, id string, req llm.Request, primary func(context.Context, llm.Request) (llm.Stream, error)) (llm.Stream, error) {
+	if primary == nil {
+		primary = e.openModel
 	}
 	e.mu.Lock()
 	turn := e.failover.turns[id]
@@ -524,9 +524,16 @@ func (e *Engine) stream(ctx context.Context, id string, req llm.Request) (llm.St
 	}
 	e.mu.Unlock()
 	if policy == nil {
-		return e.cfg.Models.Stream(ctx, req)
+		return primary(ctx, req)
 	}
-	return &failoverStream{e: e, ctx: ctx, turn: turn, policy: policy, req: req, original: req.Provider + "/" + req.Model}, nil
+	return &failoverStream{e: e, ctx: ctx, turn: turn, policy: policy, req: req, original: req.Provider + "/" + req.Model, primary: primary}, nil
+}
+
+func (e *Engine) openModel(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	if e.cfg.Models == nil {
+		return nil, errors.New("no model gateway is configured")
+	}
+	return e.cfg.Models.Stream(ctx, req)
 }
 
 type recvResult struct {
@@ -543,6 +550,7 @@ type failoverStream struct {
 	turn     *failoverTurn
 	policy   *FailoverPolicy
 	req      llm.Request
+	primary  func(context.Context, llm.Request) (llm.Stream, error)
 	original string
 	ref      string
 	last     *handoff
@@ -627,7 +635,11 @@ func (s *failoverStream) open() {
 			cancel()
 		})
 	}
-	stream, err := e.cfg.Models.Stream(ctx, req)
+	open := s.primary
+	if backup {
+		open = e.openModel
+	}
+	stream, err := open(ctx, req)
 	if err != nil {
 		stream = failedStream{err}
 	}
@@ -687,9 +699,18 @@ func (s *failoverStream) advance() {
 }
 
 // closeWithGrace closes an attempt's stream, reporting whether it closed in time.
-func (s *failoverStream) closeWithGrace(att *attempt) bool {
+func (s *failoverStream) closeWithGrace(att *attempt, failed bool) bool {
 	closed := make(chan error, 1)
-	go func() { closed <- att.stream.Close() }()
+	go func() {
+		if failed {
+			// A native stream can finish a step while its CLI still awaits a
+			// tool result. On failure only, stop that CLI before switching.
+			if stream, ok := att.stream.(interface{ Abort() }); ok {
+				stream.Abort()
+			}
+		}
+		closed <- att.stream.Close()
+	}()
 	grace := make(chan struct{})
 	timer := s.e.cfg.AfterFunc(s.e.cfg.CloseGrace, func() { close(grace) })
 	defer timer.Stop()
@@ -713,7 +734,7 @@ func (s *failoverStream) finish(outcome *llm.Chunk, failure *llm.Failure) {
 	default:
 	}
 	att.cancel()
-	cleanup := s.closeWithGrace(att)
+	cleanup := s.closeWithGrace(att, failure != nil || deadlineExpired)
 	s.att = nil
 	if s.ctx.Err() != nil {
 		s.out = append(s.out, att.early...)

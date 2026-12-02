@@ -574,7 +574,7 @@ func (s *Step) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) 
 	if err != nil {
 		return nil, err
 	}
-	stream, err := s.e.stream(ctx, s.SessionID, req)
+	stream, err := s.e.stream(ctx, s.SessionID, req, nil)
 	if row == nil {
 		return stream, err
 	}
@@ -586,9 +586,8 @@ func (s *Step) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) 
 }
 
 // External opens the response of an external step (a local agent CLI's turn)
-// under the Bot inbox's rules for a model call: stale delivery attempts leave the
-// input, and the delivery the step carries goes in its context for the CLI to
-// report on (InboxDeliveryOf).
+// under the Bot's failover policy, or, for a delegated turn, the Bot inbox's
+// rules. The inbox delivery goes in its context for the CLI to report on.
 func (s *Step) External(ctx context.Context, req llm.Request, open func(context.Context, llm.Request) (llm.Stream, error)) (llm.Stream, error) {
 	if req.SessionID == "" {
 		req.SessionID = s.SessionID
@@ -601,7 +600,7 @@ func (s *Step) External(ctx context.Context, req llm.Request, open func(context.
 		return nil, err
 	}
 	if row == nil {
-		return open(ctx, req)
+		return s.e.stream(ctx, s.SessionID, req, open)
 	}
 	s.e.mu.Lock()
 	d := &InboxDelivery{ID: row.ID, e: s.e, row: row, attempt: row.Attempt}

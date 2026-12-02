@@ -142,10 +142,17 @@ func BotPrompt(p Persona) string {
 // harness identity, the Bot section (order 640), its memory (645), the MCP
 // servers (3100), then the runtime facts.
 func (x *Executor) systemPrompt(sessionID string) string {
+	return x.renderSystemPrompt(sessionID, false)
+}
+
+func (x *Executor) renderSystemPrompt(sessionID string, modelBackup bool) string {
 	sections := []string{HarnessIdentity}
 	var cwd string
 	if p := x.cfg.Prompts; p != nil {
 		if persona, ok := p.Persona(sessionID); ok {
+			if modelBackup {
+				persona.LocalAgent = false
+			}
 			sections = append(sections, BotPrompt(persona))
 			if memory := strings.TrimSpace(p.Memory(sessionID)); memory != "" && !persona.Relay {
 				sections = append(sections, memory)
