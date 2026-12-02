@@ -109,6 +109,7 @@ func (r *Runtime) AskUserTool() agent.Tool {
 			}); err != nil {
 				return agent.ToolResult{}, err
 			}
+			r.botNotice(owner.BotID, object{"kind": "question", "sessionId": call.SessionID, "text": card["question"]})
 			result := agent.TextResult("The card is on screen; the user's answer arrives as their next message.")
 			result.ConcludesTurn = true
 			return result, nil

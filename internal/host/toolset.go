@@ -69,6 +69,13 @@ func (r *Runtime) newApprovals() *tools.Approvals {
 				r.engine.NoteApproval(sessionID, approval)
 			}
 		},
+		Waiting: func(card tools.Card) {
+			entry := object{"kind": "approval", "sessionId": card.SessionID, "text": card.Tool}
+			if card.RoomID != "" {
+				entry["roomId"], entry["title"] = card.RoomID, (teamView{r}).RoomName(card.RoomID)
+			}
+			r.botNotice(card.BotID, entry)
+		},
 		Now:   r.cfg.Now,
 		NewID: r.cfg.NewID,
 	})

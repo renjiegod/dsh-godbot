@@ -166,6 +166,8 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		r.budgets.observe(sessionID, e)
 	}
 	switch e.Type {
+	case session.TypeAssistantMessage:
+		r.replyNotice(sessionID, e)
 	case session.TypeToolCall:
 		var data struct {
 			Name string `json:"name"`
@@ -193,6 +195,55 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		session.TypeToolCall, session.TypeToolResult:
 		r.chatChanged(sessionID, eventTurn(e))
 	}
+}
+
+func (r *Runtime) replyNotice(sessionID string, e session.Event) {
+	if r.teamService == nil {
+		return
+	}
+	var data struct {
+		Turn    int64        `json:"turn"`
+		Message messageEvent `json:"message"`
+	}
+	if decode(e.Data, &data) != nil {
+		return
+	}
+	var parts []string
+	for _, block := range data.Message.Content {
+		if block.Type == llm.BlockText && block.Text != "" {
+			parts = append(parts, block.Text)
+		}
+	}
+	text := strings.Join(parts, "\n")
+	if text == "" || text == turns.HandoffAck {
+		return
+	}
+	var botID string
+	r.read(func(st *teamState) {
+		owner := st.idx.owners[sessionID]
+		if owner.Kind != turns.PrivateChat {
+			return
+		}
+		for _, value := range listOf(obj(st.fields["exchangeTurns"])[sessionID]) {
+			if n, ok := integer(value); ok && n == data.Turn {
+				return
+			}
+		}
+		botID = owner.BotID
+	})
+	r.botNotice(botID, object{"kind": "message", "sessionId": sessionID, "text": text})
+}
+
+func (r *Runtime) botNotice(botID string, entry object) {
+	if r.teamService == nil || botID == "" {
+		return
+	}
+	bot, ok := (teamView{r}).Bot(botID)
+	if !ok {
+		return
+	}
+	entry["botId"], entry["name"] = botID, bot.Name
+	r.teamService.Notify(entry)
 }
 
 // onFrame takes the model's live frames (dsh agent/assistant-stream): the reply

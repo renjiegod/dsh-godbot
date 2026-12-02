@@ -180,11 +180,13 @@ func cutLine(record object) object {
 func (s roomStore) Say(roomID string, line team.Line) int64 {
 	r := s.r
 	var seq int64
-	_ = r.change(r.ctx, func(st *teamState) error {
+	var title string
+	err := r.change(r.ctx, func(st *teamState) error {
 		room := st.room(roomID)
 		if room == nil {
 			return nil
 		}
+		title = str(room["name"])
 		last, ok := integer(room["seq"])
 		if !ok {
 			last = int64(len(listOf(room["log"])))
@@ -207,6 +209,15 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 		st.touchEntity("rooms", roomID)
 		return nil
 	})
+	if err == nil && seq > 0 && str(line["who"]) != "User" {
+		botID := str(line["botId"])
+		switch str(line["kind"]) {
+		case "":
+			r.botNotice(botID, object{"kind": "group", "roomId": roomID, "title": title, "text": line["text"]})
+		case "done":
+			r.botNotice(botID, object{"kind": "done", "roomId": roomID, "title": title, "text": ""})
+		}
+	}
 	r.liveChanged()
 	return seq
 }
