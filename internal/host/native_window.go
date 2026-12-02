@@ -22,6 +22,7 @@ const nativeWindowHoldNote = "The user is operating the computer."
 
 type botWindowObserver interface {
 	BotWindowObservationConfigured() bool
+	CheckBotWindowObservation(context.Context) error
 	ObserveBotWindow(context.Context, computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error)
 }
 
@@ -211,6 +212,12 @@ func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCal
 	allowed := func() bool {
 		return parent.Err() == nil && r.nativeWindowPermit(call.SessionID) == permit && r.models.snapshot() == gateway &&
 			tools.Decide(r.executionPolicies(), action).Decision != "deny"
+	}
+	if !allowed() {
+		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+	}
+	if err := observer.CheckBotWindowObservation(parent); err != nil {
+		return agent.ToolResult{}, refused("The matching local Mac companion is unavailable.")
 	}
 
 	ctx, cancel := context.WithCancel(parent)

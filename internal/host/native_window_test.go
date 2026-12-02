@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,10 +21,18 @@ import (
 
 type fixtureWindowObserver struct {
 	testComputerService
-	observe func(context.Context, computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error)
+	unavailable atomic.Bool
+	observe     func(context.Context, computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error)
 }
 
 func (*fixtureWindowObserver) BotWindowObservationConfigured() bool { return true }
+
+func (s *fixtureWindowObserver) CheckBotWindowObservation(context.Context) error {
+	if s.unavailable.Load() {
+		return computer.ErrBotWindowObservationUnavailable
+	}
+	return nil
+}
 
 func (s *fixtureWindowObserver) ObserveBotWindow(ctx context.Context, req computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error) {
 	return s.observe(ctx, req)
@@ -54,6 +63,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const cancelledCall = "toolu_local_window_cancelled"
 	const rotatedCall = "toolu_local_window_gateway_changed"
 	const takenCall = "toolu_local_window_taken"
+	const missingCall = "toolu_local_window_missing"
 	requests := make(chan computer.BotWindowObservationRequest, 4)
 	gatewayRotated := make(chan struct{})
 	observer := &fixtureWindowObserver{observe: func(ctx context.Context, req computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error) {
@@ -113,6 +123,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const cancelPrompt = "Cancel the second fixture window"
 	const rotatePrompt = "Replace the fixture gateway before its frame is returned"
 	const takePrompt = "Take over while the fixture is waiting for a window"
+	const missingPrompt = "Request observation while the companion is unavailable"
 	const remotePrompt = "Try to request a frame from an untrusted prompt"
 	const privateText = "Private fixture pixel description"
 	model.Respond(func(_ context.Context, req fakemessages.Call) any {
@@ -137,6 +148,8 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			return []map[string]any{fakemessages.ToolUse(rotatedCall, nativeWindowToolName, object{})}
 		case strings.Contains(input, takePrompt):
 			return []map[string]any{fakemessages.ToolUse(takenCall, nativeWindowToolName, object{})}
+		case strings.Contains(input, missingPrompt):
+			return []map[string]any{fakemessages.ToolUse(missingCall, nativeWindowToolName, object{})}
 		default:
 			return "Finished."
 		}
@@ -197,6 +210,17 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 		})
 		return result
 	}
+	observer.unavailable.Store(true)
+	ownerCall("send", object{"sessionId": sid, "text": missingPrompt})
+	if result := resultFor(missingCall); !strings.Contains(result, "matching local Mac companion is unavailable") {
+		t.Fatalf("a missing companion did not return its readiness failure: %s", result)
+	}
+	if len(r.approvalsView()) != 0 || len(requests) != 0 {
+		t.Fatal("an unavailable companion reached the owner approval or observation")
+	}
+	waitFor("unavailable companion turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+	observer.unavailable.Store(false)
+
 	answer := approval(allowPrompt)
 	for _, caller := range []team.Caller{team.RemotePeer, team.PhoneOwner} {
 		if reply := call(caller, "approval-answer", answer); reply.OK || reply.Error == nil || reply.Error.Code != "bot/refused" {
