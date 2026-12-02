@@ -67,7 +67,7 @@ export function WorkspaceReview({ state, client }) {
     : diff?.error ? h('p', { role: 'status' }, t('These changes are no longer available'))
       : !comparison ? h('p', { role: 'status' }, t('Loading…'))
         : comparison.kind === 'binary' ? h('p', { role: 'status' }, t('Binary file'))
-          : comparison.kind === 'oversized' ? h('p', { role: 'status' }, t('File is too large to compare'))
+          : comparison.kind === 'oversized' ? h('p', { role: 'status' }, t('This file is too large to preview'))
             : lines === null || lines.length === 0 ? h('p', { role: 'status' }, t('No text differences to display'))
           : h('pre', { style: diffStyle, tabIndex: 0 }, lines.join('\n')))
 }
