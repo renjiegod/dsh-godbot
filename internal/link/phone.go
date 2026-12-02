@@ -64,6 +64,9 @@ type PhoneOptions struct {
 	// For tests.
 	RetryMin, RetryMax time.Duration
 	HTTPClient         *http.Client
+	// TestReceipt observes only the business outcome of an authenticated bot
+	// RPC. It does not get the request, response body or phone identity.
+	TestReceipt func(endpoint string, ok bool, code string)
 }
 
 const (
@@ -455,7 +458,9 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 	}
 	endpoint := jsString(fields["endpoint"])
 	if strings.HasPrefix(endpoint, "phone-") {
-		return team.Failure("bot/refused", "Phones are paired and removed on the computer"), nil
+		reply := team.Failure("bot/refused", "Phones are paired and removed on the computer")
+		p.recordBotReply(endpoint, reply)
+		return reply, nil
 	}
 	var wanted json.RawMessage
 	if raw := bytes.TrimSpace(fields["state"]); len(raw) > 0 && raw[0] == '{' {
@@ -467,6 +472,7 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 	}
 	before, _ := host.FeedHello(ctx)
 	result := host.Call(ctx, team.PhoneOwner, team.Request{Endpoint: endpoint, Payload: payload})
+	p.recordBotReply(endpoint, result)
 	if wanted == nil || !result.OK {
 		return result, nil
 	}
@@ -482,6 +488,18 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 		value = *result.Value
 	}
 	return map[string]any{"ok": true, "value": value, "state": *state.Value}, nil
+}
+
+func (p *Phone) recordBotReply(endpoint string, result team.Reply) {
+	record := p.opts.TestReceipt
+	if record == nil {
+		return
+	}
+	var code string
+	if result.Error != nil {
+		code = result.Error.Code
+	}
+	record(endpoint, result.OK, code)
 }
 
 // setPushKey keeps the key a paired phone's notifications are sealed with.

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -386,10 +387,10 @@ func (f *fakeTeam) FeedHello(context.Context) (team.FeedCursor, error) {
 	return team.FeedCursor{Revision: f.revision, API: 1}, nil
 }
 
-func newPhoneFor(t *testing.T, store *memoryStore, relay string, readOnly string) (*Phone, *fakeTeam, *httpapi.Hub) {
+func newPhoneFor(t *testing.T, store *memoryStore, relay string, readOnly string, record func(string, bool, string)) (*Phone, *fakeTeam, *httpapi.Hub) {
 	t.Helper()
 	p := NewPhone(PhoneOptions{Store: store, Relay: relay, ReadOnly: func() string { return readOnly }, Hostname: "desk.local",
-		RetryMin: 20 * time.Millisecond, RetryMax: 100 * time.Millisecond})
+		RetryMin: 20 * time.Millisecond, RetryMax: 100 * time.Millisecond, TestReceipt: record})
 	ft := &fakeTeam{}
 	hub := httpapi.NewHub()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -416,7 +417,18 @@ func TestPhoneUsesTheMigratedIdentity(t *testing.T) {
 	host, paired := newIdentity(t), newIdentity(t)
 	token, _ := linkproto.RandomToken(32)
 	store := &memoryStore{data: migratedDoc(t, host, token, paired)}
-	p, ft, hub := newPhoneFor(t, store, relay.url(), team.ReadOnlyReason)
+	type receipt struct {
+		endpoint string
+		ok       bool
+		code     string
+	}
+	var rows []receipt
+	var receiptMu sync.Mutex
+	p, ft, hub := newPhoneFor(t, store, relay.url(), team.ReadOnlyReason, func(endpoint string, ok bool, code string) {
+		receiptMu.Lock()
+		defer receiptMu.Unlock()
+		rows = append(rows, receipt{endpoint, ok, code})
+	})
 	wait, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	if err := p.WaitOnline(wait); err != nil {
@@ -437,6 +449,10 @@ func TestPhoneUsesTheMigratedIdentity(t *testing.T) {
 	}
 
 	// The phone paired with the JS host connects without a code.
+	stranger := dialPhone(t, relay, host, newIdentity(t))
+	if got := stranger.rejection(); got != "NOT_PAIRED" {
+		t.Fatalf("an unpaired phone was answered %s", got)
+	}
 	ph := dialPhone(t, relay, host, paired)
 	if err := ph.handshake(host.PublicKey, linkproto.HandshakeHello{}); err != nil {
 		t.Fatalf("the migrated phone was refused: %v", err)
@@ -471,6 +487,13 @@ func TestPhoneUsesTheMigratedIdentity(t *testing.T) {
 	_ = json.Unmarshal(m.RawPayload, &reply)
 	if !reply.Result.OK || reply.Result.Value["sent"] != true || reply.Result.State["revision"] != float64(1) {
 		t.Fatalf("send with state answered %s", m.RawPayload)
+	}
+	receiptMu.Lock()
+	observed := slices.Clone(rows)
+	receiptMu.Unlock()
+	want := []receipt{{"hello", true, ""}, {"phone-remove", false, "bot/refused"}, {"send", true, ""}}
+	if !slices.Equal(observed, want) {
+		t.Fatalf("encrypted phone calls were recorded as %+v, wanted %+v", observed, want)
 	}
 	// push.key: checked, kept, and not rewritten when unchanged.
 	if m := ph.rpc("push.key", map[string]string{"key": "short"}); code(m) != "INVALID_PARAMS" {
@@ -525,7 +548,7 @@ func TestPhoneStaysOffOnAReadOnlyHost(t *testing.T) {
 	host := newIdentity(t)
 	token, _ := linkproto.RandomToken(32)
 	store := &memoryStore{data: migratedDoc(t, host, token)}
-	p, _, _ := newPhoneFor(t, store, "", team.ReadOnlyReason)
+	p, _, _ := newPhoneFor(t, store, "", team.ReadOnlyReason, nil)
 	view := p.View()
 	if view["status"] != "off" || !strings.Contains(view["error"].(string), "read-only") || view["server"] != "wss://relay.invalid/v1/link" {
 		t.Fatalf("a read-only host's view %v", view)
@@ -541,7 +564,7 @@ func TestPhoneStaysOffOnAReadOnlyHost(t *testing.T) {
 func TestPhoneSettingsAndPairing(t *testing.T) {
 	relay := newFakeRelay(t, false)
 	store := &memoryStore{}
-	p, _, _ := newPhoneFor(t, store, "", "")
+	p, _, _ := newPhoneFor(t, store, "", "", nil)
 	ctx := context.Background()
 	if view := p.View(); view["status"] != "off" || view["on"] != false {
 		t.Fatalf("a fresh view %v", view)
@@ -644,7 +667,7 @@ func TestPhonePushSealsForPhonesThatAreAway(t *testing.T) {
 	host, away, here := newIdentity(t), newIdentity(t), newIdentity(t)
 	token, _ := linkproto.RandomToken(32)
 	store := &memoryStore{data: migratedDoc(t, host, token, away, here)}
-	p, _, _ := newPhoneFor(t, store, relay.url(), "")
+	p, _, _ := newPhoneFor(t, store, relay.url(), "", nil)
 	wait, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	if err := p.WaitOnline(wait); err != nil {
