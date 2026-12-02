@@ -724,6 +724,13 @@
       "behavior": "Validate IMAP and SMTP login before saving a mailbox. Expose read-only search to permitted Bots. The Web reports unavailable sending controls without attempting delivery.",
       "dataFormat": "Mailbox state keeps an opaque password revision. The credential is stored through the encrypted team secret provider.",
       "goTask": "GB-190 isolated mail connector authentication and search parity."
+    },
+    {
+      "delta": "9703a25dd3039efac321af50289b7a8d67bca8876de5920e0cff11b691cfb6ae",
+      "contract": "The sandbox settings page explains its available Lima lifecycle actions.",
+      "behavior": "Show Stop for eligible registered instances and explain that creation and startup are unavailable.",
+      "dataFormat": "The page continues to read the existing per-instance actions field.",
+      "goTask": "GB-190 expose the guarded stop action for registered Lima instances."
     }
   ]
 }
