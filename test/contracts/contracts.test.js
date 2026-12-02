@@ -42,15 +42,16 @@ function edit(dir, file, from, to) {
 const driftOf = dir => check({ root: dir })
 const lines = drift => Object.values(drift).flat().join('\n')
 
-describe('contract counts at the 0.2.71 baseline', () => {
+describe('contract counts from the 0.2.71 baseline', () => {
   const contract = extract(root)
-  test('team channel: 212 endpoints, 61 answer on a read-only host', () => {
+  test('team channel: 212 baseline endpoints and a browser-only migration export', () => {
     const endpoints = contract['team-channel'].endpoints
-    assert.equal(endpoints.length, 212)
+    assert.equal(endpoints.filter(entry => entry.name !== 'migration-readings').length, 212)
+    assert.deepEqual(endpoints.find(entry => entry.name === 'migration-readings').transports, ['web'])
     assert.equal(endpoints.filter(entry => entry.readOnly).length, 61)
     assert.equal(endpoints.filter(entry => entry.name.startsWith('computer-')).length, 16)
     assert.deepEqual(endpoints.filter(entry => !entry.transports.includes('phone-link')).map(entry => entry.name).sort(),
-      ['phone-pair', 'phone-pair-cancel', 'phone-remove', 'phone-set', 'update-restart', 'update-restart-cancel'])
+      ['migration-readings', 'phone-pair', 'phone-pair-cancel', 'phone-remove', 'phone-set', 'update-restart', 'update-restart-cancel'])
   })
   test('typert: 13 godbot methods and godbotTeam call/feed', () => {
     const [godbot, team] = contract.rpc.namespaces

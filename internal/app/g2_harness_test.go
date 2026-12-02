@@ -181,7 +181,7 @@ func (h *g2Host) startChild() {
 	}
 	cmd.Env = []string{"PATH=" + path, "HOME=" + h.home, "TMPDIR=" + os.TempDir(),
 		helperEnv + "=serve", "GODBOT_HOME=" + h.home, "GODBOT_TEST=1", "GODBOT_TEST_RESUME_DELAY_MS=300",
-		"GODBOT_UPDATE_CHECK=0", "DEEPSEEK_API_KEY=" + fixtureKey, VaultFileEnv + "=" + filepath.Join(h.home, "vault.json")}
+		"GODBOT_UPDATE_CHECK=0", "DEEPSEEK_API_KEY=" + fixtureKey, secrets.VaultFileEnv + "=" + filepath.Join(h.home, "vault.json")}
 	cmd.Env = append(cmd.Env, h.env...)
 	cmd.Stderr = testLog{h.t}
 	stdout, err := cmd.StdoutPipe()

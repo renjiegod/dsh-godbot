@@ -16,6 +16,7 @@
     "bot/forbidden",
     "bot/internal",
     "bot/invalid",
+    "bot/migration-busy",
     "bot/not-found",
     "bot/read-only",
     "bot/refused",
@@ -2064,6 +2065,17 @@
       "callers": [
         "web",
         "app",
+        "e2e"
+      ]
+    },
+    {
+      "name": "migration-readings",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
         "e2e"
       ]
     },

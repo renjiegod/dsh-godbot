@@ -10,6 +10,7 @@ import { currentConversationParts, ownChatParts, ownConversations, threadCurrent
 import { validateViewAnswer } from 'deep-view/core'
 import { COLORS, EXTRA_COLORS, HISTORY_TIMEOUT_MS, ROUTE } from './constants.js'
 import { dshRestart } from './dsh-restart.js'
+import { exportMigrationReadings } from './migration-readings.js'
 
 const STAGED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const STAGED_MS = 30 * 60_000
@@ -59,6 +60,7 @@ export function install(rt) {
 
   // Photos staged by `stage-image`, kept until the message that names them is sent.
   const staged = new Map()
+  let migrationExport = false
   const ok = value => ({ ok: true, value })
   const fail = (message, code = 'bot/error') => ({ ok: false, error: { code, message, details: {} } })
   const partCreation = new Map()
@@ -386,6 +388,15 @@ export function install(rt) {
       // Only the authenticated Web route can restart its DSH process.
       if (browser && endpoint === 'update-restart') return ok(restart.schedule(body.mode))
       if (browser && endpoint === 'update-restart-cancel') return ok(restart.cancel())
+      if (browser && endpoint === 'migration-readings') {
+        if (migrationExport) return fail('A migration export is already running.', 'bot/migration-busy')
+        migrationExport = true
+        try {
+          return ok(await exportMigrationReadings(rt.home, (name, input) => handle(name, input, signal, { profileOwner: true }), signal))
+        } finally {
+          migrationExport = false
+        }
+      }
       switch (endpoint) {
         case 'state': {
           if (typeof body.locale === 'string' && /^[a-z]{2,3}(-[\w-]+)?$/i.test(body.locale)) uiLocale = body.locale

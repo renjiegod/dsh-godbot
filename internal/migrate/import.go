@@ -322,6 +322,11 @@ func (im *importer) importTeam() error {
 // ---------------------------------------------------------------------------
 // Settings documents
 
+func settingsDocument(entry fs.DirEntry) bool {
+	name := entry.Name()
+	return entry.Type().IsRegular() && strings.HasSuffix(name, ".json") && name != "state.json" && name != bridgeReadingsFile
+}
+
 func (im *importer) importSettings() error {
 	type doc struct{ name, path string }
 	var docs []doc
@@ -332,7 +337,7 @@ func (im *importer) importSettings() error {
 		}
 		for _, entry := range entries {
 			name := entry.Name()
-			if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".json") || name == "state.json" {
+			if !settingsDocument(entry) {
 				continue
 			}
 			docs = append(docs, doc{strings.TrimSuffix(name, ".json"), filepath.Join(dir, name)})

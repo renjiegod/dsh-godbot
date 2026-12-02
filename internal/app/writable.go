@@ -16,10 +16,6 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
-// VaultFileEnv names the vault file a writable host keeps provider keys in
-// (default <GODBOT_HOME>/vault.json; its master key is in the system keyring).
-const VaultFileEnv = "GODBOT_VAULT_FILE"
-
 // openWritable opens a home to run its team (godbot serve --writable): the
 // databases read-write and migrated, the turn engine and agent loop over them,
 // and the team channel's write endpoints. Interrupted work resumes after the
@@ -34,14 +30,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		home.Close()
 		return nil, nil, err
 	}
-	vaultPath := os.Getenv(VaultFileEnv)
-	if vaultPath == "" {
-		vaultPath = filepath.Join(cfg.home, "vault.json")
-	}
-	vault := &secrets.Vault{Path: vaultPath, Keyring: secrets.System(), Passphrase: func() (string, bool) {
-		passphrase, ok, err := secrets.PassphraseFromEnv(os.Getenv)
-		return passphrase, ok && err == nil
-	}}
+	vault := secrets.RuntimeVault(cfg.home)
 	userHome, _ := os.UserHomeDir()
 	hc := host.Config{
 		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},

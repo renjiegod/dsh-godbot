@@ -73,6 +73,9 @@ func skipInGodbotDir(rel string, teamName string) bool {
 		case "chat-index.sqlite", "chat-index.sqlite-wal": // rebuilt from session events
 			return true
 		}
+		if strings.HasPrefix(base, "."+bridgeReadingsFile+".") && strings.HasSuffix(base, ".tmp") {
+			return true // an interrupted bridge export was never committed
+		}
 	}
 	return false
 }

@@ -12,6 +12,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/secrets"
 )
 
 // DiscardVault records item names and drops their values: for a dry run over real
@@ -72,8 +74,9 @@ const usage = `Usage:
   godbot migrate verify --migration DIR --home DIR VAULT [--seed N]
   godbot migrate check --migration DIR --home DIR [--seed N]
 
-VAULT is --vault-file FILE (an isolated owner-only file) or --keychain SERVICE
-(the macOS login keychain). check imports and verifies with values discarded.
+VAULT is --runtime-vault (the encrypted vault used by godbot serve),
+--vault-file FILE (an isolated test file), or --keychain SERVICE (a legacy
+macOS login-keychain layout). check imports and verifies with values discarded.
 Reports are JSON on stdout; they carry no secret values or message text.
 Exit codes: 0 done, 1 blocking findings, 2 usage or I/O error.`
 
@@ -96,6 +99,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	target := flags.String("home", "", "")
 	vaultFile := flags.String("vault-file", "", "")
 	keychain := flags.String("keychain", "", "")
+	runtimeVault := flags.Bool("runtime-vault", false, "")
 	seed := flags.Uint64("seed", uint64(time.Now().UnixNano()), "")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -107,14 +111,16 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 	vault := func() (Vault, error) {
 		switch {
-		case *vaultFile != "" && *keychain != "":
-			return nil, errors.New("choose --vault-file or --keychain")
+		case *vaultFile != "" && *keychain != "", *runtimeVault && (*vaultFile != "" || *keychain != ""):
+			return nil, errors.New("choose one of --runtime-vault, --vault-file, and --keychain")
+		case *runtimeVault:
+			return secrets.RuntimeVault(*target), nil
 		case *vaultFile != "":
 			return &FileVault{Path: *vaultFile}, nil
 		case *keychain != "":
 			return KeychainVault{Service: *keychain}, nil
 		}
-		return nil, errors.New("a vault is required: --vault-file FILE or --keychain SERVICE")
+		return nil, errors.New("a vault is required: --runtime-vault, --vault-file FILE, or --keychain SERVICE")
 	}
 	switch command {
 	case "discover":

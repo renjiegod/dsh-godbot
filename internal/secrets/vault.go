@@ -20,6 +20,21 @@ import (
 // DefaultService is the keychain service holding vault master keys.
 const DefaultService = "godbot-secrets"
 
+// VaultFileEnv overrides the encrypted vault path used by the runtime and migration.
+const VaultFileEnv = "GODBOT_VAULT_FILE"
+
+// RuntimeVault uses the same encrypted vault for migration and the running host.
+func RuntimeVault(home string) *Vault {
+	path := os.Getenv(VaultFileEnv)
+	if path == "" {
+		path = filepath.Join(home, "vault.json")
+	}
+	return &Vault{Path: path, Keyring: System(), Passphrase: func() (string, bool) {
+		passphrase, ok, err := PassphraseFromEnv(os.Getenv)
+		return passphrase, ok && err == nil
+	}}
+}
+
 // VaultVersion is the vault file's format version.
 const VaultVersion = 3
 

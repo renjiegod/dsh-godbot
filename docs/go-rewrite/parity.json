@@ -339,6 +339,20 @@
       "behavior": "The Go host respects CLI self-compaction and hands a conversation on at a stopping point or after a failed steward decision past the hard line. It asks for a note using bounded chat history in a separate read-only CLI session. A compact decision waits for native self-compaction.",
       "dataFormat": "The existing part, conversation and handoff-note formats are reused.",
       "goTask": "G4 closeout: local CLI context stewardship and handoff."
+    },
+    {
+      "delta": "efa31dca962e3abdbae05f78507b4b707ed0836b5b20da9a57893237a2b77a3d",
+      "contract": "Adds the authenticated browser-only migration-readings endpoint, with an e2e case using the packaged JS host and Go verifier. The prior 212 endpoint entries, Android capabilities and frozen goldens keep their contract.",
+      "behavior": "The JS bridge collects all pages of Bot and group chats and board cards, schedules, per-scope memory and per-Bot usage through its read APIs. Migration verify compares a staged Go home before cutover.",
+      "dataFormat": "Schema 1 private migration-readings.json is sealed by the snapshot manifest and retained as verification evidence. The report lists counts and fixed codes.",
+      "goTask": "P7 bridge readout export and comparison, including legacy structural check and rejection of altered or missing bridge evidence."
+    },
+    {
+      "delta": "a05ac00decfb6ec2ad264ac139a8f8ba854884474e6f79093051815ddbbb7c1b",
+      "contract": "The authenticated JS bridge readout and existing client routes coexist.",
+      "behavior": "Go verifies snapshot-bound readouts and shares the runtime vault on opt-in migration.",
+      "dataFormat": "Snapshots keep private readouts and vault references separate.",
+      "goTask": "P7 migration verification."
     }
   ]
 }
