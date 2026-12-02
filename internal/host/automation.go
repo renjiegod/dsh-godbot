@@ -46,8 +46,16 @@ func (r *Runtime) newScheduler() *schedule.Scheduler {
 		// Runs start on the host's work board (board_automation.go).
 		runs = boardRuns{r}
 	}
+	// Exercise the existing personal-invite port only in the isolated fixture.
+	var sharing schedule.People
+	if enabled, _ := r.cfg.LookupEnv("GODBOT_TEST_SHARE"); enabled == "1" {
+		if test, _ := r.cfg.LookupEnv("GODBOT_TEST"); test == "1" {
+			sharing = newPeople(r)
+		}
+	}
 	return schedule.New(schedule.Config{
-		Home: r.home, Deliver: schedDeliverer{r}, Team: schedTeam{r}, Runs: runs,
+		People: sharing,
+		Home:   r.home, Deliver: schedDeliverer{r}, Team: schedTeam{r}, Runs: runs,
 		Now: r.cfg.Now, NewID: r.cfg.NewID, Warn: r.warn, GitHubAPI: r.cfg.GitHubAPI,
 		AutomationListen: r.cfg.AutomationListen, CommitGate: r.cfg.CommitGate,
 	})

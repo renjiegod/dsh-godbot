@@ -41,6 +41,7 @@ const (
 	TypeJobRegistered    = "job/registered"
 	TypeJobSettled       = "job/settled"
 	TypeSessionTitle     = "session/title"
+	TypeFilesPresented   = "deliverables/presented"
 )
 
 // SurfaceTypes are the event types that produce model-visible messages and must
@@ -64,7 +65,7 @@ func init() {
 	for _, name := range []string{
 		"agent-preset/selected", "agent/inbox/spliced", "approval/asked", "approval/decided", "approval/policy",
 		"assistant/attempt", "assistant/message", "command/done", "command/run", "compaction/end", "compaction/prune",
-		"compaction/start", "compaction/summary", "deliverables/presented", "developer/message", "feedback/message-delete",
+		"compaction/start", "compaction/summary", TypeFilesPresented, "developer/message", "feedback/message-delete",
 		"feedback/message-put", "feedback/record", "goal/change", "hook/invoked", "hook/result", "image/offload",
 		"job/registered", "job/settled", "llm/retry", "llm/retry-started", "model/selection", "permission/preset",
 		"plan/mode", "request/context", "request/header", "sandbox/mode", "schedule/change",

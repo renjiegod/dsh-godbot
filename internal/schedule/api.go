@@ -164,7 +164,10 @@ func (a *API) Owner(ctx context.Context, req map[string]any) (any, error) {
 	action := str(req["action"])
 	switch {
 	case strings.HasPrefix(action, "automation.people."):
-		return nil, refuse("Shared workspaces are not available on this Godbot host yet.")
+		if a.s.cfg.People == nil {
+			return nil, refuse("Shared workspaces are not available on this Godbot host yet.")
+		}
+		return a.s.cfg.People.Owner(ctx, req)
 	case strings.HasPrefix(action, "automation.github"):
 		return a.github.Owner(ctx, req)
 	case action == "automation.fullReview":
@@ -573,7 +576,11 @@ var (
 // ServeHTTP answers the CI runner, the CLI and webhooks.
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/share" || strings.HasPrefix(r.URL.Path, "/share/") {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Shared workspaces are not available on this Godbot host yet."})
+		if a.s.cfg.People == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Shared workspaces are not available on this Godbot host yet."})
+			return
+		}
+		a.s.cfg.People.ServeHTTP(w, r)
 		return
 	}
 	status, data, err := a.handle(r)

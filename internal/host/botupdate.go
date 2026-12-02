@@ -204,11 +204,21 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		if modelRef != nil && !st.modelStillAvailable(*modelRef) {
 			return refused("远程 Agent 已移除或模型不存在")
 		}
+		nextPrivate := yes(live["private"])
+		if privacySet {
+			nextPrivate = yes(private)
+		}
+		if nextPrivate && (privacySet || workDir != nil) {
+			directory := str(live["workDir"])
+			if workDir != nil {
+				directory = *workDir
+			}
+			if err := r.checkPrivateBot(st, live, directory); err != nil {
+				return err
+			}
+		}
 		if privacySet {
 			if yes(private) {
-				if err := r.checkPrivateBot(st, live); err != nil {
-					return err
-				}
 				live["private"] = true
 			} else {
 				delete(live, "private")
@@ -355,8 +365,8 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 
 // checkPrivateBot is the owner-side privacy transition (privacy.js checkChange).
 // The Bot cannot keep a shared folder or belong to a group when it becomes private.
-func (r *Runtime) checkPrivateBot(st *teamState, bot object) error {
-	id, name, dir := str(bot["id"]), str(bot["name"]), str(bot["workDir"])
+func (r *Runtime) checkPrivateBot(st *teamState, bot object, dir string) error {
+	id, name := str(bot["id"]), str(bot["name"])
 	if st.isMain(id) {
 		return refused(name + " is a Main Bot, so it cannot be private")
 	}

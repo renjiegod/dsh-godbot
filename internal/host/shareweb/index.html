@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Godbot 共享工作区</title>
+    <link href="/share/icon.svg" rel="icon" type="image/svg+xml">
+    <link href="/share/app.css" rel="stylesheet">
+    <script type="module" src="/share/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="/share/icon.svg" alt="" width="28" height="28"><strong>Godbot</strong><span>共享工作区</span></div>
+      <span id="person"></span>
+      <a id="single-sign-on" href="/share/oidc/start" hidden>使用组织账号登录</a>
+    </header>
+    <div class="layout">
+      <nav aria-label="授权资源">
+        <form id="search">
+          <label for="query">搜索已授权的资源</label>
+          <div class="search-row">
+            <input id="query" name="q" type="search">
+            <button type="submit">查找</button>
+          </div>
+        </form>
+        <div id="results"></div>
+        <ul id="resources"></ul>
+      </nav>
+      <main id="work"><h1>共享工作区</h1></main>
+    </div>
+    <p role="status" id="status"></p>
+  </body>
+</html>

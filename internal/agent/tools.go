@@ -78,6 +78,8 @@ type ToolResult struct {
 	IsError bool
 	Error   *ToolError
 	Meta    json.RawMessage
+	// Events are tool-owned journal entries committed with a successful receipt.
+	Events []session.Draft
 	// ConcludesTurn ends the turn after this step (ask_user and the like).
 	ConcludesTurn bool
 	// AdditionalContexts join the next step's input (next-step inbox).
@@ -207,7 +209,12 @@ func (b *batch) start(ctx context.Context, block llm.Block) (int64, error) {
 }
 
 func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, callSeq int64) error {
-	_, err := b.step.Append(ctx, toolResultDraft(b.step, b.x.cfg.NewID, block.ID, result, callSeq))
+	receipt := toolResultDraft(b.step, b.x.cfg.NewID, block.ID, result, callSeq)
+	var drafts []session.Draft
+	if !result.IsError {
+		drafts = append(drafts, result.Events...)
+	}
+	_, err := b.step.Append(ctx, append(drafts, receipt)...)
 	b.others = append(b.others, result.AdditionalContexts...)
 	if b.results != nil {
 		b.results[block.ID] = result

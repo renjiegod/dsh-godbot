@@ -286,6 +286,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         ...(Number.isInteger(leaseMs) && leaseMs > 0 ? { GODBOT_TEST_BROWSER_LEASE_MS: String(leaseMs) } : {}),
         ...(browserConfig?.containerImage ? { GODBOT_BROWSER_CONTAINER_IMAGE: browserConfig.containerImage } : {}),
         ...(process.env.GODBOT_E2E_CHROMIUM ? { GODBOT_BROWSER_EXECUTABLE: process.env.GODBOT_E2E_CHROMIUM } : {}),
+        ...(process.env.GODBOT_TEST_SHARE === '1' ? { GODBOT_TEST_SHARE: '1' } : {}),
         ...host.env,
       }
       output = ''

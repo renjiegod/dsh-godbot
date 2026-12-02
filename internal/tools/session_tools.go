@@ -15,6 +15,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/connectors"
+	"github.com/renjiegod/godbot/internal/session"
 )
 
 // Todo is one todo_write item.
@@ -84,7 +85,14 @@ func (s *Set) present(ctx context.Context, call agent.ToolCall) (agent.ToolResul
 			return agent.ToolResult{}, err
 		}
 	}
-	return agent.ToolResult{Content: textBlocks(strings.Join(lines, "\n")), Meta: mustJSON(map[string]any{"files": args.Files})}, nil
+	return agent.ToolResult{
+		Content: textBlocks(strings.Join(lines, "\n")),
+		Meta:    mustJSON(map[string]any{"files": args.Files}),
+		Events: []session.Draft{{
+			Type: session.TypeFilesPresented,
+			Data: map[string]any{"turn": call.Turn, "files": args.Files},
+		}},
+	}, nil
 }
 
 func (s *Set) workingDirectory(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {

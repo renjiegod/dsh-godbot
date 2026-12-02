@@ -60,6 +60,17 @@ type Config struct {
 	// before or just after the commit that stores the request's receipt, before
 	// the caller hears back (test/e2e/receipt-probe.mjs).
 	CommitGate string
+	// People is the shared workspace (automation.people.* and the /share/ routes on
+	// the automation listener, shared-workspace.js); nil answers that sharing is not
+	// available.
+	People People
+}
+
+// People is the shared workspace the automation API serves: the owner's actions
+// and the shared site.
+type People interface {
+	Owner(ctx context.Context, req map[string]any) (any, error)
+	http.Handler
 }
 
 // Scheduler is the one timer over conversation tasks, routines and GitHub polls.
