@@ -3,6 +3,8 @@ module github.com/renjiegod/godbot
 go 1.26.11
 
 require (
+	github.com/coder/websocket v1.8.15
+	github.com/flynn/noise v1.1.0
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.20.2
 	golang.org/x/crypto v0.52.0

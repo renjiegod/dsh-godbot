@@ -15,9 +15,11 @@ import (
 
 	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/runs"
 	"github.com/renjiegod/godbot/internal/service"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/update"
 )
@@ -96,16 +98,31 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	defer diagnostics.Close()
 	logger = slog.New(diagnosticsHandler{Handler: logger.Handler(), diagnostics: diagnostics})
 	events := httpapi.NewHub()
-	open := openWorkspace
+	settings := &link.SettingsStore{Path: filepath.Join(cfg.home, store.MainDB), Name: "phone"}
+	defer settings.Close()
+	hostname, _ := os.Hostname()
+	phone := link.NewPhone(link.PhoneOptions{
+		Store: settings, Relay: cfg.phoneRelay, Hostname: hostname, Logger: logger,
+		ReadOnly: func() string {
+			if cfg.writable {
+				return ""
+			}
+			return team.ReadOnlyReason
+		},
+	})
+	var service *team.Service
+	var closeWorkspace func()
 	if cfg.writable {
-		open = func(ctx context.Context, home, version string, diagnostics *team.Diagnostics, publish func(string, any) error) (*team.Service, func(), error) {
-			return openWritable(ctx, cfg, version, diagnostics, publish)
-		}
+		service, closeWorkspace, err = openWritable(ctx, cfg, version, diagnostics, events.Publish, phone)
+	} else {
+		service, closeWorkspace, err = openWorkspace(ctx, cfg.home, version, diagnostics, events.Publish, phone)
 	}
-	service, closeWorkspace, err := open(ctx, cfg.home, version, diagnostics, events.Publish)
 	if err != nil {
 		return err
 	}
 	defer closeWorkspace()
+	// Phones stop before the workspace closes under their calls.
+	defer phone.Close()
+	phone.Serve(ctx, service, events)
 	return runHTTP(ctx, cfg, service, events, stdout, logger)
 }

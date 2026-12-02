@@ -342,7 +342,11 @@ func (s *Service) liveView(v *readView, ws *workspace, history historyView) obje
 		statuses[str(bot["id"])] = object{}
 	}
 	view["capabilityStatuses"] = statuses
-	view["phone"] = phoneView(v)
+	if s.config.Phone != nil {
+		view["phone"] = s.config.Phone.View()
+	} else {
+		view["phone"] = phoneView(v)
+	}
 	view["readOnly"] = s.readOnlyValue()
 	view["secretStore"], view["secrets"] = s.secretViews(v)
 	view["work"] = object{"approvals": []any{}, "background": object{}, "bots": object{}, "delegated": object{}, "rooms": object{}, "steered": object{}, "turns": object{}, "waiting": object{}}

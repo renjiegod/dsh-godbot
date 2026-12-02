@@ -59,6 +59,8 @@ jobs:
           node-version: 24.14.0
       - run: node --test scripts/go-rewrite/check-parity.test.mjs
       - run: node scripts/go-rewrite/check-parity.mjs
+      # The Go phone link reproduces the shipped TypeScript link byte for byte.
+      - run: node scripts/go-rewrite/link-vectors.mjs --check
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'

@@ -24,7 +24,7 @@ const VaultFileEnv = "GODBOT_VAULT_FILE"
 // databases read-write and migrated, the turn engine and agent loop over them,
 // and the team channel's write endpoints. Interrupted work resumes after the
 // start delay.
-func openWritable(ctx context.Context, cfg serveConfig, version string, diagnostics *team.Diagnostics, publish func(string, any) error) (*team.Service, func(), error) {
+func openWritable(ctx context.Context, cfg serveConfig, version string, diagnostics *team.Diagnostics, publish func(string, any) error, phone team.PhoneLink) (*team.Service, func(), error) {
 	home, err := store.OpenHome(ctx, cfg.home)
 	if err != nil {
 		return nil, nil, err
@@ -72,7 +72,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		home.Close()
 		return nil, nil, err
 	}
-	config := teamConfig(ctx, version, diagnostics, publish)
+	config := teamConfig(ctx, version, diagnostics, publish, phone)
 	config.Writer = rt
 	service := team.NewService(team.NewRepository(home, dir), config)
 	rt.SetTeam(service)

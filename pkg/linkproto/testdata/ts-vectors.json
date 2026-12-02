@@ -1,0 +1,99 @@
+{
+  "source": "src/link via src/host/team-runtime/mobile-link.js",
+  "bundleSha256": "3381659f7a5ff25c3ce1b1a94eed9d1a6e96ad86d96db0cf5acdaa2e7292c990",
+  "protocol": {
+    "aliceDeviceId": "d-MAyclgO5Kks57TlYv5JAEQ",
+    "zeroDeviceId": "d-Zmh6rfhivXdsj8GLjp-OIA"
+  },
+  "keys": {
+    "host": {
+      "privateKey": "ioOQNZ98AWrZAmqpsBvM_tOsQixGJOg1OJxniC8xbl0",
+      "publicKey": "ApikqE-E5XaPFSnhD2hwm42TT_38ksPBi60TvaqiZGM"
+    },
+    "phone": {
+      "privateKey": "A8ufHgH9kocxFtF8H1AP6ZlmuprYA1pPlnNhzbcBy_c",
+      "publicKey": "LhfZvodc-VUwNctavTuGgvhcRL5vBQoJ-UoRLI7NgQ8"
+    },
+    "hostId": "d-nxZ_ScknGxukwtwPOFnFFw",
+    "phoneId": "d-uegf2foM2JHyJkKLrJUW3g",
+    "hostFingerprint": "9F167F49C927",
+    "hostEphemeral": "a69a3b1bb58c2818903083db109d9c40e4972ba5c7f1982010a0c94700bedc4a"
+  },
+  "noise": {
+    "connectionId": "6f1c4a52-9a0e-4b3e-8f7e-2d9c1b0a7e44",
+    "prologueHex": "44532d424f542d4c494e4b00763d3100636f6e6e656374696f6e3d36663163346135322d396130652d346233652d386637652d32643963316230613765343400686f73743d642d6e785a5f53636b6e4778756b777477504f466e46467700636c69656e743d642d7565676632666f4d324a48794a6b4b4c724a55573367",
+    "message1": "16018d1bd01d38f9a9a56d48ca236e34ef0e4e50720dd0b736b5859e05521e107b6bc39a05746ef99caddbb7e8a2f6d0e24fab45d55145ec93ccb2b686ebcce12c0c562b1241845047017bdb1131822612e6ddbf2015fbc0ec3762a20a9b6ce3b95c5e7d00aabb0c49f727f6b765c38959bf776d7403746f57b5137f9edd2e0d2542d0695acdd90d63c6f9",
+    "hello1": "7b226e616d65223a22506978656c2039222c2270616972696e67436f6465223a22636f64652d313233227d",
+    "read1": "7b226e616d65223a22506978656c2039222c2270616972696e67436f6465223a22636f64652d313233227d",
+    "message2": "55594ab32659d2bc7d53a27b88f0c44598b99840479137d614180b100984d85315be510b5230cb7abc3f8cbcbd45bffa31aa1944feee5a9c4f40fd1c061032",
+    "hello2": "7b226e616d65223a224465736b227d",
+    "read2": "7b226e616d65223a224465736b227d",
+    "toHost": [
+      {
+        "plain": "{\"v\":1,\"id\":\"a\",\"type\":\"rpc.request\",\"timestamp\":1,\"payload\":{\"method\":\"bot\",\"params\":{}}}",
+        "cipher": "9ff60530392312deb1b93e71e02ab663847383c1d4cca4e67f6ded95fd21798ef2fa2f547a3675e392f37d6c1087ed67c2ab4ad12f658af7557edec66b8b6609f8374e04737d05f109df721f513e650c06932296360819c0c82a4f4599965edad27890a2a1d1872678f7"
+      },
+      {
+        "plain": "second",
+        "cipher": "f38b637dcfdbbfbc2630c5b718ff743770e44071f3a4"
+      }
+    ],
+    "toPhone": [
+      {
+        "plain": "{\"v\":1,\"id\":\"b\",\"type\":\"rpc.response\",\"timestamp\":2,\"payload\":{\"requestId\":\"a\",\"result\":null}}",
+        "cipher": "eb84aa61e386b3511681232cd2275749b2aedb8d92924a6b5d2126c92b6f5a4b15916d7309d49c616f109bab37f3a429a43cd0ebfb451b0213964a92256d0bf8b2d3ca6468427c28e2109d89ccca178e8d398a69a6e56aee2aa5a76ef70f4488d663f4cf7fb9042635e1ec58d04a"
+      },
+      {
+        "plain": "third",
+        "cipher": "195fc04c304d02274d32e3165cee9897a40465b312"
+      }
+    ]
+  },
+  "fragments": {
+    "messageLength": 100001,
+    "messageSha256": "ef106e5e9865a70001c2c03476daa5dab6a6d5aca7f47e9c91d069adfb86a929",
+    "frames": [
+      {
+        "length": 49169,
+        "header": "44534246010000000100000003000186a1",
+        "sha256": "981bb3c0648a5c0f1e0cb533b5021648c0cfdd45d23f220a0dbe0050c2a167fd"
+      },
+      {
+        "length": 49169,
+        "header": "44534246010000000100010003000186a1",
+        "sha256": "4fd31d4dce9569c1b3dbc58748e351cbbbb2e3006270300d73f5a14d68433577"
+      },
+      {
+        "length": 1714,
+        "header": "44534246010000000100020003000186a1",
+        "sha256": "062a609633b59840fe95b1cc8f96f923be49cc33645d12f0cef38f235b3cdef2"
+      }
+    ],
+    "nextHeader": "445342460100000002000000020000c001"
+  },
+  "pairing": {
+    "offer": {
+      "server": "wss://relay.example.test:8443/v1/link",
+      "hostDeviceId": "d-nxZ_ScknGxukwtwPOFnFFw",
+      "hostKey": "ApikqE-E5XaPFSnhD2hwm42TT_38ksPBi60TvaqiZGM",
+      "code": "Ab-_cd",
+      "name": "Ren 的 MacBook ~*+&="
+    },
+    "uri": "godbot://pair?v=1&server=wss%3A%2F%2Frelay.example.test%3A8443%2Fv1%2Flink&host=d-nxZ_ScknGxukwtwPOFnFFw&key=ApikqE-E5XaPFSnhD2hwm42TT_38ksPBi60TvaqiZGM&code=Ab-_cd&name=Ren+%E7%9A%84+MacBook+%7E*%2B%26%3D"
+  },
+  "push": {
+    "key": "zpvor8-RawXu9uq_8qgbj75wrNEeQsrv5tj-J_weSD8",
+    "hostDeviceId": "d-nxZ_ScknGxukwtwPOFnFFw",
+    "notice": {
+      "v": 1,
+      "kind": "approval",
+      "title": "Desk · 审批",
+      "body": "Run `npm test`?",
+      "time": 1764600000000,
+      "seq": 7,
+      "botId": "b1",
+      "sessionId": "s1"
+    },
+    "ciphertext": "lS0dP7l7x-Pw83UmGKfNMyGzu-57AvtiZfQQRDdAa2J0wqBqU4ito7BmVzAF8JEUkqrgpzUo-6V3zLQz_GDPiw0TwjLgYo05ytBbd2N0PBOtAWgQ_sBVVe8H9nw--U2zmeu0BTFkhctVzPQkkqERlN7XQOpoGTpB9Wl149TQ5Loa0PpL_j9L4_OpZNellYRD7r3KoRjNrdDzkW1ZnaOTepNs"
+  }
+}

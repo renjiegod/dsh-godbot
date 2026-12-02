@@ -158,3 +158,53 @@ computer provider, a cold workspace-change recorder and an unavailable
 installer have their respective idle or refused replies. The Go host exposes
 the durable catalog and proof of earlier tool calls. Live recording, screen
 capture, native CLI drivers and installation are provided by later runtimes.
+
+## Phone link (P5)
+
+`internal/link` is the computer's end of the phone link and `pkg/linkproto` its wire
+format: relay hello and matching, Noise IK (`flynn/noise`, prologue
+`DS-BOT-LINK\0v=1\0connection=…\0host=…\0client=…`), `DSBF` fragments over 48 KiB up
+to 4 MiB, relay counters per direction, the RPC envelope, reconnect with backoff
+(1 s to 60 s, jittered), a 75 s silence watchdog and the relay's send pacing (512 frames
+and 8 MiB a second per socket). It follows `src/link/host.ts` and
+`core/phone.js`; godbot-server `docs/protocol.md` is the specification.
+
+- **Identity.** The link reads the `phone` row of `godbot.db`'s `settings` table, which
+  `godbot migrate` copies verbatim from `phone.json`. The identity key, relay token,
+  paired phones and push keys are used as they are, so a phone paired with the JS host
+  connects without pairing again. A new identity is made only when the stored one is
+  missing or broken, which also forgets its phones (as `phone.js` does). A home without
+  `godbot.db` gets one with the embedded schema on the first save.
+- **Read-only hosts.** While the host is read-only (every Go host until it can write the
+  team) the link stays off and `state.phone.error` says why: the JS host the phones
+  were paired with still runs them, and two hosts with one identity push each other off
+  the relay. `phone-*` endpoints answer `bot/read-only`.
+- **`--phone-relay ws(s)://HOST[/v1/link]`** runs the link of a read-only host against
+  that relay instead of the stored one, for verification copies and development. The
+  settings page's `phone-set`, `phone-pair`, `phone-pair-cancel` and `phone-remove` then
+  work and save to the home. Never point a copy of real data at the relay its phones
+  use.
+- **Calls.** A phone's `bot` RPC runs a team endpoint as `PhoneOwner` (`phone-*` is
+  refused, a `state` request rides along when the team moved). `push.key` keeps the
+  phone's push key. At most 16 tunnels and 32 calls a tunnel; a phone more than 64
+  events behind is dropped and reads the team again.
+- **Mobile API.** `hello` reports `plugin.name: "dsh-godbot"`, `api` 1, the 41 frozen
+  capabilities plus `rpc`, `boot` and the notice `seq`. `notices` keeps the last 200 in
+  memory with the `boot`/`since` cursor. Feed events reach phones over the link while a
+  phone is ready. Notices of kind approval, question, view, message and done are sealed
+  (ChaCha20-Poly1305, AAD = the host's device id) for paired phones that are away and
+  sent as `push.send`.
+- **`GODBOT_TEST=1`** adds the `test-notice` endpoint (signed-in browser only): it
+  records a notice as a running turn will, for the link's feed and push tests.
+
+Checks:
+
+```sh
+go test -race ./pkg/linkproto ./internal/link      # protocol.md §3 vectors, TypeScript transcripts, fake relay
+node scripts/go-rewrite/link-vectors.mjs --check    # the vectors still match src/host/team-runtime/mobile-link.js
+# godbot-server: "Go host vs TS phone" over the real relay binary
+cd ../godbot-server/test/interop && GODBOT_GO_SRC=/path/to/godbot npm test
+# A phone paired with the JS host reaches the migrated Go host (isolated copy, local relay)
+node scripts/go-rewrite/link-migrated-phone.mjs --binary ./godbot --relay ../godbot-server/bin/godbot-relay \
+  --source-dsh MIGRATION/source/dsh --phone-json COPY_OF/phone.json --out EVIDENCE_DIR
+```

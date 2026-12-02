@@ -19,6 +19,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/link"
 )
 
 const defaultListen = "127.0.0.1:0"
@@ -30,6 +31,7 @@ type serveConfig struct {
 	automationListen string
 	shareListen      string
 	noOpen           bool
+	phoneRelay       string
 	// writable runs the team (--writable); the default serves an imported copy
 	// read-only.
 	writable bool
@@ -46,12 +48,14 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 	flags.StringVar(&cfg.automationListen, "automation-listen", "", "independent automation loopback address")
 	flags.StringVar(&cfg.shareListen, "share-listen", "", "independent shared workspace loopback address")
 	flags.BoolVar(&cfg.noOpen, "no-open", false, "print the login link without opening a browser")
+	flags.StringVar(&cfg.phoneRelay, "phone-relay", "", "run the phone link against this relay instead of the stored one")
 	readOnly := flags.Bool("read-only", true, "open the imported team read-only")
 	flags.BoolVar(&cfg.writable, "writable", false, "run the team: turns, models and the write endpoints")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(stdout, "Usage: godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]")
 			fmt.Fprintln(stdout, "Optional loopback listeners: --automation-listen IP:PORT --share-listen IP:PORT")
+			fmt.Fprintln(stdout, "--phone-relay ws(s)://HOST[/v1/link] runs the phone link of a read-only host against that relay.")
 			fmt.Fprintln(stdout, "Set GODBOT_HOME to the data directory (default ~/.godbot).")
 			fmt.Fprintln(stdout, "--writable runs the team in this home and changes it; the default only reads it.")
 			return serveConfig{}, err
@@ -74,6 +78,11 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 		return serveConfig{}, err
 	}
 	cfg.listen = address
+	if cfg.phoneRelay != "" {
+		if cfg.phoneRelay, err = link.RelayAddress(cfg.phoneRelay); err != nil {
+			return serveConfig{}, err
+		}
+	}
 	for _, extra := range []*string{&cfg.automationListen, &cfg.shareListen} {
 		if *extra != "" {
 			address, err = loopbackAddress(*extra)

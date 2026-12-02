@@ -14,6 +14,9 @@ import (
 )
 
 const readOnlyReason = "This Godbot workspace is open read-only."
+
+// ReadOnlyReason is why this host cannot write the team yet.
+const ReadOnlyReason = readOnlyReason
 const apiVersion = 1
 
 type Config struct {
@@ -34,6 +37,10 @@ type Config struct {
 	Diagnostics *Diagnostics
 	OS          string
 	IssuesURL   string
+	// Phone is the phone link (nil: phone settings stay read-only).
+	Phone PhoneLink
+	// TestHooks enables endpoints that exist only for tests (GODBOT_TEST=1).
+	TestHooks bool
 	// Writer runs the team on a writable host (internal/host). Nil keeps the
 	// workspace read-only: every endpoint outside the frozen read set is refused
 	// with bot/read-only.
@@ -125,6 +132,7 @@ type Service struct {
 	history        *historyView
 	stars          starReceipt
 	secrets        secretMemory
+	notices        noticeRing
 }
 
 func NewService(repo *Repository, config Config) *Service {
@@ -175,7 +183,7 @@ func (s *Service) publishLive() {
 }
 
 func (s *Service) FeedHello(ctx context.Context) (FeedCursor, error) {
-	cursor := FeedCursor{API: apiVersion, Boot: s.boot}
+	cursor := FeedCursor{API: apiVersion, Boot: s.boot, Seq: s.notices.cursor()}
 	reply := s.repo.read(ctx, func(v *readView) Reply {
 		cursor.Revision = v.revision()
 		return Success(nil)
@@ -216,6 +224,28 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 				return Failure("bot/refused", "Tool details require the profile owner.")
 			}
 		}
+	}
+	switch request.Endpoint {
+	case "phone-set", "phone-pair", "phone-pair-cancel", "phone-remove":
+		// Host settings, not team state: the link decides whether it may write them.
+		if s.config.Phone == nil {
+			return Failure("bot/read-only", readOnlyReason)
+		}
+		view, fault := s.config.Phone.Endpoint(ctx, request.Endpoint, body)
+		if fault != nil {
+			return Reply{Error: fault}
+		}
+		return Success(view)
+	case "test-notice":
+		// GODBOT_TEST=1 only: a notice as a running turn would record it (P2 and P4
+		// produce them), for the phone link's feed and push tests.
+		if !s.config.TestHooks || caller != BrowserOwner {
+			return Failure("bot/read-only", readOnlyReason)
+		}
+		if notice := s.Notify(body); notice != nil {
+			return Success(notice)
+		}
+		return Failure("bot/invalid", "Unknown notice kind.")
 	}
 	if w := s.config.Writer; w != nil {
 		if body == nil {
@@ -295,7 +325,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "hello":
 		return Success(s.hello(v, body))
 	case "notices":
-		return Success(object{"boot": s.boot, "seq": 0, "reset": str(body["boot"]) != s.boot || number(body["since"]) < 0, "notices": []any{}})
+		return Success(s.noticesSince(body))
 	case "chat":
 		return chat(v, body)
 	case "earlier":
@@ -456,7 +486,7 @@ func (s *Service) hello(v *readView, body object) object {
 		}
 	}
 	return object{
-		"api": api, "apiMin": apiVersion, "apiMax": apiVersion, "boot": s.boot, "seq": 0,
+		"api": api, "apiMin": apiVersion, "apiMax": apiVersion, "boot": s.boot, "seq": s.notices.cursor(),
 		"revision": v.revision(), "readOnly": s.readOnlyValue(), "memory": v.memoryEnabled(),
 		"plugin": object{"name": "dsh-godbot", "version": s.config.Version}, "capabilities": capabilities,
 		"feed": "api/godbot/team/feed", "rpc": object{"call": "godbotTeam/call", "feed": "godbotTeam/feed"},
