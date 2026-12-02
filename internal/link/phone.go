@@ -203,18 +203,28 @@ func (p *Phone) read(ctx context.Context) error {
 	}
 	data["version"] = json.Number("2")
 	p.data = data
-	p.registry = NewRegistry(devicesOf(data["devices"]), p.devicesChanged, p.opts.Now)
+	p.registry = p.newRegistry(devicesOf(data["devices"]))
 	p.loaded = true
 	return nil
 }
 
-// devicesChanged saves the registry's list as it is now: callbacks of a pairing and a
-// removal may arrive in either order.
-func (p *Phone) devicesChanged([]PairedDevice) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.data["devices"] = devicesValue(p.registry.List())
-	return p.writeLocked()
+func (p *Phone) newRegistry(devices []PairedDevice) *Registry {
+	var registry *Registry
+	registry = NewRegistry(devices, func(list []PairedDevice) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.registry != registry {
+			return errors.New("phone identity changed")
+		}
+		before := p.data["devices"]
+		p.data["devices"] = devicesValue(list)
+		if err := p.writeLocked(); err != nil {
+			p.data["devices"] = before
+			return err
+		}
+		return nil
+	}, p.opts.Now)
+	return registry
 }
 
 func (p *Phone) writeLocked() error {
@@ -265,7 +275,7 @@ func (p *Phone) identityLocked() (linkproto.DeviceIdentity, error) {
 	p.data["accessToken"] = token
 	p.data["devices"] = []any{}
 	p.data["pushKeys"] = map[string]any{}
-	p.registry = NewRegistry(nil, p.devicesChanged, p.opts.Now)
+	p.registry = p.newRegistry(nil)
 	return identity, p.writeLocked()
 }
 

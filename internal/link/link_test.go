@@ -748,6 +748,9 @@ func TestRegistryCodes(t *testing.T) {
 	if r.Authorize("d-b", "k", linkproto.HandshakeHello{PairingCode: &code}) {
 		t.Fatal("an unsaved pairing was accepted")
 	}
+	if r.Admits("d-b", "k") || r.Authorize("d-b", "k", linkproto.HandshakeHello{}) || len(r.List()) != 0 {
+		t.Fatal("an unsaved pairing became trusted on reconnect")
+	}
 }
 
 func TestRelayPacing(t *testing.T) {

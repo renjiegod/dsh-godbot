@@ -31,6 +31,7 @@ type openPairing struct {
 // Registry is the phones a computer trusts and the one pairing code it may have open.
 // A code works once, ends after five minutes and closes after five wrong tries.
 type Registry struct {
+	writes   sync.Mutex
 	mu       sync.Mutex
 	devices  []PairedDevice // in pairing order, as the Map in DeviceRegistry keeps them
 	pairing  *openPairing
@@ -38,8 +39,8 @@ type Registry struct {
 	now      func() time.Time
 }
 
-// NewRegistry starts with the paired devices; onChange runs (outside the lock) after
-// each pairing or removal with the new list, and saves it.
+// NewRegistry starts with the paired devices. onChange saves each proposed list
+// before a new device can be trusted. The callback can read the registry.
 func NewRegistry(devices []PairedDevice, onChange func([]PairedDevice) error, now func() time.Time) *Registry {
 	if now == nil {
 		now = time.Now
@@ -52,13 +53,17 @@ func NewRegistry(devices []PairedDevice, onChange func([]PairedDevice) error, no
 }
 
 func (r *Registry) put(device PairedDevice) {
-	for i := range r.devices {
-		if r.devices[i].DeviceID == device.DeviceID {
-			r.devices[i] = device
-			return
+	r.devices = upsert(r.devices, device)
+}
+
+func upsert(devices []PairedDevice, device PairedDevice) []PairedDevice {
+	for i := range devices {
+		if devices[i].DeviceID == device.DeviceID {
+			devices[i] = device
+			return devices
 		}
 	}
-	r.devices = append(r.devices, device)
+	return append(devices, device)
 }
 
 // List returns a copy of the paired devices.
@@ -112,6 +117,8 @@ func (r *Registry) Admits(deviceID, identityKey string) bool {
 // the open code (which it then uses up). A pairing that cannot be saved is refused, as
 // phone.js's failed write fails the handshake.
 func (r *Registry) Authorize(deviceID, identityKey string, hello linkproto.HandshakeHello) bool {
+	r.writes.Lock()
+	defer r.writes.Unlock()
 	r.mu.Lock()
 	if r.matches(deviceID, identityKey) {
 		r.mu.Unlock()
@@ -134,18 +141,23 @@ func (r *Registry) Authorize(deviceID, identityKey string, hello linkproto.Hands
 	if hello.Name != nil {
 		name = *hello.Name
 	}
-	r.put(PairedDevice{DeviceID: deviceID, IdentityKey: identityKey, Name: name, PairedAt: r.now().UnixMilli()})
-	list := append([]PairedDevice(nil), r.devices...)
+	list := upsert(append([]PairedDevice(nil), r.devices...),
+		PairedDevice{DeviceID: deviceID, IdentityKey: identityKey, Name: name, PairedAt: r.now().UnixMilli()})
 	r.mu.Unlock()
 	if r.onChange != nil && r.onChange(list) != nil {
 		return false
 	}
+	r.mu.Lock()
+	r.devices = list
+	r.mu.Unlock()
 	return true
 }
 
 // Revoke forgets a device; it reports whether it was paired, and whether the new list
 // could not be saved.
 func (r *Registry) Revoke(deviceID string) (bool, error) {
+	r.writes.Lock()
+	defer r.writes.Unlock()
 	r.mu.Lock()
 	index := -1
 	for i, device := range r.devices {
