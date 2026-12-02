@@ -172,6 +172,7 @@ func (l *localAgents) sandboxSetup(ctx context.Context) (object, error) {
 	accounts := []object{}
 	rows := []object{}
 	slots, registryErr := sandbox.List()
+	readiness := sandbox.InspectLima(ctx, l.r.cfg.UserHome, slots)
 	used := l.sandboxBotBindings()
 	for _, slot := range slots {
 		kinds := []string{}
@@ -184,16 +185,25 @@ func (l *localAgents) sandboxSetup(ctx context.Context) (object, error) {
 		if enabled {
 			accounts = append(accounts, object{"id": slot.ID, "name": slot.Name, "kinds": kinds, "workspaces": workspaces})
 		}
-		status := "external"
+		status := object{"state": "external"}
 		managed := sandbox.Reserved(slot.ID)
+		row := object{"id": slot.ID, "name": slot.Name, "kinds": kinds, "workspaces": workspaces,
+			"managed": managed, "registered": true, "status": status, "actions": []any{}, "bindings": used[slot.ID]}
 		if managed {
-			status = "unknown"
+			view := readiness.VMs[slot.ID]
+			status["state"] = firstString(view.State, "unknown")
+			if view.Issue != "" {
+				status["reason"] = view.Issue
+			}
+			row["runtimeState"] = nil
+			if view.RuntimeState != "" {
+				row["runtimeState"] = view.RuntimeState
+			}
 		}
-		rows = append(rows, object{"id": slot.ID, "name": slot.Name, "kinds": kinds, "workspaces": workspaces,
-			"managed": managed, "registered": true, "status": object{"state": status}, "actions": []any{}, "bindings": used[slot.ID]})
+		rows = append(rows, row)
 	}
 	slices.SortStableFunc(rows, func(a, b object) int { return strings.Compare(str(a["name"]), str(b["name"])) })
-	return object{"enabled": enabled, "available": false, "issue": nil, "registryIssue": registryErr != nil,
+	return object{"enabled": enabled, "available": false, "issue": readiness.Issue, "registryIssue": registryErr != nil,
 		"accounts": accounts, "sandboxes": rows, "job": nil, "creating": false}, nil
 }
 

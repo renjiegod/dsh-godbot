@@ -35,6 +35,13 @@ const hostIssues = {
   'linux-root': 'Run the Godbot host as a regular Linux user to create sandboxes.',
   'linux-tools': 'Install QEMU, its EFI firmware, OpenSSH, curl, and tar on the Linux host.',
   'linux-kvm': 'Give the Linux user running Godbot access to /dev/kvm, then restart the host.',
+  'mac-vz': 'This Mac host must support hardware virtualization to use Lima.',
+  'lima-home': 'The host could not resolve the home folder used for sandbox instances.',
+  'lima-missing': 'No trusted Lima runtime was found for sandbox inspection.',
+  'lima-lifecycle-unavailable': 'This Godbot host can inspect registered Lima sandboxes. Creation and power controls are unavailable.',
+  'lima-registration': 'Godbot could not verify this sandbox registration against its management directory.',
+  'lima-backend': 'The sandbox virtualization backend or registered filesystem does not match this host.',
+  'lima-status': 'Godbot could not read the current sandbox state from Lima.',
 }
 
 function useSandboxView(client) {
@@ -164,6 +171,7 @@ function CreateSandbox({ initialKind, byKind, actions, run, locked, create }) {
 function SandboxDetails({ row, byKind, enabled, locked, openProvider, manage }) {
   const { status } = row
   const message = status.message || (status.reason === 'interrupted' ? t('The host stopped during this operation.') :
+    hostIssues[status.reason] ? t(hostIssues[status.reason]) :
     changing.has(status.state) && status.phase ? t(phases[status.phase] ?? states[status.state]) : null)
   const fields = [
     ['Sandbox ID', row.id],
