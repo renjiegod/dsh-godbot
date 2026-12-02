@@ -394,7 +394,8 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file":
 		return board(v, endpoint, body)
 	case "group-rows", "group-rows-many", "room-progress":
-		return groupRows(v, endpoint, body)
+		reader, _ := s.config.Writer.(groupRoundStatusReader)
+		return groupRows(v, endpoint, body, reader)
 	case "group-search":
 		if !s.writable() {
 			return Failure("bot/read-only", readOnlyReason)

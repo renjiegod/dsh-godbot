@@ -369,6 +369,10 @@ func (r *Runtime) roomOf(sessionID string) string {
 
 // --- endpoints ------------------------------------------------------------------------------
 
+func (r *Runtime) GroupRoundStatus(roomID string) team.GroupRoundStatus {
+	return r.rounds.Status(roomID)
+}
+
 func (r *Runtime) autoRoomName(st *teamState, members []string) string {
 	names := []string{"You"}
 	for _, id := range members {

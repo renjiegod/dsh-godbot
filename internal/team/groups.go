@@ -76,22 +76,44 @@ func (v *readView) groupBook(room object) []object {
 	return rows
 }
 
-func groupRows(v *readView, endpoint string, body object) Reply {
-	room := v.workspace().roomOf(str(body["roomId"]))
+type groupRoundStatusReader interface {
+	GroupRoundStatus(roomID string) GroupRoundStatus
+}
+
+func groupRows(v *readView, endpoint string, body object, reader groupRoundStatusReader) Reply {
+	ws := v.workspace()
+	room := ws.roomOf(str(body["roomId"]))
+	var live GroupRoundStatus
+	if reader != nil && room != nil {
+		live = reader.GroupRoundStatus(str(room["id"]))
+	}
 	if endpoint == "room-progress" {
-		// Active rounds are never restored as live by a read-only host.
-		return Success([]object{})
+		if live.CallID == "" {
+			return Success([]object{})
+		}
+		var replies any = []object{}
+		if live.From > 0 {
+			replies = groupRange(ws, room, v.groupBook(room), object{"from": live.From})["rows"]
+		}
+		return Success([]object{{"callId": live.CallID, "replies": replies, "speaking": live.Speaking}})
 	}
 	var book []object
 	if room != nil {
 		book = v.groupBook(room)
 	}
+	rangeView := func(body object) object {
+		view := groupRange(ws, room, book, body)
+		if live.Active && yes(view["open"]) {
+			view["active"], view["speaking"] = true, live.Speaking
+		}
+		return view
+	}
 	if endpoint == "group-rows" {
-		return Success(groupRange(v.workspace(), room, book, body))
+		return Success(rangeView(body))
 	}
 	result := []object{}
 	for _, rangeBody := range array(body["ranges"])[:min(500, len(array(body["ranges"])))] {
-		result = append(result, groupRange(v.workspace(), room, book, obj(rangeBody)))
+		result = append(result, rangeView(obj(rangeBody)))
 	}
 	return Success(result)
 }

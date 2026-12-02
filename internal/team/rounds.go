@@ -160,6 +160,7 @@ type startedTurn struct{ botID, sessionID, exchangeID string }
 
 type round struct {
 	roomID      string
+	callID      string
 	slots       []*slot
 	startSeq    int64
 	batches     int
@@ -498,6 +499,10 @@ func startable(rd *round, s *slot) bool {
 // Relay hands a round the messages the group's own session took, and anchors them
 // in the book: the chat shows the rows from `from` up to the next anchor.
 func (r *Rounds) Relay(roomID string, posts []Post) (int64, string) {
+	return r.relay(roomID, "", posts)
+}
+
+func (r *Rounds) relay(roomID, callID string, posts []Post) (int64, string) {
 	from := r.cfg.Store.Seq(roomID) + 1
 	anchor := r.cfg.NewID()
 	r.cfg.Store.Record(roomID, Line{"event": "anchor", "id": anchor, "from": from, "time": r.now()})
@@ -518,7 +523,7 @@ func (r *Rounds) Relay(roomID string, posts []Post) (int64, string) {
 	default:
 		left := r.laterPosts[roomID]
 		delete(r.laterPosts, roomID)
-		r.startRound(room, append(left, posts...))
+		r.startRound(room, callID, append(left, posts...))
 	}
 	return from, anchor
 }
@@ -603,7 +608,7 @@ func (r *Rounds) Step(ctx context.Context, step *turns.Step, roomID string) (tur
 	}}, session.Draft{Type: session.TypeToolCall, Data: map[string]any{"turn": step.Turn, "step": step.Number, "callId": callID, "name": "group_relay", "arguments": args}}); err != nil {
 		return 0, err
 	}
-	from, anchor := r.Relay(roomID, posts)
+	from, anchor := r.relay(roomID, callID, posts)
 	result, _ := json.Marshal(map[string]any{"from": from, "anchor": anchor})
 	_, err := step.Append(ctx, session.Draft{Type: session.TypeToolResult, SurfaceOp: session.Append, Data: map[string]any{
 		"turn": step.Turn, "step": step.Number,
@@ -731,9 +736,13 @@ func (r *Rounds) callPost(room RoundRoom, rd *round, sender RoundMember, post Po
 }
 
 // startRound runs a round in the group (groups.js startRound). Called with r.mu held.
-func (r *Rounds) startRound(room RoundRoom, posts []Post) {
+func (r *Rounds) startRound(room RoundRoom, callID string, posts []Post) {
+	if callID == "" {
+		// A round started by deferred posts has no new group_relay call.
+		callID = r.cfg.NewID()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	rd := &round{roomID: room.ID, ctx: ctx, cancel: cancel, nudge: make(chan struct{}, 1)}
+	rd := &round{roomID: room.ID, callID: callID, ctx: ctx, cancel: cancel, nudge: make(chan struct{}, 1)}
 	r.running[room.ID] = rd
 	r.async(func() { r.runRoundFrom(room, rd, posts) })
 }
@@ -859,7 +868,7 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	delete(r.stoppedFin, room.ID)
 	if current, ok := r.cfg.Store.Room(room.ID); ok && !aborted && !stopped && !r.closed && len(later) > 0 {
 		delete(r.laterPosts, room.ID)
-		r.startRound(current, later)
+		r.startRound(current, "", later)
 	}
 }
 

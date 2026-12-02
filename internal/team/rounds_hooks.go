@@ -344,18 +344,28 @@ func (r *Rounds) Active(roomID string) bool {
 	return r.running[roomID] != nil || r.finalizing[roomID]
 }
 
-// Speaking lists the members a group's round waits for now.
-func (r *Rounds) Speaking(roomID string) []string {
+// GroupRoundStatus is the live portion of a round's reads. A finalizing round
+// is still active for the open rows, but it no longer has a progress entry.
+type GroupRoundStatus struct {
+	Active   bool
+	CallID   string
+	From     int64
+	Speaking []string
+}
+
+// Status returns the relay call and speakers from the same point in a round.
+func (r *Rounds) Status(roomID string) GroupRoundStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rd := r.running[roomID]
+	out := GroupRoundStatus{Active: rd != nil || r.finalizing[roomID], Speaking: []string{}}
 	if rd == nil {
-		return []string{}
+		return out
 	}
-	out := []string{}
+	out.CallID, out.From = rd.callID, rd.startSeq
 	for _, s := range rd.slots {
 		if s.status == "speaking" {
-			out = append(out, s.id)
+			out.Speaking = append(out.Speaking, s.id)
 		}
 	}
 	return out

@@ -3,8 +3,11 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
@@ -39,6 +42,119 @@ func hasRow(rows []groupRow, botID, text string) bool {
 		}
 	}
 	return false
+}
+
+func TestGroupProgressWhileMemberSpeaks(t *testing.T) {
+	worker := seedBot{id: "bot-worker", name: "Worker", model: lead.model}
+	h := newG2Host(t, lead, worker)
+	h.start()
+	const marker = "hold this member reply"
+	const answer = "The member finished the held reply."
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	h.model.Respond(func(ctx context.Context, call fakemessages.Call) any {
+		if !strings.Contains(call.LastUserInput(), marker) {
+			return fakemessages.DefaultReply
+		}
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+			return answer
+		case <-ctx.Done():
+			return fakemessages.DefaultReply
+		}
+	})
+
+	var room struct {
+		ID string `json:"id"`
+	}
+	h.call("create-room", map[string]any{"name": "Live progress", "members": []string{lead.id, worker.id}}, &room)
+	h.call("send", map[string]any{"sessionId": room.ID, "text": "@Lead " + marker}, nil)
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the named member never entered the held model call")
+	}
+
+	type rowRange struct {
+		From   int64  `json:"from"`
+		Anchor string `json:"anchor"`
+	}
+	var liveCallID string
+	var open rowRange
+	until(t, "the room's group_relay result", func() bool {
+		for _, event := range h.events(room.ID) {
+			if event.Type != session.TypeToolResult {
+				continue
+			}
+			var data struct {
+				Message struct {
+					ToolCallID string `json:"toolCallId"`
+					ToolName   string `json:"toolName"`
+					Content    []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			}
+			if json.Unmarshal(event.Data, &data) != nil || data.Message.ToolName != "group_relay" || len(data.Message.Content) != 1 {
+				continue
+			}
+			if json.Unmarshal([]byte(data.Message.Content[0].Text), &open) == nil && open.Anchor != "" {
+				liveCallID = data.Message.ToolCallID
+				return liveCallID != ""
+			}
+		}
+		return false
+	})
+
+	type roundProgress struct {
+		CallID   string     `json:"callId"`
+		Replies  []groupRow `json:"replies"`
+		Speaking []string   `json:"speaking"`
+	}
+	type groupView struct {
+		Rows     []groupRow `json:"rows"`
+		Open     bool       `json:"open"`
+		Active   bool       `json:"active"`
+		Speaking []string   `json:"speaking"`
+	}
+	roomArg := map[string]any{"roomId": room.ID}
+	var progress []roundProgress
+	h.call("room-progress", roomArg, &progress)
+	if len(progress) != 1 || progress[0].CallID != liveCallID || !slices.Equal(progress[0].Speaking, []string{lead.id}) ||
+		progress[0].Replies == nil || len(progress[0].Replies) != 0 {
+		t.Fatalf("held model call should expose its relay ID and speaker: %+v", progress)
+	}
+	h.call("room-progress", map[string]any{"roomId": "absent"}, &progress)
+	if progress == nil || len(progress) != 0 {
+		t.Fatalf("other rooms must have no progress: %+v", progress)
+	}
+	readOpen := func() groupView {
+		var result groupView
+		h.call("group-rows", map[string]any{"roomId": room.ID, "from": open.From, "anchor": open.Anchor}, &result)
+		return result
+	}
+	if group := readOpen(); !group.Open || !group.Active || !slices.Equal(group.Speaking, []string{lead.id}) {
+		t.Fatalf("the open relay rows should show the speaker: %+v", group)
+	}
+	var views []groupView
+	h.call("group-rows-many", map[string]any{"roomId": room.ID, "ranges": []any{open, map[string]any{"from": open.From, "to": open.From}}}, &views)
+	if len(views) != 2 || !views[0].Open || !views[0].Active || !slices.Equal(views[0].Speaking, []string{lead.id}) ||
+		views[1].Open || views[1].Active || views[1].Speaking == nil || len(views[1].Speaking) != 0 {
+		t.Fatalf("only the open range should show live status: %+v", views)
+	}
+
+	unblock()
+	until(t, "the reply settles and the room stops speaking", func() bool {
+		h.call("room-progress", roomArg, &progress)
+		group := readOpen()
+		return progress != nil && len(progress) == 0 && group.Open && !group.Active &&
+			group.Speaking != nil && len(group.Speaking) == 0 && hasRow(group.Rows, lead.id, answer)
+	})
 }
 
 // TestP41GroupRounds runs group rounds on the writable host (P4.1): a group made
