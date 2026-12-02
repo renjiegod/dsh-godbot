@@ -7,6 +7,37 @@ import (
 	"testing"
 )
 
+func TestOpenTunnelUsesLauncherProtocol(t *testing.T) {
+	const launcher = `
+		mode=$1
+		shift
+		[ "$#" = 8 ] && [ "$1" = -T ] && [ "$2" = -R ] &&
+			[ "$3" = 127.0.0.1:4242:127.0.0.1:4242 ] && [ "$4" = -- ] &&
+			[ "$5" = /usr/bin/python3 ] && [ "$6" = -I ] && [ "$7" = -c ] || exit 2
+		[ "$mode" = ready ] || exit 255
+		printf 'ready\n'
+		read -r ignored || :
+	`
+	for _, mode := range []string{"ready", "forward-refused"} {
+		t.Run(mode, func(t *testing.T) {
+			account := Account{SSH: []string{"/bin/sh", "-c", launcher, "test-launcher", mode}}
+			tunnel, err := openTunnel(t.Context(), account, "4242")
+			if tunnel != nil {
+				tunnel.close()
+			}
+			if mode == "forward-refused" {
+				if err == nil || tunnel != nil {
+					t.Fatal("a launcher that did not establish forwarding was accepted")
+				}
+				return
+			}
+			if err != nil || tunnel == nil {
+				t.Fatalf("documented SSH launcher rejected the tunnel: %v", err)
+			}
+		})
+	}
+}
+
 func TestGuestCleanupRetriesTheSameUnit(t *testing.T) {
 	work, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

@@ -170,8 +170,8 @@ func (t *sshTunnel) close() {
 func openTunnel(ctx context.Context, account Account, port string) (*sshTunnel, error) {
 	const hold = "import sys; print('ready', flush=True); sys.stdin.buffer.read(1)"
 	address := "127.0.0.1:" + port
-	argv := append(append([]string{}, account.SSH...), "-T", "-o", "ExitOnForwardFailure=yes",
-		"-R", address+":"+address, "--", "/usr/bin/python3", "-I", "-c", hold)
+	argv := append(append([]string{}, account.SSH...), "-T", "-R", address+":"+address,
+		"--", "/usr/bin/python3", "-I", "-c", hold)
 	cmd, err := sandboxCommand(context.Background(), argv)
 	if err != nil {
 		return nil, err
