@@ -42,7 +42,8 @@ func TestLimaStartGuardsDiskAndPreservesManualStopUntilGuestVerified(t *testing.
 	write(binary, "injected lima process runner", 0o700)
 	write(filepath.Join(root, "config.yaml"), "existing controller configuration", 0o600)
 	write(filepath.Join(root, "ssh.sh"), "not executed", 0o600)
-	write(filepath.Join(instance, "lima-version"), limaVersion+"\n", 0o600)
+	versionFile := filepath.Join(instance, "lima-version")
+	write(versionFile, "v"+limaVersion, 0o600)
 	write(filepath.Join(instance, "vz-identifier"), "existing identity", 0o600)
 	write(filepath.Join(instance, "ssh.config"), "owner-controlled guest connection", 0o600)
 	configPath := filepath.Join(instance, "lima.yaml")
@@ -154,6 +155,11 @@ func TestLimaStartGuardsDiskAndPreservesManualStopUntilGuestVerified(t *testing.
 	if _, err := db.Exec("DELETE FROM leases"); err != nil {
 		t.Fatal(err)
 	}
+	write(versionFile, "v2.2.0", 0o600)
+	if err := doStart(); err == nil || starts != 0 {
+		t.Fatal("a disk created by another Lima version did not prevent the process call")
+	}
+	write(versionFile, "v"+limaVersion, 0o600)
 	config["additionalDisks"] = []any{"not-allowed"}
 	writeConfig()
 	if err := doStart(); err == nil || starts != 0 {

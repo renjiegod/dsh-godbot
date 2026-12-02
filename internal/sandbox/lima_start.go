@@ -175,7 +175,7 @@ func checkLimaStartFiles(home, binary string, account Account) (limaStartFiles, 
 		return files, errors.New("the existing Lima disk must not be shared through a host link")
 	}
 	version, err := ownedLimaFile(filepath.Join(instance, "lima-version"), 30)
-	if err != nil || strings.TrimSpace(string(version)) != limaVersion {
+	if err != nil || strings.TrimSpace(string(version)) != "v"+limaVersion {
 		return files, errors.New("the existing Lima disk was provisioned by another runtime version")
 	}
 	identifier, err := ownedLimaFile(filepath.Join(instance, "vz-identifier"), 4096)
