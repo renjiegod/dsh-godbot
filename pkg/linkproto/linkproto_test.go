@@ -366,6 +366,34 @@ func TestPairingURIMatchesTypeScript(t *testing.T) {
 	}
 }
 
+func TestMachinePairingOffers(t *testing.T) {
+	v := loadVectors(t)
+	o := v.Pairing.Offer
+	offer := PairingOffer{Server: o.Server, HostDeviceID: o.HostDeviceID, HostKey: o.HostKey, Code: o.Code, Name: o.Name}
+	expected := strings.Replace(v.Pairing.URI, "//pair?", "//computer-pair?", 1)
+	if actual := MachinePairingURI(offer); actual != expected {
+		t.Fatalf("machine pairing serialization = %q, want %q", actual, expected)
+	}
+	if parsed, err := ParseMachinePairingURI(expected); parsed != offer || err != nil {
+		t.Fatalf("machine offer = %+v, %v", parsed, err)
+	}
+	if _, err := ParseMachinePairingURI(v.Pairing.URI); err == nil {
+		t.Fatal("the machine parser accepted a phone's offer")
+	}
+	for _, relay := range []string{"ws://relay.example", "wss://owner@relay.example", "wss://relay.example?redirect=1", "wss://relay.example/#secret", "wss:///v1/link"} {
+		offer.Server = relay
+		if _, err := ParseMachinePairingURI(MachinePairingURI(offer)); err == nil {
+			t.Errorf("machine offer accepted relay %q", relay)
+		}
+	}
+	if got, err := MachineRelayURL("ws://[::1]:9999/"); err != nil || got != "ws://[::1]:9999/v1/link" {
+		t.Fatalf("local relay = %q, %v", got, err)
+	}
+	if _, err := MachineRelayURL("wss://relay.example/path"); err == nil {
+		t.Fatal("the machine host accepted an unsupported relay path")
+	}
+}
+
 func TestHandshakeHello(t *testing.T) {
 	name, code := "Desk", "c"
 	data, err := EncodeHandshakeHello(HandshakeHello{Name: &name})

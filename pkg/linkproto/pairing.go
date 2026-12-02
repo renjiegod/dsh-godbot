@@ -97,6 +97,15 @@ type PairingOffer struct {
 // PairingURI is the QR code text: godbot://pair?v=1&server=…&host=…&key=…&code=…&name=…,
 // form-encoded in this order as URLSearchParams writes it.
 func PairingURI(offer PairingOffer) string {
+	return offerURI(offer, "pair")
+}
+
+// MachinePairingURI carries a remote computer offer, separate from team pairing.
+func MachinePairingURI(offer PairingOffer) string {
+	return offerURI(offer, "computer-pair")
+}
+
+func offerURI(offer PairingOffer, kind string) string {
 	pairs := [][2]string{
 		{"v", "1"}, {"server", offer.Server}, {"host", offer.HostDeviceID},
 		{"key", offer.HostKey}, {"code", offer.Code}, {"name", offer.Name},
@@ -105,7 +114,7 @@ func PairingURI(offer PairingOffer) string {
 	for i, pair := range pairs {
 		parts[i] = formEncode(pair[0]) + "=" + formEncode(pair[1])
 	}
-	return pairingScheme + "//pair?" + strings.Join(parts, "&")
+	return pairingScheme + "//" + kind + "?" + strings.Join(parts, "&")
 }
 
 var wsScheme = regexp.MustCompile(`^wss?:$`)
@@ -113,13 +122,66 @@ var wsScheme = regexp.MustCompile(`^wss?:$`)
 // ParsePairingURI reads a phone pairing offer and checks that its key matches its
 // computer.
 func ParsePairingURI(uri string) (PairingOffer, error) {
-	invalid := errors.New("linkproto: invalid phone pairing offer")
+	return parseOffer(uri, "pair", PairingSchemes)
+}
+
+// ParseMachinePairingURI verifies a computer offer and only accepts TLS relays or
+// the loopback development relay. A phone offer cannot enroll a controller.
+func ParseMachinePairingURI(uri string) (PairingOffer, error) {
+	offer, err := parseOffer(uri, "computer-pair", []string{pairingScheme})
+	if err != nil {
+		return PairingOffer{}, err
+	}
+	if _, err := parseMachineRelay(offer.Server); err != nil {
+		return PairingOffer{}, err
+	}
+	return offer, nil
+}
+
+// MachineRelayURL validates a relay used by a remote computer host.
+func MachineRelayURL(value string) (string, error) {
+	server, err := parseMachineRelay(value)
+	if err != nil {
+		return "", err
+	}
+	if server.Path == "" || server.Path == "/" {
+		server.Path = "/v1/link"
+	}
+	if server.EscapedPath() != "/v1/link" {
+		return "", errors.New("linkproto: the relay path must be /v1/link")
+	}
+	return server.String(), nil
+}
+
+func parseMachineRelay(value string) (*url.URL, error) {
+	server, err := url.Parse(value)
+	if err != nil || server.Hostname() == "" || server.User != nil || server.RawQuery != "" || server.Fragment != "" {
+		return nil, errors.New("linkproto: the computer requires a secure relay or a loopback relay")
+	}
+	switch host := strings.ToLower(server.Hostname()); server.Scheme {
+	case "wss":
+	case "ws":
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+			return nil, errors.New("linkproto: the computer requires a secure relay or a loopback relay")
+		}
+	default:
+		return nil, errors.New("linkproto: the computer requires a secure relay or a loopback relay")
+	}
+	return server, nil
+}
+
+func parseOffer(uri, kind string, schemes []string) (PairingOffer, error) {
+	label := "computer"
+	if kind == "pair" {
+		label = "phone"
+	}
+	invalid := errors.New("linkproto: invalid " + label + " pairing offer")
 	u, err := url.Parse(uri)
 	if err != nil {
 		return PairingOffer{}, invalid
 	}
 	scheme := strings.ToLower(u.Scheme) + ":"
-	if !contains(PairingSchemes, scheme) || u.Host != "pair" {
+	if !contains(schemes, scheme) || u.Host != kind {
 		return PairingOffer{}, invalid
 	}
 	query, err := url.ParseQuery(u.RawQuery)
