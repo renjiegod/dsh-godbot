@@ -829,6 +829,13 @@
       "behavior": "The Go runner selects an ephemeral loopback listener for E11 without requiring a suite-wide environment variable. Other cases keep their existing listener options.",
       "dataFormat": "The scenario, HTTP payloads, and stored records are unchanged.",
       "goTask": "GB-190 make the sharing acceptance run reproducible without applying its foreground listener to the managed update case."
+    },
+    {
+      "delta": "9f77988906a27c4ee974d73ce08642bb1c87fac0ab41b0203dec95f878a9fcf5",
+      "contract": "PHONE-AUTOMATION verifies that a Web pause reaches the Android assignment and an Android resume reaches Web.",
+      "behavior": "The fixture waits for the confirmed paused status with the assignment filter active before opening the row. Taps use positions within the Android viewport.",
+      "dataFormat": "The automation endpoints and the application under test are unchanged.",
+      "goTask": "GB-190 keep the bidirectional schedule acceptance stable when pausing reorders the list."
     }
   ]
 }
