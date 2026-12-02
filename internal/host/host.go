@@ -46,6 +46,8 @@ type Config struct {
 	Home *store.Home
 	// BrowserLeaseTime overrides the default owner browser control timeout.
 	BrowserLeaseTime time.Duration
+	// BrowserContainerImage enables a dedicated browser on the local Docker daemon.
+	BrowserContainerImage string
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.
@@ -321,6 +323,11 @@ func (r *Runtime) Start(ctx context.Context) error {
 	go r.local.scan()
 	r.connectors.start()
 	r.goals.start()
+	go func() {
+		if err := r.browsers.recoverContainers(r.ctx); err != nil {
+			r.warn("godbot: browser container recovery failed: %s", err)
+		}
+	}()
 	go func() {
 		// A memory change an interruption left half done is finished first.
 		if err := r.memory.lib.Recover(); err != nil {

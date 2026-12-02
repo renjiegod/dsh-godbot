@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/host"
@@ -40,6 +41,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		Sandbox: tools.DetectRunner(),
 	}
 	hc.AutomationListen = cfg.automationListen
+	hc.BrowserContainerImage = strings.TrimSpace(os.Getenv("GODBOT_BROWSER_CONTAINER_IMAGE"))
 	if os.Getenv("GODBOT_TEST") == "1" {
 		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_RESUME_DELAY_MS"), 10, 64); err == nil && ms > 0 {
 			hc.ResumeDelay = time.Duration(ms) * time.Millisecond

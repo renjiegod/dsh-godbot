@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,9 @@ type browserViews struct {
 	r          *Runtime
 	executable string
 	leaseTime  time.Duration
+	image      string
+	recoveryMu sync.Mutex
+	recovered  bool
 
 	mu     sync.Mutex
 	byBot  map[string]*browserView
@@ -39,6 +43,8 @@ type browserViews struct {
 type browserView struct {
 	mu                sync.Mutex
 	chrome            *browser.Chromium
+	container         *browser.Container
+	target            string
 	session, epoch    string
 	lease             string
 	leaseUntil        time.Time
@@ -52,7 +58,8 @@ func newBrowserViews(r *Runtime) *browserViews {
 	if leaseTime < 1500*time.Millisecond || leaseTime > 120*time.Second {
 		leaseTime = 20 * time.Second
 	}
-	return &browserViews{r: r, executable: browser.FindExecutable(), leaseTime: leaseTime, byBot: map[string]*browserView{}}
+	return &browserViews{r: r, executable: browser.FindExecutable(), leaseTime: leaseTime,
+		image: r.cfg.BrowserContainerImage, byBot: map[string]*browserView{}}
 }
 
 func (v *browserViews) entry(botID string) (*browserView, error) {
@@ -83,7 +90,9 @@ func (v *browserViews) close() {
 			if _, err := v.finishRecording(ctx, entry, botID); err != nil {
 				v.r.warn("godbot: browser demonstration could not be saved: %s", err)
 			}
-			entry.close()
+			if err := entry.close(); err != nil {
+				v.r.warn("godbot: browser container could not be closed: %s", err)
+			}
 		})
 	}
 	pending.Wait()
@@ -93,13 +102,21 @@ func (e *browserView) isOpen() bool {
 	return e.chrome != nil && e.chrome.Alive()
 }
 
-func (e *browserView) close() {
-	if e.chrome != nil {
+func (e *browserView) close() error {
+	if e.container != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := e.container.Close(ctx); err != nil {
+			return err
+		}
+		e.container = nil
+	} else if e.chrome != nil {
 		e.chrome.Close()
-		e.chrome = nil
 	}
+	e.chrome = nil
 	e.lease, e.frameID, e.frameKey = "", "", ""
 	e.expired = false
+	return nil
 }
 
 func (v *browserViews) expire(ctx context.Context, e *browserView, botID string) error {
@@ -132,7 +149,9 @@ func (v *browserViews) closeBot(botID string) {
 	if entry != nil {
 		entry.mu.Lock()
 		defer entry.mu.Unlock()
-		entry.close()
+		if err := entry.close(); err != nil {
+			v.r.warn("godbot: deleted Bot browser could not be closed: %s", err)
+		}
 	}
 }
 
@@ -148,11 +167,67 @@ func (e *browserView) frameFor(page browser.Page) string {
 	return e.frameID
 }
 
-func (v *browserViews) open(ctx context.Context, entry *browserView, botID string) error {
-	if entry.isOpen() {
+func (v *browserViews) configuredTargets() []string {
+	targets := []string{}
+	if v.executable != "" {
+		targets = append(targets, "local")
+	}
+	if v.image != "" {
+		targets = append(targets, "container")
+	}
+	return targets
+}
+
+func (v *browserViews) persistedTarget(botID string) string {
+	var target string
+	v.r.read(func(st *teamState) {
+		target = str(st.bot(botID)["godbotBrowserTarget"])
+	})
+	return firstString(target, "local")
+}
+
+func (v *browserViews) recoverContainers(ctx context.Context) error {
+	if v.image == "" {
 		return nil
 	}
-	entry.close()
+	v.recoveryMu.Lock()
+	defer v.recoveryMu.Unlock()
+	if v.recovered {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	if err := browser.RecoverContainers(ctx, v.r.home.Dir); err != nil {
+		return err
+	}
+	v.recovered = true
+	return nil
+}
+
+func (v *browserViews) open(ctx context.Context, entry *browserView, botID, target string) error {
+	if !slices.Contains(v.configuredTargets(), target) {
+		return errors.New("该执行环境未配置")
+	}
+	if entry.isOpen() {
+		if entry.target != target {
+			return errors.New("请先关闭当前执行环境")
+		}
+		return nil
+	}
+	if err := entry.close(); err != nil {
+		return err
+	}
+	if target == "container" {
+		if err := v.recoverContainers(ctx); err != nil {
+			return err
+		}
+		environment, err := browser.LaunchContainer(ctx, browser.ContainerConfig{Image: v.image}, v.r.home.Dir, botID)
+		if err != nil {
+			return err
+		}
+		entry.target, entry.container, entry.chrome, entry.epoch = target, environment, environment.Chromium, uuid.NewString()
+		return nil
+	}
 	root := filepath.Join(v.r.home.Dir, "browser-profiles")
 	profile := filepath.Join(root, botID)
 	for _, path := range []string{root, profile} {
@@ -164,7 +239,7 @@ func (v *browserViews) open(ctx context.Context, entry *browserView, botID strin
 	if err != nil {
 		return err
 	}
-	entry.chrome, entry.epoch = chromium, uuid.NewString()
+	entry.target, entry.chrome, entry.epoch = target, chromium, uuid.NewString()
 	return nil
 }
 
@@ -216,17 +291,16 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 	}
 	switch action {
 	case "browser.status":
-		targets := []string{}
-		if v.executable != "" {
-			targets = append(targets, "local")
+		targets := v.configuredTargets()
+		target := firstString(entry.target, v.persistedTarget(botID))
+		if !slices.Contains(targets, target) && len(targets) > 0 {
+			target = targets[0]
 		}
-		return object{"target": "local", "targets": targets, "open": entry.isOpen()}, nil
+		return object{"target": target, "targets": targets, "open": entry.isOpen()}, nil
 	case "browser.open":
-		if target := str(req["target"]); target != "" && target != "local" {
-			return nil, errors.New("该执行环境未配置")
-		}
+		target := firstString(req["target"], entry.target, v.persistedTarget(botID))
 		wasOpen := entry.isOpen()
-		if err := v.open(ctx, entry, botID); err != nil {
+		if err := v.open(ctx, entry, botID, target); err != nil {
 			return nil, fmt.Errorf("启动 Chromium: %w", err)
 		}
 		err := v.r.change(ctx, func(st *teamState) error {
@@ -235,19 +309,23 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 				return browser.ErrDisconnected
 			}
 			bot["godbotBrowserEnabled"] = true
-			bot["godbotBrowserTarget"] = "local"
+			bot["godbotBrowserTarget"] = target
 			st.touchEntity("bots", botID)
 			return nil
 		})
 		if err != nil {
 			if !wasOpen {
-				entry.close()
+				err = errors.Join(err, entry.close())
 			}
 			return nil, err
 		}
-		return object{"target": "local", "open": true, "resourceId": botID}, nil
+		resource := botID
+		if entry.container != nil {
+			resource = entry.container.ResourceID
+		}
+		return object{"target": target, "open": true, "resourceId": resource}, nil
 	}
-	if !entry.isOpen() {
+	if !entry.isOpen() && !(action == "browser.close" && entry.container != nil) {
 		return nil, browser.ErrDisconnected
 	}
 	mine := entry.owns(str(req["lease"]))
@@ -270,7 +348,9 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 		if _, err := v.finishRecording(ctx, entry, botID); err != nil {
 			return nil, err
 		}
-		entry.close()
+		if err := entry.close(); err != nil {
+			return nil, err
+		}
 		return object{"open": false}, nil
 	}
 	if !mine {
@@ -335,7 +415,7 @@ func (v *browserViews) frame(ctx context.Context, entry *browserView, req object
 	if mine && entry.recording != nil {
 		recording = object{"id": entry.recording.id, "count": len(entry.recording.steps)}
 	}
-	return object{"epoch": entry.epoch, "target": "local", "surface": "browser", "control": control,
+	return object{"epoch": entry.epoch, "target": entry.target, "surface": "browser", "control": control,
 		"expired": entry.expired, "recording": recording, "frameId": frameID, "data": data, "url": after.URL, "title": after.Title,
 		"viewport": object{"width": browser.Width, "height": browser.Height}}, nil
 }
@@ -388,14 +468,15 @@ func (r *Runtime) browserTool(ctx context.Context, call agent.ToolCall) (agent.T
 	if entry.lease != "" {
 		return agent.TextResult(browserTaken), nil
 	}
+	target := firstString(entry.target, r.browsers.persistedTarget(botID))
 	if call.Name == "browser_status" {
 		status := "BROWSER_CAN_START"
 		if entry.isOpen() {
 			status = "BROWSER_READY"
 		}
-		return agent.TextResult(status + ": 执行环境 local。"), nil
+		return agent.TextResult(status + ": 执行环境 " + target + "。"), nil
 	}
-	if err := r.browsers.open(ctx, entry, botID); err != nil {
+	if err := r.browsers.open(ctx, entry, botID, target); err != nil {
 		return agent.ToolResult{}, err
 	}
 	var args struct{ URL, Key string }

@@ -270,7 +270,8 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       const policy = entry => (entry.insert ?? []).length > 0 && entry.insert.every(item => item.id === 'ticket-policy')
       if (host.patch.some(policy)) await writeFile(join(godbotHome, 'test-approval-policy.json'), JSON.stringify(ticketPolicy))
       const browserSettings = host.patch.find(entry => entry.id === 'godbot' && entry.config?.teamWorkspace?.serverBrowser)
-      const leaseMs = Number(browserSettings?.config.teamWorkspace.serverBrowser.leaseMs)
+      const browserConfig = browserSettings?.config.teamWorkspace.serverBrowser
+      const leaseMs = Number(browserConfig?.leaseMs)
       const unapplied = host.patch.filter(entry => !policy(entry) && entry !== browserSettings)
       if (unapplied.length) note('dsh-patch-not-applied', { entries: unapplied.map(entry => entry.id ?? 'insert') })
       // No interactive user's keys, model accounts or native CLI homes enter the host.
@@ -280,6 +281,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         GODBOT_VAULT_FILE: join(godbotHome, 'vault.json'), GODBOT_SECRETS_PASSPHRASE: 'e2e-fixture-vault',
         DEEPSEEK_BASE_URL: model.url, DEEPSEEK_API_KEY: 'local-fixture-key', GODBOT_UPDATE_CHECK: '0',
         ...(Number.isInteger(leaseMs) && leaseMs > 0 ? { GODBOT_TEST_BROWSER_LEASE_MS: String(leaseMs) } : {}),
+        ...(browserConfig?.containerImage ? { GODBOT_BROWSER_CONTAINER_IMAGE: browserConfig.containerImage } : {}),
         ...(process.env.GODBOT_E2E_CHROMIUM ? { GODBOT_BROWSER_EXECUTABLE: process.env.GODBOT_E2E_CHROMIUM } : {}),
         ...host.env,
       }
