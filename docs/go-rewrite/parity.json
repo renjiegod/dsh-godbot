@@ -521,6 +521,13 @@
       "behavior": "Use the previous JS package only in the two Go migration scenarios; regular Go scenarios use the Go executable.",
       "dataFormat": "No stored data changes.",
       "goTask": "GB-186 strict Go release roster"
+    },
+    {
+      "delta": "f8d9540f6b574c653e3107de14c375b16328c8100876f9d457e19a91e070be87",
+      "contract": "No API shape changes.",
+      "behavior": "The isolated Android page harness can use the exact signed Go artefact.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 Android page verification"
     }
   ]
 }

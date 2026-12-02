@@ -2,33 +2,47 @@
 // a godbot-server relay (with fake FCM), phone access on, and a small control API so a UI test
 // can check on the computer what the phone did. Stop it with Ctrl-C.
 //
-//   GODBOT_RELAY_BIN=<godbot-relay> node test/e2e/phone-host.mjs [--host js|go] [--artifact <tgz>] [--control-port <port>]
+//   GODBOT_RELAY_BIN=<godbot-relay> node test/e2e/phone-host.mjs [--host js|go] [--artifact <tgz|candidate.json>] [--go-publisher-key <file>] [--control-port <port>]
 //
 // Prints `RELAY <ws url>`, `CONTROL <http url>` and `PAIRING <godbot://pair?…>`. Control API (JSON):
 //   POST /pair                      a fresh pairing link        → {uri}
 //   POST /channel {endpoint, payload} the team channel, as the window calls it → its value
 //   POST /reply {text}              what the fixture model answers from now on
 //   GET  /info                      {relay, pairing}
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { buildArchive, inspectArchive } from './artifacts.mjs'
+import { buildArchive, inspectArchive, repository } from './artifacts.mjs'
 import { buildGoHost, goHostDriver } from './go-host.mjs'
 import { createHost, openBrowser, until } from './host.mjs'
 import { startRelay } from './phone-relay.mjs'
+import { verifyHostManifest } from '../../scripts/go-rewrite/host-artifact.mjs'
 
-const { values } = parseArgs({ options: { host: { type: 'string', default: 'js' }, artifact: { type: 'string' }, 'control-port': { type: 'string' } } })
+const { values } = parseArgs({ options: { host: { type: 'string', default: 'js' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' }, 'control-port': { type: 'string' } } })
 if (!['js', 'go'].includes(values.host)) throw new Error('--host is js or go')
 const goHost = values.host === 'go'
-if (goHost && values.artifact) throw new Error('--host go builds from this checkout')
+if (Boolean(values['go-publisher-key']) !== (goHost && Boolean(values.artifact))) {
+  throw new Error('A Go candidate manifest requires --host go --artifact candidate.json --go-publisher-key PUBLIC_KEY_FILE')
+}
 const scratch = await mkdtemp(join(tmpdir(), 'godbot-phone-host-'))
 const reportDir = join(scratch, 'report')
 await mkdir(reportDir, { recursive: true })
 const note = (event, detail) => console.error(`[note] ${event} ${JSON.stringify(detail ?? {})}`)
 
-const candidate = goHost ? await buildGoHost(scratch) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
+let candidate
+if (goHost && values.artifact) {
+  const publisher = await readFile(values['go-publisher-key'], 'utf8')
+  const platform = process.platform + '-' + (process.arch === 'x64' ? 'amd64' : process.arch)
+  const verified = await verifyHostManifest(resolve(values.artifact), publisher, { destination: scratch, platform })
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim()
+  if (verified.manifest.commit !== revision) throw new Error('Go host candidate commit differs from this test checkout')
+  candidate = verified.artifact
+} else {
+  candidate = goHost ? await buildGoHost(scratch) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
+}
 const { browser } = await openBrowser()
 const relay = await startRelay(scratch, note)
 const host = await createHost({ scratch, browser, reportDir, note }, {}, goHost ? goHostDriver : undefined)
