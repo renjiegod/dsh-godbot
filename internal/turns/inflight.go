@@ -234,6 +234,39 @@ func (e *Engine) RecoveryPending() []string {
 	return slices.Sorted(maps.Keys(e.resume.pending))
 }
 
+// HasRestartWork reports whether a turn or delivery a restart cut, and recovery
+// picks up, carries work id, in sessionID or in any session ("") (resume.js
+// hasRestartWork).
+func (e *Engine) HasRestartWork(workID, sessionID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r := &e.resume
+	ids := []string{sessionID}
+	if sessionID == "" {
+		ids = slices.Sorted(maps.Keys(r.pending))
+	}
+	for _, id := range ids {
+		record, ok := r.interrupted.Turns[id]
+		if !ok {
+			record = r.turns[id]
+		}
+		if workID != "" && workOf(record.Trigger) == workID {
+			return true
+		}
+		for _, item := range record.Joined {
+			if workOf(&item.Info) == workID {
+				return true
+			}
+		}
+		for _, item := range append(slices.Clone(r.interrupted.Queued[id]), r.queued[id]...) {
+			if item.Args.ExchangeID == workID || item.Args.Work == workID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Inflight returns the document as it is noted now.
 func (e *Engine) Inflight() Inflight {
 	e.mu.Lock()

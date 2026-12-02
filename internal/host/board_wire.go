@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
@@ -20,6 +21,7 @@ import (
 var (
 	_ turns.WorkObserver = hooks{}
 	_ turns.WorkTracker  = hooks{}
+	_ turns.WorkWatcher  = hooks{}
 )
 
 // observe takes a session event in the engine's order. It runs with the engine's
@@ -43,6 +45,7 @@ func (b *board) observe(sessionID string, event session.Event) {
 			if turn := b.live[sessionID]; turn != nil {
 				if turn.work == "" {
 					turn.work = work
+					turn.role = source.Role
 				}
 				if !slices.Contains(turn.works, work) {
 					turn.works = append(turn.works, work)
@@ -50,7 +53,25 @@ func (b *board) observe(sessionID string, event session.Event) {
 			}
 			b.liveMu.Unlock()
 		}
-	case session.TypeAssistantMessage, session.TypeToolCall, session.TypeTurnEnd:
+	case session.TypeAssistantMessage:
+		var data struct {
+			Message llm.Message `json:"message"`
+		}
+		_ = json.Unmarshal(event.Data, &data)
+		var said []string
+		for _, block := range data.Message.Content {
+			if block.Type == llm.BlockText && block.Text != "" {
+				said = append(said, block.Text)
+			}
+		}
+		if text := strings.TrimSpace(strings.Join(said, "")); text != "" {
+			b.liveMu.Lock()
+			if turn := b.live[sessionID]; turn != nil {
+				turn.texts = append(turn.texts, text)
+			}
+			b.liveMu.Unlock()
+		}
+	case session.TypeToolCall, session.TypeTurnEnd:
 	default:
 		return
 	}
@@ -93,7 +114,17 @@ func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
 		if data.Reason.Error != nil {
 			message = data.Reason.Error.Message
 		}
-		b.tasks.turnEnded(sessionID, data.Turn, live.works, string(data.Reason.Kind), message, restartCut(data.Reason) || data.Reason.Kind == turns.EndInterrupted)
+		cut := restartCut(data.Reason) || data.Reason.Kind == turns.EndInterrupted
+		b.tasks.turnEnded(sessionID, data.Turn, live.works, string(data.Reason.Kind), message, cut)
+		if !cut {
+			b.mu.Lock()
+			var closeWork func()
+			_ = b.transact(func(t *btx) { closeWork = b.full.turnEnded(t, env, sessionID, data.Turn, live, data.Reason) })
+			b.mu.Unlock()
+			if closeWork != nil {
+				closeWork()
+			}
+		}
 	}
 	b.schedule()
 }
@@ -129,6 +160,7 @@ func (h hooks) WorkClosed(id, text string) {
 			return
 		}
 		b.tasks.replied(id, text, turn)
+		b.full.inTransaction(func(t *btx) { b.full.closed(t, id, text) })
 	})
 }
 
@@ -139,12 +171,45 @@ func (h hooks) WorkDropped(id string) {
 		return
 	}
 	b.async(func() {
+		b.full.endLocked(id, "unknown", "Godbot dropWork", nil)
 		if isCommentRun(id) {
 			b.talk.update(id, "unknown", "")
 			return
 		}
 		b.tasks.failed(id, "unknown", "Bot 已结束此派工，尚无结果回执。")
 	})
+}
+
+// WorkOpening: a work opened under a full-team run's work is its child task.
+func (h hooks) WorkOpening(id string, work turns.Work) error {
+	b := h.r.board
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	env := b.env()
+	err := b.transact(func(t *btx) {
+		if refused := b.full.opening(t, env, id, work); refused != nil {
+			throw(refused)
+		}
+	})
+	b.mu.Unlock()
+	b.schedule()
+	return err
+}
+
+// WorkHeld: a run's Bot waits for what it handed on.
+func (h hooks) WorkHeld(id string) {
+	if b := h.r.board; b != nil {
+		b.async(func() { b.full.inTransaction(func(t *btx) { b.full.held(t, id) }) })
+	}
+}
+
+// WorkAbandoned: the user gave up waiting for a run's work.
+func (h hooks) WorkAbandoned(id string) {
+	if b := h.r.board; b != nil {
+		b.async(func() { b.full.endLocked(id, "stopped", "Godbot abandonWork", nil) })
+	}
 }
 
 // TrackDelegation opens the child work item of a delegated request.

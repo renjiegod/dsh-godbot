@@ -80,6 +80,19 @@ type Runs interface {
 	Inspect(ctx context.Context, principalID, runID string, evidence bool) (map[string]any, error)
 }
 
+// FullTeam is optional on Runs: CI grants bound to one Bot or group run there as
+// full-team runs (full-team-runs.js submit, inspect, review and reviews).
+type FullTeam interface {
+	SubmitFull(ctx context.Context, grant map[string]any, requestID string, input map[string]any) (map[string]any, error)
+	InspectFull(ctx context.Context, grant map[string]any, runID string, exported bool) (map[string]any, error)
+	// ReviewFull is automation.fullReview.
+	ReviewFull(ctx context.Context, req map[string]any) (map[string]any, error)
+	// FullReviews are the reports waiting for the owner (automation.list reviews).
+	FullReviews(ctx context.Context) []any
+}
+
+var errFullUnavailable error = &StatusError{503, "Full-team CI runs are not available on this Godbot host yet."}
+
 // ErrRunsUnavailable answers while no task runtime is attached.
 var ErrRunsUnavailable error = &Refusal{"Bot tasks and workflow runs are not available on this Godbot host yet."}
 

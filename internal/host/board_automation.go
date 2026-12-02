@@ -234,3 +234,35 @@ func defined(out object, key string, source object) {
 		out[key] = value
 	}
 }
+
+// Full-team runs (schedule.FullTeam): CI grants bound to a Bot or group.
+
+var _ schedule.FullTeam = boardRuns{}
+
+func (s boardRuns) SubmitFull(ctx context.Context, grant map[string]any, requestID string, input map[string]any) (map[string]any, error) {
+	if s.r.board == nil {
+		return nil, errHostStopping
+	}
+	return s.r.board.full.Submit(ctx, grant, requestID, input)
+}
+
+func (s boardRuns) InspectFull(ctx context.Context, grant map[string]any, runID string, exported bool) (map[string]any, error) {
+	if s.r.board == nil {
+		return nil, schedule.ErrRunsUnavailable
+	}
+	return s.r.board.full.Inspect(ctx, grant, runID, exported)
+}
+
+func (s boardRuns) ReviewFull(ctx context.Context, req map[string]any) (map[string]any, error) {
+	if s.r.board == nil {
+		return nil, schedule.ErrRunsUnavailable
+	}
+	return s.r.board.full.Review(ctx, req)
+}
+
+func (s boardRuns) FullReviews(ctx context.Context) []any {
+	if s.r.board == nil {
+		return []any{}
+	}
+	return s.r.board.full.Reviews(ctx)
+}

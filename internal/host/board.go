@@ -56,14 +56,18 @@ type board struct {
 	tasks *botTasks
 	life  *lifecycle
 	talk  *discussion
+	full  *fullRuns
 }
 
 // liveTurn mirrors a session's running turn from its events: the turn number and
-// the work its input answers (the delivery or request it was sent for).
+// the work its input answers (the delivery or request it was sent for), the role
+// of its first input and what the Bot said in it.
 type liveTurn struct {
 	turn  int64
 	work  string
 	works []string
+	role  string
+	texts []string
 }
 
 func newBoard(r *Runtime) *board {
@@ -73,6 +77,7 @@ func newBoard(r *Runtime) *board {
 	b.tasks = newBotTasks(b)
 	b.life = newLifecycle(b)
 	b.talk = newDiscussion(b)
+	b.full = &fullRuns{b: b}
 	go b.worker()
 	return b
 }
@@ -87,6 +92,7 @@ func (b *board) start() {
 	b.mu.Lock()
 	b.life.recover()
 	b.tasks.restore(resuming)
+	_ = b.transact(func(t *btx) { b.full.restore(t) })
 	b.talk.recover()
 	b.mu.Unlock()
 	b.schedule()
@@ -163,7 +169,7 @@ func (b *board) liveOf(sessionID string) (liveTurn, bool) {
 	if turn == nil {
 		return liveTurn{}, false
 	}
-	return liveTurn{turn: turn.turn, work: turn.work, works: slices.Clone(turn.works)}, true
+	return liveTurn{turn: turn.turn, work: turn.work, works: slices.Clone(turn.works), role: turn.role, texts: slices.Clone(turn.texts)}, true
 }
 
 func (b *board) liveCopy() map[string]liveTurn {
@@ -171,7 +177,7 @@ func (b *board) liveCopy() map[string]liveTurn {
 	defer b.liveMu.Unlock()
 	out := make(map[string]liveTurn, len(b.live))
 	for id, turn := range b.live {
-		out[id] = liveTurn{turn: turn.turn, work: turn.work, works: slices.Clone(turn.works)}
+		out[id] = liveTurn{turn: turn.turn, work: turn.work, works: slices.Clone(turn.works), role: turn.role, texts: slices.Clone(turn.texts)}
 	}
 	return out
 }

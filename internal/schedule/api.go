@@ -168,7 +168,11 @@ func (a *API) Owner(ctx context.Context, req map[string]any) (any, error) {
 	case strings.HasPrefix(action, "automation.github"):
 		return a.github.Owner(ctx, req)
 	case action == "automation.fullReview":
-		return nil, refuse("Full-team CI runs are not available on this Godbot host yet.")
+		full, ok := a.s.cfg.Runs.(FullTeam)
+		if !ok {
+			return nil, refuse("Full-team CI runs are not available on this Godbot host yet.")
+		}
+		return full.ReviewFull(ctx, req)
 	}
 	switch action {
 	case "automation.list":
@@ -186,7 +190,11 @@ func (a *API) Owner(ctx context.Context, req map[string]any) (any, error) {
 				hooks = append(hooks, publicHook(row))
 			}
 		}
-		out := map[string]any{"targets": a.s.cfg.Team.Targets(), "reviews": []any{}, "sources": a.github.list(ctx),
+		reviews := []any{}
+		if full, ok := a.s.cfg.Runs.(FullTeam); ok {
+			reviews = full.FullReviews(ctx)
+		}
+		out := map[string]any{"targets": a.s.cfg.Team.Targets(), "reviews": reviews, "sources": a.github.list(ctx),
 			"grants": grants, "hooks": hooks}
 		if url != "" {
 			out["url"] = url
@@ -653,7 +661,12 @@ func (a *API) handle(r *http.Request) (int, any, error) {
 			if hasWorkflow || hasRevision {
 				return 0, nil, statusErr(403, "This grant only runs its bound full-team target")
 			}
-			return 0, nil, statusErr(503, "Full-team CI runs are not available on this Godbot host yet.")
+			full, ok := a.s.cfg.Runs.(FullTeam)
+			if !ok {
+				return 0, nil, errFullUnavailable
+			}
+			result, err := full.SubmitFull(ctx, grant, str(body["requestId"]), body)
+			return http.StatusAccepted, result, err
 		}
 		result, err := a.SubmitRun(ctx, principalOf(grant), str(body["requestId"]), body, "", "ci")
 		return http.StatusAccepted, result, err
@@ -669,7 +682,12 @@ func (a *API) handle(r *http.Request) (int, any, error) {
 			return 0, nil, err
 		}
 		if str(grant["targetId"]) != "" {
-			return 0, nil, statusErr(404, "Unknown run")
+			full, ok := a.s.cfg.Runs.(FullTeam)
+			if !ok {
+				return 0, nil, statusErr(404, "Unknown run")
+			}
+			view, err := full.InspectFull(ctx, grant, m[1], export)
+			return http.StatusOK, view, err
 		}
 		view, err := a.s.cfg.Runs.Inspect(ctx, "", m[1], export)
 		if errors.Is(err, ErrRunsUnavailable) {

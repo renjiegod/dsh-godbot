@@ -387,6 +387,11 @@ func (e *Engine) enqueue(args Delivery, opt EnqueueOptions) (*InboxRow, error) {
 	}
 	row.FullText = opt.FullText
 	row.Reason, row.RetryAt, row.Failures = "", 0, 0
+	if opt.OpenWork != nil {
+		if err := e.watchOpening(id, *opt.OpenWork); err != nil {
+			return nil, err
+		}
+	}
 	unbind := e.bindInboxRequest(opt.Request, id, opt.Receipt)
 	e.inbox.admitting[id] = true
 	defer delete(e.inbox.admitting, id)

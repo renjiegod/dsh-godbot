@@ -106,6 +106,37 @@ type WorkTracker interface {
 	FollowUpPart(workItemID, from, to string) (string, error)
 }
 
+// WorkWatcher is optional on Hooks: full-team CI runs (full-team-runs.js attach)
+// follow what a Bot hands on under the work a run opened. Called with the
+// engine's lock held: it must not call the engine.
+type WorkWatcher interface {
+	// WorkOpening: a work opens under another (Parent); an error refuses it.
+	WorkOpening(id string, work Work) error
+	// WorkHeld: the Bot that answers a work ended its turn while what it handed
+	// on is still out.
+	WorkHeld(id string)
+	// WorkAbandoned: the user gave up waiting for a work, before it closes with
+	// the explicit result that says so.
+	WorkAbandoned(id string)
+}
+
+// watchOpening asks the watcher before a work opens under another.
+func (e *Engine) watchOpening(id string, work Work) error {
+	watcher, ok := e.hooks.(WorkWatcher)
+	if !ok || work.Parent == "" || e.works[work.Parent] == nil {
+		return nil
+	}
+	return watcher.WorkOpening(id, work)
+}
+
+// CloseWork closes a work whose answer is text, as a turn that answered it does.
+func (e *Engine) CloseWork(id, name, text string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.closeWork(id, name, text)
+	e.saveSoon()
+}
+
 // OpenWork opens a work: a request id with who asked (From) and who answers (To),
 // under the work the sender was doing (Parent).
 func (e *Engine) OpenWork(id string, work Work) {
@@ -388,7 +419,10 @@ func (e *Engine) openSubWork(parent, child string) {
 	if work == "" || self == "" || e.owner(parent).Kind != PrivateChat || !e.ownsWork(self, work) {
 		return
 	}
-	e.openWork(e.cfg.NewID(), Work{From: self, Parent: work, Name: "subagent", Child: child})
+	id := e.cfg.NewID()
+	sub := Work{From: self, Parent: work, Name: "subagent", Child: child}
+	_ = e.watchOpening(id, sub)
+	e.openWork(id, sub)
 	e.saveSoon()
 }
 
@@ -478,6 +512,9 @@ func (e *Engine) holdWork(workID, text string) {
 		work.Held = headOf(text, textKept)
 		e.touch(FieldWorks, workID)
 		e.saveSoon()
+		if watcher, ok := e.hooks.(WorkWatcher); ok {
+			watcher.WorkHeld(workID)
+		}
 	}
 }
 
@@ -672,6 +709,9 @@ func (e *Engine) abandonWork(id, reason string) bool {
 	parent := e.works[work.Parent]
 	if parent == nil || !slices.Contains(parent.Open, id) {
 		return false
+	}
+	if watcher, ok := e.hooks.(WorkWatcher); ok {
+		watcher.WorkAbandoned(id)
 	}
 	target := e.labelOfWork(work)
 	name := work.Name
