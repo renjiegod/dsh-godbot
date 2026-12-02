@@ -53,6 +53,12 @@ func (l *localAgents) dispatch(ctx context.Context, request map[string]any) (any
 			}
 		}
 		return nil, true, refused("Unknown account")
+	case "local-provider-usage":
+		view := l.usageJournal(ctx, request["refreshHistory"] == true)
+		if view.Error != nil {
+			return nil, true, refusal{view.Error.Code, view.Error.Message}
+		}
+		return view.Value, true, nil
 	case "provider-usage":
 		return object{"accountId": nil, "checkedAt": nil, "credits": nil, "kind": request["kind"], "plan": nil, "reason": nil,
 			"source": str(request["kind"]) + "-usage", "status": "unchecked", "updatedAt": nil, "windows": []any{}}, true, nil

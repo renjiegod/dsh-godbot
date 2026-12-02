@@ -1,6 +1,7 @@
 package team
 
 import (
+	"reflect"
 	"strconv"
 	"testing"
 	"time"
@@ -63,4 +64,61 @@ func TestLocalAgentUsageListsTheCatalogAndTalliesCalls(t *testing.T) {
 		t.Fatalf("a Bot's view keeps its own calls: %+v", list)
 	}
 	fault(t, s.LocalAgentUsage(t.Context(), LocalUsageRequest{Agents: agents, BotID: "nobody"}), "bot/not-found")
+}
+
+// Sandbox workspaces of the same account share its journal, even when a Bot's
+// current account changes. One attempt counts once and a measured zero is valid.
+func TestLocalProviderJournalSeparatesAccountsAndAttemptGaps(t *testing.T) {
+	home, root := storeFixture(t)
+	now := time.Date(2026, 12, 2, 12, 7, 0, 0, time.UTC)
+	at := strconv.FormatInt(now.UnixMilli(), 10)
+	future := strconv.FormatInt(now.Add(time.Minute).UnixMilli(), 10)
+	seed(t, home,
+		`INSERT INTO entities(kind,id,position,data) VALUES ('bots','worker',0,'{"id":"worker","name":"Worker","sessionId":"worker-part"}')`,
+		`INSERT INTO calls VALUES ('host-part#1:1:0','host-part',`+at+`,'local-antigravity','default','turn',0,4,1,0,2)`,
+		`INSERT INTO calls VALUES ('worker-part#1:1:0','worker-part',`+at+`,'local-sandbox-antigravity-alpha_w_123456789abcdef0','default','turn',0,100,0,0,1)`,
+		`INSERT INTO calls VALUES ('future#1:1:0','future',`+future+`,'local-antigravity','default','turn',0,999,0,0,0)`,
+		`INSERT INTO records(collection,id,data) VALUES ('usageReceipts','worker-part#1:1:0','{"id":"worker-part#1:1:0","provider":"local-sandbox-antigravity-alpha","model":"default","time":`+at+`,"input":10,"cacheRead":20,"output":2,"owner":"worker"}')`,
+		`INSERT INTO records(collection,id,data) VALUES ('localUsageGaps','worker-part#1:1:0','{"id":"worker-part#1:1:0","provider":"local-sandbox-antigravity-alpha","model":"default","time":`+at+`,"missing":true,"owner":"worker"}')`,
+		`INSERT INTO records(collection,id,data) VALUES ('usageReceipts','old-worker#2:1:0','{"id":"old-worker#2:1:0","provider":"local-sandbox-antigravity-alpha_w_0000000000000000","model":"default","time":`+at+`,"input":0,"owner":"worker"}')`,
+		`INSERT INTO records(collection,id,data) VALUES ('localUsageGaps','old-worker#3:1:1','{"id":"old-worker#3:1:1","provider":"local-sandbox-antigravity-beta","model":"default","time":`+at+`,"missing":true,"owner":"worker"}')`)
+	s := NewService(NewRepository(home, root), Config{Now: func() time.Time { return now }})
+	request := LocalUsageRequest{JournalOnly: true}
+	view := obj(value(t, s.LocalAgentUsage(t.Context(), request)))
+	providers := objects(view["providers"])
+	if len(providers) != 1 || providers[0]["route"] != "local-antigravity" {
+		t.Fatalf("journal records should share one provider: %+v", providers)
+	}
+	accounts := objects(providers[0]["accounts"])
+	if len(accounts) != 3 || accounts[0]["accountId"] != nil || accounts[1]["accountId"] != "alpha" || accounts[2]["accountId"] != "beta" {
+		t.Fatalf("expected three independent accounts: %+v", accounts)
+	}
+	tally := func(entry object, tokens, reports, missing int64) {
+		t.Helper()
+		period := obj(obj(entry["periods"])["today"])
+		if number(period["tokens"]) != tokens || number(period["reports"]) != reports || number(period["unreported"]) != missing {
+			t.Fatalf("expected %d tokens, %d reports, %d gaps: %+v", tokens, reports, missing, period)
+		}
+	}
+	tally(accounts[0], 7, 1, 0)
+	tally(accounts[1], 32, 2, 0)
+	tally(accounts[2], 0, 0, 1)
+	tally(providers[0], 39, 3, 1)
+
+	request.RefreshHistory = true
+	refreshed := obj(value(t, s.LocalAgentUsage(t.Context(), request)))
+	if refreshed["historyScanning"] != false || !reflect.DeepEqual(refreshed["providers"], view["providers"]) {
+		t.Fatalf("refresh changed the journal: %+v", refreshed)
+	}
+
+	botView := obj(value(t, s.LocalAgentUsage(t.Context(), LocalUsageRequest{
+		BotID: "worker", Badge: "local-sandbox-antigravity-beta_w_0123456789abcdef",
+		Agents:   []LocalAgent{{Route: "local-antigravity", Name: "Antigravity", Installed: true}},
+		Accounts: map[string][]any{"local-antigravity": {object{"id": "beta", "customName": "Current account", "available": true}}},
+	})))
+	agent := obj(botView["agent"])
+	if agent["route"] != "local-antigravity" || agent["accountId"] != "beta" || agent["accountName"] != "Current account" || agent["available"] != true {
+		t.Fatalf("wrong current account badge: %+v", agent)
+	}
+	tally(objects(botView["providers"])[0], 32, 2, 1)
 }

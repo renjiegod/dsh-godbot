@@ -192,8 +192,12 @@ func (l *localAgents) usage(ctx context.Context, caller team.Caller, body map[st
 	if !caller.IsOwner() {
 		return team.Failure("bot/refused", "Local agent usage is available to the profile owner.")
 	}
-	request := team.LocalUsageRequest{Agents: l.usageCatalog(), Accounts: map[string][]any{}}
-	for _, row := range objects(l.accounts()["providers"]) {
+	request := team.LocalUsageRequest{Agents: l.usageCatalog(), Accounts: map[string][]any{}, RefreshHistory: body["refreshHistory"] == true}
+	catalog, err := l.providerAccounts(ctx)
+	if err != nil {
+		return reply(nil, err)
+	}
+	for _, row := range objects(catalog["providers"]) {
 		for _, entry := range accountKinds {
 			if entry.kind == str(row["kind"]) {
 				request.Accounts[entry.route] = objectsAny(row["accounts"])
@@ -218,4 +222,12 @@ func (l *localAgents) usage(ctx context.Context, caller team.Caller, body map[st
 		return team.Failure("bot/unavailable", "Local agent usage is not available yet.")
 	}
 	return l.r.teamService.LocalAgentUsage(ctx, request)
+}
+
+// usageJournal is the owner-only local-provider-usage dispatch action.
+func (l *localAgents) usageJournal(ctx context.Context, refresh bool) team.Reply {
+	if l.r.teamService == nil {
+		return team.Failure("bot/unavailable", "Local agent usage is not available yet.")
+	}
+	return l.r.teamService.LocalAgentUsage(ctx, team.LocalUsageRequest{JournalOnly: true, RefreshHistory: refresh})
 }

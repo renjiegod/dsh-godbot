@@ -4,12 +4,15 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 type meterCall struct {
 	session, provider, model, kind string
 	time                           int64
 	live                           bool
+	missing                        bool
+	owner                          string
 	count                          usageCount
 }
 
@@ -69,9 +72,15 @@ type meterBucket struct {
 // Keep the imported billing ledger and fold only the later committed events.
 // A retained row referenced by a retry/sample may be replaced in memory. No
 // watermark or billing row is written by this read-only service.
-func (v *readView) meterGroups() []object {
+func (v *readView) meterCalls(since, until int64, localOnly bool) map[string]meterCall {
 	calls := map[string]meterCall{}
-	for _, row := range v.rowMap(v.db, "SELECT key, session, time, provider, model, kind, live, input, cache_read, cache_write, output FROM calls") {
+	query := "SELECT key, session, time, provider, model, kind, live, input, cache_read, cache_write, output FROM calls"
+	var args []any
+	if localOnly {
+		query += " WHERE provider LIKE 'local-%' AND time BETWEEN ? AND ?"
+		args = []any{since, until}
+	}
+	for _, row := range v.rowMap(v.db, query, args...) {
 		calls[str(row["key"])] = meterCall{
 			session: str(row["session"]), provider: str(row["provider"]), model: str(row["model"]), kind: str(row["kind"]),
 			time: number(row["time"]), live: number(row["live"]) == 1,
@@ -96,11 +105,17 @@ func (v *readView) meterGroups() []object {
 					}
 				}
 			}
-			if id, row, valid := fold.apply(kind, event, session); valid {
+			if id, row, valid := fold.apply(kind, event, session); valid &&
+				(!localOnly || (row.time >= since && row.time <= until && strings.HasPrefix(row.provider, "local-"))) {
 				calls[id] = row
 			}
 		}
 	}
+	return calls
+}
+
+func (v *readView) meterGroups() []object {
+	calls := v.meterCalls(0, 0, false)
 	storedOwners := map[string]object{}
 	for _, owner := range v.rowMap(v.db, "SELECT session, owner, name FROM owners") {
 		storedOwners[str(owner["session"])] = owner

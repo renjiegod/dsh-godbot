@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/sandbox"
 )
 
 // LocalAgent is one local agent the Local agents page lists, as the host found it
@@ -26,6 +28,8 @@ type LocalUsageRequest struct {
 	Accounts map[string][]any
 	// BotID keeps only that Bot's calls; Badge is the local route it runs on now.
 	BotID, Badge string
+	// JournalOnly returns the recorded routes, without the agent catalog or names.
+	JournalOnly, RefreshHistory bool
 }
 
 // localQuotaKinds are the routes whose official quota a page can read
@@ -38,12 +42,13 @@ const usageDay = 24 * time.Hour
 
 type localTotals struct{ tokens, input, cacheRead, cacheWrite, output, reports, unreported int64 }
 
-func (t *localTotals) add(count usageCount) {
-	if count[0]+count[1]+count[2]+count[3] == 0 && count[4] > 0 {
-		t.unreported += count[4]
+func (t *localTotals) add(row meterCall) {
+	if row.missing {
+		t.unreported++
 		return
 	}
-	t.reports += count[4]
+	count := row.count
+	t.reports++
 	t.input += count[0]
 	t.cacheRead += count[1]
 	t.cacheWrite += count[2]
@@ -139,6 +144,52 @@ func (p *localProviderUsage) json() object {
 	return object{"route": p.route, "periods": p.periods.json(), "history": p.history.json(), "accounts": accounts}
 }
 
+// localUsageAccount attributes a persisted route to the account it ran on.
+func localUsageAccount(provider string) (route, accountID, attribution string) {
+	if kind, id, _ := sandbox.RouteInfo(provider); kind != "" {
+		return sandbox.BaseRoute(kind), id, "sandbox"
+	}
+	if strings.HasPrefix(provider, "local-") && !strings.HasPrefix(provider, "local-sandbox-") {
+		return provider, "", "host"
+	}
+	return "", "", ""
+}
+
+// localUsageCalls merges completed measurements with the host's per-attempt
+// receipts and gaps. A missing-use receipt never overrides a measured attempt.
+func (v *readView) localUsageCalls(since, until int64) map[string]meterCall {
+	calls := v.meterCalls(since, until, true)
+	for _, row := range v.jsonRows(`SELECT data FROM records
+		WHERE collection IN ('usageReceipts','localUsageGaps') AND json_extract(data,'$.time') BETWEEN ? AND ?
+		ORDER BY seq`, since, until) {
+		key := str(row["id"])
+		provider := str(row["provider"])
+		if key == "" {
+			continue
+		}
+		if !strings.HasPrefix(provider, "local-") {
+			if !yes(row["missing"]) {
+				delete(calls, key)
+			}
+			continue
+		}
+		missing := yes(row["missing"])
+		if present, ok := calls[key]; missing && ok && !present.missing {
+			continue
+		}
+		sessionID := str(row["session"])
+		if sessionID == "" {
+			if id, _, found := strings.Cut(key, "#"); found {
+				sessionID = id
+			}
+		}
+		count := usageCount{number(row["input"]), number(row["cacheRead"]), number(row["cacheWrite"]), number(row["output"]), 1}
+		calls[key] = meterCall{session: sessionID, owner: str(row["owner"]), provider: provider, model: str(row["model"]),
+			time: number(row["time"]), missing: missing, count: count}
+	}
+	return calls
+}
+
 // LocalAgentUsage answers local-agent-usage (local-provider-usage.js
 // localAgentUsageView): the local agent calls the ledger and the sessions after it
 // measured, by agent, account and model, today, this week and this month (UTC),
@@ -165,31 +216,29 @@ func (s *Service) LocalAgentUsage(ctx context.Context, request LocalUsageRequest
 		providers := map[string]*localProviderUsage{}
 		combined := newLocalPeriods()
 		days := &localHistory{start: historyStart}
-		for _, row := range v.meterGroups() {
-			provider := str(row["provider"])
-			if !strings.HasPrefix(provider, "local-") || strings.HasPrefix(provider, "local-sandbox-") {
+		since := from["week"]
+		if from["month"].Before(since) {
+			since = from["month"]
+		}
+		for _, row := range v.localUsageCalls(since.UnixMilli(), now.UnixMilli()) {
+			provider, accountID, attribution := localUsageAccount(row.provider)
+			if provider == "" || (bot != nil && localUsageOwner(ws, row.session, firstString(row.owner, stored[row.session])) != request.BotID) {
 				continue
 			}
-			session := str(row["session"])
-			if bot != nil && localUsageOwner(ws, session, stored[session]) != request.BotID {
-				continue
-			}
-			at := time.UnixMilli(number(row["slot"]) * usageSlot.Milliseconds()).UTC()
-			if at.Before(from["month"]) && at.Before(from["week"]) {
-				continue
-			}
-			count := usageCount{number(row["input"]), number(row["cache_read"]), number(row["cache_write"]), number(row["output"]), number(row["calls"])}
+			at := time.UnixMilli(row.time).UTC()
 			p := providers[provider]
 			if p == nil {
 				p = &localProviderUsage{route: provider, periods: newLocalPeriods(), history: &localHistory{start: historyStart}, accounts: map[string]*localAccountUsage{}}
 				providers[provider] = p
 			}
-			account := p.accounts["host"]
+			key := attribution + "/" + accountID
+			account := p.accounts[key]
 			if account == nil {
-				account = &localAccountUsage{attribution: "host", periods: newLocalPeriods(), history: &localHistory{start: historyStart}, models: map[string]*localModelUsage{}}
-				p.accounts["host"] = account
+				account = &localAccountUsage{accountID: localUsageAccountID(accountID), attribution: attribution,
+					periods: newLocalPeriods(), history: &localHistory{start: historyStart}, models: map[string]*localModelUsage{}}
+				p.accounts[key] = account
 			}
-			name := str(row["model"])
+			name := row.model
 			model := account.models[name]
 			if model == nil {
 				model = &localModelUsage{model: name, periods: newLocalPeriods()}
@@ -199,17 +248,17 @@ func (s *Service) LocalAgentUsage(ctx context.Context, request LocalUsageRequest
 				if at.Before(start) {
 					continue
 				}
-				p.periods[period].add(count)
-				account.periods[period].add(count)
-				model.periods[period].add(count)
-				combined[period].add(count)
+				p.periods[period].add(row)
+				account.periods[period].add(row)
+				model.periods[period].add(row)
+				combined[period].add(row)
 			}
 			if !at.Before(historyStart) {
 				index := int(at.Sub(historyStart) / usageDay)
 				if index >= 0 && index < len(days.days) {
-					p.history.days[index].add(count)
-					account.history.days[index].add(count)
-					days.days[index].add(count)
+					p.history.days[index].add(row)
+					account.history.days[index].add(row)
+					days.days[index].add(row)
 				}
 			}
 		}
@@ -222,8 +271,19 @@ func (s *Service) LocalAgentUsage(ctx context.Context, request LocalUsageRequest
 		for period, start := range from {
 			spans[period] = object{"start": isoTime(start), "end": isoTime(now)}
 		}
-		answer := object{"asOf": isoTime(now), "ledgerStatus": "ready", "periods": spans, "totals": combined.json(),
-			"history": days.json(), "historyScanning": false}
+		answer := object{"asOf": isoTime(now), "ledgerStatus": "ready", "periods": spans, "totals": combined.json(), "history": days.json()}
+		if request.RefreshHistory {
+			// The SQL ledger and committed event tails were read in this snapshot.
+			answer["historyScanning"] = false
+		}
+		if request.JournalOnly {
+			rows := []any{}
+			for _, route := range routes {
+				rows = append(rows, providers[route].json())
+			}
+			answer["providers"] = rows
+			return Success(answer)
+		}
 		listed := map[string]LocalAgent{}
 		for _, agent := range request.Agents {
 			listed[agent.Route] = agent
@@ -240,15 +300,17 @@ func (s *Service) LocalAgentUsage(ctx context.Context, request LocalUsageRequest
 			answer["bot"] = object{"id": bot["id"], "name": bot["name"]}
 			var agent any
 			if request.Badge != "" {
-				known, ok := listed[request.Badge]
-				account := accountOf(request.Badge, nil)
-				available := ok && known.Installed
+				route, id, _ := localUsageAccount(request.Badge)
+				accountID := localUsageAccountID(id)
+				known, ok := listed[route]
+				account := accountOf(route, accountID)
+				available := accountID == nil && ok && known.Installed
 				if account != nil {
 					available = !yes(account["removed"]) && account["available"] != false
 				}
-				agent = object{"route": request.Badge, "name": firstString(known.Name, request.Badge), "accountId": nil,
-					"accountName": localAccountName(account, nil), "available": available,
-					"quotaSupported": localQuotaKinds[request.Badge] != ""}
+				agent = object{"route": route, "name": firstString(known.Name, route), "accountId": accountID,
+					"accountName": localAccountName(account, accountID), "available": available,
+					"quotaSupported": localQuotaKinds[route] != ""}
 			}
 			answer["agent"] = agent
 			rows := []any{}
@@ -339,6 +401,13 @@ func localAccountName(account object, id any) any {
 	}
 	if name := str(account["slotName"]); name != "" {
 		return name
+	}
+	return id
+}
+
+func localUsageAccountID(id string) any {
+	if id == "" {
+		return nil
 	}
 	return id
 }

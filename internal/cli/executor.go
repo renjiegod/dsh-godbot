@@ -782,6 +782,26 @@ func (s *turnStream) Recv() (llm.Chunk, error) {
 }
 
 // read turns one item into chunks.
+// addUsage emits the cumulative measurement for this assistant step. Some
+// protocols stream usage, and others include it in their completion receipt.
+func (s *turnStream) addUsage(usage *llm.Usage) {
+	if usage == nil {
+		return
+	}
+	if s.usage == nil {
+		copied := *usage
+		s.usage = &copied
+	} else {
+		s.usage.InputTokens += usage.InputTokens
+		s.usage.OutputTokens += usage.OutputTokens
+		s.usage.CacheReadTokens = addTokens(s.usage.CacheReadTokens, usage.CacheReadTokens)
+		s.usage.CacheWriteTokens = addTokens(s.usage.CacheWriteTokens, usage.CacheWriteTokens)
+		s.usage.ReasoningTokens = addTokens(s.usage.ReasoningTokens, usage.ReasoningTokens)
+	}
+	snapshot := *s.usage
+	s.emit(llm.Chunk{Type: llm.ChunkUsage, Usage: &snapshot})
+}
+
 func (s *turnStream) read(it item) {
 	x, lt := s.x, s.lt
 	if it.call != nil {
@@ -819,21 +839,7 @@ func (s *turnStream) read(it item) {
 		}
 		s.think(e.Text)
 	case EventUsage:
-		if e.Usage == nil {
-			return
-		}
-		if s.usage == nil {
-			u := *e.Usage
-			s.usage = &u
-		} else {
-			s.usage.InputTokens += e.Usage.InputTokens
-			s.usage.OutputTokens += e.Usage.OutputTokens
-			s.usage.CacheReadTokens = addTokens(s.usage.CacheReadTokens, e.Usage.CacheReadTokens)
-			s.usage.CacheWriteTokens = addTokens(s.usage.CacheWriteTokens, e.Usage.CacheWriteTokens)
-			s.usage.ReasoningTokens = addTokens(s.usage.ReasoningTokens, e.Usage.ReasoningTokens)
-		}
-		u := *s.usage
-		s.emit(llm.Chunk{Type: llm.ChunkUsage, Usage: &u})
+		s.addUsage(e.Usage)
 	case EventTool:
 		if e.Tool != nil {
 			// The call's activity line stands in the reasoning where it ran, which is
@@ -876,9 +882,10 @@ func (s *turnStream) read(it item) {
 		case "result":
 			x.runner.drainBackground(lt.sessionID)
 			end := turns.EndReason{Kind: turns.EndCompleted}
-			s.read(item{event: Event{Type: EventDone, Status: "completed", End: &end}})
+			s.read(item{event: Event{Type: EventDone, Status: "completed", End: &end, Usage: e.Background.Usage}})
 		}
 	case EventDone:
+		s.addUsage(e.Usage)
 		lt.mu.Lock()
 		carry := lt.carry
 		lt.carry = nil

@@ -532,7 +532,8 @@ func (b *budgets) writeReceipt(sessionID, owner string, row *meterRow, reset boo
 			if t.get(receiptCollection, row.ID) != nil || t.get(gapCollection, row.ID) != nil {
 				return
 			}
-			t.put(gapCollection, object{"id": row.ID, "provider": row.Provider, "model": row.Model, "time": row.Time, "missing": true})
+			t.put(gapCollection, object{"id": row.ID, "provider": row.Provider, "model": row.Model,
+				"time": row.Time, "missing": true, "owner": owner})
 		})
 		return
 	}
