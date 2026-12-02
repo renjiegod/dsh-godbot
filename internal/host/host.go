@@ -44,6 +44,8 @@ import (
 // Config wires a Runtime.
 type Config struct {
 	Home *store.Home
+	// BrowserLeaseTime overrides the default owner browser control timeout.
+	BrowserLeaseTime time.Duration
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.
@@ -127,6 +129,7 @@ type Runtime struct {
 	sides     sideRuntime
 	// connectors mounts the MCP connectors (P6).
 	connectors  *connectorHub
+	browsers    *browserViews
 	secretStore secretCache
 	// sched is the one scheduler: conversation schedules, routines, GitHub polls
 	// and the automation API (P4.4).
@@ -212,6 +215,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Warn: r.warn, Language: r.uiLanguage})
 	r.toolApprovals = r.newApprovals()
 	r.connectors = newConnectorHub(r)
+	r.browsers = newBrowserViews(r)
 	r.models = &gatewaySwitch{}
 	if err := r.reloadModels(ctx); err != nil {
 		return nil, err
@@ -343,6 +347,7 @@ func (r *Runtime) Close() {
 	r.board.close()
 	r.terminals.dispose()
 	r.engine.Close()
+	r.browsers.close()
 	// The receipts the last turns metered are written before the store closes.
 	r.budgets.close()
 	r.local.close()

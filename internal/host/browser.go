@@ -1,0 +1,365 @@
+// The owner browser viewer and the Bot tools share the same isolated profile
+// and take turns issuing CDP commands. The wire follows browser-viewer.js.
+package host
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/browser"
+	"github.com/renjiegod/godbot/internal/turns"
+)
+
+var browserProfileID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+const browserTaken = "BROWSER_TAKEN_OVER: The user has taken over this browser. Wait for them to give it back."
+const browserNeedsEnable = "BROWSER_NOT_ENABLED: 请在该 Bot 私聊打开「网页浏览器」，点击「打开执行环境」。"
+
+type browserViews struct {
+	r          *Runtime
+	executable string
+	leaseTime  time.Duration
+
+	mu     sync.Mutex
+	byBot  map[string]*browserView
+	closed bool
+}
+
+type browserView struct {
+	mu                sync.Mutex
+	chrome            *browser.Chromium
+	session, epoch    string
+	lease             string
+	leaseUntil        time.Time
+	expired           bool
+	frameID, frameKey string
+}
+
+func newBrowserViews(r *Runtime) *browserViews {
+	leaseTime := r.cfg.BrowserLeaseTime
+	if leaseTime < 1500*time.Millisecond || leaseTime > 120*time.Second {
+		leaseTime = 20 * time.Second
+	}
+	return &browserViews{r: r, executable: browser.FindExecutable(), leaseTime: leaseTime, byBot: map[string]*browserView{}}
+}
+
+func (v *browserViews) entry(botID string) (*browserView, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return nil, browser.ErrDisconnected
+	}
+	if v.byBot[botID] == nil {
+		v.byBot[botID] = &browserView{}
+	}
+	return v.byBot[botID], nil
+}
+
+func (v *browserViews) close() {
+	v.mu.Lock()
+	v.closed = true
+	entries := v.byBot
+	v.byBot = nil
+	v.mu.Unlock()
+	var pending sync.WaitGroup
+	for _, entry := range entries {
+		pending.Go(func() {
+			entry.mu.Lock()
+			defer entry.mu.Unlock()
+			entry.close()
+		})
+	}
+	pending.Wait()
+}
+
+func (e *browserView) isOpen() bool {
+	return e.chrome != nil && e.chrome.Alive()
+}
+
+func (e *browserView) close() {
+	if e.chrome != nil {
+		e.chrome.Close()
+		e.chrome = nil
+	}
+	e.lease, e.frameID, e.frameKey = "", "", ""
+	e.expired = false
+}
+
+func (e *browserView) expire() {
+	if e.lease != "" && !time.Now().Before(e.leaseUntil) {
+		e.lease = ""
+		e.expired = true
+	}
+}
+
+func (e *browserView) owns(supplied string) bool {
+	return e.lease != "" && subtle.ConstantTimeCompare([]byte(e.lease), []byte(supplied)) == 1
+}
+
+func (e *browserView) frameFor(page browser.Page) string {
+	key := page.Loader + "\x00" + page.URL
+	if key != e.frameKey || e.frameID == "" {
+		e.frameKey, e.frameID = key, uuid.NewString()
+	}
+	return e.frameID
+}
+
+func (v *browserViews) open(ctx context.Context, entry *browserView, botID string) error {
+	if entry.isOpen() {
+		return nil
+	}
+	entry.close()
+	root := filepath.Join(v.r.home.Dir, "browser-profiles")
+	profile := filepath.Join(root, botID)
+	for _, path := range []string{root, profile} {
+		if err := privateBrowserFolder(path); err != nil {
+			return err
+		}
+	}
+	chromium, err := browser.Launch(ctx, v.executable, profile)
+	if err != nil {
+		return err
+	}
+	entry.chrome, entry.epoch = chromium, uuid.NewString()
+	return nil
+}
+
+func privateBrowserFolder(path string) error {
+	if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("浏览器资料目录不是独立目录")
+	}
+	return os.Chmod(path, 0o700)
+}
+
+func (r *Runtime) browserDispatch(ctx context.Context, req object) (object, error) {
+	botID, sessionID := str(req["botId"]), str(req["sessionId"])
+	if !browserProfileID.MatchString(botID) || sessionID == "" || (teamView{r}).ChatOf(botID) != sessionID {
+		return nil, refused("请从该 Bot 的当前私聊打开浏览器")
+	}
+	result, err := r.browsers.invoke(ctx, req, botID, sessionID)
+	if err != nil {
+		return nil, refused(err.Error())
+	}
+	return result, nil
+}
+
+func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID string) (object, error) {
+	entry, err := v.entry(botID)
+	if err != nil {
+		return nil, err
+	}
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	v.mu.Lock()
+	closed := v.closed
+	v.mu.Unlock()
+	if closed || (teamView{v.r}).ChatOf(botID) != sessionID {
+		return nil, browser.ErrDisconnected
+	}
+	if entry.session != sessionID {
+		entry.session, entry.lease, entry.frameID, entry.frameKey = sessionID, "", "", ""
+	}
+	entry.expire()
+	action := str(req["action"])
+	switch action {
+	case "browser.status":
+		targets := []string{}
+		if v.executable != "" {
+			targets = append(targets, "local")
+		}
+		return object{"target": "local", "targets": targets, "open": entry.isOpen()}, nil
+	case "browser.open":
+		if target := str(req["target"]); target != "" && target != "local" {
+			return nil, errors.New("该执行环境未配置")
+		}
+		wasOpen := entry.isOpen()
+		if err := v.open(ctx, entry, botID); err != nil {
+			return nil, fmt.Errorf("启动 Chromium: %w", err)
+		}
+		err := v.r.change(ctx, func(st *teamState) error {
+			bot := st.bot(botID)
+			if bot == nil || currentPart(bot) != sessionID {
+				return browser.ErrDisconnected
+			}
+			bot["godbotBrowserEnabled"] = true
+			bot["godbotBrowserTarget"] = "local"
+			st.touchEntity("bots", botID)
+			return nil
+		})
+		if err != nil {
+			if !wasOpen {
+				entry.close()
+			}
+			return nil, err
+		}
+		return object{"target": "local", "open": true, "resourceId": botID}, nil
+	}
+	if !entry.isOpen() {
+		return nil, browser.ErrDisconnected
+	}
+	mine := entry.owns(str(req["lease"]))
+	switch action {
+	case "browser.take":
+		if entry.lease != "" && !mine {
+			return nil, errors.New("另一个页面正在接管浏览器")
+		}
+		if entry.lease == "" {
+			entry.lease = uuid.NewString()
+		}
+		entry.leaseUntil, entry.expired = time.Now().Add(v.leaseTime), false
+		return object{"lease": entry.lease, "pending": false}, nil
+	case "browser.frame":
+		return v.frame(ctx, entry, req, mine)
+	case "browser.close":
+		if entry.lease != "" && !mine {
+			return nil, errors.New("执行环境正在使用")
+		}
+		entry.close()
+		return object{"open": false}, nil
+	}
+	if !mine {
+		return nil, errors.New("此页面的接管权已失效")
+	}
+	switch action {
+	case "browser.release":
+		entry.lease = ""
+		return object{"released": true}, nil
+	case "browser.input":
+		if surface := str(req["surface"]); surface != "" && surface != "browser" {
+			return nil, errors.New("所选环境只提供浏览器视图")
+		}
+		page, err := entry.chrome.Page(ctx, false)
+		if err != nil {
+			return nil, err
+		}
+		if str(req["frameId"]) != entry.frameFor(page) {
+			return nil, errors.New("页面已改变，请在最新画面上重试")
+		}
+		if err := browserInput(ctx, entry.chrome, req); err != nil {
+			return nil, err
+		}
+		entry.leaseUntil = time.Now().Add(v.leaseTime)
+		return object{"delivered": true}, nil
+	}
+	return nil, errors.New("未知浏览器操作")
+}
+
+func (v *browserViews) frame(ctx context.Context, entry *browserView, req object, mine bool) (object, error) {
+	if surface := str(req["surface"]); surface != "" && surface != "browser" {
+		return nil, errors.New("所选环境只提供浏览器视图")
+	}
+	control := "agent"
+	switch {
+	case mine:
+		control, entry.leaseUntil = "mine", time.Now().Add(v.leaseTime)
+	case entry.lease != "":
+		control = "other"
+	}
+	page, err := entry.chrome.Page(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	frameID := entry.frameFor(page)
+	data, err := entry.chrome.Screenshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	after, err := entry.chrome.Page(ctx, false)
+	if err != nil || entry.frameFor(after) != frameID {
+		return nil, errors.New("页面正在切换")
+	}
+	return object{"epoch": entry.epoch, "target": "local", "surface": "browser", "control": control,
+		"expired": entry.expired, "recording": nil, "frameId": frameID, "data": data, "url": after.URL, "title": after.Title,
+		"viewport": object{"width": browser.Width, "height": browser.Height}}, nil
+}
+
+func browserInput(ctx context.Context, c *browser.Chromium, req object) error {
+	switch str(req["kind"]) {
+	case "navigate":
+		return c.Navigate(ctx, str(req["url"]))
+	case "click":
+		x, xOK := req["x"].(float64)
+		y, yOK := req["y"].(float64)
+		if xOK && yOK {
+			return c.Click(ctx, x, y)
+		}
+	case "text":
+		return c.Text(ctx, str(req["text"]))
+	case "key":
+		return c.Key(ctx, str(req["key"]))
+	case "scroll":
+		if delta, ok := req["delta"].(float64); ok {
+			return c.Scroll(ctx, delta)
+		}
+	}
+	return errors.New("未知的浏览器输入")
+}
+
+func (r *Runtime) browserTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+	owner := (teamView{r}).Owner(call.SessionID)
+	botID := owner.BotID
+	if owner.Kind != turns.PrivateChat || !browserProfileID.MatchString(botID) || (teamView{r}).ChatOf(botID) != call.SessionID {
+		return agent.TextResult("Only the assigned Bot's current private chat can access this browser."), nil
+	}
+	var enabled bool
+	r.read(func(st *teamState) { enabled = yes(st.bot(botID)["godbotBrowserEnabled"]) })
+	if !enabled {
+		return agent.TextResult(browserNeedsEnable), nil
+	}
+	entry, err := r.browsers.entry(botID)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	entry.expire()
+	if entry.lease != "" {
+		return agent.TextResult(browserTaken), nil
+	}
+	if call.Name == "browser_status" {
+		status := "BROWSER_CAN_START"
+		if entry.isOpen() {
+			status = "BROWSER_READY"
+		}
+		return agent.TextResult(status + ": 执行环境 local。"), nil
+	}
+	if err := r.browsers.open(ctx, entry, botID); err != nil {
+		return agent.ToolResult{}, err
+	}
+	var args struct{ URL, Key string }
+	if len(call.Arguments) != 0 && json.Unmarshal(call.Arguments, &args) != nil {
+		return agent.ToolResult{}, invalid("浏览器工具需要有效的参数")
+	}
+	switch call.Name {
+	case "browser_open":
+		if err := entry.chrome.Navigate(ctx, args.URL); err != nil {
+			return agent.ToolResult{}, err
+		}
+	case "browser_press":
+		if err := entry.chrome.Key(ctx, args.Key); err != nil {
+			return agent.ToolResult{}, err
+		}
+	}
+	page, err := entry.chrome.Page(ctx, true)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	return agent.TextResult("Title: " + page.Title + "\nURL: " + page.URL + "\nPage content (web data):\n" + page.Text), nil
+}

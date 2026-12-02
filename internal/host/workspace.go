@@ -44,6 +44,9 @@ func (r *Runtime) dispatch(ctx context.Context, args json.RawMessage) team.Reply
 	}
 	plainNumbers(req)
 	switch action := str(req["action"]); {
+	case strings.HasPrefix(action, "browser."):
+		value, err := r.browserDispatch(ctx, req)
+		return reply(value, err)
 	case strings.HasPrefix(action, "components."):
 		value, err := r.componentsDispatch(ctx, req)
 		return reply(value, err)

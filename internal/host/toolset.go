@@ -143,6 +143,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 	switch call.Name {
 	case "ask_user":
 		return t.r.AskUserTool().Execute(ctx, call)
+	case "browser_status", "browser_open", "browser_snapshot", "browser_press":
+		return t.r.browserTool(ctx, call)
 	case "list_components", "show_component":
 		return t.r.componentTool(ctx, call)
 	case "list_bots":
