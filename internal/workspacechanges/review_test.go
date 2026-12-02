@@ -47,6 +47,10 @@ func TestWorkspaceReviewMatchesFrozenChangeShape(t *testing.T) {
 	if got, ok := review.Diff(t.Context(), 0); !ok || !reflect.DeepEqual(wantDiff, got) {
 		t.Fatalf("comparison mismatch: %#v", got)
 	}
+	objectPath := filepath.Join(work, ".git", "objects", review.after[:2], review.after[2:])
+	if _, err := os.Stat(objectPath); !os.IsNotExist(err) {
+		t.Fatalf("review objects entered the source repository: %v", err)
+	}
 	if _, ok := review.Diff(t.Context(), 7); ok {
 		t.Fatal("absent file unexpectedly had a comparison")
 	}

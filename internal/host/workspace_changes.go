@@ -161,11 +161,27 @@ func (c *changeReviews) take(id string, turn int64) workspaceBaseline {
 	return workspaceBaseline{}
 }
 
+// The pending token remains held while the snapshot settles. Disposing the
+// session invalidates the token before a finishing snapshot can publish again.
+func (c *changeReviews) startFinishing(id string, turn int64) workspaceBaseline {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	row, ok := c.pending[id]
+	if !ok || row.turn != turn || row.base == nil {
+		return workspaceBaseline{}
+	}
+	active := row
+	active.base = nil
+	c.pending[id] = active
+	return row
+}
+
 func (r *Runtime) finishWorkspaceReview(ctx context.Context, id string, turn int64) {
-	row := r.changes.take(id, turn)
+	row := r.changes.startFinishing(id, turn)
 	if row.base == nil {
 		return
 	}
+	defer r.changes.take(id, turn)
 	if !row.worked || r.sandboxConversation(id) {
 		row.base.Close()
 		return
@@ -181,12 +197,12 @@ func (r *Runtime) finishWorkspaceReview(ctx context.Context, id string, turn int
 		review.Close()
 		return
 	}
-	r.changes.keep(reviewKey{id, events[0].Seq}, review)
+	r.changes.keep(reviewKey{id, events[0].Seq}, row.ready, review)
 }
 
-func (c *changeReviews) keep(key reviewKey, review *workspacechanges.Review) {
+func (c *changeReviews) keep(key reviewKey, ready chan struct{}, review *workspacechanges.Review) {
 	c.mu.Lock()
-	if c.closed {
+	if c.closed || c.pending[key.id].ready != ready {
 		c.mu.Unlock()
 		review.Close()
 		return

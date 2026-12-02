@@ -196,6 +196,9 @@ func (p parts) Archive(ctx context.Context, sessionID string) error {
 		return err
 	}
 	_, err := p.r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", sessionID)
+	if err == nil {
+		p.r.changes.forget(sessionID)
+	}
 	return err
 }
 

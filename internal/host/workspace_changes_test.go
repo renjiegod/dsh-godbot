@@ -35,7 +35,7 @@ func TestWorkspaceReviewDoesNotReplaceAnEstablishedBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	records.begin(t.Context(), "session", 1, dir)
-	settled := records.take("session", 1)
+	settled := records.startFinishing("session", 1)
 	if settled.base != original.base || settled.ready != original.ready {
 		t.Fatal("another begin replaced the established baseline")
 	}
@@ -43,5 +43,9 @@ func TestWorkspaceReviewDoesNotReplaceAnEstablishedBaseline(t *testing.T) {
 	if review == nil {
 		t.Fatal("the retry hid the real newly written file")
 	}
-	review.Close()
+	records.forget("session")
+	records.keep(reviewKey{"session", 2}, settled.ready, review)
+	if _, found := records.Summary(t.Context(), "session", 2); found {
+		t.Fatal("a finishing snapshot restored a disposed session's review")
+	}
 }

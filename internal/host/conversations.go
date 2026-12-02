@@ -366,7 +366,9 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 	}
 	_, _ = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 0 WHERE id = ?", head)
 	if archiveCurrent {
-		_, _ = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", current)
+		if _, err := r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", current); err == nil {
+			r.changes.forget(current)
+		}
 	}
 	return true, nil
 }
