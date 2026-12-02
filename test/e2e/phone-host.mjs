@@ -5,6 +5,7 @@
 //   GODBOT_RELAY_BIN=<godbot-relay> node test/e2e/phone-host.mjs [--host js|go] [--artifact <tgz|candidate.json>] [--go-publisher-key <file>] [--control-port <port>]
 //
 // Prints `RELAY <ws url>`, `CONTROL <http url>` and `PAIRING <godbot://pair?…>`. Control API (JSON):
+// On Go, --receipt-endpoints <frozen team-channel.json> adds PHONE_RECEIPTS with the path to private JSONL outcomes.
 //   POST /pair                      a fresh pairing link        → {uri}
 //   POST /channel {endpoint, payload} the team channel, as the window calls it → its value
 //   POST /reply {text}              what the fixture model answers from now on
@@ -21,11 +22,18 @@ import { createHost, openBrowser, until } from './host.mjs'
 import { startRelay } from './phone-relay.mjs'
 import { verifyHostManifest } from '../../scripts/go-rewrite/host-artifact.mjs'
 
-const { values } = parseArgs({ options: { host: { type: 'string', default: 'js' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' }, 'control-port': { type: 'string' } } })
+const { values } = parseArgs({ options: { host: { type: 'string', default: 'js' }, artifact: { type: 'string' }, 'go-publisher-key': { type: 'string' }, 'control-port': { type: 'string' }, 'receipt-endpoints': { type: 'string' } } })
 if (!['js', 'go'].includes(values.host)) throw new Error('--host is js or go')
 const goHost = values.host === 'go'
 if (Boolean(values['go-publisher-key']) !== (goHost && Boolean(values.artifact))) {
   throw new Error('A Go candidate manifest requires --host go --artifact candidate.json --go-publisher-key PUBLIC_KEY_FILE')
+}
+let receiptEndpoints
+if (values['receipt-endpoints']) {
+  if (!goHost) throw new Error('--receipt-endpoints requires --host go')
+  const { endpoints } = JSON.parse(await readFile(values['receipt-endpoints'], 'utf8'))
+  receiptEndpoints = endpoints.map(row => row.name).join(',')
+  if (!receiptEndpoints) throw new Error('The phone receipt contract contains no endpoints')
 }
 const scratch = await mkdtemp(join(tmpdir(), 'godbot-phone-host-'))
 const reportDir = join(scratch, 'report')
@@ -48,7 +56,12 @@ if (goHost && values.artifact) {
 }
 const { browser } = await openBrowser()
 const relay = await startRelay(scratch, note)
-const host = await createHost({ scratch, browser, reportDir, note }, {}, goHost ? goHostDriver : undefined)
+const host = await createHost({ scratch, browser, reportDir, note }, receiptEndpoints ? { phoneRelay: relay.url } : {}, goHost ? goHostDriver : undefined)
+const receiptPath = receiptEndpoints && join(host.root, 'phone-receipts.jsonl')
+if (receiptPath) {
+  host.env.GODBOT_TEST_PHONE_RECEIPTS = receiptPath
+  host.env.GODBOT_TEST_PHONE_RECEIPT_ENDPOINTS = receiptEndpoints
+}
 await host.install(candidate)
 await host.start()
 
@@ -94,6 +107,7 @@ const control = createServer((req, res) => {
 await new Promise(resolve => control.listen(Number(values['control-port'] ?? 0), '127.0.0.1', resolve))
 console.log(`RELAY ${relay.url}`)
 console.log(`CONTROL http://127.0.0.1:${control.address().port}`)
+if (receiptPath) console.log(`PHONE_RECEIPTS ${receiptPath}`)
 console.log(`PAIRING ${pairing}`)
 
 let stopping = false

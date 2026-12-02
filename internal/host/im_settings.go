@@ -7,11 +7,11 @@ import (
 	"github.com/renjiegod/godbot/internal/team"
 )
 
-// changeMigratedIM handles settings whose frozen implementation only writes the
-// connection record. It never accesses the provider or its credentials.
-func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endpoint string, body object) (bool, error) {
+// changeMigratedIM handles the persisted parts of IM settings without
+// contacting providers or changing credentials.
+func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endpoint string, body object) (any, error) {
 	if !caller.IsOwner() {
-		return false, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
+		return nil, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -21,10 +21,16 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 	connections := obj(saved["connections"])
 	existing := obj(connections[id])
 	if id == "" || str(existing["id"]) != id {
-		return false, refused("No such IM bot")
+		return nil, refused("No such IM bot")
 	}
 	connection := maps.Clone(existing)
+	var result any = true
 	switch endpoint {
+	case "im-update":
+		if err := r.updateMigratedIMConnection(connection, body); err != nil {
+			return nil, err
+		}
+		result = team.IMConnectionView(connection)
 	case "im-unpair":
 		sender := str(body["senderId"])
 		paired := []any{}
@@ -37,15 +43,51 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 		connection["paired"] = paired
 	case "im-chat":
 		if err := r.changeMigratedIMChat(connection, body); err != nil {
-			return false, err
+			return nil, err
 		}
 	}
 	updated := maps.Clone(saved)
 	updatedConnections := maps.Clone(connections)
 	updatedConnections[id] = connection
 	updated["connections"] = updatedConnections
-	err := r.replaceTeamFieldLocked(ctx, "im", updated)
-	return err == nil, err
+	if err := r.replaceTeamFieldLocked(ctx, "im", updated); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// updateMigratedIMConnection applies only changes that need no provider session.
+// Frozen field edits recheck the provider account; enabling would start a runner.
+func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
+	if _, known := imSecretFields[str(connection["platform"])]; !known {
+		return refused("No such platform")
+	}
+	if _, fields := body["fields"]; fields {
+		return refusal{"bot/unavailable", "Changing IM provider fields requires the live IM runtime."}
+	}
+	rawBot, changeBot := body["botId"]
+	rawEnabled, changeEnabled := body["enabled"]
+	if !changeBot && !changeEnabled {
+		return invalid("Choose a Bot or disable this migrated IM connection.")
+	}
+	if changeEnabled {
+		enabled, ok := rawEnabled.(bool)
+		if !ok {
+			return invalid("The IM enabled setting must be true or false.")
+		}
+		if enabled {
+			return refusal{"bot/unavailable", "Enabling an IM connection requires the live IM runtime."}
+		}
+		connection["enabled"] = false
+	}
+	if changeBot {
+		bot := r.st.bot(str(rawBot))
+		if bot == nil {
+			return refused("Choose a Bot first")
+		}
+		connection["botId"] = bot["id"]
+	}
+	return nil
 }
 
 func (r *Runtime) changeMigratedIMChat(connection, body object) error {

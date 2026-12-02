@@ -295,6 +295,10 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       openedBoot = 0
       const args = options.managed ? ['service', 'supervise', '--listen', '127.0.0.1:' + port]
         : ['serve', '--writable', '--no-open', '--listen', '127.0.0.1:' + port]
+      if (options.phoneRelay) {
+        if (options.managed) throw new Error('A fixture phone relay override requires a foreground Go host')
+        args.push('--phone-relay', options.phoneRelay)
+      }
       child = spawn(host.artifact.path, args, { env, cwd: workspace, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
       const collect = chunk => {
         output = (output + chunk).slice(-192_000)

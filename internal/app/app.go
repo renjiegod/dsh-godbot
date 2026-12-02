@@ -153,6 +153,15 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 		}
 		defer cfg.shareListener.Close()
 	}
+	receipt, err := openTestPhoneReceipts(cfg, logger)
+	if err != nil {
+		return err
+	}
+	var recordPhoneReceipt func(string, bool, string)
+	if receipt != nil {
+		defer receipt.file.Close()
+		recordPhoneReceipt = receipt.record
+	}
 
 	// This home's own diagnostics; the JS host's log is not migrated.
 	diagnostics := team.OpenDiagnostics(filepath.Join(cfg.home, "logs", "diagnostics.jsonl"))
@@ -164,6 +173,7 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	hostname, _ := os.Hostname()
 	phone := link.NewPhone(link.PhoneOptions{
 		Store: settings, Relay: cfg.phoneRelay, Hostname: hostname, Logger: logger,
+		TestReceipt: recordPhoneReceipt,
 		ReadOnly: func() string {
 			if cfg.writable {
 				return ""
