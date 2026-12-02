@@ -59,6 +59,15 @@ func (r *Runtime) localMachineHost(ctx context.Context, action, relay string) te
 		"enabled": config.Installed && !config.PendingDisable, "managed": config.Installed,
 		"installed": config.Installed, "headlessManage": service != nil, "relay": config.Relay,
 	}
+	if config.BundledVersion != "" {
+		status["bundledVersion"] = config.BundledVersion
+	}
+	if config.InstalledVersion != "" {
+		status["installedVersion"] = config.InstalledVersion
+	}
+	if config.BundleError != "" {
+		status["error"] = config.BundleError
+	}
 	if config.Installed {
 		// The service definition runs with the canonical directory spelling.
 		if canonical, err := filepath.EvalSymlinks(dir); err == nil {

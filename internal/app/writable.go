@@ -49,8 +49,18 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 		computerHome = filepath.Join(cfg.home, "computer-host")
 	}
 	if binary, err := os.Executable(); err == nil {
-		if managed, err := computer.NewWebService(computerHome, binary, os.Environ()); err == nil {
+		var managed *computer.WebService
+		prepared := strings.TrimSpace(os.Getenv("GODBOT_COMPUTER_PREPARED_DESKTOP"))
+		if prepared != "" {
+			managed, err = computer.NewBundledWebService(computerHome, binary, os.Environ(),
+				computer.WebBundleConfig{Prepared: prepared, Version: version, BuildID: revision})
+		} else {
+			managed, err = computer.NewWebService(computerHome, binary, os.Environ())
+		}
+		if err == nil {
 			hc.ComputerHostHome, hc.ComputerService = computerHome, managed
+		} else if prepared != "" {
+			diagnostics.Warn(err.Error(), "computer-host")
 		}
 	}
 	for _, origin := range strings.Split(os.Getenv("GODBOT_REMOTE_AGENT_PRIVATE_ORIGINS"), ",") {

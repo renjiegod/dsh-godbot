@@ -20,9 +20,10 @@ const companionReleasePrefix = ".godbot-computer-release-"
 // BundledTerminalInstall names the verified artifacts a terminal service can
 // use. Publishing these files does not register or start a LaunchAgent.
 type BundledTerminalInstall struct {
-	Version, BuildID      string
-	Launcher, Application string
-	Encoder               string
+	Version, BuildID                    string
+	Launcher, Application               string
+	Encoder                             string
+	CoreManifestSHA, DesktopManifestSHA string
 }
 
 // InstallPreparedDesktop publishes the Apple-verified, same-build companion
@@ -133,9 +134,11 @@ func publishBundledTerminal(ctx context.Context, account, version, buildID strin
 
 	root := filepath.Join(share, "godbot-computer")
 	published := BundledTerminalInstall{Version: version, BuildID: proof.BuildID,
-		Launcher:    filepath.Join(bin, "godbot-computer"),
-		Application: filepath.Join(root, "desktop-current", "native", desktopAppName),
-		Encoder:     filepath.Join(root, encoder)}
+		Launcher:           filepath.Join(bin, "godbot-computer"),
+		Application:        filepath.Join(root, "desktop-current", "native", desktopAppName),
+		Encoder:            filepath.Join(root, encoder),
+		CoreManifestSHA:    desktopSHA(files["current/manifest.json"].data),
+		DesktopManifestSHA: desktopSHA(files["desktop-current/manifest.json"].data)}
 	terminal := filepath.Join(root, "current", "godbot")
 	if _, err := os.Lstat(root); err == nil {
 		if err := verifyPublishedCompanion(root, files); err != nil {
@@ -186,6 +189,21 @@ func publishBundledTerminal(ctx context.Context, account, version, buildID strin
 	}
 	active = true
 	return published, nil
+}
+
+func (bundle BundledTerminalInstall) installedVersion() (version, warning string) {
+	local := filepath.Dir(filepath.Dir(bundle.Launcher))
+	root := filepath.Join(local, "share", "godbot-computer")
+	const invalid = "The installed Computer Host manifests could not be verified."
+	for name, want := range map[string]string{"current": bundle.CoreManifestSHA, "desktop-current": bundle.DesktopManifestSHA} {
+		raw, err := readPrivateFile(filepath.Join(root, name, "manifest.json"))
+		var actual struct{ Version, BuildID string }
+		if err != nil || desktopSHA(raw) != want || json.Unmarshal(raw, &actual) != nil ||
+			actual.Version != bundle.Version || actual.BuildID != bundle.BuildID {
+			return "", invalid
+		}
+	}
+	return bundle.Version, ""
 }
 
 func checkCompanionDirectory(path string) error {

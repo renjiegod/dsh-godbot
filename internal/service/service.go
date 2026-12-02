@@ -42,6 +42,12 @@ type Spec struct {
 // FromEnvironment keeps the allowed variables of env and adds GODBOT_HOME.
 func FromEnvironment(bin, home, listen string, env []string) Spec {
 	keep := serviceEnvironment(env)
+	for _, value := range env {
+		key, setting, ok := strings.Cut(value, "=")
+		if ok && (key == "GODBOT_COMPUTER_HOME" || key == "GODBOT_COMPUTER_PREPARED_DESKTOP") {
+			keep[key] = setting
+		}
+	}
 	keep["GODBOT_HOME"] = home
 	if listen == "" {
 		listen = DefaultListen
@@ -89,11 +95,22 @@ func (s Spec) LaunchdPlist() []byte {
 // ComputerLaunchdPlist renders the independent terminal-only Computer Host.
 // The launcher gets only the same environment variables passed to Godbot's service.
 func ComputerLaunchdPlist(label, binary, home, relay, name string, env []string) []byte {
+	return computerLaunchdPlist(label, binary, home, relay, name, serviceEnvironment(env))
+}
+
+// BundledComputerLaunchdPlist binds the encoder from the verified installation.
+func BundledComputerLaunchdPlist(label, binary, home, relay, name, encoder string, env []string) []byte {
+	keep := serviceEnvironment(env)
+	keep["GODBOT_DESKTOP_FFMPEG"] = encoder
+	return computerLaunchdPlist(label, binary, home, relay, name, keep)
+}
+
+func computerLaunchdPlist(label, binary, home, relay, name string, env map[string]string) []byte {
 	args := []string{binary, "computer", "serve", "--headless", "--home", home, "--relay", relay}
 	if name != "" {
 		args = append(args, "--name", name)
 	}
-	return launchdPlist(label, home, args, serviceEnvironment(env))
+	return launchdPlist(label, home, args, env)
 }
 
 func launchdPlist(label, home string, args []string, env map[string]string) []byte {

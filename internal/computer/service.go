@@ -25,18 +25,20 @@ import (
 var errServiceNotLoaded = errors.New("the computer service is not loaded")
 
 type launchComputerManager struct {
-	agents string
-	uid    int
-	run    func(context.Context, ...string) error
-	local  func(string, string, []string) (json.RawMessage, error)
+	agents  string
+	uid     int
+	bundled bool
+	run     func(context.Context, ...string) error
+	local   func(string, string, []string) (json.RawMessage, error)
 }
 
 type computerServicePlan struct {
-	Version int    `json:"version"`
-	Binary  string `json:"binary"`
-	Relay   string `json:"relay"`
-	Name    string `json:"name"`
-	SHA256  string `json:"sha256"`
+	Version int                     `json:"version"`
+	Binary  string                  `json:"binary"`
+	Relay   string                  `json:"relay"`
+	Name    string                  `json:"name"`
+	SHA256  string                  `json:"sha256"`
+	Bundle  *BundledTerminalInstall `json:"bundle,omitempty"`
 }
 
 func defaultComputerManager() (launchComputerManager, error) {
@@ -85,6 +87,8 @@ func UninstallService(ctx context.Context, home string) error {
 
 type serviceLocation struct {
 	home, label, planPath, plistPath string
+	otherPlistPath                   string
+	bundled                          bool
 }
 
 func (m launchComputerManager) locate(home string, create bool) (serviceLocation, error) {
@@ -115,7 +119,20 @@ func (m launchComputerManager) locate(home string, create bool) (serviceLocation
 	}
 	sum := sha256.Sum256([]byte(abs))
 	label := "io.github.renjiegod.godbot.computer." + hex.EncodeToString(sum[:8])
-	return serviceLocation{abs, label, filepath.Join(abs, "launch-agent.json"), filepath.Join(m.agents, label+".plist")}, nil
+	legacy := "io.github.godbot.computer." + hex.EncodeToString(sum[:6])
+	planPath := filepath.Join(abs, "launch-agent.json")
+	bundled := m.bundled
+	if raw, err := readPrivateFile(planPath); err == nil {
+		var plan computerServicePlan
+		if json.Unmarshal(raw, &plan) == nil && plan.Version == 1 {
+			bundled = plan.Bundle != nil
+		}
+	}
+	if bundled {
+		label, legacy = legacy, label
+	}
+	return serviceLocation{home: abs, label: label, planPath: planPath, plistPath: filepath.Join(m.agents, label+".plist"),
+		otherPlistPath: filepath.Join(m.agents, legacy+".plist"), bundled: bundled}, nil
 }
 
 func (m launchComputerManager) lock(home string, create bool) (serviceLocation, *os.File, error) {
@@ -152,7 +169,7 @@ func (loc serviceLocation) installed() (computerServicePlan, error) {
 	if errors.Is(recordErr, os.ErrNotExist) && errors.Is(configErr, os.ErrNotExist) {
 		return plan, nil
 	}
-	if recordErr != nil || json.Unmarshal(record, &plan) != nil || plan.Version != 1 {
+	if recordErr != nil || json.Unmarshal(record, &plan) != nil || plan.Version != 1 || (plan.Bundle != nil) != loc.bundled {
 		return plan, errors.New("could not verify ownership of the computer launch agent")
 	}
 	// A plan is persisted before its definition. This state also follows an
@@ -168,6 +185,11 @@ func (loc serviceLocation) installed() (computerServicePlan, error) {
 }
 
 func (m launchComputerManager) install(ctx context.Context, opts Options, binary string, env []string) error {
+	return m.installWithBundle(ctx, opts, binary, env, nil)
+}
+
+func (m launchComputerManager) installWithBundle(ctx context.Context, opts Options, binary string, env []string,
+	prepare func(context.Context, Options) (BundledTerminalInstall, error)) error {
 	relay, err := linkproto.MachineRelayURL(opts.Relay)
 	if err != nil {
 		return err
@@ -191,41 +213,54 @@ func (m launchComputerManager) install(ctx context.Context, opts Options, binary
 	if pending {
 		return errors.New("cancel the pending stop before enabling remote access")
 	}
-	digest := sha256.Sum256([]byte(loc.home))
-	legacy := filepath.Join(m.agents, "io.github.godbot.computer."+hex.EncodeToString(digest[:6])+".plist")
-	if _, err := os.Lstat(legacy); err == nil {
+	if loc.bundled != (prepare != nil) {
+		return errors.New("uninstall the current computer service before changing its installation mode")
+	}
+	if _, err := os.Lstat(loc.otherPlistPath); err == nil {
 		return errors.New("the original computer service still manages this home")
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	target := m.target(loc)
-	switch err := m.run(ctx, "print", target); {
-	case err == nil:
-		if plan.Version == 1 && plan.Binary == binary && plan.Relay == relay && plan.Name == opts.Name {
-			return nil
-		}
+	status := m.run(ctx, "print", target)
+	loaded := status == nil
+	if !loaded && !errors.Is(status, errServiceNotLoaded) {
+		return status
+	}
+	if (loaded && plan.Version != 1) || (plan.Version == 1 && (plan.Relay != relay || plan.Name != opts.Name)) {
 		return errors.New("uninstall the current computer service before changing its settings")
-	case !errors.Is(err, errServiceNotLoaded):
-		return err
 	}
-
-	if _, err := m.local(loc.home, "status", nil); !socketAbsent(err) {
-		return errors.New("stop the standalone foreground Computer Host before installing its service")
+	if !loaded {
+		if _, err := m.local(loc.home, "status", nil); !socketAbsent(err) {
+			return errors.New("stop the standalone foreground Computer Host before installing its service")
+		}
+		if err := checkComputerAvailable(loc.home); err != nil {
+			return err
+		}
+		if err := verifyComputerServiceRelay(loc.home, relay); err != nil {
+			return err
+		}
 	}
-	if err := checkComputerAvailable(loc.home); err != nil {
-		return err
-	}
-	if err := verifyComputerServiceRelay(loc.home, relay); err != nil {
-		return err
+	var bundle *BundledTerminalInstall
+	if prepare != nil {
+		opts.Home, opts.Relay = loc.home, relay
+		verified, err := prepare(ctx, opts)
+		if err != nil {
+			return err
+		}
+		bundle, binary = &verified, verified.Launcher
 	}
 	if plan.Version == 1 {
-		if plan.Binary != binary || plan.Relay != relay || plan.Name != opts.Name {
+		if plan.Binary != binary || bundle != nil && (plan.Bundle == nil || *bundle != *plan.Bundle) {
 			return errors.New("uninstall the current computer service before changing its settings")
 		}
 	} else {
-		if err := m.writeDefinition(loc, binary, relay, opts.Name, env); err != nil {
+		if err := m.writeBundleDefinition(loc, binary, relay, opts.Name, env, bundle); err != nil {
 			return err
 		}
+	}
+	if loaded {
+		return nil
 	}
 	return m.run(ctx, "bootstrap", m.domain(), loc.plistPath)
 }
@@ -253,6 +288,10 @@ func verifyComputerServiceRelay(home, requested string) error {
 }
 
 func (m launchComputerManager) writeDefinition(loc serviceLocation, binary, relay, name string, env []string) error {
+	return m.writeBundleDefinition(loc, binary, relay, name, env, nil)
+}
+
+func (m launchComputerManager) writeBundleDefinition(loc serviceLocation, binary, relay, name string, env []string, bundle *BundledTerminalInstall) error {
 	if err := os.MkdirAll(m.agents, 0700); err != nil {
 		return err
 	}
@@ -268,8 +307,11 @@ func (m launchComputerManager) writeDefinition(loc serviceLocation, binary, rela
 		return err
 	}
 	plist := service.ComputerLaunchdPlist(loc.label, binary, loc.home, relay, name, env)
+	if bundle != nil {
+		plist = service.BundledComputerLaunchdPlist(loc.label, binary, loc.home, relay, name, bundle.Encoder, env)
+	}
 	sum := sha256.Sum256(plist)
-	plan := computerServicePlan{Version: 1, Binary: binary, Relay: relay, Name: name, SHA256: hex.EncodeToString(sum[:])}
+	plan := computerServicePlan{Version: 1, Binary: binary, Relay: relay, Name: name, SHA256: hex.EncodeToString(sum[:]), Bundle: bundle}
 	data, err := json.Marshal(plan)
 	if err != nil {
 		return err

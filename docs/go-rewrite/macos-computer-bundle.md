@@ -38,12 +38,16 @@ node scripts/go-rewrite/macos-computer-bundle.mjs prepare-install --release-dire
 
 本机所有者可运行 `godbot computer install --prepared-desktop NEW_INSTALL_DIR --check --relay URL [--home DIR] [--name NAME]`。Go 宿主从准备目录重验路径、同包 encoder、当前 CLI 和图形应用各自的 Apple 证书以及去除签名后的同构建字节。预检在隔离副本执行静态检查，输出计划中的绝对路径、受管宿主设置和图形启动字段。该命令无需 Node 或外网。
 
-成功预检也会报告图形启用当前不可用。准备目录必须通过 `--check` 使用。常规 `computer install --relay URL` 继续安装原有终端服务，不会采纳准备目录或调用环境中的 encoder。
+成功预检也会报告图形启用当前不可用。CLI 的 `--prepared-desktop` 只用于 `--check`。常规 `computer install --relay URL` 继续安装原有终端服务。
 
-Go 安装层 `computer.InstallPreparedDesktop` 将同一批通过验签的字节写入账户的临时目录，并在版本与构建一致时一次发布 `~/.local/share/godbot-computer`。目录保留独立的 `current` 与 `desktop-current` manifest 及 encoder 内容地址，并提供 `~/.local/bin/godbot-computer` 的终端入口。重试会先逐字节核验现有安装。Web 显式开启、LaunchAgent 注册和图形处理仍待接入。
+在可写宿主的本机启动环境提供绝对路径 `GODBOT_COMPUTER_PREPARED_DESKTOP` 后，浏览器所有者可在「远程电脑 → 本机」选择「开启远程访问」。宿主启动和状态查询只读配置。开启请求只指定中继，安装目录取自宿主启动环境。
+
+Go 安装层核对版本与构建后，将同一批验过的字节一次发布到 `~/.local/share/godbot-computer`，提供 `current` 和 `desktop-current` 两份清单、encoder 和 `~/.local/bin/godbot-computer`。受管 LaunchAgent 使用该 launcher 启动终端服务，并把 encoder 设置为已验绝对路径。状态从受管记录和两份安装清单读回版本。正在使用的终端完成后，待停用请求删除 LaunchAgent。
+
+安装适用于首次安装和同候选重试。遇到已安装的其他构建会拒绝覆盖。跨版本伴随包的升级仍需验证。
 
 ## 发布及端到端门槛
 
 冻结的 `BUNDLED-COMPUTER-HOST` 要求全新安装默认关闭入站、所有者在浏览器显式开启、未授权请求被拒绝、同版 core 和 desktop manifest、固定标识的已签名 macOS 应用包、从打包目录加载的 encoder、配对、真实 PTY、宿主重启保留配对与终端、停用删除 LaunchAgent。它不打开图形会话。
 
-宿主的本机开启流程须安装这些已验证构件，并接通原生应用与独立 LaunchAgent 的终端服务。该接线完成后，在隔离账户执行原冻结用例。正式签名、真实窗口批准、TCC 更新连续性及媒体另需实际环境证据。
+冻结用例须在隔离账户使用正式双签同候选包运行。真实窗口批准、TCC 更新连续性及媒体另需实际环境证据。
