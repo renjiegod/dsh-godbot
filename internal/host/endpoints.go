@@ -175,6 +175,11 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "section-save":
 		section, err := r.saveSection(ctx, body)
 		return reply(section, err), true
+	case "section-delete", "section-order":
+		if err := r.changeSections(ctx, endpoint, body); err != nil {
+			return reply(nil, err), true
+		}
+		return team.Reply{}, false
 	case "provider-key", "provider-add", "provider-models-save", "provider-remove":
 		if err := r.providerWrite(ctx, endpoint, body); err != nil {
 			return reply(nil, err), true
@@ -905,6 +910,56 @@ func (r *Runtime) setFlags(ctx context.Context, id string, body map[string]any) 
 		return nil
 	})
 	return out, err
+}
+
+func (r *Runtime) changeSections(ctx context.Context, endpoint string, body map[string]any) error {
+	return r.change(ctx, func(st *teamState) error {
+		sections := objects(listOf(st.fields["sections"]))
+		next := make([]any, 0, len(sections))
+		if endpoint == "section-delete" {
+			id := str(body["id"])
+			for _, section := range sections {
+				if section["id"] != id {
+					next = append(next, section)
+				}
+			}
+			if len(next) == len(sections) {
+				return refused("Unknown section")
+			}
+			for _, kind := range []string{"bots", "rooms", "agents"} {
+				for _, entry := range st.all(kind) {
+					if entry["sectionId"] == id {
+						delete(entry, "sectionId")
+						st.touchEntity(kind, str(entry["id"]))
+					}
+				}
+			}
+		} else {
+			ids, ok := body["ids"].([]any)
+			if !ok {
+				return refused("Section order must be an array of section ids")
+			}
+			byID := make(map[string]object, len(sections))
+			for _, section := range sections {
+				byID[str(section["id"])] = section
+			}
+			for _, value := range ids {
+				id := str(value)
+				if section := byID[id]; section != nil {
+					next = append(next, section)
+					delete(byID, id)
+				}
+			}
+			for _, section := range sections {
+				if byID[str(section["id"])] != nil {
+					next = append(next, section)
+				}
+			}
+		}
+		st.fields["sections"] = next
+		st.touch("sections")
+		return nil
+	})
 }
 
 const (

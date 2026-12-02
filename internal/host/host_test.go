@@ -98,3 +98,38 @@ func TestStateCommitAndIndex(t *testing.T) {
 		t.Fatal("a commit with no change wrote")
 	}
 }
+
+func TestSectionOrderAndDeleteKeepTheRoster(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := context.Background()
+	if err := r.change(ctx, func(st *teamState) error {
+		st.fields["sections"] = []any{object{"id": "a"}, object{"id": "b"}, object{"id": "c"}}
+		st.touch("sections")
+		for kind, id := range map[string]string{"bots": "bot", "rooms": "room", "agents": "agent"} {
+			st.objectField(kind)[id] = object{"id": id, "sectionId": "b"}
+			st.touchEntity(kind, id)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.changeSections(ctx, "section-order", object{"ids": []any{"c", "c", "missing"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.changeSections(ctx, "section-delete", object{"id": "b"}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := loadState(ctx, r.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := objects(after.fields["sections"])
+	if len(sections) != 2 || sections[0]["id"] != "c" || sections[1]["id"] != "a" {
+		t.Fatalf("unexpected sections: %v", sections)
+	}
+	for kind, id := range map[string]string{"bots": "bot", "rooms": "room", "agents": "agent"} {
+		if entry := after.entity(kind, id); entry == nil || entry["sectionId"] != nil {
+			t.Fatalf("unexpected %s entry: %v", kind, entry)
+		}
+	}
+}
