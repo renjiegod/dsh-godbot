@@ -30,9 +30,13 @@ type LimaReadiness struct {
 }
 
 type LimaVM struct {
-	State        string
-	RuntimeState string
-	Issue        string
+	State         string
+	RuntimeState  string
+	Issue         string
+	ControlKnown  bool
+	StoppedByUser bool
+	Active        int
+	UpdatedAt     int64
 }
 
 type limaProbe struct {
@@ -46,7 +50,8 @@ type limaProbe struct {
 // InspectLima reads the host prerequisites and existing Godbot-managed instances.
 // It uses a fixed read-only command. A manifest's launchers are never invoked.
 func InspectLima(ctx context.Context, userHome string, accounts []Account) LimaReadiness {
-	return limaProbe{runtime.GOOS, runtime.GOARCH, os.Getuid(), findLimaTool, canUseKVM, runLimaProbe}.inspect(ctx, userHome, accounts)
+	registry, _ := Registry()
+	return limaProbe{runtime.GOOS, runtime.GOARCH, os.Getuid(), findLimaTool, canUseKVM, runLimaProbe}.inspect(ctx, userHome, registry, accounts)
 }
 
 func findLimaTool(name string) string {
@@ -113,7 +118,7 @@ func (p limaProbe) prerequisites(ctx context.Context, env []string) string {
 	return ""
 }
 
-func (p limaProbe) inspect(ctx context.Context, userHome string, accounts []Account) LimaReadiness {
+func (p limaProbe) inspect(ctx context.Context, userHome, registry string, accounts []Account) LimaReadiness {
 	result := LimaReadiness{VMs: make(map[string]LimaVM)}
 	canonical, err := filepath.EvalSymlinks(userHome)
 	if err != nil || !filepath.IsAbs(canonical) {
@@ -142,6 +147,7 @@ func (p limaProbe) inspect(ctx context.Context, userHome string, accounts []Acco
 	}
 	result.Issue = "lima-lifecycle-unavailable"
 	ids := []string{}
+	registered := map[string]Account{}
 	expectedVM, filesystem := "vz", "virtiofs"
 	if p.platform == "linux" {
 		expectedVM, filesystem = "qemu", "9p"
@@ -154,6 +160,7 @@ func (p limaProbe) inspect(ctx context.Context, userHome string, accounts []Acco
 			result.VMs[account.ID] = LimaVM{State: "unknown", Issue: "lima-registration"}
 			continue
 		}
+		registered[account.ID] = account
 		if account.Workspaces[0].Filesystem != filesystem {
 			result.VMs[account.ID] = LimaVM{State: "failed", Issue: "lima-backend"}
 			continue
@@ -170,16 +177,31 @@ func (p limaProbe) inspect(ctx context.Context, userHome string, accounts []Acco
 		ids = append(ids, account.ID)
 		result.VMs[account.ID] = LimaVM{State: "unknown"}
 	}
-	if len(ids) == 0 {
-		return result
+	if len(ids) > 0 {
+		slices.Sort(ids)
+		raw, err := p.run(ctx, binary, append([]string{"--tty=false", "list", "--json"}, ids...), env)
+		if err == nil {
+			err = applyLimaStatus(result.VMs, ids, raw, expectedVM)
+		}
+		if err != nil {
+			result.Issue = "lima-status"
+		}
 	}
-	slices.Sort(ids)
-	raw, err := p.run(ctx, binary, append([]string{"--tty=false", "list", "--json"}, ids...), env)
-	if err == nil {
-		err = applyLimaStatus(result.VMs, ids, raw, expectedVM)
-	}
+	control, err := readLimaControl(ctx, home, registry, registered)
 	if err != nil {
-		result.Issue = "lima-status"
+		result.Issue = "lima-control"
+	}
+	for id, durable := range control {
+		view := result.VMs[id]
+		view.ControlKnown, view.Active = durable.ControlKnown, durable.Active
+		view.StoppedByUser, view.UpdatedAt = durable.StoppedByUser, durable.UpdatedAt
+		if view.Issue == "" {
+			if durable.State != "" {
+				view.State = durable.State
+			}
+			view.Issue = durable.Issue
+		}
+		result.VMs[id] = view
 	}
 	return result
 }

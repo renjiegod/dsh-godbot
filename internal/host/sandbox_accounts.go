@@ -199,6 +199,13 @@ func (l *localAgents) sandboxSetup(ctx context.Context) (object, error) {
 			if view.RuntimeState != "" {
 				row["runtimeState"] = view.RuntimeState
 			}
+			if view.ControlKnown {
+				row["active"] = view.Active
+				row["stoppedByUser"] = view.StoppedByUser
+				if view.UpdatedAt > 0 {
+					status["updatedAt"] = view.UpdatedAt
+				}
+			}
 		}
 		rows = append(rows, row)
 	}
