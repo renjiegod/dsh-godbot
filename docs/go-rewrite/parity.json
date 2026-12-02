@@ -773,6 +773,55 @@
       "behavior": "Show the companion's own privacy status in a separate section and refresh after focus or a permission request. A local user confirms before the companion opens a fixed System Settings pane.",
       "dataFormat": "The status response optionally identifies the managed companion and console availability. Stored team data and the frozen endpoint roster are unchanged.",
       "goTask": "GB-190 preserve the owner-facing macOS permission and open-settings behavior."
+    },
+    {
+      "delta": "5719633ec15d8304d5ef756750750fed6582cfce0c76d7c6eda41513840e93b7",
+      "contract": "The frozen E11 case keeps the personal invitation, attachment, task review, approval and revocation flow.",
+      "behavior": "The Go test driver forwards the explicit sharing fixture switch. The host pairs that switch with test mode before exposing compatibility sharing routes.",
+      "dataFormat": "The fixture switch is process configuration. The legacy scenario and its request and response shapes remain unchanged.",
+      "goTask": "GB-190 run the recovered shared workspace flow through the original E11 case."
+    },
+    {
+      "delta": "5fb713083c1372db6ce29fe2469c3c7595c8e79cbddb2d26dca0d50f1806f755",
+      "contract": "The phone fixture can record authenticated results for the contract's named team endpoints over a loopback relay.",
+      "behavior": "Explicit receipt mode supplies the frozen endpoint allowlist and an isolated file to the foreground Go host. The ordinary phone path keeps its existing requests and responses.",
+      "dataFormat": "The private JSONL artifact stores endpoint names, success and a bounded error code. The phone wire format is unchanged.",
+      "goTask": "GB-190 attribute observed Android requests to authenticated receipts from the exact host archive."
+    },
+    {
+      "delta": "4ec018bc13301d271c336ba842f670ba414b53dc0de4e3f0ddc0326c55ca772d",
+      "contract": "The merged Go fixture driver accepts the existing sharing switch and the isolated phone relay override.",
+      "behavior": "The merge retains both options. Go startup binds the optional share listener and independently opens the guarded phone receipt recorder when requested.",
+      "dataFormat": "Both fixture inputs and the existing reply formats are retained.",
+      "goTask": "GB-190 replay E11 after integrating the signed host baseline and authenticated phone observation."
+    },
+    {
+      "delta": "7d0a4f40a8cd4cc55ba58a7cb2af27ef789557307e96065e8601878ac36957bb",
+      "contract": "The unchanged E11 case can use a dedicated share listener on a writable Go host.",
+      "behavior": "The explicitly selected test path passes an ephemeral loopback address and uses the ordinary share listener. The Go host validates the address and keeps owner routes separate.",
+      "dataFormat": "The process accepts an optional listener address. Sharing records and API response shapes are unchanged by the driver change.",
+      "goTask": "GB-190 prove the original sharing journey through the normal isolated listener path."
+    },
+    {
+      "delta": "74c23cd46f6f4ef3010389364a6515e9d4764730c67fb1550368159704d0c1b0",
+      "contract": "The native Computer Host documentation records the archive-free Go macOS desktop status command.",
+      "behavior": "A cgo Go process preflights its own console, Screen Recording and Accessibility. The archive probe remains available and neither mode requests access or starts capture.",
+      "dataFormat": "The native command returns console state, two permission booleans and an optional reason. The archived helper response is preserved.",
+      "goTask": "GB-190 diagnose the Go executable's TCC and graphical session independently of the legacy signed helper."
+    },
+    {
+      "delta": "02add15d89d78ece1c206951137c318b48f4d16c955fdbb908434d976457d086",
+      "contract": "The Go companion plist retains the Computer Host bundle identifier and declares the Go executable and macOS 14.2 requirement.",
+      "behavior": "A native Go build separates graphical launch from the headless CLI. It checks the running bundle and pinned signer before the Cocoa event loop. The source and injected tests cover the entry and local controls.",
+      "dataFormat": "The new application blueprint adds bundle metadata. The team and link records are unchanged.",
+      "goTask": "GB-190 prepare the same-build Mac graphical entry. Real signed startup and TCC continuity require a formal companion and an authorized graphical session."
+    },
+    {
+      "delta": "e46f5a3312685a65b5fd4280d93c7cf14bfce3c86577e0ef4cf0859dff1ce780",
+      "contract": "The Go release driver keeps the original BUNDLED-COMPUTER-HOST assertions and accepts a matching signed companion archive.",
+      "behavior": "It verifies the companion and host identities before launching the case and passes the prepared path only to the case-owned target. Missing input and failed verification have explicit outcomes.",
+      "dataFormat": "The report can retain the verified companion proof. The frozen case and application protocols are unchanged.",
+      "goTask": "GB-190 enforce the bundled Computer Host release gate. Guard tests and invalid-archive rejection are verified. The positive formal companion run remains pending."
     }
   ]
 }
