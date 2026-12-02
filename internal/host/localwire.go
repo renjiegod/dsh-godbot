@@ -31,9 +31,15 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 	if x.r.localSession(step.SessionID) {
 		return x.r.local.exec.Step(ctx, step)
 	}
-	botID := x.r.botOfSession(step.SessionID)
-	if bot, ok := (teamView{x.r}).Bot(botID); ok && remoteRef(bot.Model) {
-		return x.r.remoteStep(ctx, step, botID, bot.Model)
+	var botID, ref string
+	x.r.read(func(st *teamState) {
+		botID = st.idx.owners[step.SessionID].BotID
+		if bot := st.bot(botID); bot != nil {
+			ref = firstString(bot["model"], bot["appliedModel"])
+		}
+	})
+	if remoteRef(ref) {
+		return x.r.remoteStep(ctx, step, botID, ref)
 	}
 	return x.r.loop.Step(ctx, step)
 }
