@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 const (
@@ -25,12 +27,13 @@ var ErrDisconnected = errors.New("浏览器连接已断开，请重新打开")
 
 type fields = map[string]any
 
-// Chromium uses the debugging pipe inherited by the launched child. It does not
-// attach to the user's browser or publish a CDP port on the host.
+// Chromium speaks CDP over the launched process's pipe or a dedicated container
+// transport. Each instance belongs to a single Bot.
 type Chromium struct {
 	input   *os.File
 	output  *os.File
 	wire    *bufio.Reader
+	socket  *websocket.Conn
 	nextID  int
 	session string
 
@@ -181,21 +184,25 @@ func (c *Chromium) command(ctx context.Context, session, name string, params fie
 	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
 		deadline = limit
 	}
-	_ = c.input.SetWriteDeadline(deadline)
-	_ = c.output.SetReadDeadline(deadline)
-	// Each instance's caller serializes CDP work. Wake blocked pipe IO when that
-	// caller is cancelled, even if the context has a later deadline.
-	done := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		_ = c.input.SetWriteDeadline(time.Now())
-		_ = c.output.SetReadDeadline(time.Now())
-		close(done)
-	})
-	defer func() {
-		if !stop() {
-			<-done
-		}
-	}()
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	if c.socket == nil {
+		_ = c.input.SetWriteDeadline(deadline)
+		_ = c.output.SetReadDeadline(deadline)
+		// Each instance's caller serializes CDP work. Wake blocked pipe IO when
+		// that caller is cancelled, even if the context has a later deadline.
+		done := make(chan struct{})
+		stop := context.AfterFunc(ctx, func() {
+			_ = c.input.SetWriteDeadline(time.Now())
+			_ = c.output.SetReadDeadline(time.Now())
+			close(done)
+		})
+		defer func() {
+			if !stop() {
+				<-done
+			}
+		}()
+	}
 	c.nextID++
 	id := c.nextID
 	req := fields{"id": id, "method": name}
@@ -209,11 +216,19 @@ func (c *Chromium) command(ctx context.Context, session, name string, params fie
 	if err != nil {
 		return err
 	}
-	if _, err := c.input.Write(append(data, 0)); err != nil {
+	if c.socket == nil {
+		_, err = c.input.Write(append(data, 0))
+	} else {
+		err = c.socket.Write(ctx, websocket.MessageText, data)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return fmt.Errorf("%s: %w", name, ErrDisconnected)
 	}
 	for {
-		message, err := c.message()
+		message, err := c.message(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -239,8 +254,13 @@ func (c *Chromium) command(ctx context.Context, session, name string, params fie
 	}
 }
 
-func (c *Chromium) message() ([]byte, error) {
-	const maxMessage = 4 << 20
+const maxMessage = 4 << 20
+
+func (c *Chromium) message(ctx context.Context) ([]byte, error) {
+	if c.socket != nil {
+		_, data, err := c.socket.Read(ctx)
+		return data, err
+	}
 	var data []byte
 	for {
 		part, err := c.wire.ReadSlice(0)
@@ -268,6 +288,10 @@ func (c *Chromium) Alive() bool {
 
 func (c *Chromium) Close() {
 	c.done.Do(func() {
+		if c.socket != nil {
+			_ = c.socket.CloseNow()
+			return
+		}
 		if c.Alive() {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			_ = c.command(ctx, "", "Browser.close", nil, nil)
