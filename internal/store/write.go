@@ -105,6 +105,11 @@ func (w *WriteTx) Field(name string) (json.RawMessage, error) {
 	return json.RawMessage(raw), err
 }
 
+// Entities reads a keyed field under the same write lock as its changes.
+func (w *WriteTx) Entities(kind string) ([]Entity, error) {
+	return (&ReadTx{tx: w.tx}).Entities(kind)
+}
+
 // PutEntity writes one entity of a keyed field. An entity keeps its position; a
 // new one goes after the others.
 func (w *WriteTx) PutEntity(kind, id string, data json.RawMessage) error {

@@ -20,6 +20,11 @@ import (
 )
 
 func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
+	t.Run("plain field", func(t *testing.T) { checkMigratedMailApproval(t, false) })
+	t.Run("imported entities", func(t *testing.T) { checkMigratedMailApproval(t, true) })
+}
+
+func checkMigratedMailApproval(t *testing.T, keyed bool) {
 	r, _ := openConnectorRuntime(t)
 	ctx := t.Context()
 	root, err := os.OpenRoot(r.home.Dir)
@@ -73,12 +78,16 @@ func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
 	}
 	withAttachment := card("attachment")
 	withAttachment["attachments"] = []any{"unreviewed.txt"}
-	if err := r.change(ctx, func(st *teamState) error {
-		st.fields["mailRequests"] = object{botID: []any{
-			card("accept"), card("decline"), card("unknown"), card("reject"), card("invalid"), card("interrupted"), withAttachment,
-		}}
-		st.touch("mailRequests")
-		return nil
+	rows := []any{card("accept"), card("decline"), card("unknown"), card("reject"), card("invalid"), card("interrupted"), withAttachment}
+	untouched := mustJSON([]any{card("other-card")})
+	if err := r.home.Write(ctx, func(tx *store.WriteTx) error {
+		if !keyed {
+			return tx.SetField("mailRequests", mustJSON(object{botID: rows}))
+		}
+		if err := tx.PutEntity("mailRequests", botID, mustJSON(rows)); err != nil {
+			return err
+		}
+		return tx.PutEntity("mailRequests", "other-bot", untouched)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +139,34 @@ func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := smtp.accepted.Load()
+	if keyed {
+		shadow := mustJSON(object{botID: []any{card("accept"), card("plain-only")}})
+		if err := r.home.Write(ctx, func(tx *store.WriteTx) error {
+			return tx.SetField("mailRequests", shadow)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, choice := range []string{"send", "cancel"} {
+			if ok, err := answer(team.BrowserOwner, "accept", choice, nil); ok || err == nil || !strings.Contains(err.Error(), "ambiguous") {
+				t.Fatalf("a duplicate card in both layouts accepted %s: %v", choice, err)
+			}
+			if ok, err := answer(team.BrowserOwner, "plain-only", choice, nil); ok || err == nil || !strings.Contains(err.Error(), "unavailable") {
+				t.Fatalf("a card hidden from the browser accepted %s: %v", choice, err)
+			}
+		}
+		if persisted("accept")["status"] != "pending" || smtp.accepted.Load() != before {
+			t.Fatal("an ambiguous card was changed or reached the SMTP fixture")
+		}
+		if err := r.home.Write(ctx, func(tx *store.WriteTx) error {
+			plain, err := tx.Field("mailRequests")
+			if err != nil || string(plain) != string(shadow) {
+				return fmt.Errorf("shadow card was changed: %v", err)
+			}
+			return tx.DeleteField("mailRequests")
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if w := browserRequest("mail-send-answer", object{"requestId": "accept", "choice": "send"}, nil); w.Code != http.StatusUnauthorized {
 		t.Fatal("an anonymous HTTP request reached the mail approval")
 	}
@@ -262,6 +299,20 @@ func TestMailboxMigratedSendApprovalIsDurableAndSingleUse(t *testing.T) {
 			"requestId": id, "choice": "send",
 		}); ok || err == nil || persisted(id)["status"] != "delivery-unknown" || smtp.accepted.Load() != before+3 {
 			t.Fatal("restarting the host could repeat an unconfirmed SMTP attempt")
+		}
+	}
+	if keyed {
+		if err := restarted.home.Write(ctx, func(tx *store.WriteTx) error {
+			if _, err := tx.Field("mailRequests"); !errors.Is(err, store.ErrNotFound) {
+				return fmt.Errorf("answering an imported card must not create a plain field: %v", err)
+			}
+			entities, err := tx.Entities("mailRequests")
+			if err != nil || len(entities) != 2 || entities[1].ID != "other-bot" || string(entities[1].Data) != string(untouched) {
+				return fmt.Errorf("answering an imported card modified another Bot's cards: %v", err)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

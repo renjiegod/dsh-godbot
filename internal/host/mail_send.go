@@ -178,35 +178,56 @@ func (h *connectorHub) updateMailSendCard(ctx context.Context, id string, apply 
 	var cards object
 	var revision int64
 	err := r.home.Write(ctx, func(tx *store.WriteTx) error {
-		raw, err := tx.Field("mailRequests")
-		if errors.Is(err, store.ErrNotFound) {
-			return refused("This mail card is unavailable.")
+		const field = "mailRequests"
+		var plain object
+		raw, err := tx.Field(field)
+		switch {
+		case err == nil:
+			if err := decode(raw, &plain); err != nil {
+				return err
+			}
+		case !errors.Is(err, store.ErrNotFound):
+			return err
 		}
+		entities, err := tx.Entities(field)
 		if err != nil {
 			return err
 		}
-		if err := decode(raw, &cards); err != nil {
-			return err
-		}
-		var botID string
-		var card object
-		for owner, list := range cards {
-			for _, candidate := range objects(list) {
-				if str(candidate["id"]) == id {
-					if card != nil {
-						return refused("This mail card is ambiguous.")
-					}
-					botID, card = owner, candidate
+		cards = plain
+		if len(entities) > 0 {
+			cards = make(object, len(entities))
+			for _, entity := range entities {
+				var rows any
+				if err := decode(entity.Data, &rows); err != nil {
+					return err
 				}
+				cards[entity.ID] = rows
 			}
+		}
+		botID, card, err := mailSendCardIn(cards, id)
+		if err != nil {
+			return err
 		}
 		if card == nil {
 			return refused("This mail card is unavailable.")
 		}
+		// Keyed rows are what the browser sees when both layouts exist. A
+		// shadow copy with the same ID cannot be approved in either layout.
+		if len(entities) > 0 && plain != nil {
+			_, shadow, err := mailSendCardIn(plain, id)
+			if err != nil || shadow != nil {
+				return refused("This mail card is ambiguous.")
+			}
+		}
 		if err := apply(tx, botID, card); err != nil {
 			return err
 		}
-		if err := tx.SetField("mailRequests", mustJSON(cards)); err != nil {
+		if len(entities) > 0 {
+			err = tx.PutEntity(field, botID, mustJSON(cards[botID]))
+		} else {
+			err = tx.SetField(field, mustJSON(cards))
+		}
+		if err != nil {
 			return err
 		}
 		revision, err = tx.BumpRevision()
@@ -218,4 +239,19 @@ func (h *connectorHub) updateMailSendCard(ctx context.Context, id string, apply 
 	r.st.fields["mailRequests"], r.st.revision = cards, revision
 	r.announceTeamSaved()
 	return nil
+}
+
+func mailSendCardIn(cards object, id string) (botID string, card object, err error) {
+	for owner, list := range cards {
+		for _, candidate := range objects(list) {
+			if str(candidate["id"]) != id {
+				continue
+			}
+			if card != nil {
+				return "", nil, refused("This mail card is ambiguous.")
+			}
+			botID, card = owner, candidate
+		}
+	}
+	return botID, card, nil
 }
