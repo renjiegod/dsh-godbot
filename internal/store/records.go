@@ -45,6 +45,12 @@ func (w *WriteTx) DeleteRecord(collection, id string) error {
 	return err
 }
 
+// DeleteRecordCollection removes every document in one collection.
+func (w *WriteTx) DeleteRecordCollection(collection string) error {
+	_, err := w.tx.Exec("DELETE FROM records WHERE collection = ?", collection)
+	return err
+}
+
 // PutStorage writes one dsh storage unit.
 func (w *WriteTx) PutStorage(name string, data json.RawMessage) error {
 	if err := validJSON("storage "+name, data); err != nil {

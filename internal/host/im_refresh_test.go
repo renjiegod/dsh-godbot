@@ -217,10 +217,10 @@ func TestTelegramIMCredentialRefresh(t *testing.T) {
 	if anonymous.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous credential update = %d", anonymous.Code)
 	}
-	transport := r.cfg.telegramAccountTransport
-	r.cfg.telegramAccountTransport = nil
+	vault := r.cfg.Vault
+	r.cfg.Vault = nil
 	fault(call(team.BrowserOwner, next, nil), "bot/unavailable")
-	r.cfg.telegramAccountTransport = transport
+	r.cfg.Vault = vault
 	fault(call(team.RemotePeer, next, nil), "bot/forbidden")
 	fault(call(team.BrowserOwner, next, object{"enabled": true}), "bot/unavailable")
 	fault(call(team.BrowserOwner, next, object{"botId": "missing"}), "bot/refused")
@@ -323,6 +323,7 @@ func TestTelegramIMRefreshRejectsConcurrentChange(t *testing.T) {
 	}))
 	service := telegramIMTeam(r)
 	id := registerFixtureTelegramIM(t, service)
+	imFixtureResult(t, telegramIMCall(t, service, team.BrowserOwner, "im-update", object{"id": id, "enabled": false}))
 	done := make(chan team.Reply, 1)
 	go func() {
 		done <- service.Call(t.Context(), team.BrowserOwner, team.Request{Endpoint: "im-update",

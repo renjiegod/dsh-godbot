@@ -20,7 +20,7 @@ type registrationTransport func(*http.Request) (*http.Response, error)
 
 func (f registrationTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
-func TestTelegramIMRegistrationStagesDisabledConnection(t *testing.T) {
+func TestTelegramIMRegistrationCommitsEnabledConnection(t *testing.T) {
 	ctx := t.Context()
 	const botID = "registration-fixture"
 	const token = "123456789:synthetic-token-fixture"
@@ -95,9 +95,10 @@ func TestTelegramIMRegistrationStagesDisabledConnection(t *testing.T) {
 		}
 	}
 	original := mustJSON(state(service))
-	r.cfg.telegramAccountTransport = nil
+	vault := r.cfg.Vault
+	r.cfg.Vault = nil
 	expectFault(service.Call(ctx, team.BrowserOwner, add), "bot/unavailable")
-	r.cfg.telegramAccountTransport = config.telegramAccountTransport
+	r.cfg.Vault = vault
 	expectFault(service.Call(ctx, team.RemotePeer, add), "bot/forbidden")
 	expectFault(service.Call(ctx, team.BrowserOwner, request("weixin", botID, token)), "bot/unavailable")
 	expectFault(service.Call(ctx, team.BrowserOwner, request("telegram", "unknown", token)), "bot/refused")
@@ -139,7 +140,7 @@ func TestTelegramIMRegistrationStagesDisabledConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := str(row["id"])
-	if !imConnectionID.MatchString(id) || row["enabled"] != false || row["botId"] != botID ||
+	if !imConnectionID.MatchString(id) || row["enabled"] != true || row["botId"] != botID ||
 		str(obj(row["account"])["id"]) != "123456789" || str(obj(row["account"])["name"]) != "@fixture_bot" ||
 		!slices.Equal(strs(row["secrets"]), []string{"token"}) {
 		t.Fatalf("registration returned an unexpected public row: %+v", row)

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/renjiegod/godbot/internal/im/telegram"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
@@ -52,6 +53,7 @@ func reservedIMSecrets(id, platform string, connection object) map[string]string
 }
 
 type imRemoval struct {
+	AccountID      string   `json:"accountId,omitempty"`
 	Platform       string   `json:"platform,omitempty"`
 	VaultRefs      []string `json:"vaultRefs,omitempty"`
 	PendingAdd     bool     `json:"pendingAdd,omitempty"`
@@ -64,8 +66,8 @@ type imSecretRemoval struct {
 	refs          []string
 }
 
-// removeMigratedIM removes a persisted connection. There is no IM runner in
-// this host. Vault and runtime files are cleaned only after the SQLite commit.
+// removeMigratedIM removes a persisted connection. Vault and runtime files
+// are cleaned after the SQLite commit makes the routing unavailable.
 func (r *Runtime) removeMigratedIM(ctx context.Context, caller team.Caller, id string) error {
 	if !caller.IsOwner() {
 		return refusal{"bot/forbidden", "IM connection settings require the profile owner."}
@@ -101,6 +103,9 @@ func (r *Runtime) removeMigratedIM(ctx context.Context, caller team.Caller, id s
 		}
 	}
 	cleanup := imRemoval{Platform: platform, VaultRefs: plan.refs}
+	if managedTelegram(connection) && yes(connection["telegramPolling"]) {
+		cleanup.AccountID = str(obj(connection["account"])["id"])
+	}
 	var revision int64
 	if err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
 		if err := tx.SetField("im", mustJSON(next)); err != nil {
@@ -285,7 +290,21 @@ func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval)
 			return err
 		}
 	}
-	return r.home.WriteDurable(ctx, func(tx *store.WriteTx) error { return tx.DeleteRecord(imRemovalRecords, id) })
+	return r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
+		if item.AccountID != "" && item.Platform == "telegram" && !item.PendingAdd && !item.KeepConnection {
+			inbox, err := telegram.NewInbox(r.home, id, item.AccountID)
+			if err != nil {
+				return err
+			}
+			if err := inbox.Clear(tx); err != nil {
+				return err
+			}
+			if err := tx.DeleteRecordCollection(telegramDeliveryRecords(id)); err != nil {
+				return err
+			}
+		}
+		return tx.DeleteRecord(imRemovalRecords, id)
+	})
 }
 
 func (r *Runtime) cleanIMVaultRefs(ctx context.Context, refs []string) error {

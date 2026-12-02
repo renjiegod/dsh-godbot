@@ -4,18 +4,15 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strconv"
 
 	"github.com/renjiegod/godbot/internal/team"
 )
 
-// changeMigratedIM handles writes to persisted IM settings. Credential
-// refresh is enabled only with the isolated Telegram account checker.
+// changeMigratedIM updates connection settings and owner decisions.
 func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endpoint string, body object) (any, error) {
 	if !caller.IsOwner() {
 		return nil, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
-	}
-	if _, changingFields := body["fields"]; endpoint == "im-update" && changingFields && r.cfg.telegramAccountTransport != nil {
-		return r.refreshTelegramIM(ctx, body)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -45,7 +42,9 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 			return nil, refused("This request is gone")
 		}
 		if yes(body["allow"]) {
-			return nil, refusal{"bot/unavailable", "Approving IM pairing requires the live IM runtime."}
+			if err := approveTelegramDirect(connection, obj(requests[index]), r.now()); err != nil {
+				return nil, err
+			}
 		}
 		connection["requests"] = slices.Delete(slices.Clone(requests), index, index+1)
 	case "im-unpair":
@@ -63,18 +62,13 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 			return nil, err
 		}
 	}
-	updated := maps.Clone(saved)
-	updatedConnections := maps.Clone(connections)
-	updatedConnections[id] = connection
-	updated["connections"] = updatedConnections
-	if err := r.replaceTeamFieldLocked(ctx, "im", updated); err != nil {
+	if err := r.replaceTeamFieldLocked(ctx, "im", withIMConnection(saved, id, connection)); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
-// updateMigratedIMConnection applies only changes that need no provider session.
-// Frozen field edits recheck the provider account; enabling would start a runner.
+// updateMigratedIMConnection stores routing and explicit Telegram activation.
 func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
 	if _, known := imSecretFields[str(connection["platform"])]; !known {
 		return refused("No such platform")
@@ -85,7 +79,7 @@ func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
 	rawBot, changeBot := body["botId"]
 	rawEnabled, changeEnabled := body["enabled"]
 	if !changeBot && !changeEnabled {
-		return invalid("Choose a Bot or disable this migrated IM connection.")
+		return invalid("Choose a Bot or change whether this IM connection is enabled.")
 	}
 	if changeEnabled {
 		enabled, ok := rawEnabled.(bool)
@@ -93,9 +87,12 @@ func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
 			return invalid("The IM enabled setting must be true or false.")
 		}
 		if enabled {
-			return refusal{"bot/unavailable", "Enabling an IM connection requires the live IM runtime."}
+			if !managedTelegram(connection) || !r.managedSecretVault() {
+				return refusal{"bot/unavailable", "Enabling this IM connection requires a supported Telegram Bot and the native team vault."}
+			}
+			connection["telegramPolling"] = true
 		}
-		connection["enabled"] = false
+		connection["enabled"] = enabled
 	}
 	if changeBot {
 		bot := r.st.bot(str(rawBot))
@@ -136,10 +133,38 @@ func (r *Runtime) changeMigratedIMChat(connection, body object) error {
 	if (!hasBot && !hasRoom) || (hasBot && r.st.bot(str(bot)) == nil) || (hasRoom && r.st.room(str(room)) == nil) {
 		return refused("Choose a Bot or a group")
 	}
+	if hasRoom && yes(connection["telegramPolling"]) {
+		return refusal{"bot/unavailable", "Telegram currently routes direct messages to private Bot conversations."}
+	}
 	if hasBot {
 		chat["target"] = object{"botId": bot}
 	} else {
 		chat["target"] = object{"roomId": room}
 	}
+	return nil
+}
+
+func approveTelegramDirect(connection, request object, now int64) error {
+	sender := str(request["id"])
+	chat := str(request["chatKey"])
+	number, err := strconv.ParseInt(sender, 10, 64)
+	if !activeTelegram(connection) {
+		return refusal{"bot/unavailable", "Approving IM pairing requires the live IM runtime."}
+	}
+	if str(request["chatKind"]) != "direct" || chat != sender || err != nil || number <= 0 || strconv.FormatInt(number, 10) != sender {
+		return refusal{"bot/unavailable", "Approving this IM pairing requires an enabled Telegram direct conversation."}
+	}
+	paired := listOf(connection["paired"])
+	if !slices.ContainsFunc(paired, func(row any) bool { return str(obj(row)["id"]) == sender }) {
+		connection["paired"] = append(slices.Clone(paired), object{"id": sender, "name": request["name"], "at": now})
+	}
+	chats := maps.Clone(obj(connection["chats"]))
+	if chats == nil {
+		chats = object{}
+	}
+	if existing := obj(chats[chat]); str(existing["kind"]) != "direct" {
+		chats[chat] = object{"kind": "direct", "title": request["name"], "at": now}
+	}
+	connection["chats"] = chats
 	return nil
 }

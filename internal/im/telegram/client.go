@@ -1,5 +1,4 @@
-// Package telegram adapts the Telegram Bot API. Polling and sending are
-// available only through its loopback client.
+// Package telegram adapts the Telegram Bot API.
 package telegram
 
 import (

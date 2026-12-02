@@ -113,12 +113,7 @@ func (w *WriteTx) DeleteField(name string) error {
 
 // Field reads a plain team field under the same write lock as its replacement.
 func (w *WriteTx) Field(name string) (json.RawMessage, error) {
-	var raw string
-	err := w.tx.QueryRow("SELECT value FROM team_fields WHERE name = ?", name).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return json.RawMessage(raw), err
+	return (&ReadTx{tx: w.tx}).Field(name)
 }
 
 // Entities reads a keyed field under the same write lock as its changes.

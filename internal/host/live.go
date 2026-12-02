@@ -601,6 +601,9 @@ func (r *Runtime) Live() map[string]any {
 		"work": map[string]any{"approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
 			"rooms": rooms, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
+	if status := r.telegramIM.view(); len(status) > 0 {
+		state["imStatus"] = status
+	}
 	if holds := r.browsers.legacyHolds(); len(holds) > 0 {
 		state["browserHolds"] = holds
 	}

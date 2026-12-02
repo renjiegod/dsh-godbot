@@ -94,8 +94,8 @@ type Config struct {
 	// ConnectorHTTP sends the connectors' requests (MCP servers, OAuth); nil
 	// uses connectors.NewHTTPClient (tests reach loopback fakes).
 	ConnectorHTTP *http.Client
-	// telegramAccountTransport enables isolated Telegram credential checks in
-	// tests. Normal hosts have no registration or message worker.
+	// telegramAccountTransport routes Telegram API requests to isolated tests.
+	// The default connects to the fixed Telegram HTTPS origin.
 	telegramAccountTransport http.RoundTripper
 	// MCPBridge is the command that starts the stdio MCP bridge (`godbot mcp
 	// --bridge`), through which an ACP agent without Streamable HTTP MCP reaches
@@ -126,6 +126,7 @@ type Config struct {
 
 // Runtime is a writable team host.
 type Runtime struct {
+	telegramIM     *telegramWorkers
 	cfg            Config
 	home           *store.Home
 	db             *session.DB
@@ -236,6 +237,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	}
 	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}, changes: newChangeReviews()}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
+	r.telegramIM = newTelegramWorkers(r)
 	if err := r.recoverSecretLayout(ctx); err != nil {
 		r.warn("godbot: the team secret vault is waiting for recovery")
 	} else if err := r.recoverIMRemovals(ctx); err != nil {
@@ -360,6 +362,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	r.budgets.changed()
 	go r.local.scan()
 	r.connectors.start()
+	r.telegramIM.start()
 	r.goals.start()
 	if managed := r.cfg.ComputerService; managed != nil {
 		go managed.Run(r.ctx, func(err error) {
@@ -390,6 +393,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.telegramIM.close()
 	r.sides.close()
 	r.goals.close()
 	r.rounds.Close()

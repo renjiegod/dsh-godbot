@@ -21,8 +21,8 @@ func (r *Runtime) addIM(ctx context.Context, caller team.Caller, body object) (o
 	if !caller.IsOwner() {
 		return nil, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
 	}
-	if str(body["platform"]) != "telegram" || r.cfg.telegramAccountTransport == nil {
-		return nil, refusal{"bot/unavailable", "IM registration requires the live IM runtime."}
+	if str(body["platform"]) != "telegram" || !r.managedSecretVault() {
+		return nil, refusal{"bot/unavailable", "This IM registration requires a supported platform and the native team vault."}
 	}
 	botID := str(body["botId"])
 	var botExists bool
@@ -35,7 +35,11 @@ func (r *Runtime) addIM(ctx context.Context, caller team.Caller, body object) (o
 	if err != nil {
 		return nil, err
 	}
-	return r.saveTelegramRegistration(ctx, botID, account, token)
+	view, err := r.saveTelegramRegistration(ctx, botID, account, token)
+	if err == nil {
+		r.telegramIM.sync()
+	}
+	return view, err
 }
 
 func (r *Runtime) checkTelegramIMToken(ctx context.Context, token string) (telegram.Account, error) {
@@ -51,7 +55,7 @@ func (r *Runtime) checkTelegramIMToken(ctx context.Context, token string) (teleg
 	return account, nil
 }
 
-// saveTelegramRegistration writes a disabled connection. The two SQLite rows
+// saveTelegramRegistration writes an enabled connection. The two SQLite rows
 // become visible together. A durable marker covers the native vault write
 // until that commit, so an interruption leaves only recoverable staging data.
 func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, account telegram.Account, token string) (object, error) {
@@ -112,7 +116,7 @@ func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, ac
 	}
 	connection := object{
 		"id": id, "platform": "telegram", "account": object{"id": account.ID, "name": account.Name}, "botId": botID,
-		"settings": object{}, "secrets": object{"token": name}, "enabled": false, "paired": []any{},
+		"settings": object{}, "secrets": object{"token": name}, "enabled": true, "telegramPolling": true, "paired": []any{},
 		"requests": []any{}, "chats": object{}, "createdAt": now,
 	}
 	if err := r.commitIMCredential(ctx, imCredentialWrite{

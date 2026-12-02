@@ -167,6 +167,16 @@ func keyedObject(entities []Entity) (json.RawMessage, error) {
 	return append(buf, '}'), nil
 }
 
+// Field reads one plain state.json field without loading the rest of the team.
+func (r *ReadTx) Field(name string) (json.RawMessage, error) {
+	var raw string
+	err := r.tx.QueryRow("SELECT value FROM team_fields WHERE name = ?", name).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return json.RawMessage(raw), err
+}
+
 // Entities returns one keyed field's entities in source order.
 func (r *ReadTx) Entities(kind string) ([]Entity, error) {
 	rows, err := r.tx.Query("SELECT id, data FROM entities WHERE kind = ? ORDER BY position, id", kind)
