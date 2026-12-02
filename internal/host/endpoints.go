@@ -299,6 +299,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)
 		return reply(value, err), true
+	case "im-chat", "im-unpair":
+		value, err := r.changeMigratedIM(ctx, caller, endpoint, body)
+		return reply(value, err), true
 	case "mail-account-add", "mail-account-remove", "mail-rule-set":
 		if caller != team.BrowserOwner {
 			return team.Failure("bot/forbidden", "Mailbox settings require the profile browser."), true
