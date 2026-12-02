@@ -321,6 +321,9 @@ func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) 
 				if yes(req["onlyTools"]) && req["toolId"] == nil {
 					return s.configuredRead(ctx, func(v *readView) Reply { return v.executionToolLists(req, s.writable()) })
 				}
+				if _, ok := integer(req["turn"]); ok && str(req["scope"]) == "" {
+					return s.configuredRead(ctx, func(v *readView) Reply { return v.numberedExecution(req) })
+				}
 			}
 		}
 	}

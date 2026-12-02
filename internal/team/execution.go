@@ -33,16 +33,7 @@ func (v *readView) executionToolLists(body object, writable bool) Reply {
 				if str(event["type"]) != "tool" || interactiveTool(str(event["name"])) {
 					continue
 				}
-				row := selectKeys(event, "type", "id", "name", "status", "activityKind", "text", "locations", "exitCode", "durationMs", "parentId")
-				if str(row["text"]) == "" && array(row["locations"]) == nil {
-					if target := receiptTarget(event); target != "" {
-						row["target"] = target
-					}
-				}
-				if item := firstString(event["workItemId"], workToolReceipt(str(event["name"]), str(event["status"]), event["output"])); item != "" {
-					row["workItemId"] = item
-				}
-				events = append(events, row)
+				events = append(events, executionToolPreview(event))
 			}
 		}
 		return object{"events": events, "running": running}
@@ -60,6 +51,51 @@ func (v *readView) executionToolLists(body object, writable bool) Reply {
 		return Success(read(turn))
 	}
 	return Failure("bot/invalid", "A turn number is required.")
+}
+
+// The Web history and inline previews read the same execution receipts. Keep
+// full arguments and outputs on the individually authorized detail read.
+func executionToolPreview(event object) object {
+	row := selectKeys(event, "type", "id", "name", "status", "activityKind", "text", "locations", "exitCode", "durationMs", "parentId")
+	if str(row["text"]) == "" && array(row["locations"]) == nil {
+		if target := receiptTarget(event); target != "" {
+			row["target"] = target
+		}
+	}
+	if item := firstString(event["workItemId"], workToolReceipt(str(event["name"]), str(event["status"]), event["output"])); item != "" {
+		row["workItemId"] = item
+	}
+	row["detailAvailable"] = event["input"] != nil || event["output"] != nil || event["error"] != nil || event["changes"] != nil
+	return row
+}
+
+func (v *readView) numberedExecution(body object) Reply {
+	bot, part := str(body["botId"]), str(body["sessionId"])
+	turn, ok := integer(body["turn"])
+	ws := v.workspace()
+	if !ok || ws.entity("bots", bot) == nil || ws.ownerOf(part) != bot || v.hiddenTurn(part, turn) {
+		return Failure("bot/refused", "Work process unavailable")
+	}
+	if body["toolId"] != nil && (str(body["toolId"]) == "" || estimateChars(str(body["toolId"])) > 400) {
+		return Failure("bot/invalid", "Tool call unavailable")
+	}
+	wanted := str(body["toolId"])
+	rows := []any{}
+	for _, event := range orderedExecution(v.executionEvents(part, turn)) {
+		if str(event["type"]) != "tool" {
+			if wanted == "" {
+				rows = append(rows, event)
+			}
+			continue
+		}
+		if wanted == "" {
+			rows = append(rows, executionToolPreview(event))
+		} else if str(event["id"]) == wanted && !interactiveTool(str(event["name"])) {
+			rows = append(rows, stripInlineData(event))
+			break
+		}
+	}
+	return Success(object{"events": rows, "running": v.turnRunning != nil && v.turnRunning(part, turn)})
 }
 
 func (v *readView) inlineToolDetail(body object, writable bool) Reply {
