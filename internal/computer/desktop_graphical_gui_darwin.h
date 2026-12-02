@@ -12,6 +12,7 @@ enum {
 };
 
 int gbMacGraphicalIdentity(uint8_t *digest);
+int gbMacGraphicalLinkPeer(int fd, int pid, const char *identity, uint8_t *digest);
 int gbMacGraphicalConfirmPrivacy(int pane);
 int gbMacGraphicalOpenPrivacy(int pane, int requestAccess);
 void *gbMacGraphicalLoopCreate(void);

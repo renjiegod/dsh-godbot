@@ -17,8 +17,19 @@ var (
 )
 
 type macBotObservationRequest struct {
-	bot, session, call string
-	width, height      int
+	Bot     string `json:"bot"`
+	Session string `json:"session"`
+	Turn    int64  `json:"turn"`
+	Step    int64  `json:"step"`
+	Call    string `json:"call"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+}
+
+func (req macBotObservationRequest) valid() bool {
+	return requestID.MatchString(req.Bot) && requestID.MatchString(req.Session) && req.Turn > 0 && req.Step > 0 &&
+		requestID.MatchString(req.Call) && req.Width > 0 && req.Width <= macFrameMaxSide &&
+		req.Height > 0 && req.Height <= macFrameMaxSide
 }
 
 type macBotObservationGrant struct {
@@ -47,8 +58,7 @@ type macBotObserver struct {
 func (observer *macBotObserver) observe(parent context.Context, req macBotObservationRequest,
 	authorize func() macBotObservationGrant, approve macOwnerPickDriver,
 	source func(macOwnerSelection) macCaptureSource) (macWindowFrame, error) {
-	if !requestID.MatchString(req.bot) || !requestID.MatchString(req.session) || !requestID.MatchString(req.call) ||
-		authorize == nil || approve == nil || source == nil {
+	if !req.valid() || authorize == nil || approve == nil || source == nil {
 		return macWindowFrame{}, errMacBotObserveAuthority
 	}
 	ctx, cancel := context.WithCancelCause(parent)
@@ -94,7 +104,7 @@ func (observer *macBotObserver) observe(parent context.Context, req macBotObserv
 	pickCtx, cancelPick := context.WithDeadline(ctx, initial.expires)
 	defer cancelPick()
 	selection, err := observer.picker.pick(pickCtx, macOwnerPickRequest{
-		session: req.session, scope: macBotObserveScope, width: req.width, height: req.height,
+		session: req.Session, scope: macBotObserveScope, width: req.Width, height: req.Height,
 	}, approve)
 	if err != nil {
 		return macWindowFrame{}, err

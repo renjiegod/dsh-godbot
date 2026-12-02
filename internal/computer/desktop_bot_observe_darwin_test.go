@@ -14,13 +14,15 @@ import (
 )
 
 func TestMacBotObservationRequiresMatchingHostGrant(t *testing.T) {
-	req := macBotObservationRequest{bot: "bot-a", session: "private-part", call: "tool-call-a", width: 2, height: 1}
+	req := macBotObservationRequest{Bot: "bot-a", Session: "private-part", Turn: 1, Step: 1, Call: "tool-call-a", Width: 2, Height: 1}
 	identity := macOwnerFixtureWindow(201, 440)
 	var observer macBotObserver
 	for name, alter := range map[string]func(*macBotObservationGrant){
-		"another Bot":     func(g *macBotObservationGrant) { g.request.bot = "bot-b" },
-		"another session": func(g *macBotObservationGrant) { g.request.session = "another-part" },
-		"another call":    func(g *macBotObservationGrant) { g.request.call = "tool-call-b" },
+		"another Bot":     func(g *macBotObservationGrant) { g.request.Bot = "bot-b" },
+		"another session": func(g *macBotObservationGrant) { g.request.Session = "another-part" },
+		"another turn":    func(g *macBotObservationGrant) { g.request.Turn++ },
+		"another step":    func(g *macBotObservationGrant) { g.request.Step++ },
+		"another call":    func(g *macBotObservationGrant) { g.request.Call = "tool-call-b" },
 		"expired":         func(g *macBotObservationGrant) { g.expires = time.Now().Add(-time.Second) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -54,7 +56,7 @@ func TestMacBotObservationRequiresMatchingHostGrant(t *testing.T) {
 		t.Fatalf("local denial = %v", err)
 	}
 	var picker macOwnerPicker
-	selection, err := picker.pick(t.Context(), macOwnerPickRequest{req.session, macBotObserveScope, req.width, req.height}, approveOwnerWindow(identity))
+	selection, err := picker.pick(t.Context(), macOwnerPickRequest{req.Session, macBotObserveScope, req.Width, req.Height}, approveOwnerWindow(identity))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +80,7 @@ func (source macObservationTestSource) begin(ctx context.Context, window macFram
 }
 
 func TestMacBotObservationReturnsOnlySelectedFrameAndDrains(t *testing.T) {
-	req := macBotObservationRequest{bot: "bot-a", session: "private-part", call: "tool-call", width: 2, height: 1}
+	req := macBotObservationRequest{Bot: "bot-a", Session: "private-part", Turn: 1, Step: 1, Call: "tool-call", Width: 2, Height: 1}
 	grant := macBotObservationGrant{req, time.Now().Add(time.Minute)}
 	identity := macOwnerFixtureWindow(201, 440)
 	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 255}
@@ -106,7 +108,7 @@ func TestMacBotObservationReturnsOnlySelectedFrameAndDrains(t *testing.T) {
 			return grant
 		}
 		source := func(selection macOwnerSelection) macCaptureSource {
-			if selection.identity != identity || selection.capture.session != req.session ||
+			if selection.identity != identity || selection.capture.session != req.Session ||
 				selection.scope != macBotObserveScope {
 				t.Fatalf("native source received a different approval: %+v", selection)
 			}
@@ -167,7 +169,7 @@ func TestMacBotObservationReturnsOnlySelectedFrameAndDrains(t *testing.T) {
 }
 
 func TestMacBotObservationRevokesAndPreventsOverlappingRetry(t *testing.T) {
-	req := macBotObservationRequest{bot: "bot-a", session: "private-part", call: "tool-call", width: 2, height: 1}
+	req := macBotObservationRequest{Bot: "bot-a", Session: "private-part", Turn: 1, Step: 1, Call: "tool-call", Width: 2, Height: 1}
 	grant := macBotObservationGrant{req, time.Now().Add(time.Minute)}
 	authorize := func() macBotObservationGrant { return grant }
 	approve := approveOwnerWindow(macOwnerFixtureWindow(201, 440))

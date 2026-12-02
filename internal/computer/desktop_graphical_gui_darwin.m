@@ -4,7 +4,10 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
+#include <bsm/audit.h>
 #include <pthread.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include "_cgo_export.h"
 
 int gbMacGraphicalIdentity(uint8_t *digest) {
@@ -51,6 +54,46 @@ int gbMacGraphicalIdentity(uint8_t *digest) {
         if (package) CFRelease(package);
         if (running) CFRelease(running);
         if (requirement) CFRelease(requirement);
+        return verified;
+    }
+}
+
+int gbMacGraphicalLinkPeer(int fd, int pid, const char *identity, uint8_t *digest) {
+    pid_t currentPID;
+    socklen_t pidLength = sizeof(currentPID);
+    audit_token_t token;
+    socklen_t tokenLength = sizeof(token);
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &currentPID, &pidLength) != 0 ||
+        pidLength != sizeof(currentPID) || currentPID != (pid_t)pid ||
+        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &tokenLength) != 0 || tokenLength != sizeof(token)) {
+        return 0;
+    }
+    @autoreleasepool {
+        NSDictionary *attributes = @{(__bridge NSString *)kSecGuestAttributeAudit :
+            [NSData dataWithBytes:&token length:sizeof(token)]};
+        SecCodeRef peer = NULL;
+        CFDictionaryRef raw = NULL;
+        int verified = 0;
+        if (SecCodeCopyGuestWithAttributes(NULL, (__bridge CFDictionaryRef)attributes, kSecCSDefaultFlags, &peer) == errSecSuccess &&
+            SecCodeCheckValidity(peer, kSecCSDefaultFlags, NULL) == errSecSuccess &&
+            SecCodeCopySigningInformation(peer, kSecCSSigningInformation, &raw) == errSecSuccess) {
+            NSDictionary *info = (__bridge NSDictionary *)raw;
+            NSString *name = info[(__bridge NSString *)kSecCodeInfoIdentifier];
+            NSArray *certificates = info[(__bridge NSString *)kSecCodeInfoCertificates];
+            SecCertificateRef leaf = (__bridge SecCertificateRef)certificates.firstObject;
+            if ([name isEqualToString:[NSString stringWithUTF8String:identity]] && leaf &&
+                CFGetTypeID(leaf) == SecCertificateGetTypeID()) {
+                CFDataRef data = SecCertificateCopyData(leaf);
+                CFIndex bytes = data ? CFDataGetLength(data) : 0;
+                if (bytes > 0 && bytes <= 128 * 1024) {
+                    CC_SHA256(CFDataGetBytePtr(data), (CC_LONG)bytes, digest);
+                    verified = 1;
+                }
+                if (data) CFRelease(data);
+            }
+        }
+        if (raw) CFRelease(raw);
+        if (peer) CFRelease(peer);
         return verified;
     }
 }

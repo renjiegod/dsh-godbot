@@ -65,7 +65,7 @@ func macCocoaWindowPicker(retainedParent unsafe.Pointer, bot string) macOwnerPic
 // and capture both process their callbacks on Cocoa's main queue.
 func (owner *macGraphicalOwner) observeBotFromCocoa(ctx context.Context, req macBotObservationRequest,
 	authorize func() macBotObservationGrant, retainedOwnerWindow unsafe.Pointer) (macWindowFrame, error) {
-	return owner.botObserver.observe(ctx, req, authorize, macCocoaWindowPicker(retainedOwnerWindow, req.bot),
+	return owner.botObserver.observe(ctx, req, authorize, macCocoaWindowPicker(retainedOwnerWindow, req.Bot),
 		func(selection macOwnerSelection) macCaptureSource { return newMacScreenCaptureKitSource(selection) })
 }
 

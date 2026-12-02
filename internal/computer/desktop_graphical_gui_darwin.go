@@ -4,6 +4,7 @@ package computer
 
 /*
 #cgo LDFLAGS: -framework Security
+#include <stdlib.h>
 #include "desktop_graphical_gui_darwin.h"
 */
 import "C"
@@ -14,6 +15,8 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"math"
+	"net"
 	"runtime/cgo"
 	"unsafe"
 )
@@ -47,6 +50,28 @@ func verifyGraphicalIdentity(expectedSigner string) error {
 	if C.gbMacGraphicalIdentity((*C.uint8_t)(unsafe.Pointer(&actual[0]))) == 0 ||
 		subtle.ConstantTimeCompare(actual[:], pin) != 1 {
 		return errMacGraphicalBundle
+	}
+	return nil
+}
+
+func verifyMacObservationPeer(conn *net.UnixConn, peer macObservationPeer) error {
+	pin, err := hex.DecodeString(peer.signer)
+	if err != nil || len(pin) != sha256.Size || peer.pid <= 1 || peer.pid > math.MaxInt32 {
+		return errMacObservationPeer
+	}
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return errMacObservationPeer
+	}
+	identity := C.CString(peer.identity)
+	defer C.free(unsafe.Pointer(identity))
+	var actual [sha256.Size]byte
+	var verified bool
+	if err := raw.Control(func(fd uintptr) {
+		verified = C.gbMacGraphicalLinkPeer(C.int(fd), C.int(peer.pid), identity,
+			(*C.uint8_t)(unsafe.Pointer(&actual[0]))) != 0
+	}); err != nil || !verified || subtle.ConstantTimeCompare(actual[:], pin) != 1 {
+		return errMacObservationPeer
 	}
 	return nil
 }
