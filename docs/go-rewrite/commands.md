@@ -117,6 +117,8 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 盘点只识别显式分派。已注册名称仍可能有关闭态、占位返回或不同的可用范围。权限、错误码、响应和推送要通过对应的跨端测试验证。
 
+在候选归档的 E2E 命令加 `--capture-trace`，把各用例的归一化观测存入报告目录。用 `node scripts/go-rewrite/report-contract-observations.mjs --dispatch DISPATCH_JSON --report-dir E2E_DIR --output FILE` 查看各冻结端点在哪些用例出现成功回执或错误码，以及 JS 基线可用的样本。报告要求分派清单、Go 归档和用例来自同一提交。
+
 要比较冻结 SSE 清单，运行 `node scripts/go-rewrite/compare-feed.mjs --baseline dsh-godbot-0.2.71.tgz --candidate candidate.json --go-publisher-key PUBLIC_KEY --output FILE`。脚本从实际启动的两个包读取公开流，对比十种事件的代表样本，包括聊天流的开始、累计文本和结束。Web 独有的 `turn-end` 需要通过 `view=standalone` 订阅。
 
 ## 6. 无图形远程电脑

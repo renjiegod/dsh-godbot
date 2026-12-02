@@ -633,6 +633,20 @@
       "behavior": "Display status and let the owner copy a new pairing offer. Existing locally managed installs keep their controls.",
       "dataFormat": "Local management status can include running, headless and managed fields.",
       "goTask": "GB-190 owner view of a configured headless computer host."
+    },
+    {
+      "delta": "a8e0354ee33568a868ab58c5bbddbec0f15864094e1f120e73bc182e041dd866",
+      "contract": "The same release scenarios can capture normalized observations from a packaged Go host.",
+      "behavior": "Store traces in a new report directory without rerecording or replacing the frozen JS goldens.",
+      "dataFormat": "Existing per-case traces with capture mode in the report.",
+      "goTask": "GB-190 frozen endpoint runtime coverage inventory."
+    },
+    {
+      "delta": "f1b8360ebd299bf0e1c114e0c55904f9116cb5d0100117671d16bfe3ffb3c367",
+      "contract": "Android discussion proves the host received the selected file's original bytes and filename.",
+      "behavior": "Wait for DocumentsUI navigation and confirmation states before checking the attachment.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 make the Android discussion attachment test deterministic."
     }
   ]
 }
