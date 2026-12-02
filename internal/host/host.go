@@ -121,6 +121,7 @@ type Runtime struct {
 	// session over).
 	terminals *botTerminals
 	natives   nativeCache
+	sides     sideRuntime
 	// connectors mounts the MCP connectors (P6).
 	connectors  *connectorHub
 	secretStore secretCache
@@ -287,6 +288,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if err := r.bootstrap(ctx); err != nil {
 		return fmt.Errorf("create the first Main Bot: %w", err)
 	}
+	if err := r.recoverSideChats(ctx); err != nil {
+		return err
+	}
 	if err := r.engine.Start(ctx); err != nil {
 		return err
 	}
@@ -321,6 +325,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.sides.close()
 	r.goals.close()
 	r.rounds.Close()
 	r.sched.Close()

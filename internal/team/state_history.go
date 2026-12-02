@@ -95,7 +95,12 @@ func botStateFiles(v *readView, ws *workspace) (cards, chats object) {
 			cards[id] = rows
 		}
 		var side []object
-		if v.copiedJSON("side/"+id+".json", &side) && len(side) > 0 {
+		if stored, found := obj(ws.fields["sideChats"])[id]; found {
+			side = objects(stored)
+		} else {
+			v.copiedJSON("side/"+id+".json", &side)
+		}
+		if len(side) > 0 {
 			sort.SliceStable(side, func(i, j int) bool { return number(side[i]["createdAt"]) < number(side[j]["createdAt"]) })
 			chats[id] = side
 		}

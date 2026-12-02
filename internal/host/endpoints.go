@@ -62,6 +62,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(true, r.send(ctx, body)), true
 	case "stage-image":
 		return r.stageImage(body), true
+	case "side-new", "side-ask", "side-cancel", "side-close":
+		return r.sideEndpoint(ctx, caller, endpoint, body), true
 	case "background-output", "background-stop":
 		return r.backgroundTask(ctx, caller, endpoint, body)
 	case "bot-new-part":
