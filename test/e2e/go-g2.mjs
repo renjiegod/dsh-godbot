@@ -120,7 +120,7 @@ export const goP41Cases = {
     modelReason: 'P4.1 compares the group replies the case asserts, not the recorded prompts' },
   'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
     modelReason: 'the recorded group task runs through the work board (P4.3)',
-    rest: ['BOT-FAILOVER-SECTIONS.mjs the group task is a work board item (work_open, work_submit, board-view: P4.3)'] },
+    rest: ["BOT-FAILOVER-SECTIONS.mjs:275 (first stop) a local Claude Code Bot whose sign-in expired (LOCAL_AGENT_SIGNIN) does not fail over to its backup model Agent yet (P3 failover)"] },
 }
 
 
@@ -145,7 +145,7 @@ export const goP42Cases = {
   'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
     modelReason: 'the recorded group task runs through the work board (P4.3)',
     rest: [
-      'BOT-FAILOVER-SECTIONS.mjs:220 (first stop) ROOM-BACKUP: a group member\'s turn handed to backup Bots in the round (P4.1 rounds)',
-      'BOT-FAILOVER-SECTIONS.mjs:221-260 the replacement opens and reports a work item: work_open, work_submit, board-view, board-item (P4.3)',
+      "BOT-FAILOVER-SECTIONS.mjs:275 (first stop) a local Claude Code Bot whose sign-in expired (LOCAL_AGENT_SIGNIN) does not fail over to its backup model Agent yet (P3 failover)",
+      'BOT-FAILOVER-SECTIONS.mjs:286-315 the section context in the narrow dark drawer (runs after it)',
     ] },
 }

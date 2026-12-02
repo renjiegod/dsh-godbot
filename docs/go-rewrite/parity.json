@@ -262,6 +262,13 @@
       "behavior": "JS runs are unchanged. On --host go the g3 suite runs the G3 closeout's frozen cases beside the P4 suites.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: G3 closeout (go-g3-closeout, CLI Bots and the Bot inbox, E9 mention chip) merged onto G3 + P4.1–P4.5 + connectors + P7."
+    },
+    {
+      "delta": "a09192b1ac22b3e8f635f85ef8281b40247c90e66d186c83f5dd2d1e4ab4efb8",
+      "contract": "No frozen case, endpoint or golden changes. The Go case notes (test/e2e/go-g2.mjs rest) move BOT-FAILOVER-SECTIONS's first stop from :220 to :275.",
+      "behavior": "JS runs are unchanged. On --host go the Go Web shell draws a group chat's rows as the DSH shell's group Session (user rows .bt-umsg, member messages with .bt-group-work, round event lines), and a member's failed round turn hands the user's task to backup Bots in the same group.",
+      "dataFormat": "Group book lines and member posts written by the Go host carry work {sessionId, turn, tools}, the field JS group lines already carry; no stored data, fixtures or golden traces change.",
+      "goTask": "P4.1/P4.3 leftovers (go-p4-groups-2): WORK-BOARD group chat view and ROOM-BACKUP failover."
     }
   ]
 }

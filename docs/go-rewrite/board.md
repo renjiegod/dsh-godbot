@@ -35,11 +35,11 @@
 | WORK-BOARD-MANAGEMENT | 通过 | — |
 | WORK-BOARD-COMMENT-CONTROLS | 通过 | — |
 | E16 | 通过（含团队模板往返） | — |
-| WORK-BOARD | 未通过 | `WORK-BOARD.mjs:214`：Go Web 外壳的群聊把用户消息画成 `.bt-urow`，没有 DSH 外壳的 `.bt-umsg`，Bot 回复也没有 `.bt-group-work`；其后的成员工作面板要 `execution.history` 派发（Go 尚无）。此前的看板往返、来源消息与重启均通过 |
+| WORK-BOARD | 群聊部分（`:214` 起）已通过：群聊视图按 DSH 外壳的群会话绘制（用户消息 `.bt-umsg`，成员消息带工具数 `.bt-group-work`，点开成员工作面板），群行记录产生它的回合 `work`。整条在 6 次运行中通过 2 次 | 其余 4 次停在 `WORK-BOARD.mjs:286`（看板详情在 360 px 深色下 `scrollWidth` 超出），原因未查明 |
 | WORK-BOARD-TOOL-DETAILS | 未通过 | `DELEGATED-TOOL-DETAILS.mjs:49`：看板评论运行已开出会话，停在 `work.delegated` 实时视图（Go 宿主恒为空，与 G3 的 DELEGATED-TOOL-DETAILS 同一处） |
 | E2 | 未通过 | `tickets.mjs:84` `connector-add`：MCP 连接器（P6） |
 | WORK-BOARD-COMPARE | 未登记 | 需要 `--previous` 的 JS 正式包作对照，Go 驱动不接受 |
-| BOT-FAILOVER-SECTIONS（P4.1 套件） | 未通过 | `BOT-FAILOVER-SECTIONS.mjs:81` 分组上下文编辑（P4.2）在看板部分之前 |
+| BOT-FAILOVER-SECTIONS（P4.1 套件） | 未通过 | ROOM-BACKUP 与其后的 `work_open`、`work_submit`、`board-view` 已通过；停在 `:275`：本机 Claude Code Bot 登录过期（`LOCAL_AGENT_SIGNIN`）后没有切到备用模型 Agent |
 
 ## 3. 还没做
 

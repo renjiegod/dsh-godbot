@@ -390,11 +390,6 @@ func taskInputOf(m Message) *taskInput {
 		(source.Kind == KindBot && source.Role != "request" && source.Role != "room") {
 		return nil
 	}
-	if source.Kind == KindBot && source.Role == "room" {
-		// A group call's task is the round's (P4): without a waiter that offers it
-		// there is none.
-		return nil
-	}
 	text := textOf(m.Content)
 	if source.Kind == KindBot {
 		text = firstHeaderLine.ReplaceAllString(text, "")
@@ -443,8 +438,17 @@ func (e *Engine) failoverStage(id string, owner Owner, event session.Event) {
 			return
 		}
 		m := userMessageOf(event)
-		job := e.handoffAt(id, sourceOf(m).ExchangeID)
-		input := taskInputOf(m)
+		source := sourceOf(m)
+		job := e.handoffAt(id, source.ExchangeID)
+		var input *taskInput
+		if source.Kind == KindBot && source.Role == "room" && job == nil {
+			// A group call's task is the round's: the user's message that opened
+			// it, without the member's group prompt, when the call's waiter offers
+			// one (groups.js failoverInput).
+			input = e.roomTaskInput(m, source)
+		} else {
+			input = taskInputOf(m)
+		}
 		if input == nil {
 			return
 		}
@@ -775,6 +779,38 @@ func (e *Engine) failoverActive(botID, sessionID string) bool {
 	return !e.closed && ok && !bot.Private && !e.readOnly() && !bot.Sandboxed && sessionID != ""
 }
 
+// RoomFailover is the group side of a member's failover to backup Bots
+// (core/failover.js with groups.js), optional on Hooks. Its methods are called
+// with the engine's lock held and must not call the engine.
+type RoomFailover interface {
+	// RoomFailoverInput is the task a round call offers a backup Bot: the user's
+	// message that opened the round, without the member's group prompt. False for
+	// a call that offers none (a Bot's call, a goal post).
+	RoomFailoverInput(exchangeID string) (text string, images, files []json.RawMessage, ok bool)
+	// RoomFailoverTarget reports a member of the group that may take over another
+	// member's task there: both are members, the target answers nothing in the
+	// running round, and the permissions match (the group's own preset, else each
+	// Bot's).
+	RoomFailoverTarget(roomID, botID, targetID string) bool
+	// RoomFailoverSession is the target's session in the group, made when it has
+	// none yet.
+	RoomFailoverSession(ctx context.Context, roomID, botID string) (string, error)
+}
+
+// roomTaskInput is a group call's task for a backup Bot (failover.js taskInput
+// with roomInput).
+func (e *Engine) roomTaskInput(m Message, source Source) *taskInput {
+	rooms, ok := e.hooks.(RoomFailover)
+	if !ok || source.ExchangeID == "" {
+		return nil
+	}
+	text, images, files, ok := rooms.RoomFailoverInput(source.ExchangeID)
+	if !ok {
+		return nil
+	}
+	return &taskInput{text: text, images: images, files: files, source: source, content: m.Content}
+}
+
 // eligibleTarget is a Bot that may take over a failed task (core/failover.js).
 func (e *Engine) eligibleTarget(bot Bot, targetID, sessionID, roomID string) bool {
 	target, ok := e.botOf(targetID)
@@ -782,8 +818,12 @@ func (e *Engine) eligibleTarget(bot Bot, targetID, sessionID, roomID string) boo
 		target.Sandboxed || target.RemoteModel {
 		return false
 	}
-	if roomID != "" && e.roomSession(roomID, target.ID) == "" {
-		return false
+	if roomID != "" {
+		rooms, ok := e.hooks.(RoomFailover)
+		if !ok || !rooms.RoomFailoverTarget(roomID, bot.ID, target.ID) {
+			return false
+		}
+		return !e.hooks.WaitsForApproval(sessionID)
 	}
 	return target.Permission == bot.Permission && !e.hooks.WaitsForApproval(sessionID)
 }
@@ -905,6 +945,17 @@ func (e *Engine) dispatchFailover(ref jobRef, input taskInput, sourceSession str
 		var sessionID string
 		if row.RoomID != "" {
 			sessionID = e.roomSession(row.RoomID, id)
+			if rooms, ok := e.hooks.(RoomFailover); ok && sessionID == "" {
+				made, err := rooms.RoomFailoverSession(background, row.RoomID, id)
+				if err != nil {
+					e.warn("godbot: failover destination unavailable: %s", err)
+					continue
+				}
+				sessionID = made
+			}
+			if sessionID == "" || !e.eligibleTarget(bot, id, sourceSession, row.RoomID) {
+				continue
+			}
 		} else {
 			var err error
 			sessionID, err = e.cfg.Team.NewConversation(background, id, "Failover · "+bot.Name)

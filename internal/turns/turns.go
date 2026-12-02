@@ -312,6 +312,9 @@ type Engine struct {
 	steer  map[string]*steerTrack
 	origin governance
 	works  map[string]*Work
+	// turnWorks is each session's running or last turn with its tool count
+	// (TurnWork), read without mu.
+	turnWorks sync.Map
 
 	// The durable P4 state: request identities, abandoned waits, whole results
 	// of this run, the Bot inbox and what message_bot kept for a turn's work.

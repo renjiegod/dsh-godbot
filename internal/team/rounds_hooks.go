@@ -7,6 +7,7 @@ package team
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -198,11 +199,12 @@ func (r *Rounds) RoomStepText(sessionID string, info turns.Source, raw string, f
 	r.mu.Lock()
 	running := r.running[room.ID]
 	r.mu.Unlock()
+	work := r.workOf(sessionID)
 	if !calls && running != nil {
-		r.cfg.Store.Say(room.ID, Line{"who": member.Name, "botId": member.ID, "text": text})
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": text}, work))
 		return
 	}
-	r.postToRoom(room, member, Post{Text: text, Progress: true, Quiet: !calls})
+	r.postToRoom(room, member, Post{Text: text, Progress: true, Quiet: !calls, Work: work})
 }
 
 // LateRoomReply posts what a member's turn ended with after its round moved on:
@@ -214,13 +216,14 @@ func (r *Rounds) LateRoomReply(sessionID string, info turns.Source, text string,
 	}
 	text = stripOwnName(member.Name, text)
 	askedBy := info.AskedBy
+	work := r.workOf(sessionID)
 	if isPass(text) {
 		if shown && askedBy != "" {
-			r.postToRoom(room, member, Post{Late: true, Done: true, AskedBy: askedBy})
+			r.postToRoom(room, member, Post{Late: true, Done: true, AskedBy: askedBy, Work: work})
 		}
 		return
 	}
-	r.postToRoom(room, member, Post{Text: text, Late: true, AskedBy: askedBy})
+	r.postToRoom(room, member, Post{Text: text, Late: true, AskedBy: askedBy, Work: work})
 }
 
 // LateRoomFailure: a member the round left behind failed.
@@ -264,6 +267,9 @@ func (r *Rounds) postToRoom(room RoundRoom, sender RoundMember, post Post) {
 	if post.AskedBy != "" {
 		source["askedBy"] = post.AskedBy
 	}
+	if post.Work != nil {
+		source["work"] = post.Work
+	}
 	raw, _ := json.Marshal(source)
 	content := []llm.Block{llm.Text("[Group post from " + sender.Name + "]\n" + post.Text)}
 	for _, file := range post.Files {
@@ -290,6 +296,32 @@ func (r *Rounds) Greet(roomID string) {
 		if err := r.cfg.Engine.Followup(context.Background(), room.Session, m); err != nil {
 			r.cfg.Warn("godbot: greeting %s failed: %s", room.Name, err)
 		}
+	})
+}
+
+// RoomFailoverInput is the task the call exchangeID offers a backup Bot: the
+// user's message that opened its round, for a call no Bot made.
+func (r *Rounds) RoomFailoverInput(exchangeID string) (string, []json.RawMessage, []json.RawMessage, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	w := r.waiters[exchangeID]
+	if w == nil || w.failover == nil {
+		return "", nil, nil, false
+	}
+	return w.failover.Text, w.failover.Images, w.failover.Files, true
+}
+
+// InRound reports a member the round running in a group still has a call for
+// (one that did not fail or was not stopped): a backup Bot is never one of them.
+func (r *Rounds) InRound(roomID, botID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rd := r.running[roomID]
+	if rd == nil || rd.closed {
+		return false
+	}
+	return slices.ContainsFunc(rd.slots, func(s *slot) bool {
+		return s.id == botID && s.status != "failed" && s.status != "cancelled"
 	})
 }
 
