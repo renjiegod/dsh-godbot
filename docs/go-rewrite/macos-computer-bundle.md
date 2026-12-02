@@ -15,6 +15,14 @@
 
 `macos-computer-bundle.mjs encoder --platform darwin-arm64 --encoder ENCODER_DIR --encoder-sources SOURCE_ASSETS` 可在签名前检查 encoder，校验器只读取文件、架构、代码签名和系统依赖。添加 `--service-plist FILE --install-root STORE` 可静态核对 LaunchAgent 将 `GODBOT_DESKTOP_FFMPEG` 绑定到原有 `bundled-encoder/<sha256>/ffmpeg` 路径，并核对安装文件摘要、权限及所属用户。静态结果须与隔离运行中的 LaunchAgent 和实际 encoder 进程另行对照。
 
+## 离线安装准备
+
+用 `macos-computer-bundle.mjs prepare-install --bundle APP --candidate candidate.json --go-publisher-key PUB --platform darwin-arm64 --encoder ENCODER_DIR --encoder-sources SOURCE_ASSETS --output NEW_INSTALL_DIR` 把同一验包过程核验过的字节写入新目录。父目录须已存在、由当前用户拥有，且无组与其他用户权限。命令拒绝复用既有目标。中断留下没有 `computer-install.json` 的目录时，重新选择新目录进行准备。
+
+新目录保存原签名应用及原始 encoder 文件。最后生成的 `computer-install.json` 保存两份签名所属角色、归档与程序摘要、源文件摘要和实际绝对路径，并为将来的管理器提供 `ProgramArguments` 与 `GODBOT_DESKTOP_FFMPEG`。路径对应应用内的可执行文件和隔离的 `bundled-encoder/<sha256>/ffmpeg`，与调用终端的环境变量无关。归档、应用和 encoder 的校验先于任何安装写入。准备命令不生成可加载的 LaunchAgent 定义。未来管理器仍须核对已安装字节和签名，才能将这些字段纳入受管定义。
+
+当前原生图形入口只运行本地 Cocoa 循环，待接入终端管理器、配对控制与编码进程。已经验收的终端 LaunchAgent 继续使用 `computer serve --headless`；离线准备结果不改变它的模式或环境。
+
 ## 发布及端到端门槛
 
 冻结的 `BUNDLED-COMPUTER-HOST` 要求全新安装默认关闭入站、所有者在浏览器显式开启、未授权请求被拒绝、同版 core 和 desktop manifest、固定标识的已签名 macOS 应用包、从打包目录加载的 encoder、配对、真实 PTY、宿主重启保留配对与终端、停用删除 LaunchAgent。它不打开图形会话。

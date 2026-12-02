@@ -2,9 +2,9 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { encoderBuild, encoderSources } from '../../computer-host/bundled-encoder.js'
@@ -16,6 +16,10 @@ const template = join(repository, 'computer-host/native/macos/GoComputerHost.Inf
 const encoderPins = join(repository, 'docs/go-rewrite/macos-computer-encoder.json')
 const appName = 'Godbot Computer Host.app'
 const bundleIdentifier = 'io.github.renjiegod.godbot.computerhost'
+const appInfo = 'Contents/Info.plist'
+const appBinaryPath = 'Contents/MacOS/godbot'
+const appCodeResources = 'Contents/_CodeSignature/CodeResources'
+const installManifestName = 'computer-install.json'
 const platformCPU = new Map([['darwin-arm64', 0x0100000c], ['darwin-amd64', 0x01000007]])
 const binaryLimit = 128 * 1024 * 1024
 const sha256 = data => createHash('sha256').update(data).digest('hex')
@@ -162,8 +166,7 @@ export async function sameUnsignedMacBinary(first, second) {
   }
 }
 
-/** Verify the frozen encoder bytes and corresponding source assets without running it. */
-export async function verifyMacEncoderDistribution({ encoder, sources, platform }) {
+async function readVerifiedMacEncoder({ encoder, sources, platform }) {
   const pins = JSON.parse(await readRegular(encoderPins, 8192))
   if (platform !== pins.platform) throw new Error('No audited macOS encoder for ' + platform)
   if (!encoder || !sources) throw new Error('The encoder runtime and corresponding source directories are required')
@@ -205,9 +208,15 @@ export async function verifyMacEncoderDistribution({ encoder, sources, platform 
   } finally {
     await rm(stage, { recursive: true, force: true })
   }
-  return { platform, build: encoderBuild, frozenWebVersion: pins.frozenWebVersion,
+  const provenance = { platform, build: encoderBuild, frozenWebVersion: pins.frozenWebVersion,
     frozenWebArchiveSha256: pins.frozenWebArchiveSha256, appleIdentifier: pins.identifier,
     files: pins.files, correspondingSources, installedRelativePath: 'bundled-encoder/' + executableSha256 + '/ffmpeg' }
+  return { provenance, files: bodies }
+}
+
+/** Verify the frozen encoder bytes and corresponding source assets without running it. */
+export async function verifyMacEncoderDistribution(options) {
+  return (await readVerifiedMacEncoder(options)).provenance
 }
 
 /** Verify an installed encoder and the LaunchAgent hint, without loading the service. */
@@ -245,8 +254,7 @@ export async function verifyMacEncoderService({ installRoot, servicePlist, prove
   }
 }
 
-/** Bind a signed graphical bundle to the separately signed host release archive. */
-export async function verifyComputerBundle({ bundle, candidate, publisherKey, platform, encoder, sources }) {
+async function readVerifiedComputerBundle({ bundle, candidate, publisherKey, platform, encoder, sources }) {
   const pinned = await graphicalPin()
   const contents = join(bundle, 'Contents')
   const binaries = join(contents, 'MacOS')
@@ -284,20 +292,90 @@ export async function verifyComputerBundle({ bundle, candidate, publisherKey, pl
     const hostBinary = await checkNativeBuild(artifact.path, platform, pinned)
     if (sha256(hostBinary) !== artifact.sha256) throw new Error('Archived host bytes changed before comparison')
     const normalizedBinarySha256 = await sameUnsignedMacBinary(hostBinary, appBinary)
-    const encoderProvenance = await verifyMacEncoderDistribution({ encoder, sources, platform })
-    return { schema: 'godbot.macos-computer-bundle.v1', platform, bundleIdentifier,
+    const verifiedEncoder = await readVerifiedMacEncoder({ encoder, sources, platform })
+    const proof = { schema: 'godbot.macos-computer-bundle.v1', platform, bundleIdentifier,
       version: artifact.version, buildId: artifact.buildId, clientSha256: artifact.clientSha256,
       hostManifestSha256: artifact.manifestSha256, hostArchiveSha256: artifact.archiveSha256,
       hostExecutableSha256: artifact.sha256, normalizedBinarySha256, graphicalLeafSha256: pinned,
-      encoder: encoderProvenance,
+      encoder: verifiedEncoder.provenance,
       bundle: {
-        'Contents/Info.plist': sha256(plist),
-        'Contents/MacOS/godbot': sha256(appBinary),
-        'Contents/_CodeSignature/CodeResources': sha256(resources),
+        [appInfo]: sha256(plist),
+        [appBinaryPath]: sha256(appBinary),
+        [appCodeResources]: sha256(resources),
       },
     }
+    return { proof, app: { [appInfo]: plist, [appBinaryPath]: appBinary, [appCodeResources]: resources },
+      encoder: verifiedEncoder.files }
   } finally {
     await rm(scratch, { recursive: true, force: true })
+  }
+}
+
+/** Bind a signed graphical bundle to the separately signed host release archive. */
+export async function verifyComputerBundle(options) {
+  return (await readVerifiedComputerBundle(options)).proof
+}
+
+async function privateInstallParent(requested) {
+  const info = await lstat(requested)
+  if (!info.isDirectory() || info.uid !== process.getuid() || info.mode & 0o077) {
+    throw new Error('The macOS Computer Host needs an existing private installation parent owned by this user')
+  }
+  const path = await realpath(requested)
+  const canonical = await lstat(path)
+  if (info.dev !== canonical.dev || info.ino !== canonical.ino) {
+    throw new Error('The macOS Computer Host installation parent changed')
+  }
+  return { path, device: info.dev, inode: info.ino }
+}
+
+/** Prepare exactly the verified bytes in a new private directory without loading a service. */
+export async function prepareComputerInstall(options) {
+  const target = resolve(options.output)
+  const parent = await privateInstallParent(dirname(target))
+  const output = join(parent.path, basename(target))
+  if (/[\x00\r\n]/u.test(output)) throw new Error('Invalid macOS Computer Host installation path')
+  const existing = await lstat(output).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (existing) throw new Error('The macOS Computer Host installation path already exists')
+  const verified = await readVerifiedComputerBundle(options)
+  if (!isDeepStrictEqual(await privateInstallParent(dirname(target)), parent)) {
+    throw new Error('The macOS Computer Host installation parent changed')
+  }
+
+  // mkdir reserves a previously nonexistent path. An existing installation
+  // stays intact, including during overlapping prepare requests.
+  await mkdir(output, { mode: 0o700 })
+  try {
+    const proof = verified.proof
+    const application = join(output, appName)
+    const executable = join(application, appBinaryPath)
+    const encoder = join(output, proof.encoder.installedRelativePath)
+    for (const [path, data] of Object.entries(verified.app)) {
+      const installed = join(application, path)
+      await mkdir(dirname(installed), { mode: 0o700, recursive: true })
+      await writeFile(installed, data, { flag: 'wx', mode: path === appBinaryPath ? 0o700 : 0o600 })
+    }
+    await mkdir(dirname(encoder), { mode: 0o700, recursive: true })
+    for (const [name, data] of Object.entries(verified.encoder)) {
+      await writeFile(join(dirname(encoder), name), data, { flag: 'wx', mode: name === 'ffmpeg' ? 0o700 : 0o600 })
+    }
+
+    const plan = { schema: 'godbot.macos-computer-install.v1', proof, application, executable, encoder,
+      launchd: {
+        ProgramArguments: [executable, 'computer', 'graphical'],
+        EnvironmentVariables: { GODBOT_DESKTOP_FFMPEG: encoder },
+      },
+    }
+    // Consumers must ignore an interrupted preparation without the final manifest.
+    const pending = join(output, '.' + installManifestName)
+    await writeFile(pending, JSON.stringify(plan, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    await rename(pending, join(output, installManifestName))
+    return plan
+  } catch (error) {
+    await rm(output, { recursive: true, force: true })
+    throw error
   }
 }
 
@@ -327,6 +405,14 @@ async function main() {
       result = await verifyComputerBundle({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
         publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform, encoder, sources })
     }
+    if (action === 'prepare-install' && values.bundle && values.candidate && values['go-publisher-key'] &&
+        encoder && sources && values.output && !values.binary && !servicePlist && !installRoot) {
+      const plan = await prepareComputerInstall({ bundle: resolve(values.bundle), candidate: resolve(values.candidate),
+        publisherKey: await readFile(values['go-publisher-key'], 'utf8'), platform: values.platform, encoder, sources,
+        output: resolve(values.output) })
+      process.stdout.write(JSON.stringify(plan, null, 2) + '\n')
+      return
+    }
     if (action === 'encoder' && !values.binary && !values.bundle && !values.candidate && !values['go-publisher-key'] &&
         Boolean(servicePlist) === Boolean(installRoot)) {
       const provenance = await verifyMacEncoderDistribution({ encoder, sources, platform: values.platform })
@@ -342,6 +428,7 @@ async function main() {
   }
   throw new Error('Usage: macos-computer-bundle.mjs stage --binary FILE --output NEW_DIR --platform darwin-arm64|darwin-amd64\n' +
     '       macos-computer-bundle.mjs verify --bundle APP --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --encoder DIR --encoder-sources DIR [--output FILE]\n' +
+    '       macos-computer-bundle.mjs prepare-install --bundle APP --candidate candidate.json --go-publisher-key PUB --platform PLATFORM --encoder DIR --encoder-sources DIR --output NEW_INSTALL_DIR\n' +
     '       macos-computer-bundle.mjs encoder --platform PLATFORM --encoder DIR --encoder-sources DIR [--service-plist FILE --install-root DIR] [--output FILE]')
 }
 

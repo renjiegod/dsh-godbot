@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { sameUnsignedMacBinary, verifyAppleCode, verifyMacEncoderDistribution, verifyMacEncoderService } from './macos-computer-bundle.mjs'
+import { prepareComputerInstall, sameUnsignedMacBinary, verifyAppleCode, verifyMacEncoderDistribution, verifyMacEncoderService } from './macos-computer-bundle.mjs'
 
 test('an encoder never falls back to another architecture or an unspecified source', async () => {
   await assert.rejects(verifyMacEncoderDistribution({ platform: 'darwin-amd64' }), /No audited macOS encoder/u)
@@ -49,5 +49,38 @@ test('Apple identities change signatures without changing the Mach-O build', {
     assert.deepEqual(await readFile(view), graphical)
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('install preparation rejects unsafe destinations and unverifiable inputs without staging any assets', {
+  skip: process.platform !== 'darwin',
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'godbot-computer-install-'))
+  try {
+    const input = join(root, 'bad.app')
+    const parent = join(root, 'private')
+    const output = join(parent, 'installed')
+    const alias = join(root, 'parent-link')
+    await mkdir(input, { mode: 0o700 })
+    await mkdir(parent, { mode: 0o700 })
+    await symlink(parent, alias, 'dir')
+    const options = { bundle: input, output, platform: 'darwin-arm64' }
+
+    await assert.rejects(prepareComputerInstall({ ...options, output: join(alias, 'installed') }), /existing private installation parent/u)
+    await chmod(parent, 0o770)
+    await assert.rejects(prepareComputerInstall(options), /existing private installation parent/u)
+    await chmod(parent, 0o700)
+    await assert.rejects(prepareComputerInstall(options), /Unexpected entry/u)
+    assert.deepEqual(await readdir(parent), [])
+    await assert.rejects(prepareComputerInstall({ ...options, output: join(parent, 'bad\npath') }), /Invalid.*installation path/u)
+
+    await mkdir(output, { mode: 0o700 })
+    const sentinel = join(output, 'previous')
+    await writeFile(sentinel, 'preexisting install', { mode: 0o600 })
+    await assert.rejects(prepareComputerInstall(options), /installation path already exists/u)
+    assert.deepEqual(await readdir(output), ['previous'])
+    assert.equal(await readFile(sentinel, 'utf8'), 'preexisting install')
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
