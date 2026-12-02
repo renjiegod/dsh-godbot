@@ -8,6 +8,7 @@
 # Its public key is built into every binary as the trusted publisher. Set
 # GODBOT_MACOS_SIGN_IDENTITY on the release machine to sign both macOS binaries
 # with the repository's pinned certificate before generating the archive hashes.
+# GODBOT_MACOS_SIGN_KEYCHAIN optionally locates the CLI identity in a dedicated keychain.
 # Set GODBOT_MACOS_GRAPHICAL_SIGN_IDENTITY, GODBOT_MACOS_ENCODER_DIR and
 # GODBOT_MACOS_ENCODER_SOURCES together to add the separately signed arm64
 # Computer Host companion from the same build. See macos-computer-bundle.md.
@@ -16,12 +17,23 @@ set -eu
 version=$1 out=$2 key=$3
 cd "$(git rev-parse --show-toplevel)"
 macos_identity=${GODBOT_MACOS_SIGN_IDENTITY:-}
+macos_keychain=${GODBOT_MACOS_SIGN_KEYCHAIN:-}
 graphical_identity=${GODBOT_MACOS_GRAPHICAL_SIGN_IDENTITY:-}
 encoder_dir=${GODBOT_MACOS_ENCODER_DIR:-}
 encoder_sources=${GODBOT_MACOS_ENCODER_SOURCES:-}
 if [ -n "$macos_identity" ] && [ "$(uname -s)" != Darwin ]; then
   echo 'Signing the macOS releases needs a macOS build machine.' >&2
   exit 1
+fi
+if [ -n "$macos_keychain" ]; then
+  case "$macos_keychain" in
+    /*) ;;
+    *) echo 'GODBOT_MACOS_SIGN_KEYCHAIN must be an absolute path.' >&2; exit 1 ;;
+  esac
+  if [ -z "$macos_identity" ] || [ ! -f "$macos_keychain" ]; then
+    echo 'GODBOT_MACOS_SIGN_KEYCHAIN requires a CLI signing identity and an existing keychain file.' >&2
+    exit 1
+  fi
 fi
 if [ -n "$graphical_identity$encoder_dir$encoder_sources" ]; then
   if [ -z "$macos_identity" ] || [ -z "$graphical_identity" ] || [ ! -d "$encoder_dir" ] || [ ! -d "$encoder_sources" ]; then
@@ -55,7 +67,11 @@ for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
     CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags "$build_flags" -o "$stage/godbot" ./cmd/godbot
   fi
   if [ "$goos" = darwin ] && [ -n "$macos_identity" ]; then
-    /usr/bin/codesign --force --sign "$macos_identity" --identifier io.github.renjiegod.godbot --timestamp=none -- "$stage/godbot"
+    set -- --force --sign "$macos_identity" --identifier io.github.renjiegod.godbot --timestamp=none
+    if [ -n "$macos_keychain" ]; then
+      set -- "$@" --keychain "$macos_keychain"
+    fi
+    /usr/bin/codesign "$@" -- "$stage/godbot"
     sh scripts/go-rewrite/verify-macos-signature.sh "$stage/godbot"
   fi
   cp LICENSE THIRD_PARTY_NOTICES "$stage/"

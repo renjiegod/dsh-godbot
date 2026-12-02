@@ -20,6 +20,9 @@ On the macOS release machine, set `GODBOT_MACOS_SIGN_IDENTITY` to the pinned God
 code-signing identity before packaging. The packager signs both macOS executables and
 verifies their certificate before creating the archives, so the publisher signs the final
 bytes. Without this setting the packager can still produce isolated test candidates.
+If the CLI identity is in a dedicated keychain, set `GODBOT_MACOS_SIGN_KEYCHAIN` to its
+absolute path. The packager passes the path to `codesign` for CLI identity lookup.
+The release account needs a trusted code-signing identity and access to its private key.
 
 ### Package verification
 
