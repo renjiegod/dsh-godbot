@@ -45,6 +45,9 @@ type localAgents struct {
 	// checkedAt and checkedKind are the last account check the page asked for.
 	checkedAt   time.Time
 	checkedKind string
+
+	quotaMu     sync.Mutex
+	quotaChecks map[string]*quotaCheck
 }
 
 // foundAgent is a CLI found on this machine.

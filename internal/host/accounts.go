@@ -59,9 +59,9 @@ func (l *localAgents) dispatch(ctx context.Context, request map[string]any) (any
 			return nil, true, refusal{view.Error.Code, view.Error.Message}
 		}
 		return view.Value, true, nil
-	case "provider-usage":
-		return object{"accountId": nil, "checkedAt": nil, "credits": nil, "kind": request["kind"], "plan": nil, "reason": nil,
-			"source": str(request["kind"]) + "-usage", "status": "unchecked", "updatedAt": nil, "windows": []any{}}, true, nil
+	case "provider-usage", "provider-usage-refresh":
+		value, err := l.providerQuota(ctx, request)
+		return value, true, err
 	}
 	return nil, false, nil
 }

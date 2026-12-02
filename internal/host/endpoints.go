@@ -180,6 +180,22 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(value, err), true
 	case "local-agent-usage":
 		return r.local.usage(ctx, caller, body), true
+	case "local-agent-quota":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Local agent quota is available to the profile owner."), true
+		}
+		var kind string
+		for _, entry := range accountKinds {
+			if entry.route == str(body["route"]) {
+				kind = entry.kind
+				break
+			}
+		}
+		if kind == "" {
+			return reply(nil, invalid("This local agent has no quota source.")), true
+		}
+		value, err := r.local.providerQuota(ctx, object{"kind": kind, "accountId": body["accountId"]})
+		return reply(value, err), true
 	case "local-agent-login-start", "local-agent-login-wait", "local-agent-login-input", "local-agent-login-check",
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
 		value, err := r.local.login(ctx, endpoint, body)

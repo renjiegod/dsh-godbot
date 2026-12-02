@@ -65,6 +65,25 @@ func (a Account) CheckIdentity(ctx context.Context, kind string) Identity {
 	return identity
 }
 
+// CheckUsage runs the same packaged read-only quota probe inside the provider's
+// registered account and verifies the guest identity and workspace first.
+func (a Account) CheckUsage(ctx context.Context, kind string) (json.RawMessage, error) {
+	sources := godbot.ProviderUsageSources(kind)
+	if len(sources) == 0 || len(a.Workspaces) == 0 {
+		return nil, errors.New("sandbox provider quota is unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 165*time.Second)
+	defer cancel()
+	guest, err := a.guest(kind, a.Workspaces[0].HostPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := guest.start(ctx); err != nil {
+		return nil, err
+	}
+	return guest.run(ctx, 45*time.Second, "usage", append([]string{kind}, sources...)...)
+}
+
 func validEmail(email string) bool {
 	local, domain, ok := strings.Cut(email, "@")
 	return ok && local != "" && strings.Contains(domain, ".") && len(email) <= 254 &&
