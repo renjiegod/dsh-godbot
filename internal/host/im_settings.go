@@ -67,8 +67,8 @@ func (r *Runtime) changeMigratedIM(ctx context.Context, caller team.Caller, endp
 		if err := r.changeMigratedIMChat(connection, body); err != nil {
 			return nil, err
 		}
-		if _, changed := body["target"]; yes(connection["telegramPolling"]) && (changed || yes(body["remove"])) {
-			connection["telegramRouteEpoch"] = uuid.NewString()
+		if _, changed := body["target"]; changed || yes(body["remove"]) {
+			changeIMRouteEpoch(connection)
 		}
 	}
 	if err := r.replaceTeamFieldLocked(ctx, "im", withIMConnection(saved, id, connection)); err != nil {
@@ -96,13 +96,18 @@ func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
 			return invalid("The IM enabled setting must be true or false.")
 		}
 		if enabled {
-			if !managedTelegram(connection) || !r.managedSecretVault() {
-				return refusal{"bot/unavailable", "Enabling this IM connection requires a supported Telegram Bot and the native team vault."}
+			if (!managedTelegram(connection) && !managedWeixin(connection)) || !r.managedSecretVault() {
+				return refusal{"bot/unavailable", "Enabling this IM connection requires a supported provider and the native team vault."}
 			}
-			connection["telegramPolling"] = true
+			if managedTelegram(connection) {
+				connection["telegramPolling"] = true
+				if str(connection["telegramRouteEpoch"]) == "" {
+					connection["telegramRouteEpoch"] = uuid.NewString()
+				}
+			}
 		}
-		if yes(connection["telegramPolling"]) && (connection["enabled"] != enabled || str(connection["telegramRouteEpoch"]) == "") {
-			connection["telegramRouteEpoch"] = uuid.NewString()
+		if connection["enabled"] != enabled {
+			changeIMRouteEpoch(connection)
 		}
 		connection["enabled"] = enabled
 	}
@@ -111,8 +116,8 @@ func (r *Runtime) updateMigratedIMConnection(connection, body object) error {
 		if bot == nil {
 			return refused("Choose a Bot first")
 		}
-		if yes(connection["telegramPolling"]) && connection["botId"] != bot["id"] {
-			connection["telegramRouteEpoch"] = uuid.NewString()
+		if connection["botId"] != bot["id"] {
+			changeIMRouteEpoch(connection)
 		}
 		connection["botId"] = bot["id"]
 	}
@@ -148,8 +153,8 @@ func (r *Runtime) changeMigratedIMChat(connection, body object) error {
 	if (!hasBot && !hasRoom) || (hasBot && r.st.bot(str(bot)) == nil) || (hasRoom && r.st.room(str(room)) == nil) {
 		return refused("Choose a Bot or a group")
 	}
-	if hasRoom && yes(connection["telegramPolling"]) {
-		return refusal{"bot/unavailable", "Telegram currently routes direct messages to private Bot conversations."}
+	if hasRoom && (yes(connection["telegramPolling"]) || managedWeixin(connection)) {
+		return refusal{"bot/unavailable", "This IM connection routes direct messages to private Bot conversations."}
 	}
 	if hasBot {
 		chat["target"] = object{"botId": bot}
@@ -188,4 +193,13 @@ func approveTelegramDirect(connection, request object, now int64) error {
 	grants[sender] = uuid.NewString()
 	connection["telegramReplyGrants"] = grants
 	return nil
+}
+
+func changeIMRouteEpoch(connection object) {
+	if yes(connection["telegramPolling"]) {
+		connection["telegramRouteEpoch"] = uuid.NewString()
+	}
+	if managedWeixin(connection) {
+		connection["weixinRouteEpoch"] = uuid.NewString()
+	}
 }

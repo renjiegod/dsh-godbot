@@ -55,16 +55,29 @@ func (r *Runtime) checkTelegramIMToken(ctx context.Context, token string) (teleg
 	return account, nil
 }
 
-// saveTelegramRegistration writes an enabled connection. The two SQLite rows
-// become visible together. A durable marker covers the native vault write
-// until that commit, so an interruption leaves only recoverable staging data.
 func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, account telegram.Account, token string) (object, error) {
+	return r.saveIMRegistration(ctx, imRegistration{platform: "telegram", botID: botID, accountID: account.ID,
+		name: account.Name, token: token, connection: object{
+			"settings": object{}, "telegramPolling": true, "telegramRouteEpoch": uuid.NewString(),
+			"paired": []any{}, "requests": []any{}, "chats": object{},
+		}})
+}
+
+type imRegistration struct {
+	platform, botID, accountID, name, token string
+	connection                              object
+	finalize                                func(*store.WriteTx, string) error
+}
+
+// saveIMRegistration publishes a connection and its scoped credential together.
+// A durable marker owns the staged native vault write until SQLite commits.
+func (r *Runtime) saveIMRegistration(ctx context.Context, request imRegistration) (object, error) {
 	cache := &r.secretStore
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.st.bot(botID) == nil {
+	if r.st.bot(request.botID) == nil {
 		return nil, refused("Choose a Bot first")
 	}
 	if !r.managedSecretVault() || r.recoverSecretLayout(ctx) != nil {
@@ -74,8 +87,11 @@ func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, ac
 	connections := obj(saved["connections"])
 	for _, raw := range connections {
 		connection := obj(raw)
-		if connection["platform"] == "telegram" && str(obj(connection["account"])["id"]) == account.ID {
-			return nil, refused("This Telegram Bot is already registered.")
+		if connection["platform"] == request.platform && str(obj(connection["account"])["id"]) == request.accountID {
+			if request.platform == "telegram" {
+				return nil, refused("This Telegram Bot is already registered.")
+			}
+			return nil, refused("This WeChat account is already connected.")
 		}
 	}
 	prior, err := r.secretSettings(ctx)
@@ -97,13 +113,14 @@ func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, ac
 		return nil, err
 	}
 	id := "im_" + reserved.String()[:8]
-	name := imSecretName(id, "telegram", "TOKEN")
+	policy := imSecretFields[request.platform]
+	name := imSecretName(id, request.platform, policy.fields["token"])
 	if _, exists := connections[id]; exists || slices.ContainsFunc(rows, func(row object) bool { return str(row["name"]) == name }) {
 		return nil, refused("The IM connection identifier collided. Try again.")
 	}
 	ref := secretVaultItem(name) + ":" + uuid.NewString()
 	now := r.now()
-	entry := secrets.Entry{Name: name, VaultItem: ref, Purpose: "Telegram IM bot", CreatedAt: now, UpdatedAt: now}
+	entry := secrets.Entry{Name: name, VaultItem: ref, Purpose: policy.platform + " IM bot", CreatedAt: now, UpdatedAt: now}
 	// Keep existing metadata fields, including fields unknown to this version.
 	var entryRow object
 	if err := decode(mustJSON(entry), &entryRow); err != nil {
@@ -114,14 +131,13 @@ func (r *Runtime) saveTelegramRegistration(ctx context.Context, botID string, ac
 	if err != nil {
 		return nil, err
 	}
-	connection := object{
-		"id": id, "platform": "telegram", "account": object{"id": account.ID, "name": account.Name}, "botId": botID,
-		"settings": object{}, "secrets": object{"token": name}, "enabled": true, "telegramPolling": true, "telegramRouteEpoch": uuid.NewString(), "paired": []any{},
-		"requests": []any{}, "chats": object{}, "createdAt": now,
-	}
+	connection := maps.Clone(request.connection)
+	connection["id"], connection["platform"], connection["botId"] = id, request.platform, request.botID
+	connection["account"], connection["secrets"] = object{"id": request.accountID, "name": request.name}, object{"token": name}
+	connection["enabled"], connection["createdAt"] = true, now
 	if err := r.commitIMCredential(ctx, imCredentialWrite{
-		id: id, stagedRef: ref, token: token, prior: prior, metadata: nextSecrets,
-		teamIM: withIMConnection(saved, id, connection),
+		id: id, platform: request.platform, stagedRef: ref, token: request.token, prior: prior, metadata: nextSecrets,
+		teamIM: withIMConnection(saved, id, connection), finalize: request.finalize,
 	}); err != nil {
 		return nil, err
 	}
@@ -147,9 +163,10 @@ func withIMConnection(saved object, id string, connection object) object {
 }
 
 type imCredentialWrite struct {
-	id, stagedRef, retiredRef, token string
-	prior, metadata                  []byte
-	teamIM                           object
+	id, platform, stagedRef, retiredRef, token string
+	prior, metadata                            []byte
+	teamIM                                     object
+	finalize                                   func(*store.WriteTx, string) error
 }
 
 // commitIMCredential stages a new vault item and publishes its reference and
@@ -157,7 +174,7 @@ type imCredentialWrite struct {
 // marker for a marker covering the previously published vault item.
 func (r *Runtime) commitIMCredential(ctx context.Context, change imCredentialWrite) error {
 	rotating := change.retiredRef != ""
-	cleanup := imRemoval{Platform: "telegram", VaultRefs: []string{change.stagedRef}, PendingAdd: !rotating, KeepConnection: rotating}
+	cleanup := imRemoval{Platform: change.platform, VaultRefs: []string{change.stagedRef}, PendingAdd: !rotating, KeepConnection: rotating}
 	if err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
 		_, exists, err := tx.Record(imRemovalRecords, change.id)
 		if err != nil {
@@ -187,6 +204,11 @@ func (r *Runtime) commitIMCredential(ctx context.Context, change imCredentialWri
 			}
 			if err := tx.SetField("im", mustJSON(change.teamIM)); err != nil {
 				return err
+			}
+			if change.finalize != nil {
+				if err := change.finalize(tx, change.id); err != nil {
+					return err
+				}
 			}
 			if rotating {
 				if err := tx.PutRecord(imRemovalRecords, change.id, mustJSON(imRemoval{

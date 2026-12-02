@@ -54,6 +54,7 @@ func reservedIMSecrets(id, platform string, connection object) map[string]string
 
 type imRemoval struct {
 	AccountID      string   `json:"accountId,omitempty"`
+	WeixinLogin    string   `json:"weixinLogin,omitempty"`
 	Platform       string   `json:"platform,omitempty"`
 	VaultRefs      []string `json:"vaultRefs,omitempty"`
 	PendingAdd     bool     `json:"pendingAdd,omitempty"`
@@ -105,6 +106,9 @@ func (r *Runtime) removeMigratedIM(ctx context.Context, caller team.Caller, id s
 	cleanup := imRemoval{Platform: platform, VaultRefs: plan.refs}
 	if managedTelegram(connection) && yes(connection["telegramPolling"]) {
 		cleanup.AccountID = str(obj(connection["account"])["id"])
+	}
+	if managedWeixin(connection) {
+		cleanup.WeixinLogin = str(connection["weixinLogin"])
 	}
 	var revision int64
 	if err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
@@ -302,6 +306,28 @@ func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval)
 			for _, collection := range []string{telegramDeliveryRecords(id), telegramOutboxRecords(id), telegramSendReceipts(id)} {
 				if err := tx.DeleteRecordCollection(collection); err != nil {
 					return err
+				}
+			}
+		}
+		if item.Platform == "weixin" && !item.PendingAdd && !item.KeepConnection {
+			if err := clearWeixinInbox(tx, id); err != nil {
+				return err
+			}
+			if weixinLoginID.MatchString(item.WeixinLogin) {
+				raw, found, err := tx.Record(weixinLoginReceipts, item.WeixinLogin)
+				if err != nil {
+					return err
+				}
+				if found {
+					var receipt weixinLoginReceipt
+					if err := json.Unmarshal(raw, &receipt); err != nil {
+						return err
+					}
+					if receipt.ID == id {
+						if err := tx.DeleteRecord(weixinLoginReceipts, item.WeixinLogin); err != nil {
+							return err
+						}
+					}
 				}
 			}
 		}

@@ -106,12 +106,18 @@ func (h *telegramWorkers) sync() {
 }
 
 func (h *telegramWorkers) syncRoutes() {
-	active := map[string]bool{}
+	active := map[string]string{}
 	h.host.read(func(st *teamState) {
 		for id, raw := range obj(obj(st.fields["im"])["connections"]) {
 			connection := obj(raw)
-			if str(connection["id"]) == id && activeTelegram(connection) {
-				active[id] = true
+			if str(connection["id"]) != id {
+				continue
+			}
+			switch {
+			case activeTelegram(connection):
+				active[id] = "telegram"
+			case activeWeixin(connection):
+				active[id] = "weixin"
 			}
 		}
 	})
@@ -122,16 +128,16 @@ func (h *telegramWorkers) syncRoutes() {
 	}
 	removedStatus := false
 	for id, worker := range h.workers {
-		if !active[id] {
+		if active[id] == "" {
 			worker.cancel()
 			_, hadStatus := h.statuses[id]
 			delete(h.statuses, id)
 			removedStatus = removedStatus || hadStatus
 		}
 	}
-	for id := range active {
+	for id, platform := range active {
 		if h.workers[id] == nil {
-			h.spawnLocked(id)
+			h.spawnLocked(id, platform)
 		}
 	}
 	if removedStatus {
@@ -139,16 +145,23 @@ func (h *telegramWorkers) syncRoutes() {
 	}
 }
 
-func (h *telegramWorkers) spawnLocked(id string) {
+func (h *telegramWorkers) spawnLocked(id, platform string) {
 	ctx, cancel := context.WithCancel(h.host.ctx)
-	worker := &telegramWorker{cancel: cancel, replies: make(chan struct{}, 1)}
+	worker := &telegramWorker{cancel: cancel}
+	if platform == "telegram" {
+		worker.replies = make(chan struct{}, 1)
+	}
 	h.workers[id] = worker
 	h.setStatusLocked(id, "connecting", "")
 	h.wait.Add(1)
 	go func() {
 		defer h.wait.Done()
 		defer cancel()
-		h.run(ctx, id, worker.replies)
+		if platform == "weixin" {
+			h.runWeixin(ctx, id)
+		} else {
+			h.run(ctx, id, worker.replies)
+		}
 		h.mu.Lock()
 		delete(h.workers, id)
 		h.mu.Unlock()
@@ -213,11 +226,13 @@ func (h *telegramWorkers) retryLocked(ctx context.Context, id string) error {
 	if id == "" || str(connection["id"]) != id {
 		return refused("No such IM bot")
 	}
-	if !activeTelegram(connection) {
-		return refusal{"bot/unavailable", "Retry requires an enabled Telegram connection."}
+	if !activeTelegram(connection) && !activeWeixin(connection) {
+		return refusal{"bot/unavailable", "Retry requires an enabled IM connection."}
 	}
-	if err := h.retryFailedReplies(ctx, id); err != nil {
-		return err
+	if activeTelegram(connection) {
+		if err := h.retryFailedReplies(ctx, id); err != nil {
+			return err
+		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

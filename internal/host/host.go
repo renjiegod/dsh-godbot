@@ -97,6 +97,8 @@ type Config struct {
 	// telegramAccountTransport routes Telegram API requests to isolated tests.
 	// The default connects to the fixed Telegram HTTPS origin.
 	telegramAccountTransport http.RoundTripper
+	// weixinTransport routes isolated iLink tests without changing the API origin.
+	weixinTransport http.RoundTripper
 	// MCPBridge is the command that starts the stdio MCP bridge (`godbot mcp
 	// --bridge`), through which an ACP agent without Streamable HTTP MCP reaches
 	// its team tools; empty leaves such an agent without them.
@@ -127,6 +129,7 @@ type Config struct {
 // Runtime is a writable team host.
 type Runtime struct {
 	telegramIM     *telegramWorkers
+	weixinLogin    weixinLoginAttempts
 	cfg            Config
 	home           *store.Home
 	db             *session.DB
@@ -238,6 +241,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}, changes: newChangeReviews()}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	r.telegramIM = newTelegramWorkers(r)
+	r.weixinLogin.active = make(map[string]*weixinLogin)
 	if err := r.recoverSecretLayout(ctx); err != nil {
 		r.warn("godbot: the team secret vault is waiting for recovery")
 	} else if err := r.recoverIMRemovals(ctx); err != nil {

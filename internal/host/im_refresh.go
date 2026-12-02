@@ -87,7 +87,7 @@ func (r *Runtime) refreshTelegramIM(ctx context.Context, body object) (object, e
 		return nil, err
 	}
 	if err := r.commitIMCredential(ctx, imCredentialWrite{
-		id: id, stagedRef: ref, retiredRef: current.ref, token: token,
+		id: id, platform: "telegram", stagedRef: ref, retiredRef: current.ref, token: token,
 		prior: current.metadata, metadata: metadata, teamIM: next,
 	}); err != nil {
 		return nil, err

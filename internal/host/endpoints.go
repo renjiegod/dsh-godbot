@@ -345,6 +345,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "im-add":
 		value, err := r.addIM(ctx, caller, body)
 		return reply(value, err), true
+	case "im-login-start", "im-login-wait":
+		value, err := r.weixinLoginEndpoint(ctx, caller, endpoint, body)
+		return reply(value, err), true
 	case "im-remove", "im-chat", "im-pair", "im-unpair", "im-update", "im-retry":
 		value, err := r.telegramIM.change(ctx, caller, endpoint, body)
 		return reply(value, err), true
