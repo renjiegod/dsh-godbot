@@ -57,6 +57,7 @@ type RunnerConfig struct {
 	ResolveImage func(ctx context.Context, attachment json.RawMessage) (llm.Image, error)
 	// OnDiagnostic receives the protocols' notable moments.
 	OnDiagnostic func(sessionID, text string, fields map[string]any)
+	toolOutcomes bool
 }
 
 // Record is what the host keeps to resume a conversation's native session.
@@ -300,7 +301,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Unlock()
 	newSession := false
 	if session == nil {
-		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP,
+		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, toolOutcomes: r.cfg.toolOutcomes,
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
 					r.cfg.OnDiagnostic(turn.SessionID, text, fields)

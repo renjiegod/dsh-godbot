@@ -128,7 +128,8 @@ func readToolGroups(v *readView, events []object, partID string, turn int64) map
 			result[turn] = group
 		}
 		seq := number(event["seq"])
-		switch str(event["type"]) {
+		kind := str(event["type"])
+		switch kind {
 		case "assistant/message":
 			for i, raw := range array(obj(data["message"])["content"]) {
 				block := obj(raw)
@@ -139,6 +140,22 @@ func readToolGroups(v *readView, events []object, partID string, turn int64) map
 					if marker, ok := toolActivity(text); ok {
 						marker.anchor = toolAnchor{seq, i}
 						marker.key = strconv.FormatInt(number(nonNull(data["step"], seq)), 10) + ":" + strconv.Itoa(i) + ":" + strconv.Itoa(line)
+						group.markers = append(group.markers, marker)
+					}
+				}
+			}
+		case "assistant/attempt":
+			// A local CLI may stop before writing an assistant message. The
+			// attempt still has the activity markers needed to place receipts
+			// (including late receipts) in their original turn.
+			for i, block := range objects(data["stream"]) {
+				if str(block["type"]) != "reasoning-chunks" {
+					continue
+				}
+				for line, text := range strings.Split(strings.Join(stringsOf(block["texts"]), ""), "\n") {
+					if marker, ok := toolActivity(text); ok {
+						marker.anchor = toolAnchor{seq, -1}
+						marker.key = strconv.FormatInt(number(nonNull(data["step"], seq)), 10) + ":attempt:" + strconv.Itoa(i) + ":" + strconv.Itoa(line)
 						group.markers = append(group.markers, marker)
 					}
 				}
@@ -220,6 +237,7 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			}
 		}
 		skip := toolMirrorIDs(receipts, group.owners)
+		active := v.turnRunning != nil && v.turnRunning(partID, n)
 		appendRow := func(slot toolSlot, work string) {
 			if skip[slot.id] {
 				return
@@ -229,7 +247,7 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			if slot.name == "" || interactiveTool(slot.name) {
 				return
 			}
-			if slot.status == "" || slot.status == "pending" || slot.status == "running" {
+			if slot.status == "" || (!active && (slot.status == "pending" || slot.status == "running")) {
 				slot.status = "unknown"
 			}
 			row := object{"kind": "tool", "timelineId": timelineID(partID, n, "tool", firstString(slot.id, slot.key)),

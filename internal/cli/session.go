@@ -57,6 +57,8 @@ type OpenOptions struct {
 	// OnDiagnostic receives the protocol's notable moments (a process exit, a
 	// discarded prompt) for the host's log.
 	OnDiagnostic func(text string, fields map[string]any)
+	// The host interprets Claude's tool receipts as evidence of the turn outcome.
+	toolOutcomes bool
 }
 
 // Capabilities says what a Session can do.
@@ -341,6 +343,13 @@ func (s *Session) receiveLocked(event rawEvent) {
 		return
 	}
 	switch event.Type {
+	case EventTool:
+		if event.Tool != nil && event.Tool.Late {
+			e := event.Event
+			e.NativeTurnID = event.turn
+			s.emit(e)
+			return
+		}
 	case EventSession:
 		s.nativeIDNow = event.NativeID
 		s.emit(Event{Type: EventSession, NativeID: event.NativeID})

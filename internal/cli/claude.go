@@ -45,7 +45,8 @@ func newClaudeProto(e *Engine) *claudeProto {
 func (c *claudeProto) open(ctx context.Context, o OpenOptions, push func(rawEvent)) (native, error) {
 	s := &claudeSession{proto: c, push: push, resumeID: o.ResumeID, turns: newClaudeTurns(),
 		tasks: newClaudeTaskBook(time.Now), controls: map[string]chan claudeControlReply{}, sent: map[string]bool{},
-		partial: map[string]bool{}, diagnostic: o.OnDiagnostic}
+		partial: map[string]bool{}, diagnostic: o.OnDiagnostic, toolOutcomes: o.toolOutcomes,
+		toolCalls: map[string]*claudeToolCall{}, rounds: map[string]*claudeRound{}}
 	if err := s.start(ctx, o); err != nil {
 		return nil, err
 	}
@@ -117,9 +118,10 @@ type claudeLine struct {
 }
 
 type claudeMessageBody struct {
-	ID      string                       `json:"id"`
-	Content []map[string]json.RawMessage `json:"content"`
-	Usage   *claudeUsage                 `json:"usage"`
+	ID         string                       `json:"id"`
+	Content    []map[string]json.RawMessage `json:"content"`
+	Usage      *claudeUsage                 `json:"usage"`
+	StopReason string                       `json:"stop_reason"`
 }
 
 type claudeUsage struct {
@@ -174,6 +176,10 @@ type claudeSession struct {
 	controls         map[string]chan claudeControlReply
 	sent             map[string]bool
 	compactions      int
+	toolOutcomes     bool
+	toolCalls        map[string]*claudeToolCall
+	rounds           map[string]*claudeRound
+	closedCalls      []string
 	// effort is the thinking level the session runs at now, as Godbot last set it.
 	effort string
 }
@@ -372,14 +378,7 @@ func (s *claudeSession) onLine(raw []byte) {
 				details = line.ToolUseResult
 			}
 			for _, block := range results {
-				id := decode[string](block["tool_use_id"])
-				call := s.tasks.calls[id]
-				status, output, exitCode := claudeToolResult(block, details, call.name)
-				text := decode[string](block["content"])
-				if text == "" {
-					text = string(block["content"])
-				}
-				s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: "result", Title: text, Status: status, Output: output, ExitCode: exitCode}}})
+				s.toolReceipt(block, details)
 			}
 		}
 		if line.UUID != "" && s.sent[line.UUID] {
@@ -405,6 +404,7 @@ func (s *claudeSession) onLine(raw []byte) {
 		}
 		partial := s.partial[line.Message.ID]
 		delete(s.partial, line.Message.ID)
+		round := s.assistantRound(&line)
 		for _, block := range line.Message.Content {
 			switch decode[string](block["type"]) {
 			case "text":
@@ -416,6 +416,7 @@ func (s *claudeSession) onLine(raw []byte) {
 			case "tool_use":
 				id, name := decode[string](block["id"]), decode[string](block["name"])
 				s.tasks.noteCall(id, name, block["input"])
+				s.noteToolCall(round, id, name, block["input"])
 				s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name, Title: name, Status: "running", Input: block["input"]}}})
 			}
 		}
@@ -553,6 +554,7 @@ func (s *claudeSession) settle(line *claudeLine) {
 		claudeInterruptedResults[result] || (s.interruptPending != "" && s.interruptAck)
 	s.interruptPending, s.interruptAck = "", false
 	failed := !interrupted && line.IsError
+	detail := s.toolTurnResult(turn, finished, line)
 	apiError := s.apiError
 	s.apiError = ""
 	turnError := func() error {
@@ -584,6 +586,8 @@ func (s *claudeSession) settle(line *claudeLine) {
 			s.emit(rawEvent{Event: Event{Type: EventDone, Usage: usage}, turn: id, reason: "interrupted"})
 		case failed:
 			s.emit(rawEvent{Event: Event{Type: EventDone}, turn: id, err: turnError()})
+		case detail != "":
+			s.emit(rawEvent{Event: Event{Type: EventDone, Usage: usage, Detail: detail}, turn: id, reason: "interrupted"})
 		default:
 			s.emit(rawEvent{Event: Event{Type: EventDone, Usage: usage}, turn: id, reason: "completed"})
 		}
