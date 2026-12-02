@@ -35,6 +35,11 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 }
 
 func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.PreStepDecision, error) {
+	// A chat its native terminal holds waits until the terminal is handed back
+	// (local-agents.js agent/pre-step).
+	if err := x.r.terminals.waitForChat(ctx, step.SessionID); err != nil {
+		return turns.PreStepDecision{}, err
+	}
 	if x.r.roomOf(step.SessionID) != "" {
 		return turns.PreStepDecision{}, nil
 	}

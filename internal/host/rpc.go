@@ -24,6 +24,8 @@ func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) 
 	switch method {
 	case "dispatch":
 		return r.dispatch(ctx, args), true
+	case "terminalStatus", "terminalOpen", "terminalRead", "terminalWrite", "terminalResize", "terminalClose":
+		return r.terminalRPC(ctx, method, args), true
 	case "commands/list":
 		var body struct {
 			AgentID string `json:"agentId"`

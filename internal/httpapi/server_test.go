@@ -95,11 +95,20 @@ func TestOneTimeLoginAndOrigin(t *testing.T) {
 	}{
 		{teamPath, `{"endpoint":"state","payload":{}}`, `{"ok":true,"value":"state"}`},
 		{rpcPath + "godbot/snapshot", `{}`, `{"ok":true,"value":"godbot/snapshot"}`},
+		// The plugin's own methods also answer where the DSH shell calls them.
+		{"/api/godbot/terminalOpen", `{"args":{"request":{}}}`, `{"ok":true,"value":"godbot/terminalOpen"}`},
+		{"/api/godbot/dispatch", `{"request":{}}`, `{"ok":true,"value":"godbot/dispatch"}`},
 	} {
 		got := request("POST", s.origin+test.path, s.origin, cookie, test.body)
 		if got.Code != 200 || strings.TrimSpace(got.Body.String()) != test.want {
 			t.Fatalf("%s: %d %s", test.path, got.Code, got.Body.String())
 		}
+	}
+	if got := request("POST", s.origin+"/api/godbot/session/x", s.origin, cookie, `{}`); got.Code != 404 {
+		t.Fatalf("an unknown path status = %d", got.Code)
+	}
+	if got := request("POST", s.origin+"/api/godbot/state", s.origin, cookie, `{}`); got.Code != 404 {
+		t.Fatalf("a method the plugin does not have = %d", got.Code)
 	}
 	if got := request("POST", s.origin+teamPath, s.origin, cookie, `{"endpoint":"state"}{}`); got.Code != 400 {
 		t.Fatalf("trailing JSON status = %d", got.Code)

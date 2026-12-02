@@ -115,7 +115,10 @@ type Runtime struct {
 	// execution events.
 	local   *localAgents
 	history *execHistory
-	natives nativeCache
+	// terminals are the Bot chats' native terminals (the owner taking a CLI's
+	// session over).
+	terminals *botTerminals
+	natives   nativeCache
 	// connectors mounts the MCP connectors (P6).
 	connectors  *connectorHub
 	secretStore secretCache
@@ -233,6 +236,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	})
 	r.history = newExecHistory(r)
 	r.local = newLocalAgents(r)
+	r.terminals = newBotTerminals(r)
 	viaLocal.local = r.local
 	r.engine = turns.New(turns.Config{
 		Log:         r.db,
@@ -301,6 +305,7 @@ func (r *Runtime) Close() {
 	r.rounds.Close()
 	r.sched.Close()
 	r.board.close()
+	r.terminals.dispose()
 	r.engine.Close()
 	r.local.close()
 	r.connectors.close()

@@ -131,7 +131,7 @@ test('callRpc normalizes standalone snapshot mode and bridges execution.history'
   const calls = []
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), method: init?.method, body: init?.body ? JSON.parse(init.body) : null })
-    if (String(url).endsWith('/api/godbot/rpc/godbot/snapshot')) {
+    if (String(url).endsWith('/api/godbot/snapshot')) {
       return new Response(JSON.stringify({
         ok: true,
         value: {
@@ -199,7 +199,7 @@ test('callRpc normalizes standalone snapshot mode and bridges execution.history'
 test('createClient reads one turn, multiple turns and tool details through the standalone RPC bridge', async (t) => {
   const calls = []
   const teamRoute = '/api/godbot/team'
-  const dispatchRoute = '/api/godbot/rpc/godbot/dispatch'
+  const dispatchRoute = '/api/godbot/dispatch'
   const readOnly = { ok: false, error: { code: 'bot/read-only', message: 'Read-only in P1' } }
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const body = JSON.parse(init.body)

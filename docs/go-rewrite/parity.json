@@ -262,6 +262,13 @@
       "behavior": "JS runs are unchanged. On --host go the g3 suite runs the G3 closeout's frozen cases beside the P4 suites.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: G3 closeout (go-g3-closeout, CLI Bots and the Bot inbox, E9 mention chip) merged onto G3 + P4.1–P4.5 + connectors + P7."
+    },
+    {
+      "delta": "df7e35f9c39bb8f3f4e9d62e9356ad5ea93730e257b91628eab79ed80fb33f4e",
+      "contract": "No frozen case, endpoint or golden changes. scripts/e2e.mjs gains --suite web on --host go, listing the Web shell and chat surface cases in test/e2e/go-web.mjs; test/e2e/go/E13-AGENTS.mjs runs the parts of the frozen E13 that need no sandbox account, with its actions and assertions unchanged.",
+      "behavior": "JS runs are unchanged. On --host go, --suite web (and --case for its ids) runs NEW-SESSION, DRAFT-ATTACHMENTS, CONVERSATION-TOOLS, E13, E13-AGENTS, BACKGROUND-REPLY, E2 and SANDBOX-ACCOUNT-SWITCH, each case noting where it stops.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 Web shell and chat surface (G4): native terminal takeover (dsh terminal RPCs), custom ACP agents and local-agent-usage on the writable Go host."
     }
   ]
 }

@@ -2,6 +2,8 @@ const TEAM_ROUTE = '/api/godbot/team'
 const FEED_ROUTE = '/api/godbot/team/feed'
 const SESSION_ROUTE = '/api/godbot/session'
 const RPC_PREFIX = '/api/godbot/rpc/'
+const PLUGIN_METHODS = new Set(['snapshot', 'machine', 'machineHost', 'slashCommands', 'claudeStats', 'claudeReportSession',
+  'terminalStatus', 'terminalOpen', 'terminalRead', 'terminalWrite', 'terminalResize', 'terminalClose', 'dispatch'])
 
 export function extractLoginToken(rawInput) {
   const trimmed = String(rawInput ?? '').trim()
@@ -141,7 +143,10 @@ export async function callRpc(method, rawArgs = {}, signal) {
       }
     }
   }
-  const response = await fetch(`${RPC_PREFIX}${cleanMethod}`, {
+  // The godbot plugin's own methods go where the DSH shell calls them
+  // (/api/godbot/<method>, src/host/dsh-remote.js); the host's others under the RPC prefix.
+  const plugin = cleanMethod.startsWith('godbot/') && PLUGIN_METHODS.has(cleanMethod.slice('godbot/'.length))
+  const response = await fetch(plugin ? `/api/${cleanMethod}` : `${RPC_PREFIX}${cleanMethod}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
