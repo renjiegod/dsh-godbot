@@ -68,7 +68,14 @@ func newWeixinFixture(t *testing.T) *weixinFixture {
 					return
 				}
 				fixture.qrs.Add(1)
-				_, _ = fmt.Fprintf(w, `{"qrcode":%q,"qrcode_img_content":%q}`, fixtureWeixinCode, fixtureWeixinQRImage)
+				switch fixture.mode.Load() {
+				case 6:
+					_, _ = fmt.Fprintf(w, `{"qrcode":%q,"qrcode_img_content":%q}`, fixtureWeixinCode, strings.Repeat("甲", 778))
+				case 7:
+					_, _ = fmt.Fprintf(w, `{"qrcode":%q}`, strings.Repeat("x", 2332))
+				default:
+					_, _ = fmt.Fprintf(w, `{"qrcode":%q,"qrcode_img_content":%q}`, fixtureWeixinCode, fixtureWeixinQRImage)
+				}
 				return
 			}
 			if req.Method != http.MethodGet || req.URL.Query().Get("qrcode") != fixtureWeixinCode {
@@ -241,6 +248,17 @@ func TestWeixinOwnerQRAndDirectPollingOnLoopback(t *testing.T) {
 	if remote.OK || remote.Error == nil || remote.Error.Code != "bot/forbidden" || fixture.qrs.Load() != 0 {
 		t.Fatal("remote non-owner could open a QR attempt")
 	}
+	for _, device := range []string{"fixture-paired-phone-a", "fixture-paired-phone-b"} {
+		result := svc.Call(team.WithPhoneDevice(ctx, device), team.PhoneOwner, payload("im-login-start", startBody))
+		if result.OK || result.Error == nil || result.Error.Code != "bot/forbidden" || fixture.qrs.Load() != 0 {
+			t.Fatal("linked phone could open browser-only QR login")
+		}
+	}
+	for _, mode := range []int32{6, 7} {
+		fixture.mode.Store(mode)
+		call("im-login-start", startBody, "bot/refused")
+	}
+	fixture.mode.Store(0)
 	start := obj(call("im-login-start", startBody, ""))
 	login := str(start["loginId"])
 	if !weixinLoginID.MatchString(login) || start["qr"] != fixtureWeixinQRImage || start["botId"] != fixtureTelegramBotA {
@@ -250,9 +268,11 @@ func TestWeixinOwnerQRAndDirectPollingOnLoopback(t *testing.T) {
 	if result := obj(call("im-login-wait", object{"loginId": login, "botId": fixtureTelegramBotB}, "")); result["status"] != "expired" {
 		t.Fatal("a different Bot could consume the QR attempt")
 	}
-	other := svc.Call(ctx, team.PhoneOwner, payload("im-login-wait", wait))
-	if !other.OK || other.Value == nil || obj(*other.Value)["status"] != "expired" || fixture.waits.Load() != 0 {
-		t.Fatal("a different caller could consume the QR attempt")
+	for _, device := range []string{"fixture-paired-phone-a", "fixture-paired-phone-b"} {
+		result := svc.Call(team.WithPhoneDevice(ctx, device), team.PhoneOwner, payload("im-login-wait", wait))
+		if result.OK || result.Error == nil || result.Error.Code != "bot/forbidden" || fixture.waits.Load() != 0 {
+			t.Fatal("linked phone could consume the browser's QR attempt")
+		}
 	}
 	if result := obj(call("im-login-wait", wait, "")); result["status"] != "waiting" {
 		t.Fatal("wrong waiting status")

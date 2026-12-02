@@ -29,7 +29,6 @@ type weixinLoginAttempts struct {
 
 type weixinLogin struct {
 	mu        sync.Mutex
-	caller    team.Caller
 	botID     string
 	expiresAt int64
 	code      string
@@ -39,13 +38,12 @@ type weixinLogin struct {
 type weixinLoginReceipt struct {
 	ID        string
 	BotID     string
-	Caller    team.Caller
 	ExpiresAt int64
 }
 
 func (r *Runtime) weixinLoginEndpoint(ctx context.Context, caller team.Caller, endpoint string, body object) (object, error) {
-	if !caller.IsOwner() {
-		return nil, refusal{"bot/forbidden", "IM connection settings require the profile owner."}
+	if caller != team.BrowserOwner {
+		return nil, refusal{"bot/forbidden", "WeChat QR login requires the profile browser."}
 	}
 	if platform := str(body["platform"]); platform != "weixin" && !(endpoint == "im-login-wait" && platform == "") {
 		return nil, refused("This platform has no QR login")
@@ -61,19 +59,19 @@ func (r *Runtime) weixinLoginEndpoint(ctx context.Context, caller team.Caller, e
 	}
 	client := weixin.New(r.cfg.weixinTransport)
 	if endpoint == "im-login-start" {
-		return r.startWeixinQR(ctx, caller, botID, client)
+		return r.startWeixinQR(ctx, botID, client)
 	}
-	return r.waitWeixinQR(ctx, caller, botID, str(body["loginId"]), client)
+	return r.waitWeixinQR(ctx, botID, str(body["loginId"]), client)
 }
 
-func (r *Runtime) startWeixinQR(ctx context.Context, caller team.Caller, botID string, client *weixin.Client) (object, error) {
+func (r *Runtime) startWeixinQR(ctx context.Context, botID string, client *weixin.Client) (object, error) {
 	var entropy [8]byte
 	if _, err := rand.Read(entropy[:]); err != nil {
 		return nil, err
 	}
 	id := "wx_" + hex.EncodeToString(entropy[:])
 	now := r.now()
-	login := &weixinLogin{caller: caller, botID: botID, expiresAt: now + weixinLoginTTL.Milliseconds()}
+	login := &weixinLogin{botID: botID, expiresAt: now + weixinLoginTTL.Milliseconds()}
 	registry := &r.weixinLogin
 	registry.mu.Lock()
 	for existing, attempt := range registry.active {
@@ -108,7 +106,7 @@ func (r *Runtime) removeWeixinAttempt(id string) {
 	r.weixinLogin.mu.Unlock()
 }
 
-func (r *Runtime) waitWeixinQR(ctx context.Context, caller team.Caller, botID, id string, client *weixin.Client) (object, error) {
+func (r *Runtime) waitWeixinQR(ctx context.Context, botID, id string, client *weixin.Client) (object, error) {
 	expired := object{"status": "expired"}
 	if !weixinLoginID.MatchString(id) {
 		return expired, nil
@@ -129,7 +127,7 @@ func (r *Runtime) waitWeixinQR(ctx context.Context, caller team.Caller, botID, i
 		if err := json.Unmarshal(raw, &result); err != nil {
 			return nil, err
 		}
-		if result.Caller != caller || result.BotID != botID || result.ExpiresAt <= r.now() {
+		if result.BotID != botID || result.ExpiresAt <= r.now() {
 			return expired, nil
 		}
 		var exists bool
@@ -141,7 +139,7 @@ func (r *Runtime) waitWeixinQR(ctx context.Context, caller team.Caller, botID, i
 		}
 		return object{"status": "done", "id": result.ID}, nil
 	}
-	if login == nil || login.caller != caller || login.botID != botID || login.expiresAt <= r.now() {
+	if login == nil || login.botID != botID || login.expiresAt <= r.now() {
 		return expired, nil
 	}
 	if login.confirmed == nil {
@@ -189,7 +187,7 @@ func (r *Runtime) waitWeixinQR(ctx context.Context, caller team.Caller, botID, i
 				}
 			}
 			return tx.PutRecord(weixinLoginReceipts, id, mustJSON(weixinLoginReceipt{
-				ID: connID, BotID: botID, Caller: caller, ExpiresAt: login.expiresAt,
+				ID: connID, BotID: botID, ExpiresAt: login.expiresAt,
 			}))
 		},
 	})

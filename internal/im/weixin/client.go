@@ -21,6 +21,9 @@ import (
 const Origin = "https://ilinkai.weixin.qq.com/"
 const PollTimeout = 50 * time.Second
 
+// QR version 40 at error correction M holds up to 2331 bytes in byte mode.
+const maxQRBytes = 2331
+
 var (
 	ErrResponse = errors.New("WeChat returned an invalid response.")
 	ErrNetwork  = errors.New("WeChat could not be reached.")
@@ -72,11 +75,14 @@ func (c *Client) StartQR(ctx context.Context) (QR, error) {
 	if err != nil {
 		return QR{}, err
 	}
-	if out.Code == "" || len(out.Code) > 4096 || len(out.Text) > 16*1024 {
+	if out.Code == "" || len(out.Code) > 4096 {
 		return QR{}, ErrResponse
 	}
 	if out.Text == "" {
 		out.Text = out.Code
+	}
+	if len(out.Text) > maxQRBytes {
+		return QR{}, ErrResponse
 	}
 	return QR{Code: out.Code, Text: out.Text}, nil
 }
