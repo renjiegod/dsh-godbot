@@ -62,6 +62,8 @@ type preparedDesktopManifest struct {
 	Proof       struct {
 		Schema         string            `json:"schema"`
 		Platform       string            `json:"platform"`
+		Version        string            `json:"version"`
+		BuildID        string            `json:"buildId"`
 		BundleIdentity string            `json:"bundleIdentifier"`
 		BundleSigner   string            `json:"graphicalLeafSha256"`
 		CLIHash        string            `json:"hostExecutableSha256"`
@@ -69,6 +71,13 @@ type preparedDesktopManifest struct {
 		Bundle         map[string]string `json:"bundle"`
 		Encoder        desktopEncoderPin
 	} `json:"proof"`
+}
+
+type verifiedDesktopPayload struct {
+	manifest preparedDesktopManifest
+	cli      []byte
+	app      map[string][]byte
+	encoder  map[string][]byte
 }
 
 // PreparedDesktopPlan is a preflight report, independent of the installed
@@ -88,6 +97,10 @@ type PreparedDesktopPlan struct {
 // exact build against the current CLI. Nothing from the offline receipt, the
 // environment or an arbitrary absolute path serves as signing authority here.
 func CheckPreparedDesktop(ctx context.Context, opts Options, binary, prepared string) (PreparedDesktopPlan, error) {
+	return verifyPreparedDesktop(ctx, opts, binary, prepared, nil)
+}
+
+func verifyPreparedDesktop(ctx context.Context, opts Options, binary, prepared string, payload *verifiedDesktopPayload) (PreparedDesktopPlan, error) {
 	if runtime.GOOS != "darwin" || os.Getuid() == 0 {
 		return PreparedDesktopPlan{}, errors.New("checking a managed desktop host requires a macOS user login")
 	}
@@ -128,7 +141,7 @@ func CheckPreparedDesktop(ctx context.Context, opts Options, binary, prepared st
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	if err := validatePreparedDesktop(ctx, manifest, pin, plan, binary); err != nil {
+	if err := validatePreparedDesktop(ctx, manifest, pin, plan, binary, payload); err != nil {
 		return PreparedDesktopPlan{}, err
 	}
 	plan.Home, plan.Relay, plan.Name = home, relay, opts.Name
@@ -181,7 +194,7 @@ func readPreparedDesktop(root string, pin desktopEncoderPin) (preparedDesktopMan
 		Executable: executable, Encoder: encoder, Launchd: fields}, nil
 }
 
-func validatePreparedDesktop(ctx context.Context, manifest preparedDesktopManifest, pin desktopEncoderPin, plan PreparedDesktopPlan, binary string) error {
+func validatePreparedDesktop(ctx context.Context, manifest preparedDesktopManifest, pin desktopEncoderPin, plan PreparedDesktopPlan, binary string, payload *verifiedDesktopPayload) error {
 	app, err := readPreparedDesktopFiles(plan.Application, manifest.Proof.Bundle)
 	if err != nil {
 		return err
@@ -197,11 +210,13 @@ func validatePreparedDesktop(ctx context.Context, manifest preparedDesktopManife
 	if err := desktopOnlyEntries(encoderParent, files...); err != nil {
 		return err
 	}
+	encoder := make(map[string][]byte, len(pin.Files))
 	for name, policy := range pin.Files {
 		data, err := readDesktopInstallFile(filepath.Join(encoderParent, name), policy.Bytes, true, name == "ffmpeg")
 		if err != nil || int64(len(data)) != policy.Bytes || desktopSHA(data) != policy.SHA256 {
 			return errors.New("the prepared desktop encoder does not match its trusted package")
 		}
+		encoder[name] = data
 	}
 
 	current, err := filepath.EvalSymlinks(binary)
@@ -267,6 +282,9 @@ func validatePreparedDesktop(ctx context.Context, manifest preparedDesktopManife
 	graphical, err := readDesktopInstallFile(stagedBinary, 128<<20, true, true)
 	if err != nil || desktopSHA(release) != manifest.Proof.UnsignedHash || !bytes.Equal(release, graphical) {
 		return errors.New("the prepared graphical application and CLI are different builds")
+	}
+	if payload != nil {
+		*payload = verifiedDesktopPayload{manifest: manifest, cli: cli, app: app, encoder: encoder}
 	}
 	return nil
 }

@@ -40,6 +40,8 @@ node scripts/go-rewrite/macos-computer-bundle.mjs prepare-install --release-dire
 
 成功预检也会报告图形启用当前不可用。准备目录必须通过 `--check` 使用。常规 `computer install --relay URL` 继续安装原有终端服务，不会采纳准备目录或调用环境中的 encoder。
 
+Go 安装层 `computer.InstallPreparedDesktop` 将同一批通过验签的字节写入账户的临时目录，并在版本与构建一致时一次发布 `~/.local/share/godbot-computer`。目录保留独立的 `current` 与 `desktop-current` manifest 及 encoder 内容地址，并提供 `~/.local/bin/godbot-computer` 的终端入口。重试会先逐字节核验现有安装。Web 显式开启、LaunchAgent 注册和图形处理仍待接入。
+
 ## 发布及端到端门槛
 
 冻结的 `BUNDLED-COMPUTER-HOST` 要求全新安装默认关闭入站、所有者在浏览器显式开启、未授权请求被拒绝、同版 core 和 desktop manifest、固定标识的已签名 macOS 应用包、从打包目录加载的 encoder、配对、真实 PTY、宿主重启保留配对与终端、停用删除 LaunchAgent。它不打开图形会话。
