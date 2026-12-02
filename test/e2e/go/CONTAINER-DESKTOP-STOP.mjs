@@ -104,7 +104,10 @@ export default async function containerDesktopStop({ makeHost, candidate, scratc
       return !current.computerLive?.bots?.[bot.id] && !current.work.approvals.some(row => row.id === pending.id) && !current.partsRunning?.[sessionId]
     }, 'the target turn, Stop state and approval all settled')
     await assert.rejects(callPhone('computer-stop', { botId: bot.id }), { code: 'bot/stale' })
-    await assert.rejects(host.bot('approval-answer', { id: pending.id, choice: 'allow' }), { code: 'bot/stale' })
+    const lateApproval = await host.post('/api/godbot/team', { endpoint: 'approval-answer', payload: { id: pending.id, choice: 'allow' } })
+    const lateReply = await lateApproval.json()
+    assert.equal(lateReply.ok, false)
+    assert.equal(lateReply.error?.code, 'bot/stale')
     const { items } = await host.bot('chat', { botId: bot.id })
     const turn = items.find(item => item.kind === 'user' && item.text === stopped.marker)?.turn
     assert.ok(turn)
