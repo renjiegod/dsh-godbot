@@ -82,7 +82,7 @@ func TestPresentationAutofitPreservesOtherParts(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, original := range fixture {
-			part, err := readCleanPart(pkg.parts[name])
+			part, err := readOfficeXMLPart(pkg.parts[name])
 			if err != nil {
 				closer.Close()
 				t.Fatal(err)

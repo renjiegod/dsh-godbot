@@ -19,7 +19,7 @@ docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
 pptx layout <file> [--slides position-or-part] [--autofit -o <new-file>|--in-place]
-pptx clean <file> --dry-run
+pptx clean <file> [--dry-run|-o <new-file>|--in-place]
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
 
@@ -190,13 +190,9 @@ func inspect(opts options) (any, error) {
 		}
 	case "pptx":
 		switch command {
-		case "inventory", "layout":
-		case "clean":
-			if !opts.dryRun {
-				return nil, bad("usage", "pptx clean requires --dry-run")
-			}
+		case "inventory", "layout", "clean":
 		default:
-			return nil, bad("usage", "pptx inventory|layout|clean --dry-run")
+			return nil, bad("usage", "pptx inventory|layout|clean")
 		}
 	case "xlsx":
 		if command != "read" && command != "inventory" {
@@ -221,7 +217,7 @@ func inspect(opts options) (any, error) {
 		case "layout":
 			return pptxLayoutOutput(pkg, opts, name)
 		case "clean":
-			return previewOfficeClean(pkg)
+			return cleanOffice(pkg, opts, name)
 		default:
 			return pptxInventory(pkg, opts.slides)
 		}

@@ -2,8 +2,10 @@ package office
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,4 +115,51 @@ func copyOfficePart(output io.Writer, name string, part *documentPart) error {
 		return bad("package", "%s could not be read at its declared size", name)
 	}
 	return nil
+}
+
+func withOfficeEdits(pkg *documentPackage, edits map[string][]byte) *documentPackage {
+	updated := &documentPackage{parts: maps.Clone(pkg.parts), partNames: make([]string, 0, len(pkg.partNames))}
+	for _, name := range pkg.partNames {
+		data, changed := edits[name]
+		if changed && data == nil {
+			delete(updated.parts, name)
+			continue
+		}
+		updated.partNames = append(updated.partNames, name)
+		if changed {
+			updated.parts[name] = &documentPart{size: uint64(len(data)), open: func() (io.ReadCloser, error) {
+				return io.NopCloser(bytes.NewReader(data)), nil
+			}}
+		}
+	}
+	return updated
+}
+
+func writeOfficeReplacement(target string, updated *documentPackage) error {
+	mode := os.FileMode(0o600)
+	if existing, err := os.Lstat(target); err == nil {
+		if !existing.Mode().IsRegular() {
+			return bad("package", "output must be a regular Office archive: %s", target)
+		}
+		mode = existing.Mode().Perm()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(target), ".godbot-office-edit-")
+	if err != nil {
+		return err
+	}
+	path := file.Name()
+	defer os.Remove(path)
+	if err := errors.Join(writeOfficeArchive(file, updated, false), file.Chmod(mode), file.Close()); err != nil {
+		return err
+	}
+	_, check, err := openDocument(path)
+	if err != nil {
+		return err
+	}
+	if err := check.Close(); err != nil {
+		return err
+	}
+	return os.Rename(path, target)
 }

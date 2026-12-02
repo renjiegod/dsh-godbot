@@ -14,30 +14,32 @@ var officeContentRelationships = map[string]bool{
 	"drawing": true, "hyperlink": true,
 }
 
-type cleanPreview struct {
+type cleanReport struct {
 	Removed []string `json:"removed"`
+	Check   *int     `json:"check,omitempty"`
+	File    string   `json:"file,omitempty"`
 }
 
-func previewOfficeClean(pkg *documentPackage) (cleanPreview, error) {
+func planOfficeClean(pkg *documentPackage, dryRun bool) (cleanReport, map[string]map[string]relationship, error) {
 	edges, err := reachableOfficeRelationships(pkg)
 	if err != nil {
-		return cleanPreview{}, err
+		return cleanReport{}, nil, err
 	}
 	listed := map[string]bool{}
 	if pkg.parts[presentationMain] != nil {
 		main, err := pkg.xml(presentationMain)
 		if err != nil {
-			return cleanPreview{}, err
+			return cleanReport{}, nil, err
 		}
 		refs, err := presentationParts(pkg, main)
 		if err != nil {
-			return cleanPreview{}, err
+			return cleanReport{}, nil, err
 		}
 		for _, item := range refs {
 			listed[item.part] = true
 		}
 	}
-	out := cleanPreview{Removed: []string{}}
+	out := cleanReport{Removed: []string{}}
 	removed := map[string]bool{}
 	for _, name := range pkg.partNames {
 		if knownSlidePart.MatchString(name) && !listed[name] {
@@ -55,7 +57,7 @@ func previewOfficeClean(pkg *documentPackage) (cleanPreview, error) {
 				continue
 			}
 			target := checkTarget(owner, rel)
-			if !reachable[target] && pkg.parts[target] != nil {
+			if !reachable[target] && pkg.parts[target] != nil && (dryRun || !removed[target]) {
 				reachable[target] = true
 				queue = append(queue, target)
 			}
@@ -66,7 +68,103 @@ func previewOfficeClean(pkg *documentPackage) (cleanPreview, error) {
 			out.Removed = append(out.Removed, name)
 		}
 	}
+	return out, edges, nil
+}
+
+func cleanOffice(pkg *documentPackage, opts options, source string) (cleanReport, error) {
+	out, edges, err := planOfficeClean(pkg, opts.dryRun)
+	if err != nil || opts.dryRun {
+		return out, err
+	}
+	target := opts.output
+	if opts.inPlace {
+		target = source
+	}
+	if target == "" {
+		return cleanReport{}, bad("usage", "an edit writes to -o <file> or --in-place")
+	}
+	edits := make(map[string][]byte, len(out.Removed))
+	for _, name := range out.Removed {
+		switch name {
+		case presentationMain, "word/document.xml", "xl/workbook.xml":
+			return cleanReport{}, bad("package", "clean would remove an unlinked document: %s", name)
+		}
+		edits[name] = nil
+	}
+	for _, name := range pkg.partNames {
+		if !strings.HasSuffix(name, ".rels") {
+			continue
+		}
+		owner := checkRelationshipSource(name)
+		ownerEdit, changed := edits[owner]
+		if changed && ownerEdit == nil || (owner != "" && pkg.parts[owner] == nil) {
+			edits[name] = nil
+			continue
+		}
+		rels := edges[owner]
+		rewrite, err := removeOfficeListItems(pkg.parts[name], "Relationship", func(node *xmlOffsets) bool {
+			if node.attribute("TargetMode") == "External" {
+				return false
+			}
+			rel, keeps := rels[node.attribute("Id")]
+			if !keeps {
+				return true
+			}
+			target := checkTarget(owner, rel)
+			targetEdit, changed := edits[target]
+			return changed && targetEdit == nil || pkg.parts[target] == nil
+		})
+		if err != nil {
+			return cleanReport{}, bad("xml", "%s: %v", name, err)
+		}
+		if rewrite != nil {
+			edits[name] = rewrite
+		}
+	}
+	const manifest = "[Content_Types].xml"
+	rewrite, err := removeOfficeListItems(pkg.parts[manifest], "Override", func(node *xmlOffsets) bool {
+		name := strings.TrimPrefix(node.attribute("PartName"), "/")
+		content, changed := edits[name]
+		return changed && content == nil || pkg.parts[name] == nil
+	})
+	if err != nil {
+		return cleanReport{}, bad("xml", "%s: %v", manifest, err)
+	}
+	if rewrite != nil {
+		edits[manifest] = rewrite
+	}
+	updated := withOfficeEdits(pkg, edits)
+	report, err := inspectPackage(updated)
+	if err != nil {
+		return cleanReport{}, err
+	}
+	if err := writeOfficeReplacement(target, updated); err != nil {
+		return cleanReport{}, err
+	}
+	checks := len(report.Findings)
+	out.Check, out.File = &checks, target
 	return out, nil
+}
+
+func removeOfficeListItems(part *documentPart, kind string, drop func(*xmlOffsets) bool) ([]byte, error) {
+	source, err := readOfficeXMLPart(part)
+	if err != nil {
+		return nil, err
+	}
+	root, err := indexOfficeXML(source)
+	if err != nil {
+		return nil, err
+	}
+	var edits []xmlWhitespaceEdit
+	for _, node := range root.children {
+		if node.name.Local == kind && drop(node) {
+			edits = append(edits, xmlWhitespaceEdit{start: node.start, end: node.end})
+		}
+	}
+	if len(edits) == 0 {
+		return nil, nil
+	}
+	return applyOfficeXMLEdits(source, edits)
 }
 
 func reachableOfficeRelationships(pkg *documentPackage) (map[string]map[string]relationship, error) {
@@ -93,7 +191,7 @@ func reachableOfficeRelationships(pkg *documentPackage) (map[string]map[string]r
 					continue
 				}
 				if !loaded {
-					content, err = readCleanPart(part)
+					content, err = readOfficeXMLPart(part)
 					if err != nil {
 						return nil, err
 					}
@@ -109,9 +207,9 @@ func reachableOfficeRelationships(pkg *documentPackage) (map[string]map[string]r
 	return result, nil
 }
 
-func readCleanPart(part *documentPart) ([]byte, error) {
+func readOfficeXMLPart(part *documentPart) ([]byte, error) {
 	if part.size > maxXMLBytes {
-		return nil, bad("package", "part exceeds the relationship analysis limit")
+		return nil, bad("package", "part exceeds the XML analysis limit")
 	}
 	reader, err := part.open()
 	if err != nil {
@@ -123,7 +221,7 @@ func readCleanPart(part *documentPart) ([]byte, error) {
 		return nil, err
 	}
 	if uint64(len(data)) != part.size {
-		return nil, bad("package", "package part size changed during relationship analysis")
+		return nil, bad("package", "package part size changed during XML analysis")
 	}
 	return data, nil
 }

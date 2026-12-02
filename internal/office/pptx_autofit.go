@@ -1,12 +1,6 @@
 package office
 
 import (
-	"bytes"
-	"errors"
-	"io"
-	"maps"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -44,7 +38,7 @@ func pptxLayoutOutput(pkg *documentPackage, opts options, source string) (layout
 		src := edits[ref.part]
 		if src == nil {
 			part := pkg.parts[ref.part]
-			src, err = readCleanPart(part)
+			src, err = readOfficeXMLPart(part)
 			if err != nil {
 				return layoutReport{}, bad("package", "%s: %v", ref.part, err)
 			}
@@ -71,7 +65,7 @@ func pptxLayoutOutput(pkg *documentPackage, opts options, source string) (layout
 	if output == "" {
 		return layoutReport{}, bad("usage", "an edit writes to -o <file> or --in-place")
 	}
-	if err := writeOfficeReplacement(output, pkg, edits); err != nil {
+	if err := writeOfficeReplacement(output, withOfficeEdits(pkg, edits)); err != nil {
 		return layoutReport{}, err
 	}
 	report.File = output
@@ -130,40 +124,4 @@ func addNormalAutofit(source []byte, names map[string]bool) ([]byte, []string, e
 	}
 	changed, err := applyOfficeXMLEdits(source, edits)
 	return changed, applied, err
-}
-
-func writeOfficeReplacement(target string, pkg *documentPackage, edits map[string][]byte) error {
-	mode := os.FileMode(0o600)
-	if existing, err := os.Lstat(target); err == nil {
-		if !existing.Mode().IsRegular() {
-			return bad("package", "output must be a regular Office archive: %s", target)
-		}
-		mode = existing.Mode().Perm()
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	updated := &documentPackage{parts: maps.Clone(pkg.parts), partNames: pkg.partNames}
-	for name, content := range edits {
-		data := content
-		updated.parts[name] = &documentPart{size: uint64(len(data)), open: func() (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(data)), nil
-		}}
-	}
-	file, err := os.CreateTemp(filepath.Dir(target), ".godbot-office-edit-")
-	if err != nil {
-		return err
-	}
-	path := file.Name()
-	defer os.Remove(path)
-	if err := errors.Join(writeOfficeArchive(file, updated, false), file.Chmod(mode), file.Close()); err != nil {
-		return err
-	}
-	_, check, err := openDocument(path)
-	if err != nil {
-		return err
-	}
-	if err := check.Close(); err != nil {
-		return err
-	}
-	return os.Rename(path, target)
 }
