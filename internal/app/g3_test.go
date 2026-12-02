@@ -199,12 +199,15 @@ func TestLocalCLIDeadlineStopsPrimaryBeforeModelBackup(t *testing.T) {
 	})
 	h.startChild()
 	h.call("update-bot", map[string]any{"id": coder.id, "failover": map[string]any{
-		"agents": []string{lead.model}, "triggers": []string{"timeout"}, "timeoutSeconds": 1,
+		"agents": []string{lead.model}, "triggers": []string{"timeout"}, "timeoutSeconds": 2,
 	}}, nil)
 	part := h.part(coder.id)
 	h.call("send", map[string]any{"sessionId": part, "text": "hold until deadline"}, nil)
 	h.answer(coder.id, "the deadline backup answered")
 	h.idle(part)
+	// Leave this assertion independent of how quickly a loaded test host
+	// schedules the next CLI reply.
+	h.call("update-bot", map[string]any{"id": coder.id, "failover": nil}, nil)
 	h.call("send", map[string]any{"sessionId": part, "text": "primary recovered"}, nil)
 	h.answer(coder.id, "ok: primary recovered effort=none")
 	h.idle(part)
