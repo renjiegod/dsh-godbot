@@ -116,10 +116,10 @@ func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
 		}
 		cut := restartCut(data.Reason) || data.Reason.Kind == turns.EndInterrupted
 		b.tasks.turnEnded(sessionID, data.Turn, live.works, string(data.Reason.Kind), message, cut)
-		if !cut {
+		if !cut && live.role == "room" {
 			b.mu.Lock()
 			var closeWork func()
-			_ = b.transact(func(t *btx) { closeWork = b.full.turnEnded(t, env, sessionID, data.Turn, live, data.Reason) })
+			_ = b.transact(func(t *btx) { closeWork = b.full.turnEnded(t, env, sessionID, data.Turn, live) })
 			b.mu.Unlock()
 			if closeWork != nil {
 				closeWork()
@@ -193,9 +193,9 @@ func (h hooks) WorkTracked(id string) bool {
 	return found
 }
 
-// WorkTurnFailed precedes engine routing: a model error sent as a reply
-// must not be recorded as a successful CI evidence report.
-func (h hooks) WorkTurnFailed(sessionID string, turn int64, reason turns.EndReason) {
+// WorkTurnEnding records pending questions and failures before engine routing
+// can report the reply as CI evidence.
+func (h hooks) WorkTurnEnding(sessionID string, turn int64, reason turns.EndReason) {
 	b := h.r.board
 	if b == nil {
 		return
@@ -207,7 +207,7 @@ func (h hooks) WorkTurnFailed(sessionID string, turn int64, reason turns.EndReas
 	b.async(func() {
 		b.mu.Lock()
 		env := b.env()
-		_ = b.transact(func(t *btx) { b.full.turnEnded(t, env, sessionID, turn, live, reason) })
+		_ = b.transact(func(t *btx) { b.full.turnOutcome(t, env, sessionID, turn, live, reason) })
 		b.mu.Unlock()
 	})
 }

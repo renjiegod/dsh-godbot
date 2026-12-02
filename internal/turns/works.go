@@ -112,8 +112,8 @@ type WorkTracker interface {
 type WorkWatcher interface {
 	// WorkTracked reports whether the work needs a tracked reply.
 	WorkTracked(id string) bool
-	// WorkTurnFailed records a turn outcome before error replies close work.
-	WorkTurnFailed(sessionID string, turn int64, reason EndReason)
+	// WorkTurnEnding observes a turn before routing its replies.
+	WorkTurnEnding(sessionID string, turn int64, reason EndReason)
 	// WorkSubagentFailed records a subagent outcome before its work closes.
 	WorkSubagentFailed(id, reason string)
 	// WorkOpening: a work opens under another (Parent); an error refuses it.

@@ -582,7 +582,7 @@ func (b boardRead) detail(row boardRow, body object) object {
 		})
 		reports := map[string]object{}
 		for _, evidence := range b.jsonRows(`SELECT data FROM records WHERE collection='fullTeamEvidence'
-            AND json_extract(data,'$.runId')=? AND json_extract(data,'$.attempt')=? AND json_extract(data,'$.kind')='report' ORDER BY seq`, row.source, run["attempt"]) {
+            AND json_extract(data,'$.runId')=? AND json_extract(data,'$.attempt')=? AND json_extract(data,'$.kind')='report' ORDER BY seq`, row.source, number(run["attempt"])) {
 			reports[str(evidence["taskId"])] = evidence
 		}
 		children := []object{}

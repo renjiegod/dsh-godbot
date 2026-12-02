@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/schedule"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
@@ -799,18 +800,27 @@ func (b *board) action(ctx context.Context, req object) (any, error) {
 		case op == "run-retry":
 			b.retryRun(t, env, row, req)
 		case reviewRun:
-			if str(row.summary()["phase"]) != "review" || textField(req["text"], 8000) == "" {
+			run := t.get("automationRuns", row.source)
+			if str(row.summary()["phase"]) != "review" || textField(req["text"], 8000) == "" ||
+				fullReviewTarget(t, run, str(req["childId"]), req["evidenceRevision"]) == nil {
 				throw(errStale)
 			}
 			decision := "accept"
 			if op == "reject" {
 				decision = "rework"
 			}
-			_, next := b.full.review(t, env, object{"teamId": botWorkspaceID, "runId": row.source, "taskId": req["childId"],
-				"revision": req["evidenceRevision"], "decision": decision, "evidence": req["text"]}, nil)
-			if next != nil {
-				t.then(next)
+			err := catch(func() {
+				_, next := b.full.review(t, env, object{"teamId": botWorkspaceID, "runId": row.source, "taskId": req["childId"],
+					"revision": req["evidenceRevision"], "decision": decision, "evidence": req["text"]}, nil)
+				if next != nil {
+					t.then(next)
+				}
+			})
+			var status *schedule.StatusError
+			if errors.As(err, &status) {
+				throwRefused(status.Message)
 			}
+			must(err)
 		case row.kind == "work" && op != "edit-fields":
 			b.life.action(t, env, row, req)
 		case editOp:

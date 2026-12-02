@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/session"
@@ -22,11 +24,19 @@ type automationClient struct {
 
 func (h *g2Host) automationGrant(scopes ...string) automationClient {
 	h.t.Helper()
+	return h.targetGrant("", scopes...)
+}
+
+func (h *g2Host) targetGrant(targetID string, scopes ...string) automationClient {
+	h.t.Helper()
 	var grant struct {
 		URL   string `json:"url"`
 		Token string `json:"token"`
 	}
 	request := map[string]any{"action": "automation.grant", "teamId": "godbot-workspace", "label": "CI", "scopes": scopes}
+	if targetID != "" {
+		request["targetId"] = targetID
+	}
 	if r := h.rpc("dispatch", map[string]any{"request": request}, &grant); !r.OK || grant.URL == "" || grant.Token == "" {
 		h.t.Fatalf("automation.grant: %+v %+v", r, grant)
 	}
@@ -248,5 +258,129 @@ func TestP4RunsWorkflowsAndRoutines(t *testing.T) {
 	if !strings.Contains(origin, `"triggerId":"`+routine.ID+`"`) || !strings.Contains(origin, `"readOnly":true`) ||
 		!strings.Contains(origin, `"kind":"schedule"`) {
 		t.Fatalf("the routine task's origin: %s", origin)
+	}
+}
+
+// TestFullTeamRunBoardActions covers the run card's exact-turn stop and retry and
+// prevents an owner action from applying a superseded child evidence revision.
+func TestFullTeamRunBoardActions(t *testing.T) {
+	h := newG2Host(t)
+	h.start()
+	title := uniqueID("Full-team board")
+	const criteria = "Return a receipt from the next attempt"
+	var used atomic.Int32
+	h.model.Respond(func(ctx context.Context, call fakemessages.Call) any {
+		if !lastInputHas(call, title) {
+			return fakemessages.DefaultReply
+		}
+		if used.Add(1) == 1 {
+			<-ctx.Done()
+			return nil
+		}
+		return "Evidence for " + title
+	})
+
+	ci := h.targetGrant("bot/"+lead.id, "run", "inspect")
+	status, submitted := ci.do(http.MethodPost, "/runs", map[string]any{"requestId": "board-stop", "title": title, "criteria": criteria})
+	runID, _ := submitted["runId"].(string)
+	if status != http.StatusAccepted || runID == "" {
+		t.Fatalf("submit full-team run: %d %+v", status, submitted)
+	}
+
+	type child struct {
+		ID               string  `json:"id"`
+		Status           string  `json:"status"`
+		Evidence         string  `json:"evidence"`
+		EvidenceRevision float64 `json:"evidenceRevision"`
+	}
+	type card struct {
+		ID       string   `json:"id"`
+		Version  string   `json:"version"`
+		Phase    string   `json:"phase"`
+		Criteria string   `json:"criteria"`
+		Actions  []string `json:"actions"`
+		Children []child  `json:"children"`
+	}
+	type boardRun struct {
+		ID       string  `json:"id"`
+		Session  string  `json:"sessionId"`
+		Turn     float64 `json:"turnId"`
+		CanStop  bool    `json:"canStop"`
+		CanRetry bool    `json:"canRetry"`
+	}
+	var item card
+	until(t, "the full-team work board card", func() bool {
+		var view struct {
+			Columns []struct {
+				Items []card `json:"items"`
+			} `json:"columns"`
+		}
+		h.call("board-view", map[string]any{"search": title}, &view)
+		for _, column := range view.Columns {
+			for _, match := range column.Items {
+				if match.ID != "" {
+					item = match
+					return true
+				}
+			}
+		}
+		return false
+	})
+	var running boardRun
+	until(t, "the running full-team turn can stop", func() bool {
+		var view struct {
+			Runs []boardRun `json:"runs"`
+		}
+		h.call("board-runs", map[string]any{"id": item.ID}, &view)
+		for _, run := range view.Runs {
+			if run.CanStop {
+				running = run
+				return true
+			}
+		}
+		return false
+	})
+	if running.Session != h.part(lead.id) {
+		t.Fatalf("wrong execution session: %+v", running)
+	}
+	act := func(op, requestID string, fields map[string]any) reply {
+		h.call("board-item", map[string]any{"id": item.ID}, &item)
+		fields["id"], fields["version"], fields["op"], fields["requestId"] = item.ID, item.Version, op, requestID
+		return h.try("board-action", fields)
+	}
+	if wrong := act("run-stop", "wrong-turn", map[string]any{"runId": running.ID, "turnId": running.Turn + 1}); wrong.OK {
+		t.Fatal("a stale turn number stopped the CI run")
+	}
+	if stopped := act("run-stop", "stop-current", map[string]any{"runId": running.ID, "turnId": running.Turn}); !stopped.OK {
+		t.Fatalf("stop the current CI turn: %+v", stopped.Error)
+	}
+	until(t, "the stopped run can retry", func() bool {
+		var view struct {
+			Runs []boardRun `json:"runs"`
+		}
+		h.call("board-runs", map[string]any{"id": item.ID}, &view)
+		return slices.ContainsFunc(view.Runs, func(run boardRun) bool { return run.ID == running.ID && run.CanRetry })
+	})
+	if retried := act("run-retry", "retry-current", map[string]any{"runId": running.ID}); !retried.OK {
+		t.Fatalf("retry the stopped root: %+v", retried.Error)
+	}
+	until(t, "the same card receives the retried evidence", func() bool {
+		h.call("board-item", map[string]any{"id": item.ID}, &item)
+		return item.Phase == "review" && len(item.Children) == 1 && item.Children[0].Status == "reported"
+	})
+	if item.Criteria != criteria || item.Children[0].Evidence != "Evidence for "+title || !slices.Contains(item.Actions, "approve") {
+		t.Fatalf("missing criteria, evidence or review action: %+v", item)
+	}
+
+	report := item.Children[0]
+	if old := act("approve", "stale-approval", map[string]any{"childId": report.ID, "evidenceRevision": report.EvidenceRevision - 1, "text": "Stale evidence"}); old.OK || old.Error == nil || old.Error.Code != "bot/refused" {
+		t.Fatalf("a stale evidence revision must be refused: %+v", old)
+	}
+	if accepted := act("approve", "accept-current", map[string]any{"childId": report.ID, "evidenceRevision": report.EvidenceRevision, "text": "Accepted the current evidence"}); !accepted.OK {
+		t.Fatalf("accept the current report: %+v", accepted.Error)
+	}
+	status, result := ci.inspect("/runs/" + runID)
+	if status != http.StatusOK || result.State != "completed" || len(result.Tasks) != 1 || result.Tasks[0].Attempt != 2 {
+		t.Fatalf("retry should complete the same run on attempt 2: %d %+v", status, result)
 	}
 }

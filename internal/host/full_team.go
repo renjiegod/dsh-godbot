@@ -272,22 +272,20 @@ func (f *fullRuns) held(t *btx, id string) {
 	}
 }
 
-// turnEnded follows a Bot turn that ran a run's work (the session/event hook). A
-// group member's turn reports its child task; close then closes the member's work
-// (outside the board's lock).
-func (f *fullRuns) turnEnded(t *btx, env *boardEnv, sessionID string, turn int64, live liveTurn, reason turns.EndReason) (close func()) {
+// turnOutcome is observed before routing removes the live work or queues its reply.
+func (f *fullRuns) turnOutcome(t *btx, env *boardEnv, sessionID string, turn int64, live liveTurn, reason turns.EndReason) {
 	row := f.live(t, live.work)
 	if row == nil {
-		return nil
+		return
 	}
 	work := str(row["workId"])
 	if q := obj(env.questions[sessionID]); str(q["id"]) != "" {
-		row = t.update(fullTasks, str(row["id"]), object{"questionId": q["id"], "questionSession": sessionID})
+		t.update(fullTasks, str(row["id"]), object{"questionId": q["id"], "questionSession": sessionID})
 	}
 	for _, other := range live.works {
 		if other != work && !isCommentRun(other) {
 			f.end(t, work, "unknown", "Mixed requests in one Godbot turn", nil)
-			return nil
+			return
 		}
 	}
 	switch reason.Kind {
@@ -302,11 +300,16 @@ func (f *fullRuns) turnEnded(t *btx, env *boardEnv, sessionID string, turn int64
 		}
 		f.end(t, work, status, utf16Head(f.b.r.redactStored(detail), 500),
 			object{"sessionId": sessionID, "turnId": turn, "botId": env.ownerOf(sessionID)})
+		return
+	}
+}
+
+// turnEnded follows a group member's receipt and closes its work outside the board lock.
+func (f *fullRuns) turnEnded(t *btx, env *boardEnv, sessionID string, turn int64, live liveTurn) func() {
+	if live.role != "room" || f.live(t, live.work) == nil {
 		return nil
 	}
-	if live.role != "room" {
-		return nil
-	}
+	work := live.work
 	f.report(t, work, strings.Join(live.texts, "\n\n"), object{"source": "group-member-turn", "sessionId": sessionID,
 		"exchangeId": work, "turnId": turn})
 	name := str(env.bots[env.ownerOf(sessionID)]["name"])
@@ -426,6 +429,15 @@ func (f *fullRuns) Inspect(ctx context.Context, principal map[string]any, runID 
 	return out, err
 }
 
+func fullReviewTarget(t *btx, run object, taskID string, revision any) object {
+	task := t.get(fullTasks, taskID)
+	if task != nil && str(task["runId"]) == str(run["id"]) && num(task["attempt"]) == num(run["attempt"]) &&
+		str(task["status"]) == "reported" && sameNumber(task["evidenceRevision"], revision) {
+		return task
+	}
+	return nil
+}
+
 // review is FullTeamRuns.review; applied runs in its transaction (the board's
 // request receipt).
 func (f *fullRuns) review(t *btx, env *boardEnv, req object, applied func()) (object, func()) {
@@ -437,9 +449,8 @@ func (f *fullRuns) review(t *btx, env *boardEnv, req object, applied func()) (ob
 	if len(listOf(view["pending"])) > 0 {
 		throw(statusErr(409, "An owner interaction is outstanding"))
 	}
-	task := t.require(fullTasks, str(req["taskId"]))
-	if str(task["runId"]) != str(run["id"]) || num(task["attempt"]) != num(run["attempt"]) || str(task["status"]) != "reported" ||
-		!sameNumber(task["evidenceRevision"], req["revision"]) {
+	task := fullReviewTarget(t, run, str(req["taskId"]), req["revision"])
+	if task == nil {
 		throw(statusErr(409, "Evidence has changed"))
 	}
 	decision := str(req["decision"])
