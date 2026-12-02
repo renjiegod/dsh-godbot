@@ -188,6 +188,11 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			name = string([]rune(name)[:40])
 		}
 	}
+	avatarInput, avatarSet := body["avatar"]
+	avatar, avatarErr := cleanBotAvatar(avatarInput)
+	if avatarErr != nil {
+		return nil, avatarErr
+	}
 	modelChanged := false
 	roleBefore, instructionsBefore := str(bot["role"]), str(bot["instructions"])
 	var out object
@@ -237,6 +242,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				delete(live, "color")
 			} else if color := str(value); color != "" {
 				live["color"] = color
+			}
+		}
+		if avatarSet {
+			if len(avatar) == 0 {
+				delete(live, "avatar")
+			} else {
+				live["avatar"] = avatar
 			}
 		}
 		if workDir != nil {

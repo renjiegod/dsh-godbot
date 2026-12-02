@@ -136,6 +136,7 @@ type Service struct {
 	stars          starReceipt
 	secrets        secretMemory
 	notices        noticeRing
+	avatarMu       sync.Mutex
 }
 
 func NewService(repo *Repository, config Config) *Service {
@@ -236,6 +237,14 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		}
 	}
 	switch request.Endpoint {
+	case "avatar-import", "avatar-delete":
+		if !s.writable() {
+			return Failure("bot/read-only", readOnlyReason)
+		}
+		if !caller.IsOwner() {
+			return Failure("bot/refused", "Avatar settings require the profile owner.")
+		}
+		return s.editAvatars(request.Endpoint, body)
 	case "phone-set", "phone-pair", "phone-pair-cancel", "phone-remove":
 		// Host settings, not team state: the link decides whether it may write them.
 		if s.config.Phone == nil {

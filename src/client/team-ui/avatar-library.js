@@ -2,8 +2,8 @@ import { createElement as h, useCallback, useEffect, useRef, useState } from 're
 import { TrashIcon } from './icons.js'
 import { hostText, t } from './i18n.js'
 
-// How many photos go in one request to the host.
-const CHUNK = 20
+// A full batch of 150 KB data URLs fits the Go host's 2 MiB request limit.
+const CHUNK = 12
 // How many photos the window asks for at a time.
 const PAGE = 24
 

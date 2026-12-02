@@ -437,17 +437,7 @@ func markdownImage(v *readView, body object) Reply {
 }
 
 func avatarLibrary(v *readView, body object) Reply {
-	content, err := v.file("avatars/index.json", 1<<20)
-	var doc object
-	if err == nil {
-		_ = decodeStored(string(content), &doc)
-	}
-	ordered := []object{}
-	for _, entry := range objects(doc["items"]) {
-		if digestPattern.MatchString(str(entry["id"])) && pictureExtension[str(entry["mime"])] != "" {
-			ordered = append(ordered, entry)
-		}
-	}
+	ordered, _ := avatarIndex(v)
 	slices.Reverse(ordered)
 	sort.SliceStable(ordered, func(i, j int) bool { return number(ordered[i]["createdAt"]) > number(ordered[j]["createdAt"]) })
 	offset, _ := coercedInteger(body["offset"])
@@ -463,7 +453,7 @@ func avatarLibrary(v *readView, body object) Reply {
 	for _, row := range page {
 		mime := str(row["mime"])
 		id := str(row["id"])
-		file, err := v.file("avatars/files/"+id+"."+pictureExtension[mime], 1<<20)
+		file, err := v.file(avatarPhotoPath(row), 1<<20)
 		if err == nil {
 			if sha256.Sum256(file) != mustDigest(id) {
 				continue

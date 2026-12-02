@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,6 +71,27 @@ func nameProblem(name string) string {
 	return ""
 }
 
+var avatarShapePattern = regexp.MustCompile(`^[a-z][A-Za-z0-9_-]{0,31}$`)
+var avatarImagePattern = regexp.MustCompile(`^data:image/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$`)
+
+func cleanBotAvatar(value any) (object, error) {
+	input := obj(value)
+	avatar := object{}
+	if shape := str(input["shape"]); avatarShapePattern.MatchString(shape) {
+		avatar["shape"] = shape
+	}
+	if image, ok := input["image"].(string); ok {
+		if len(image) > 160000 {
+			return nil, invalid("Avatar image is too large")
+		}
+		if !avatarImagePattern.MatchString(image) {
+			return nil, invalid("Avatar images must be PNG, JPEG, WebP, GIF, or SVG")
+		}
+		avatar["image"] = image
+	}
+	return avatar, nil
+}
+
 // bootstrap gives a team without a Main Bot its first one (roster.js
 // bootstrap): GodBot, with no model of its own, so it runs on the profile
 // default and its greeting waits until the user picks one.
@@ -100,6 +122,10 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	}
 	if problem := nameProblem(name); problem != "" {
 		return nil, invalid(problem)
+	}
+	avatar, avatarErr := cleanBotAvatar(o.avatar)
+	if avatarErr != nil {
+		return nil, avatarErr
 	}
 	var model string
 	var selection *sandboxBotSelection
@@ -151,8 +177,8 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	if o.color != "" {
 		bot["color"] = o.color
 	}
-	if o.avatar != nil {
-		bot["avatar"] = o.avatar
+	if len(avatar) != 0 {
+		bot["avatar"] = avatar
 	}
 	if model != "" {
 		bot["model"] = model
