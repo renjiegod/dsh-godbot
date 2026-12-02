@@ -214,7 +214,7 @@ if root.resolve() != root or not root.is_dir() or not pathlib.Path('/run/user/' 
     sys.exit(1)
 if not pathlib.Path(program).is_file() or not os.access(program, os.X_OK):
     sys.exit(1)
-mounts = json.loads(subprocess.check_output(['/usr/bin/findmnt', '-J', '-t', 'virtiofs,9p',
+mounts = json.loads(subprocess.check_output(['/usr/bin/findmnt', '-J', '--list', '-t', 'virtiofs,9p',
                          '-o', 'TARGET,SOURCE,FSTYPE,OPTIONS'], timeout=10))['filesystems']
 if len(mounts) != 1:
     sys.exit(1)
@@ -257,6 +257,9 @@ func (p limaProbe) performStart(ctx context.Context, op *limaLifecycle, binary s
 		program = path
 	}
 	workspace := op.account.Workspaces[0]
+	if !ownedLimaPath(filepath.Join(op.home, id, "ssh.config"), false) {
+		return errors.New("the registered Lima guest connection is unavailable")
+	}
 	verify, cancel := context.WithTimeout(ctx, 20*time.Second)
 	raw, err := p.run(verify, binary, []string{"--tty=false", "shell", "--start=false", "--preserve-env=false", "--workdir=/",
 		"--", id, "/usr/bin/python3", "-I", "-c", limaStartGuestProbe, strconv.Itoa(op.account.UID), op.account.MachineID,
@@ -264,6 +267,9 @@ func (p limaProbe) performStart(ctx context.Context, op *limaLifecycle, binary s
 	cancel()
 	if err != nil || !bytes.Equal(bytes.TrimSpace(raw), []byte("ready")) {
 		return errors.New("could not verify the registered guest identity, program and exclusive project mount")
+	}
+	if p.status(ctx, binary, id, "vz", environment) != "Running" {
+		return errors.New("the verified Lima instance is no longer running")
 	}
 	return nil
 }

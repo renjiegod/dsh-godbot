@@ -44,6 +44,7 @@ func TestLimaStartGuardsDiskAndPreservesManualStopUntilGuestVerified(t *testing.
 	write(filepath.Join(root, "ssh.sh"), "not executed", 0o600)
 	write(filepath.Join(instance, "lima-version"), limaVersion+"\n", 0o600)
 	write(filepath.Join(instance, "vz-identifier"), "existing identity", 0o600)
+	write(filepath.Join(instance, "ssh.config"), "owner-controlled guest connection", 0o600)
 	configPath := filepath.Join(instance, "lima.yaml")
 	disk := filepath.Join(instance, "disk")
 	// Sparse file: the guard only reads metadata and should never read 12 GiB.
