@@ -304,6 +304,13 @@
       "behavior": "Usage limits gate all routed turns before native chat admission.",
       "dataFormat": "Budget receipts persist through host shutdown.",
       "goTask": "P4.6 integration."
+    },
+    {
+      "delta": "6335346620ecfd77dc73e9006648f574ce4aa6640438452023ba889e3fed9e75",
+      "contract": "The JS release roster remains the reference for strict Go runs.",
+      "behavior": "Each Go release case runs its complete file or records a blocking reason.",
+      "dataFormat": "Reports retain candidate and per-case provenance.",
+      "goTask": "P4 and P8 verification."
     }
   ]
 }

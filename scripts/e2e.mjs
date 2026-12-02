@@ -45,9 +45,29 @@ const { values } = parseArgs({ options: {
   jobs: { type: 'string' }, 'record-golden': { type: 'string' }, 'replay-golden': { type: 'string' }, host: { type: 'string' }, 'go-frozen': { type: 'boolean' },
 } })
 // The G2 suite runs its cases' G2 parts; any other run, or a single case, runs a
-// case's frozen file where G3, P4.1, P4.2, P4.3, P4.4, P4.5 P4.6 or the Web shell lists it (test/e2e/go-g3.mjs,
-// go-g2.mjs goP41Cases and goP42Cases, go-p43.mjs, go-p4-4.mjs, go-p45.mjs, go-p46.mjs, go-web.mjs).
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases }
+// registered case's frozen file. The strict Go release suite uses the complete
+// release roster, including entries whose Go equivalent is still pending.
+const goReleaseBlockers = {
+  E12: 'P7 must verify migration from the 0.1.0 JS package to Go',
+  'UPGRADE-PREVIOUS': 'P7 must verify the previous public package and bridge migration to Go',
+  UPDATE: 'P7 needs the Go service update and rollback scenario',
+  'REMOTE-COMPUTERS': 'P6 needs the standalone remote computer runtime',
+  'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',
+}
+const phoneCases = Object.fromEntries(['PHONE', 'PHONE-PAGES'].map(id => {
+  const file = 'cases/' + id + '.mjs'
+  return [id, { file, frozen: file, scope: 'full' }]
+}))
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases }
+const goRelease = values.host === 'go' && values.suite === 'release'
+if (goRelease) {
+  for (const id of release) {
+    const entry = goCases[id]
+    const file = entry?.frozen ?? 'cases/' + id + '.mjs'
+    const reason = goReleaseBlockers[id] ?? (!entry && 'The frozen scenario has no Go host registration')
+    goCases[id] = { ...entry, file, frozen: file, scope: 'full', ...(reason ? { reason } : {}) }
+  }
+}
 if (values.help) {
   console.log(usage)
 } else {
@@ -58,7 +78,7 @@ if (values.help) {
     if (values.artifact || values.previous || values['resume-from'] || values['record-golden']) {
       throw new Error('--host go builds the Go host from this checkout: no --artifact, --previous, --resume-from or --record-golden (goldens are the JS host\'s)')
     }
-    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !Object.hasOwn(goSuites, values.suite))) {
+    if ((values.case && !Object.hasOwn(goCases, values.case)) || (values.suite && !goRelease && !Object.hasOwn(goSuites, values.suite))) {
       throw new Error('--host go runs the Go host cases (' + Object.keys(goSuites).join(', ') + '): ' + Object.keys(goCases).join(', '))
     }
   } else if (Object.hasOwn(goSuites, values.suite ?? '') || values['go-frozen']) throw new Error('--suite ' + Object.keys(goSuites).join(', ') + ' and --go-frozen run on --host go')
@@ -76,7 +96,7 @@ if (values.help) {
     }
   }
   if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
-  const cases = values.case ? [values.case] : goHost ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
+  const cases = values.case ? [values.case] : goHost && !goRelease ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
   const retries = values.retries === undefined ? 0 : Number(values.retries)
   if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error('--retries takes a whole number from 0 to 3')
   const suite = values.case ? null : values.suite ?? (goHost ? 'g2' : 'release')
@@ -116,7 +136,8 @@ if (values.help) {
     throw new Error('--resume-from needs a strict release suite, an archive, a previous archive and a new report directory')
   }
   if (sourceReport && existsSync(join(reportDir, 'report.json'))) throw new Error('Use a new report directory to preserve the earlier evidence')
-  const expected = replayGoldenDir ? new Map(await Promise.all(cases.map(async id => [id, await readGolden(replayGoldenDir, id)]))) : null
+  const expected = replayGoldenDir ? new Map(await Promise.all(cases.filter(id => !goHost || !goCases[id].reason)
+    .map(async id => [id, await readGolden(replayGoldenDir, id)]))) : null
   const scratch = await mkdtemp(join(tmpdir(), 'godbot-e2e-'))
   const report = { startedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     platform: process.platform + '-' + process.arch, versions: installedVersions(), host: goHost ? 'go' : 'js', cases: cases.map(id => ({ id, status: 'not-run', evidence: [],
@@ -268,7 +289,8 @@ if (values.help) {
       const scenarioFile = goHost ? (values['go-frozen'] ? goCases[id].frozen : goCases[id].file) : connectorCases.includes(id) ? 'live-connectors.mjs' : (routineFiles[id] ?? 'cases/' + id + '.mjs')
       const file = new URL('../test/e2e/' + scenarioFile, import.meta.url)
       // PHONE needs a godbot-server relay binary (renjiegod/godbot-server, go build ./cmd/godbot-relay).
-      const skip = !existsSync(file) ? { status: 'not-run', reason: 'Scenario has no implementation' }
+      const skip = goHost && goCases[id].reason ? { status: 'not-run', reason: goCases[id].reason }
+        : !existsSync(file) ? { status: 'not-run', reason: 'Scenario has no implementation' }
         : id === 'E12' && !legacy ? { status: 'skipped', reason: 'The 0.1.0 upgrade baseline ' + upgradeBaseline + ' is not in this checkout' }
         : id === 'UPGRADE-PREVIOUS' && !previous ? { status: 'skipped', reason: 'Pass --previous <tgz>, the newest published archive, to run UPGRADE-PREVIOUS' }
         : id === 'WORK-BOARD-COMPARE' && !previous ? { status: 'skipped', reason: 'Pass --previous <tgz> containing the pre-board build to compare the same profile' }
