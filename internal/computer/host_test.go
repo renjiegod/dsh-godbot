@@ -17,6 +17,7 @@ import (
 func TestTerminalRequiresLocalApprovalAndSameTunnel(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	home := t.TempDir()
+	t.Setenv("HOME", home)
 	if err := os.Chmod(home, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +26,9 @@ func TestTerminalRequiresLocalApprovalAndSameTunnel(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(host.Close)
-	host.account.HomeDir = home
+	if host.account.HomeDir != home {
+		t.Fatal("the test terminal would start outside the isolated home")
+	}
 
 	local := func(method string, args ...string) json.RawMessage {
 		t.Helper()
