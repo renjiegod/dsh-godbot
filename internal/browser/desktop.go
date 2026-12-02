@@ -21,15 +21,27 @@ type DesktopAction struct {
 	X, Y, Delta     float64
 }
 
+// A focus transition can invalidate a frame while X11 is opening a window.
+// Retry the capture without ever returning a frame with mismatched focus.
 const desktopFrameScript = `set -eu
-window=$(xdotool getactivewindow)
 directory=$(mktemp -d)
 trap 'rm -rf "$directory"' EXIT
-scrot -q 45 "$directory/frame.jpg"
-title=$(xdotool getwindowname "$window" | tr -d '\r\n')
-test "$(xdotool getactivewindow)" = "$window"
-printf '%s\n%s\n' "$window" "$title"
-base64 "$directory/frame.jpg"`
+for attempt in 1 2 3; do
+  if window=$(xdotool getactivewindow); then
+    rm -f "$directory/frame.jpg"
+    scrot -q 45 "$directory/frame.jpg"
+    if title=$(xdotool getwindowname "$window") &&
+      active=$(xdotool getactivewindow) && [ "$active" = "$window" ]; then
+      printf '%s\n' "$window"
+      printf '%s' "$title" | tr -d '\r\n'
+      printf '\n'
+      base64 < "$directory/frame.jpg"
+      exit 0
+    fi
+  fi
+  sleep 0.05
+done
+exit 3`
 
 func (c *Container) DesktopFrame(ctx context.Context) (DesktopFrame, error) {
 	raw, err := c.desktopExec(ctx, "", "sh", "-c", desktopFrameScript)
