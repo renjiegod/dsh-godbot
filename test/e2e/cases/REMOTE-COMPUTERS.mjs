@@ -35,7 +35,7 @@ export default async function remoteComputers({ makeHost, candidate, scratch, re
       })
     }
     await until(
-      async () => (await localRequest(home, 'status')).link === 'online' || target.link.status === 'online',
+      async () => (await localRequest(home, 'status')).status === 'online' || target.link.status === 'online',
       'machine host online',
     )
     const host = await makeHost()

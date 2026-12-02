@@ -41,7 +41,7 @@ export async function startGoComputerTarget({ candidate, home, relay, name, note
       if (launchError || target.exitCode !== null || target.signalCode !== null) {
         throw new Error(redact(output.trim() || launchError?.message || 'Computer target exited'))
       }
-      return (await localRequest(home, 'status')).link === 'online'
+      return (await localRequest(home, 'status')).status === 'online'
     }, 'Go computer target reached the isolated relay', 15_000)
   } catch (error) {
     await close()
