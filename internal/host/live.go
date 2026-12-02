@@ -582,7 +582,7 @@ func (r *Runtime) Live() map[string]any {
 			bots[p.botID] = doing
 		}
 	}
-	return map[string]any{
+	state := map[string]any{
 		"partsRunning":       partsRunning,
 		"nativeTerminals":    r.terminals.activeChats(),
 		"activity":           activity,
@@ -595,6 +595,10 @@ func (r *Runtime) Live() map[string]any {
 		"work": map[string]any{"approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
 			"rooms": rooms, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
+	if holds := r.browsers.legacyHolds(); len(holds) > 0 {
+		state["browserHolds"] = holds
+	}
+	return state
 }
 
 // delegatedView is one entry of work.delegated (core/turns.js delegatedWorkView).

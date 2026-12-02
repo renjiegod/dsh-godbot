@@ -361,13 +361,15 @@ type fakeTeam struct {
 	revision int64
 	calls    []team.Request
 	callers  []team.Caller
+	devices  []string
 }
 
-func (f *fakeTeam) Call(_ context.Context, caller team.Caller, request team.Request) team.Reply {
+func (f *fakeTeam) Call(ctx context.Context, caller team.Caller, request team.Request) team.Reply {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, request)
 	f.callers = append(f.callers, caller)
+	f.devices = append(f.devices, team.PhoneDevice(ctx))
 	switch request.Endpoint {
 	case "send":
 		f.revision++
@@ -446,8 +448,11 @@ func TestPhoneUsesTheMigratedIdentity(t *testing.T) {
 	if m.Type != "rpc.response" || !strings.Contains(string(m.RawPayload), `"endpoint":"hello"`) {
 		t.Fatalf("bot hello answered %s", m.RawPayload)
 	}
-	if ft.callers[0] != team.PhoneOwner {
-		t.Fatal("a phone call ran as another caller")
+	ft.mu.Lock()
+	firstCaller, firstDevice := ft.callers[0], ft.devices[0]
+	ft.mu.Unlock()
+	if firstCaller != team.PhoneOwner || firstDevice != paired.DeviceID {
+		t.Fatal("a phone call ran without its verified device identity")
 	}
 	// Phone settings stay on the computer.
 	m = ph.rpc("bot", map[string]any{"endpoint": "phone-remove", "payload": map[string]any{"id": paired.DeviceID}})

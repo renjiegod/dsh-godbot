@@ -435,7 +435,7 @@ func (p *Phone) untapLocked() {
 func (p *Phone) handle(ctx context.Context, method string, params json.RawMessage, request Request) (any, error) {
 	switch method {
 	case "bot":
-		return p.callBot(ctx, params)
+		return p.callBot(team.WithPhoneDevice(ctx, request.DeviceID), params)
 	case linkproto.PushKeyMethod:
 		return p.setPushKey(request.DeviceID, params)
 	}

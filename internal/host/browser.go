@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,6 +49,7 @@ type browserView struct {
 	session, epoch    string
 	lease             string
 	leaseUntil        time.Time
+	legacyHold        atomic.Pointer[legacyBrowserHold]
 	expired           bool
 	frameID, frameKey string
 	recording         *browserRecording
@@ -115,6 +117,7 @@ func (e *browserView) close() error {
 	}
 	e.chrome = nil
 	e.lease, e.frameID, e.frameKey = "", "", ""
+	e.legacyHold.Store(nil)
 	e.expired = false
 	return nil
 }
@@ -125,6 +128,9 @@ func (v *browserViews) expire(ctx context.Context, e *browserView, botID string)
 			return err
 		}
 		e.lease = ""
+		if e.legacyHold.Swap(nil) != nil {
+			v.r.liveChanged()
+		}
 		e.expired = true
 	}
 	return nil
@@ -136,6 +142,9 @@ func (v *browserViews) bindSession(ctx context.Context, entry *browserView, botI
 			return err
 		}
 		entry.session, entry.lease, entry.frameID, entry.frameKey = sessionID, "", "", ""
+		if entry.legacyHold.Swap(nil) != nil {
+			v.r.liveChanged()
+		}
 		entry.expired = false
 	}
 	return v.expire(ctx, entry, botID)
