@@ -570,6 +570,62 @@
       "behavior": "Send at most 12 photos per request so full-size client avatars fit in the 2 MiB request.",
       "dataFormat": "The existing avatar library index and content-addressed image paths are preserved.",
       "goTask": "GB-190 frozen avatar import, selection and deletion."
+    },
+    {
+      "delta": "38d94da3b90f978e2450d268ac92675b0a2c1c68fa23d7462b382c017353b677",
+      "contract": "Run the unchanged WORKSPACE-CAPABILITIES scenario on the Go host.",
+      "behavior": "Check configured AG-UI agents, owner automation controls, stop and restart using the frozen assertions.",
+      "dataFormat": "No frozen JS data changes.",
+      "goTask": "GB-190 governance and AG-UI strict regression."
+    },
+    {
+      "delta": "171f0fa9c519cc8330d9cd30e665f95dfe199bbd2283b7e2120b3478c0420dd8",
+      "contract": "The computer management fixture supports the existing JS and standalone Go browser transports.",
+      "behavior": "Intercept the owner management call in either transport while keeping the panel assertions.",
+      "dataFormat": "No frozen JS data changes.",
+      "goTask": "GB-190 browser remote computer controls."
+    },
+    {
+      "delta": "3e6175c66a32c5b949cd1be5632be0a779d42a0ec8277f09693eff87da85b218",
+      "contract": "Keep the frozen remote computer UI and pairing assertions across candidate kinds.",
+      "behavior": "Start a second isolated Go host from the same archive candidate and use its owner Unix socket.",
+      "dataFormat": "No changes to the JS machine API or stored data.",
+      "goTask": "GB-190 remote computer headless strict test."
+    },
+    {
+      "delta": "d4e9cf80d0d93dade6b9b06e0fe7dd268226da180b2ed8e2612df2596eb775e7",
+      "contract": "The local computer status response uses the status field.",
+      "behavior": "Wait for the isolated target to reach the relay via the legacy field.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 remote computer launch check."
+    },
+    {
+      "delta": "a94cadf42faba4381f9069eece343a1d3f23424a5551925c052afdffaf997c91",
+      "contract": "Keep the Android attachment filename and original-byte assertions.",
+      "behavior": "Select the fixture file through the Android device-storage picker.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 Android discussion attachment strict test."
+    },
+    {
+      "delta": "b80380fd32d006cab1a010b08e08a5cd96b088d408d51e63665defdb949b33c1",
+      "contract": "No attachment API changes.",
+      "behavior": "Wait for the Android picker to show the device's Download folder before selecting the file.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 Android picker navigation."
+    },
+    {
+      "delta": "914c79f06b319d5bb35964b34d8097b0ed3460fb2f4993eadd5eead7ddd3e329",
+      "contract": "The phone fixture can exercise a change between actual registered workspaces.",
+      "behavior": "Register a distinct temporary workspace so the UI selects and writes a real alternate directory.",
+      "dataFormat": "Only temporary test setup data changes.",
+      "goTask": "GB-190 cross-client directory selection."
+    },
+    {
+      "delta": "e24652c399003acd6f16bef93e63fe4552344b2c8c77878a30838968b0953a9d",
+      "contract": "Keep the official Android smoke assertions.",
+      "behavior": "Use the explicitly selected emulator and shared ADB resolver for those assertions.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 isolated Android smoke device selection."
     }
   ]
 }
