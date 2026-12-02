@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -17,6 +18,7 @@ type sessions struct {
 	session [sha256.Size]byte
 	issued  bool
 	cookie  string
+	managed string
 }
 
 func randomToken() string {
@@ -25,13 +27,21 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(data[:])
 }
 
-func newSessions(address string) (*sessions, string, error) {
+func newSessions(address string, ownerSession []byte) (*sessions, string, error) {
 	_, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, "", err
 	}
 	token := randomToken()
-	return &sessions{login: sha256.Sum256([]byte(token)), cookie: "godbot_session_" + port}, token, nil
+	s := &sessions{login: sha256.Sum256([]byte(token)), cookie: "godbot_session_" + port}
+	if len(ownerSession) != 0 {
+		if len(ownerSession) != 32 {
+			return nil, "", errors.New("invalid managed browser session")
+		}
+		s.managed = base64.RawURLEncoding.EncodeToString(ownerSession)
+		s.session = sha256.Sum256([]byte(s.managed))
+	}
+	return s, token, nil
 }
 
 func (s *sessions) redeem(token string) (string, bool) {
@@ -45,8 +55,11 @@ func (s *sessions) redeem(token string) (string, bool) {
 		return "", false
 	}
 
-	secret := randomToken()
-	s.session = sha256.Sum256([]byte(secret))
+	secret := s.managed
+	if secret == "" {
+		secret = randomToken()
+		s.session = sha256.Sum256([]byte(secret))
+	}
 	s.login = [sha256.Size]byte{}
 	s.issued = true
 	return secret, true
@@ -60,7 +73,7 @@ func (s *sessions) authenticated(r *http.Request) bool {
 	digest := sha256.Sum256([]byte(cookie.Value))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.issued && subtle.ConstantTimeCompare(digest[:], s.session[:]) == 1
+	return (s.issued || s.managed != "") && subtle.ConstantTimeCompare(digest[:], s.session[:]) == 1
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {

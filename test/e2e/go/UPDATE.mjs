@@ -80,16 +80,29 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     await schedule.click()
     await cancel.waitFor()
     assert.equal(sha256(await readFile(fixed)), candidate.sha256)
+    const reloaded = host.page.waitForEvent('framenavigated', {
+      predicate: frame => frame === host.page.mainFrame(), timeout: 30_000,
+    })
     release()
-    const upgraded = await host.nextManagedBoot(next)
+    const [upgraded] = await Promise.all([host.nextManagedBoot(next, { keepBrowser: true }), reloaded])
     assert.equal(upgraded.version, next.version)
     assert.equal(sha256(await readFile(fixed)), next.sha256)
     assert.notEqual((await host.bot('update-check')).restart.boot, ready.restart.boot)
     const history = (await host.bot('chat', { botId: main })).items
     assert.equal(history.filter(item => item.text === text).length, 2)
     assert.equal(history.filter(item => item.text === reply).length, 2)
+    const session = (await host.page.context().cookies()).find(item => item.name.startsWith('godbot_session_'))
+    assert.ok(session)
+    await host.stop()
+    await host.install({ ...next, path: fixed })
+    await host.start()
+    const oldSession = await host.fetch(host.url + '/api/godbot/session', {
+      headers: { cookie: session.name + '=' + session.value },
+    })
+    assert.equal(oldSession.status, 401)
     note('browser-managed-update-restart', { cancelledBeforeIdle: true, deniedAnonymous: true, refusedForce: true,
-      activatedAfterIdle: true, changedBoot: true, preservedCompletedTurns: true })
+      activatedAfterIdle: true, changedBoot: true, preservedCompletedTurns: true, originalPageReloaded: true,
+      previouslyAuthenticatedCookieDeniedAfterSupervisorRestart: true })
   } finally {
     release?.()
   }

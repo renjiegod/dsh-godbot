@@ -37,9 +37,10 @@ type serveConfig struct {
 	writable bool
 	// configure adjusts a writable host before it starts (tests inject tools and
 	// clocks through it).
-	configure          func(*host.Config)
-	managedReady       func(context.Context, string, string) error
-	restartAfterUpdate func()
+	configure           func(*host.Config)
+	managedReady        func(context.Context, string, string) error
+	restartAfterUpdate  func()
+	managedOwnerSession []byte
 }
 
 func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
@@ -134,7 +135,7 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 	}
 	defer listener.Close()
 	address := listener.Addr().String()
-	handler, loginURL, err := httpapi.New(address, backend, events)
+	handler, loginURL, err := httpapi.NewWithOwnerSession(address, backend, events, cfg.managedOwnerSession)
 	if err != nil {
 		return err
 	}

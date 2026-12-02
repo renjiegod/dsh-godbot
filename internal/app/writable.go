@@ -83,7 +83,7 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	config.BrowserViews = config.BrowserViews || rt.BrowserViewerAvailable()
 	service := team.NewService(team.NewRepository(home, dir), config)
 	rt.SetTeam(service)
-	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck, cfg.restartAfterUpdate)
+	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck, cfg.restartAfterUpdate, len(cfg.managedOwnerSession) == managedOwnerBytes)
 	if updateErr == nil {
 		rt.SetUpdater(updater)
 	} else {

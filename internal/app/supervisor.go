@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -20,10 +21,12 @@ import (
 )
 
 const (
-	managedWorkerEnv = "GODBOT_MANAGED_UPDATE_WORKER"
-	managedRestart   = 75
-	managedHomeBusy  = 76
-	workerStartLimit = 45 * time.Second
+	managedWorkerEnv  = "GODBOT_MANAGED_UPDATE_WORKER"
+	managedOwnerEnv   = "GODBOT_MANAGED_BROWSER_SESSION_V1"
+	managedOwnerBytes = 32
+	managedRestart    = 75
+	managedHomeBusy   = 76
+	workerStartLimit  = 45 * time.Second
 )
 
 type workerReceipt struct {
@@ -73,11 +76,20 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 		return 2
 	}
 	defer supervisor.Close()
+	var ownerSession []byte
+	// A worker listening on :0 cannot guarantee the previous browser origin.
+	if !strings.HasSuffix(address, ":0") {
+		ownerSession = make([]byte, managedOwnerBytes)
+		if _, err := rand.Read(ownerSession); err != nil {
+			fmt.Fprintln(stderr, "godbot service supervise: could not generate a browser session")
+			return 1
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	for ctx.Err() == nil {
 		current := cfg.ReadState()
-		result := runWorker(ctx, cfg, current.Current, address, stdout, stderr)
+		result := runWorker(ctx, cfg, current.Current, address, ownerSession, stdout, stderr)
 		if ctx.Err() != nil {
 			return 0
 		}
@@ -108,7 +120,7 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 	return 0
 }
 
-func runWorker(ctx context.Context, cfg update.Config, version, address string, stdout, stderr io.Writer) workerExit {
+func runWorker(ctx context.Context, cfg update.Config, version, address string, ownerSession []byte, stdout, stderr io.Writer) workerExit {
 	rd, wr, err := os.Pipe()
 	if err != nil {
 		return workerExit{err: err}
@@ -124,11 +136,20 @@ func runWorker(ctx context.Context, cfg update.Config, version, address string, 
 	cmd := exec.Command(cfg.Bin, "serve", "--writable", "--no-open", "--listen", address)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, managedWorkerEnv+"=") && !strings.HasPrefix(entry, "GODBOT_HOME=") {
+		if !strings.HasPrefix(entry, managedWorkerEnv+"=") && !strings.HasPrefix(entry, managedOwnerEnv+"=") &&
+			!strings.HasPrefix(entry, "GODBOT_HOME=") {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
 	cmd.Env = append(cmd.Env, managedWorkerEnv+"=1", "GODBOT_HOME="+cfg.Home)
+	if len(ownerSession) != 0 {
+		// Prefix the lifetime pipe with the small session seed. The pipe is
+		// private, and an older worker already drains any bytes until EOF.
+		if _, err := parent.Write(ownerSession); err != nil {
+			return workerExit{err: err}
+		}
+		cmd.Env = append(cmd.Env, managedOwnerEnv+"=1")
+	}
 	cmd.ExtraFiles = []*os.File{wr, control}
 	if err := cmd.Start(); err != nil {
 		return workerExit{err: err}
@@ -218,6 +239,12 @@ func managedChild(ctx context.Context, cfg *serveConfig) (context.Context, func(
 	syscall.CloseOnExec(4)
 	ready := os.NewFile(3, "managed readiness")
 	control := os.NewFile(4, "managed lifetime")
+	if os.Getenv(managedOwnerEnv) == "1" {
+		seed := make([]byte, managedOwnerBytes)
+		if _, err := io.ReadFull(control, seed); err == nil {
+			cfg.managedOwnerSession = seed
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var restart atomic.Bool
 	cfg.restartAfterUpdate = func() {

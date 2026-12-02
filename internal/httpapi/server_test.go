@@ -231,3 +231,73 @@ func TestSlowSubscriberIsDropped(t *testing.T) {
 		t.Fatal("slow client retained after overflow")
 	}
 }
+
+func TestManagedBrowserSessionFollowsSupervisorAndOrigin(t *testing.T) {
+	build := func(listen string, key []byte) (*Server, string) {
+		t.Helper()
+		server, login, err := NewWithOwnerSession(listen, testBackend{}, NewHub(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return server, login
+	}
+	do := func(server *Server, method, url, origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(method, url, strings.NewReader(`{"endpoint":"state"}`))
+		if cookie != nil {
+			request.AddCookie(cookie)
+		}
+		if origin != "" {
+			request.Header.Set("Origin", origin)
+		}
+		request.Header.Set("Content-Type", "application/json")
+		server.ServeHTTP(recorder, request)
+		return recorder
+	}
+
+	const addr = "127.0.0.1:32751"
+	key := []byte(strings.Repeat("x", 32))
+	first, link := build(addr, key)
+	login := do(first, "GET", link, "", nil)
+	if login.Code != http.StatusSeeOther || len(login.Result().Cookies()) != 1 {
+		t.Fatalf("owner login = %d", login.Code)
+	}
+	cookie := login.Result().Cookies()[0]
+	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.MaxAge != 0 || !cookie.Expires.IsZero() || cookie.Domain != "" {
+		t.Fatal("managed cookie changed browser scope or lifetime")
+	}
+	if do(first, "GET", link, "", nil).Code != http.StatusUnauthorized {
+		t.Fatal("the first worker reused a login token")
+	}
+
+	next, nextLink := build(addr, key)
+	const session = "http://" + addr + "/api/godbot/session"
+	if do(next, "GET", session, "", cookie).Code != http.StatusNoContent {
+		t.Fatal("the same supervisor did not retain its authenticated browser")
+	}
+	if do(next, "GET", link, "", nil).Code != http.StatusUnauthorized {
+		t.Fatal("replaced worker's login token still works")
+	}
+	forged := *cookie
+	forged.Value = randomToken()
+	if do(next, "GET", session, "", &forged).Code != http.StatusUnauthorized ||
+		do(next, "GET", session, "", nil).Code != http.StatusUnauthorized {
+		t.Fatal("unknown browser was admitted")
+	}
+	if do(next, "POST", next.origin+teamPath, "http://other.example", cookie).Code != http.StatusForbidden {
+		t.Fatal("retained auth admitted a foreign origin")
+	}
+	if do(next, "GET", nextLink, "", nil).Code != http.StatusSeeOther ||
+		do(next, "GET", nextLink, "", nil).Code != http.StatusUnauthorized {
+		t.Fatal("the new worker's login link is not single-use")
+	}
+	otherPort, _ := build("127.0.0.1:32752", key)
+	if do(otherPort, "GET", otherPort.origin+"/api/godbot/session", "", cookie).Code != http.StatusUnauthorized {
+		t.Fatal("retained cookie applied to another listener")
+	}
+	restarted, _ := build(addr, []byte(strings.Repeat("y", 32)))
+	if do(restarted, "GET", session, "", cookie).Code != http.StatusUnauthorized {
+		t.Fatal("previous supervisor's browser session survived a full restart")
+	}
+}

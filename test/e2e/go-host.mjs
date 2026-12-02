@@ -328,10 +328,10 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
           version: snapshot.version, ...(binarySha256 ? { binarySha256 } : {}) })
       } catch (error) { throw new Error(redact(error.message) + '\n' + redact(output.slice(-3500))) }
     },
-    async nextManagedBoot(artifact) {
+    async nextManagedBoot(artifact, { keepBrowser = false } = {}) {
       if (!options.managed || !child) throw new Error('Start a managed Go host first')
       const login = await until(() => bootLinks[openedBoot], 'the managed worker to reboot', 60_000)
-      await page.goto(login, { waitUntil: 'domcontentloaded' })
+      if (!keepBrowser) await page.goto(login, { waitUntil: 'domcontentloaded' })
       openedBoot++
       const snapshot = await host.snapshot()
       if (snapshot.buildId !== artifact.buildId || snapshot.clientSha256 !== artifact.clientSha256) {

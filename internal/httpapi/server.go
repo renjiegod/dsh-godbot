@@ -42,7 +42,14 @@ type Server struct {
 // New creates a transport and returns its one-time browser login URL. Address
 // must be the actual address of the loopback listener, with the assigned port.
 func New(address string, backend Backend, events *Hub) (*Server, string, error) {
-	session, login, err := newSessions(address)
+	return NewWithOwnerSession(address, backend, events, nil)
+}
+
+// NewWithOwnerSession retains an authenticated browser's cookie across workers
+// supervised at the same address by a live launcher. The zero value keeps a
+// session scoped to this HTTP server's process.
+func NewWithOwnerSession(address string, backend Backend, events *Hub, ownerSession []byte) (*Server, string, error) {
+	session, login, err := newSessions(address, ownerSession)
 	if err != nil {
 		return nil, "", err
 	}
