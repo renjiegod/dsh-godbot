@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Exercise notice producers over an encrypted phone link with a loopback relay and fake FCM.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { inspectArchive } from '../../test/e2e/artifacts.mjs'
 import { channel } from '../../test/e2e/cases/WORK-BOARD.mjs'
@@ -28,7 +30,38 @@ const confirm = { type: 'confirm', id: 'continue-review', confirmLabel: 'Continu
 const proof = 'Phone group chatter'
 const namesUnderTest = ['message', 'question', 'approval', 'component-view', 'raw-view', 'group', 'done', 'board-ready', 'board-discussion']
 
-async function capture({ artifact, browser, scratch, go }) {
+function androidProjection(app, envelope, key, wrongKey, expected) {
+  const { h: host, c: ciphertext } = envelope
+  const routeData = { kind: expected.kind, host }
+  for (const field of ['botId', 'roomId', 'sessionId', 'workItemId', 'commentId']) {
+    if (expected[field] !== undefined) routeData[field] = expected[field]
+  }
+  const local = {
+    title: expected.title, body: expected.body,
+    channelId: ['approval', 'question', 'view'].includes(expected.kind) ? 'needs-you' : 'messages',
+    data: routeData,
+  }
+  const serialized = JSON.stringify(envelope)
+  const shapes = [
+    envelope,
+    { data: envelope },
+    { data: { dataString: serialized } },
+    { data: { body: serialized } },
+  ]
+  for (const payload of shapes) {
+    const fields = app.pushFields(payload)
+    assert.deepEqual(fields, { h: host, c: ciphertext }, 'Android extracts the unchanged relay envelope')
+    const opened = app.openPush(fields, id => id === host ? key : undefined)
+    assert.deepEqual(opened, expected, 'Android opens the same authenticated notice')
+    assert.deepEqual(app.pushContent(opened, host), local, 'Android keeps the notification channel and route fields')
+  }
+  const fields = { h: host, c: ciphertext }
+  assert.equal(app.openPush(fields, () => undefined), null, 'Android rejects an unknown host key')
+  assert.equal(app.openPush(fields, () => wrongKey), null, 'Android rejects another phone key')
+  return { channelId: local.channelId, envelopeShapes: shapes.length, routeFields: Object.keys(routeData).sort() }
+}
+
+async function capture({ artifact, browser, scratch, go, androidApp }) {
   const root = await mkdtemp(join(scratch, go ? 'go-' : 'js-'))
   const host = await createHost({ scratch, browser, reportDir: root, note: () => {} }, {}, go ? goHostDriver : undefined)
   const phases = {}
@@ -142,8 +175,9 @@ async function capture({ artifact, browser, scratch, go }) {
         assert.equal(message.android.collapse_key, kind + ':' + subject(notice))
         assert.throws(() => decryptPush(onlineKey, message.data.h, message.data.c))
         assert.equal(connected(), false)
+        const android = androidApp ? androidProjection(androidApp, message.data, key, onlineKey, expected) : undefined
         phases[label] = { notice, opened, priority: message.android.priority, ttl: message.android.ttl,
-          collapseKey: message.android.collapse_key, recipientAndPrivacyVerified: true }
+          collapseKey: message.android.collapse_key, recipientAndPrivacyVerified: true, ...(android ? { android } : {}) }
         await verify(notice)
       } catch (error) {
         phases[label] = { ...phases[label], error: String(error.message), notices: notices.slice(begin) }
@@ -297,11 +331,23 @@ async function capture({ artifact, browser, scratch, go }) {
 
 const { values } = parseArgs({ options: {
   baseline: { type: 'string' }, candidate: { type: 'string' }, 'go-publisher-key': { type: 'string' },
-  output: { type: 'string' }, 'build-go': { type: 'boolean' },
+  output: { type: 'string' }, 'build-go': { type: 'boolean' }, 'android-app-checkout': { type: 'string' },
 } })
 const { baseline, candidate, 'go-publisher-key': key, 'build-go': build, output } = values
 if (!baseline || !output || (!build && (!candidate || !key))) {
-  throw new Error('Usage: compare-phone-notices.mjs --baseline FROZEN --candidate MANIFEST --go-publisher-key FILE --output FILE')
+  throw new Error('Usage: compare-phone-notices.mjs --baseline FROZEN --candidate MANIFEST --go-publisher-key FILE --output FILE [--android-app-checkout PATH]')
+}
+const checkout = values['android-app-checkout']
+let androidApp
+let androidProjectionEvidence
+if (checkout) {
+  // Load the pure functions the Android background task calls after receiving an Expo payload.
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8' }).trim()
+  const changes = execFileSync('git', ['status', '--porcelain', '--', 'src/team', 'godbot/link'],
+    { cwd: checkout, encoding: 'utf8' })
+  assert.equal(changes, '', 'Android notification and Link sources must be clean')
+  androidApp = await import(pathToFileURL(resolve(checkout, 'src/team/push-payload.ts')).href)
+  androidProjectionEvidence = { revision, scope: 'source payload parsing, decryption and local notification data from relay fixture envelopes' }
 }
 const scratch = await mkdtemp(join(tmpdir(), 'godbot-phone-notice-contract-'))
 let browser
@@ -313,7 +359,7 @@ try {
     : (await verifyHostManifest(candidate, await readFile(key, 'utf8'), { destination: scratch, platform })).artifact
   browser = (await openBrowser()).browser
   async function side(artifact, go) {
-    try { return await capture({ artifact, browser, scratch, go }) }
+    try { return await capture({ artifact, browser, scratch, go, androidApp }) }
     catch (e) { return { version: artifact.version, buildId: artifact.buildId, error: e.stack } }
   }
   const js = await side(jsPackage, false)
@@ -343,7 +389,7 @@ try {
     const newShape = contract(go.phases?.[name])
     if (JSON.stringify(oldShape) !== JSON.stringify(newShape)) problems.push({ name, oldShape, newShape })
   }
-  await writeFile(output, JSON.stringify({ js, go, problems, passed: !problems.length }, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  await writeFile(output, JSON.stringify({ js, go, ...(androidProjectionEvidence ? { androidProjectionEvidence } : {}), problems, passed: !problems.length }, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
   process.exitCode = problems.length === 0 ? 0 : 1
 } finally {
   try { await browser?.close() } finally { await rm(scratch, { recursive: true, force: true }) }
