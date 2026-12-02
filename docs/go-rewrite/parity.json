@@ -703,6 +703,13 @@
       "behavior": "Register the paired container stop as an individually runnable Go case.",
       "dataFormat": "No stored data changes.",
       "goTask": "GB-190 isolate the additional Docker and relay regression."
+    },
+    {
+      "delta": "552b35777ee350db6ca82e44231fb1edabde41b4d2756d9e824b690543540813",
+      "contract": "An authenticated owner browser can request a restart for a verified managed update and cancel it before activation.",
+      "behavior": "Wait for turns, jobs and terminals to finish. The Go browser chooses the idle-only operation and can cancel before the restart begins.",
+      "dataFormat": "The response uses the current feed boot and an in-memory restart ticket. The persisted update and rollback format stays unchanged.",
+      "goTask": "GB-190 managed browser restart parity and strict UPDATE coverage."
     }
   ]
 }
