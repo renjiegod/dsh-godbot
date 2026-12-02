@@ -349,10 +349,15 @@ func (e *Engine) wakeLocked(a *agent, afterAbort bool) {
 // kick runs turns while input waits, then returns the Agent to idle and replays a
 // latched wake.
 func (e *Engine) kick(a *agent) {
-	for e.runTurn(a) {
-	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	for e.runTurnLocked(a) {
+		// A continuing driver can yield to other operations between turns.
+		e.mu.Unlock()
+		e.mu.Lock()
+	}
+	// Keep the decision to stop and the idle transition under the same lock.
+	// Otherwise an arrival between them sees a running driver that is leaving.
 	a.cancel(nil)
 	a.running = false
 	e.updateActivityAt = e.cfg.Now()
@@ -371,11 +376,9 @@ func (e *Engine) kick(a *agent) {
 // with nothing to do).
 var errStopDriver = errors.New("driver stops")
 
-// runTurn runs one turn (ReactLoopAgent.turn) and reports whether the driver goes
-// on with another.
-func (e *Engine) runTurn(a *agent) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+// runTurnLocked runs one turn (ReactLoopAgent.turn) and reports whether the
+// driver goes on with another. It returns with the engine lock held.
+func (e *Engine) runTurnLocked(a *agent) bool {
 	if a.cause != nil {
 		return false
 	}

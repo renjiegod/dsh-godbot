@@ -254,6 +254,17 @@ func testResendParkedAndUnparked(t *testing.T) {
 	for _, r := range relays(h.events(a), "reply") {
 		answers = append(answers, r.text)
 	}
+	nextStep, nextTurn, err := h.e.Pending(t.Context(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending := slices.Concat(nextStep, nextTurn); len(pending) != 0 {
+		var replies []string
+		for _, input := range pending {
+			replies = append(replies, sourceOf(input).ReplyTo)
+		}
+		t.Fatalf("the sender is idle with replies still queued: %v", replies)
+	}
 	mustEqual(t, "answers", answers, []string{
 		"[Reply from Bea]\n[This request reached Bea only after DeepSeek Harness restarted.]\n\nx answer",
 		"[Reply from Bea]\n[This request reached Bea only after DeepSeek Harness restarted.]\n\ny answer",
