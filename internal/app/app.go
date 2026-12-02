@@ -37,6 +37,7 @@ godbot sandbox login <account-id> <antigravity|claude|codex>
 godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
 godbot computer status|pair|controllers|sessions|history [--home DIR]
 godbot office check <file> [--against original]
+godbot office sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
 godbot office docx read <file> [--changes] | docx fields <file>
 godbot office pptx inventory|layout <file> [--slides position-or-part]
 godbot office xlsx inventory <file> | xlsx read <file> --sheet <name> [--range A1:H40]

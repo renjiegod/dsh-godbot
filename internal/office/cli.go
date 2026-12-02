@@ -12,6 +12,7 @@ import (
 const usage = `godbot office — inspect .docx, .pptx and .xlsx packages
 
 check <file> [--against original]
+sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
 docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
@@ -23,6 +24,9 @@ type options struct {
 	json      bool
 	changes   bool
 	against   string
+	output    string
+	columns   string
+	width     string
 	slides    []string
 	sheet     string
 	cellRange *string
@@ -30,7 +34,7 @@ type options struct {
 }
 
 func parseOptions(args []string) (options, error) {
-	var out options
+	out := options{columns: "4", width: "320"}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -52,7 +56,7 @@ func parseOptions(args []string) (options, error) {
 			} else {
 				out.changes = true
 			}
-		case "--sheet", "--range", "--slides", "--against":
+		case "--sheet", "--range", "--slides", "--against", "-o", "--o", "--cols", "--width":
 			if !supplied {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
 					return options{}, bad("usage", "%s requires a value", flag)
@@ -69,6 +73,12 @@ func parseOptions(args []string) (options, error) {
 				out.slides = append(out.slides, value)
 			case "--against":
 				out.against = value
+			case "-o", "--o":
+				out.output = value
+			case "--cols":
+				out.columns = value
+			case "--width":
+				out.width = value
 			}
 		default:
 			return options{}, bad("usage", "unknown option %s", flag)
@@ -144,6 +154,9 @@ func writeJSON(w io.Writer, data any) error {
 }
 
 func inspect(opts options) (any, error) {
+	if len(opts.args) > 0 && opts.args[0] == "sheet" {
+		return contactSheet(opts.args[1:], opts.output, opts.columns, opts.width)
+	}
 	if len(opts.args) == 2 && opts.args[0] == "check" {
 		return checkOffice(opts.args[1], opts.against)
 	}
