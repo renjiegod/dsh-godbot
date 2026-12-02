@@ -142,6 +142,7 @@ type Runtime struct {
 	// execution events.
 	local   *localAgents
 	history *execHistory
+	changes *changeReviews
 	// terminals are the Bot chats' native terminals (the owner taking a CLI's
 	// session over).
 	terminals *botTerminals
@@ -227,7 +228,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load the team: %w", err)
 	}
-	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}}
+	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}, changes: newChangeReviews()}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	r.computers = computercontrol.New(r.ctx, r.home.Dir)
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
@@ -382,6 +383,7 @@ func (r *Runtime) Close() {
 	r.board.close()
 	r.terminals.dispose()
 	r.engine.Close()
+	r.changes.close()
 	r.browsers.close()
 	r.computers.Close()
 	// The receipts the last turns metered are written before the store closes.

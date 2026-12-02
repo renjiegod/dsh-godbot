@@ -28,6 +28,10 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 	if roomID := x.r.roomOf(step.SessionID); roomID != "" {
 		return x.r.rounds.Step(ctx, step, roomID)
 	}
+	owner := (teamView{x.r}).Owner(step.SessionID)
+	if step.Number == 1 && (owner.Kind == turns.PrivateChat || owner.Kind == turns.GroupMember) && !x.r.sandboxConversation(step.SessionID) {
+		x.r.changes.begin(ctx, step.SessionID, step.Turn, x.r.cwdFor(step.SessionID))
+	}
 	if x.r.localSession(step.SessionID) {
 		return x.r.local.exec.Step(ctx, step)
 	}

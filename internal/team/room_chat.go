@@ -136,6 +136,9 @@ func roomReply(reply object, id, partID string) object {
 	if work := roomWork(obj(reply["work"])); work != nil {
 		item["work"] = work
 	}
+	if changes := obj(reply["changes"]); changes != nil {
+		item["changes"] = changes
+	}
 	return item
 }
 

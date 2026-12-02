@@ -201,6 +201,9 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 		for k, v := range line {
 			record[k] = v
 		}
+		if changes := r.changes.groupLine(obj(record["work"])); changes != nil {
+			record["changes"] = changes
+		}
 		record["seq"] = seq
 		if record["time"] == nil {
 			record["time"] = r.now()

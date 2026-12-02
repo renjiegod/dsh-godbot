@@ -236,6 +236,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 	if r.connectors != nil {
 		r.connectors.event(sessionID, e)
 	}
+	if e.Type == session.TypeToolResult {
+		r.changes.onToolResult(sessionID, eventTurn(e))
+	}
 	if e.Type == session.TypeUserMessage {
 		// A first message makes a fresh part talked (newSessions, emptyParts).
 		r.conversations.Add(1)
@@ -263,6 +266,9 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		delete(r.running, sessionID)
 		r.mu.Unlock()
 		if e.Type == session.TypeTurnEnd {
+			if row := r.changes.take(sessionID, eventTurn(e)); row.base != nil {
+				go row.base.Close()
+			}
 			// A Bot conversation's turn closed: what its details panel's run stats wait for.
 			r.publish("turn-end", map[string]any{"sessionId": sessionID, "turn": eventTurn(e)})
 		}

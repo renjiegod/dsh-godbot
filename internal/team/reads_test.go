@@ -329,6 +329,7 @@ func TestWorkspaceChangesAreScopedToTheAnnouncingEvent(t *testing.T) {
 		t.Fatal("an imported event only announces a live report")
 	}
 	live := NewService(repo, Config{Changes: fixtureChanges{}})
+	fault(t, call(t, live, RemotePeer, "changes-summary", payload), "bot/refused")
 	if value(t, call(t, live, BrowserOwner, "changes-check", payload)) != true {
 		t.Fatal("the actual Session has a report")
 	}

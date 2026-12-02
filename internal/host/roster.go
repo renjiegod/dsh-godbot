@@ -368,6 +368,7 @@ func (r *Runtime) archiveRemovedSessions(ctx context.Context, sessions []string)
 	var errs []error
 	for _, id := range sessions {
 		_ = r.engine.Cancel(ctx, id, turns.Cause{Kind: turns.CauseUser}, false)
+		r.changes.forget(id)
 		r.terminals.closeSession(id)
 		r.local.exec.Runner().Close(ctx, id, "conversation deleted")
 		errs = append(errs, r.sched.Tasks.StopSession(ctx, id))
