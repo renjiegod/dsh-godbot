@@ -65,6 +65,16 @@ func (launch macObservationLaunch) connect(ctx context.Context) (*net.UnixConn, 
 	return conn.(*net.UnixConn), nil
 }
 
+func (s *WebService) checkBotWindowObservation(ctx context.Context) error {
+	access := s.permissions
+	if !access.prompt.TryLock() {
+		return errMacOwnerBusy
+	}
+	defer access.prompt.Unlock()
+	_, _, err := access.verifyObservationApplication(ctx)
+	return err
+}
+
 func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObservationRequest) (BotWindowObservationResult, error) {
 	req := macBotObservationRequest{Bot: request.BotID, Session: request.SessionID, Turn: request.Turn,
 		Step: request.Step, Call: request.CallID, Width: macObservationWidth, Height: macObservationHeight}
@@ -79,25 +89,39 @@ func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObse
 		return BotWindowObservationResult{}, errMacOwnerBusy
 	}
 	defer access.prompt.Unlock()
-	app, err := access.installed()
+	path, seal, err := access.verifyObservationApplication(ctx)
 	if err != nil {
-		return BotWindowObservationResult{}, ErrBotWindowObservationUnavailable
-	}
-	seal, err := app.observationSeal(ctx, access.verify)
-	if err != nil {
-		return BotWindowObservationResult{}, errors.Join(ErrBotWindowObservationUnavailable, ctx.Err())
-	}
-	// Read the installed definition again after recording the code directory
-	// hash. A pending disable or changed bundle fails before native launch.
-	if current, err := access.application(); err != nil || current != app.path {
-		return BotWindowObservationResult{}, ErrBotWindowObservationUnavailable
+		return BotWindowObservationResult{}, err
 	}
 	return requestMacBotWindow(ctx, req, func(launch macObservationLaunch) (int, error) {
-		return launchMacObservationApp(app.path, launch)
+		return launchMacObservationApp(path, launch)
 	}, func(conn *net.UnixConn, peer macObservationPeer) error {
 		peer.seal = seal
 		return verifyMacObservationPeer(conn, peer)
 	})
+}
+
+func (a *desktopPermissionAccess) verifyObservationApplication(ctx context.Context) (string, macObservationSeal, error) {
+	if err := ctx.Err(); err != nil {
+		return "", macObservationSeal{}, err
+	}
+	app, err := a.installed()
+	if err != nil {
+		return "", macObservationSeal{}, ErrBotWindowObservationUnavailable
+	}
+	seal, err := app.observationSeal(ctx, a.verify)
+	if err != nil {
+		return "", macObservationSeal{}, errors.Join(ErrBotWindowObservationUnavailable, ctx.Err())
+	}
+	// Read the definition again after verifying the code signature. A pending
+	// disable or changed bundle must prevent native launch.
+	if current, err := a.application(); err != nil || current != app.path {
+		return "", macObservationSeal{}, ErrBotWindowObservationUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return "", macObservationSeal{}, err
+	}
+	return app.path, seal, nil
 }
 
 // Derive the expected process seal from the exact archive bytes checked by the

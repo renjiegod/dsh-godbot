@@ -3,6 +3,7 @@ package computer
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // BotWindowObservationRequest identifies one already authorized host tool call.
@@ -23,8 +24,24 @@ var ErrBotWindowObservationUnavailable = errors.New("The signed local window obs
 // BotWindowObservationConfigured reports platform support and an explicit
 // companion configuration. It does not inspect, start or grant a native provider.
 func (s *WebService) BotWindowObservationConfigured() bool {
-	return s != nil && s.permissions != nil && s.permissions.installed != nil &&
+	return s != nil && s.permissions != nil && s.permissions.installed != nil && s.permissions.application != nil &&
 		s.permissions.verify != nil && botWindowObservationSupported()
+}
+
+// CheckBotWindowObservation rechecks the installed companion and its signature
+// before the host asks for approval. It neither starts the app nor checks or
+// requests Screen Recording permission. ObserveBotWindow verifies the bundle
+// again before starting the approved call.
+func (s *WebService) CheckBotWindowObservation(ctx context.Context) error {
+	if !s.BotWindowObservationConfigured() {
+		return ErrBotWindowObservationUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return s.checkBotWindowObservation(ctx)
 }
 
 // ObserveBotWindow opens a fresh verified companion for an already authorized
