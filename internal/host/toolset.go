@@ -88,10 +88,18 @@ func (r *Runtime) newApprovals() *tools.Approvals {
 // toolSessions tells the tools what a session is, from the team.
 type toolSessions struct{ r *Runtime }
 
-func (s toolSessions) Session(_ context.Context, sessionID string) (tools.SessionInfo, error) {
+func (s toolSessions) Session(ctx context.Context, sessionID string) (tools.SessionInfo, error) {
 	owner := teamView(s).Owner(sessionID)
 	info := tools.SessionInfo{Kind: tools.Plain, Cwd: s.r.cwdFor(sessionID)}
 	switch owner.Kind {
+	case turns.NotTeam:
+		dir, err := s.r.agentRootCwd(ctx, sessionID)
+		if err != nil {
+			return tools.SessionInfo{}, err
+		}
+		if dir != "" {
+			info.Cwd = dir
+		}
 	case turns.GroupRoom:
 		info.Kind = tools.Relay
 	case turns.PrivateChat, turns.GroupMember, turns.PastPart:

@@ -75,6 +75,18 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return r.sideEndpoint(ctx, caller, endpoint, body), true
 	case "background-output", "background-stop":
 		return r.backgroundTask(ctx, caller, endpoint, body)
+	case "add-agent":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Adding the DSH Agent requires the profile owner."), true
+		}
+		entry, err := r.addAgent(ctx)
+		return reply(entry, err), true
+	case "agent-session":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Creating a DSH Agent session requires the profile owner."), true
+		}
+		id, err := r.createAgentSession(ctx, str(body["agentId"]), str(body["workspaceId"]))
+		return reply(object{"sessionId": id}, err), true
 	case "agent-adopt":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Adopting a DSH Agent session requires the profile owner."), true

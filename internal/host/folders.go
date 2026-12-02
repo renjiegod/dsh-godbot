@@ -115,22 +115,8 @@ func (r *Runtime) setTeamWorkspace(ctx context.Context, input string) (string, e
 		return "", refused("Cannot use " + dir + " as the team workspace.")
 	}
 	path := filepath.Join(ancestor, rel)
-	// Only the host's built-in default may be inside its data home. A symlink at
-	// that path must not make a different directory eligible for the exception.
-	fallback := filepath.Join(resolvedFolder(r.home.Dir), "workspace")
 	err = r.change(ctx, func(st *teamState) error {
-		allowed := func(candidate string) error {
-			for _, root := range r.folderDataRoots() {
-				if folderWithin(root, candidate) || (candidate != fallback && folderWithin(candidate, root)) {
-					return refused("The team workspace cannot contain or be inside host data.")
-				}
-			}
-			if name := privateFolderConflict(st, candidate, ""); name != "" {
-				return refused("The team workspace overlaps the working folder of private Bot " + name)
-			}
-			return nil
-		}
-		if err := allowed(path); err != nil {
+		if err := r.checkWorkspaceFolder(st, path); err != nil {
 			return err
 		}
 		previous := resolvedFolder(r.workspaceFolder(st))
@@ -146,7 +132,7 @@ func (r *Runtime) setTeamWorkspace(ctx context.Context, input string) (string, e
 		if err != nil {
 			return refused("Cannot use " + dir + " as the team workspace.")
 		}
-		if err := allowed(path); err != nil {
+		if err := r.checkWorkspaceFolder(st, path); err != nil {
 			return err
 		}
 		if previous == path {
@@ -181,6 +167,25 @@ func (r *Runtime) setTeamWorkspace(ctx context.Context, input string) (string, e
 		return nil
 	})
 	return path, err
+}
+
+func (r *Runtime) defaultWorkspaceFolder() string {
+	return filepath.Join(resolvedFolder(r.home.Dir), "workspace")
+}
+
+// Check a resolved workspace path against the working-directory boundaries.
+// Only the exact built-in workspace may be under the host's own data home.
+func (r *Runtime) checkWorkspaceFolder(st *teamState, path string) error {
+	fallback := r.defaultWorkspaceFolder()
+	for _, root := range r.folderDataRoots() {
+		if folderWithin(root, path) || (path != fallback && folderWithin(path, root)) {
+			return refused("The team workspace cannot contain or be inside host data.")
+		}
+	}
+	if name := privateFolderConflict(st, path, ""); name != "" {
+		return refused("The team workspace overlaps the working folder of private Bot " + name)
+	}
+	return nil
 }
 
 // existingFolderAncestor resolves the existing part of an absolute path and

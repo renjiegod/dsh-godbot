@@ -79,6 +79,24 @@ func headerLine(h Header) ([]byte, error) {
 
 // Create starts a new, empty session, marked origin 'go' (store schema 0003).
 func (d *DB) Create(ctx context.Context, h Header) error {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := d.create(ctx, tx, h); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// CreateInTeamWrite starts an empty session as part of a team change. The
+// roster and its new session must become visible in the same commit.
+func (d *DB) CreateInTeamWrite(ctx context.Context, w *store.WriteTx, h Header) error {
+	return d.create(ctx, w.SessionTx(), h)
+}
+
+func (d *DB) create(ctx context.Context, tx *sql.Tx, h Header) error {
 	if h.ID == "" {
 		return fmt.Errorf("%w: a session needs an id", ErrInvalid)
 	}
@@ -99,11 +117,6 @@ func (d *DB) Create(ctx context.Context, h Header) error {
 	if h.ParentSession != "" {
 		parent = h.ParentSession
 	}
-	tx, err := d.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	var exists int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sessions WHERE id = ?", h.ID).Scan(&exists); err != nil {
 		return err
@@ -111,11 +124,9 @@ func (d *DB) Create(ctx context.Context, h Header) error {
 	if exists > 0 {
 		return fmt.Errorf("%w: %s", ErrExists, h.ID)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, origin, reason)
-		VALUES (?, ?, ?, ?, ?, 0, NULL, 'go', 'created')`, h.ID, parent, string(line), h.CreatedAt, h.Cwd); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id, parent_id, header, created_at, cwd, event_count, last_seq, origin, reason)
+		VALUES (?, ?, ?, ?, ?, 0, NULL, 'go', 'created')`, h.ID, parent, string(line), h.CreatedAt, h.Cwd)
+	return err
 }
 
 // Append validates the drafts against the log and commits them as one batch with

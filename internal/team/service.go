@@ -115,7 +115,7 @@ type BoardLive interface {
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
 	"background-stop": true,
-	"agent-adopt":     true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
+	"add-agent":       true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
 	"im-chat": true, "im-remove": true, "im-unpair": true,
 	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 	"delete-room": true, "section-delete": true, "section-order": true, "private-release": true,
