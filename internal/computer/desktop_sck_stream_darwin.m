@@ -6,13 +6,45 @@
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#include <math.h>
 #include "_cgo_export.h"
+
+int gbMacSCKWindowSnapshot(NSDictionary *window, GBSCKWindowIdentity *identity) {
+    NSDictionary *rawBounds = window[(__bridge NSString *)kCGWindowBounds];
+    CGRect bounds;
+    uint32_t number = [window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue];
+    int32_t owner = [window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+    if (!number || owner < 1 || ![window[(__bridge NSString *)kCGWindowIsOnscreen] boolValue] ||
+        [window[(__bridge NSString *)kCGWindowLayer] intValue] != 0 || !rawBounds ||
+        !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)rawBounds, &bounds) ||
+        !isfinite(bounds.origin.x) || !isfinite(bounds.origin.y) || !isfinite(bounds.size.width) ||
+        !isfinite(bounds.size.height) || bounds.size.width <= 0 || bounds.size.height <= 0) {
+        return 0;
+    }
+    *identity = (GBSCKWindowIdentity){number, owner, bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height};
+    return 1;
+}
+
+int gbMacSCKReadWindow(uint32_t number, GBSCKWindowIdentity *identity) {
+    CFArrayRef data = CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, number);
+    NSArray<NSDictionary *> *windows = CFBridgingRelease(data);
+    for (NSDictionary *window in windows) {
+        if ([window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue] == number) {
+            return gbMacSCKWindowSnapshot(window, identity);
+        }
+    }
+    return 0;
+}
+
+int gbMacSCKSameWindow(GBSCKWindowIdentity first, GBSCKWindowIdentity second) {
+    return first.window == second.window && first.owner == second.owner && first.x == second.x && first.y == second.y &&
+        first.width == second.width && first.height == second.height;
+}
 
 API_AVAILABLE(macos(14.2))
 @interface GBSelectedWindowStream : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(nonatomic) uintptr_t token;
-@property(nonatomic) CGWindowID windowID;
-@property(nonatomic) pid_t ownerPID;
+@property(nonatomic) GBSCKWindowIdentity selected;
 @property(nonatomic) NSInteger width;
 @property(nonatomic) NSInteger height;
 @property(nonatomic, strong) SCStream *stream;
@@ -40,16 +72,8 @@ API_AVAILABLE(macos(14.2))
 }
 
 - (BOOL)selectedWindowRemainsOnScreen {
-    CFArrayRef info = CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, self.windowID);
-    NSArray<NSDictionary *> *windows = CFBridgingRelease(info);
-    for (NSDictionary *window in windows) {
-        if ([window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue] == self.windowID &&
-            [window[(__bridge NSString *)kCGWindowOwnerPID] intValue] == self.ownerPID &&
-            [window[(__bridge NSString *)kCGWindowIsOnscreen] boolValue]) {
-            return YES;
-        }
-    }
-    return NO;
+    GBSCKWindowIdentity current;
+    return gbMacSCKReadWindow(self.selected.window, &current) && gbMacSCKSameWindow(self.selected, current);
 }
 
 - (void)fail:(int)reason {
@@ -139,7 +163,7 @@ API_AVAILABLE(macos(14.2))
     }
     SCWindow *selected = nil;
     for (SCWindow *window in windows) {
-        if (window.windowID == self.windowID && window.owningApplication.processID == self.ownerPID &&
+        if (window.windowID == self.selected.window && window.owningApplication.processID == self.selected.owner &&
             window.isOnScreen) {
             selected = window;
             break;
@@ -288,12 +312,11 @@ int gbMacSCKSupported(void) {
     return 0;
 }
 
-void *gbMacSCKBegin(uintptr_t token, uint32_t window, int32_t owner, int width, int height) {
+void *gbMacSCKBegin(uintptr_t token, GBSCKWindowIdentity selected, int width, int height) {
     if (@available(macOS 14.2, *)) {
         GBSelectedWindowStream *capture = [[GBSelectedWindowStream alloc] init];
         capture.token = token;
-        capture.windowID = window;
-        capture.ownerPID = owner;
+        capture.selected = selected;
         capture.width = width;
         capture.height = height;
         void *retained = (__bridge_retained void *)capture;

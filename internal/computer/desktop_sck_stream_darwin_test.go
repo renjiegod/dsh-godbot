@@ -13,12 +13,17 @@ import (
 )
 
 func TestMacScreenCaptureKitConstructorLinksNativeDriver(t *testing.T) {
-	window := macCaptureFixtureSelection().window
-	source := newMacScreenCaptureKitSource(window, 147)
-	if source.window != window || source.ownerPID != 147 ||
+	selected := macCaptureFixtureSelection()
+	identity := macOwnerFixtureWindow(selected.window.id, 147)
+	source := newMacScreenCaptureKitSource(macOwnerSelection{capture: selected, identity: identity})
+	if source.window != selected.window || source.identity != identity ||
 		reflect.ValueOf(source.launch).Pointer() != reflect.ValueOf(launchMacSCK).Pointer() {
 		t.Fatal("selected-window source is not linked to its native driver")
 	}
+}
+
+func macOwnerFixtureWindow(id uint32, pid int32) macSCKWindowIdentity {
+	return macSCKWindowIdentity{id: id, pid: pid, bounds: macSCKWindowBounds{x: -14, y: 48, width: 110, height: 90}}
 }
 
 type sckLaunchFixture struct {
@@ -38,11 +43,12 @@ func newSCKLaunchFixture() *sckLaunchFixture {
 
 func (f *sckLaunchFixture) source(t *testing.T, selected macFrameWindow, pid int32) *macScreenCaptureKitSource {
 	t.Helper()
+	identity := macOwnerFixtureWindow(selected.id, pid)
 	return &macScreenCaptureKitSource{
-		window: selected, ownerPID: pid,
-		launch: func(window macFrameWindow, ownerPID int32, cb macSCKCallbacks) (func() error, error) {
-			if window != selected || ownerPID != pid {
-				t.Error("native driver received a different window, generation, size, or owning process")
+		window: selected, identity: identity,
+		launch: func(window macFrameWindow, choice macSCKWindowIdentity, cb macSCKCallbacks) (func() error, error) {
+			if window != selected || choice != identity {
+				t.Error("native driver received a different window, generation, geometry, or owning process")
 			}
 			f.launches.Add(1)
 			f.started <- cb
@@ -86,7 +92,7 @@ func TestMacScreenCaptureKitSourceRejectsWrongTargetAndDuplicate(t *testing.T) {
 		}
 		waitMacCapture(t, capture.done)
 		if !errors.Is(context.Cause(capture.ctx), errMacSCKWindow) || f.launches.Load() != 0 {
-			t.Fatal("source accepted an unbound window or processor")
+			t.Fatal("source accepted an unbound window or process")
 		}
 	}
 	target := f.source(t, selection.window, pid)

@@ -33,25 +33,24 @@ type macSCKCallbacks struct {
 	failed    func(error)
 }
 
-type macSCKDriver func(window macFrameWindow, ownerPID int32, callbacks macSCKCallbacks) (stop func() error, err error)
+type macSCKDriver func(window macFrameWindow, identity macSCKWindowIdentity, callbacks macSCKCallbacks) (stop func() error, err error)
 
 type macScreenCaptureKitSource struct {
 	window   macFrameWindow
-	ownerPID int32
+	identity macSCKWindowIdentity
 	launch   macSCKDriver
 	used     atomic.Bool
 }
 
-// newMacScreenCaptureKitSource must receive a window and owner PID from the
-// local picker. Its caller must continue maintaining the same approved Go
-// selection and run the Cocoa main loop. This is not a remote entry point.
-func newMacScreenCaptureKitSource(window macFrameWindow, ownerPID int32) *macScreenCaptureKitSource {
-	return &macScreenCaptureKitSource{window: window, ownerPID: ownerPID, launch: launchMacSCK}
+// newMacScreenCaptureKitSource receives the confirmed local picker choice.
+// Its authority must still be maintained by the picker and the live session.
+func newMacScreenCaptureKitSource(approved macOwnerSelection) *macScreenCaptureKitSource {
+	return &macScreenCaptureKitSource{window: approved.capture.window, identity: approved.identity, launch: launchMacSCK}
 }
 
 func (source *macScreenCaptureKitSource) begin(ctx context.Context, window macFrameWindow, permitted func() error,
 	receive func(macFrameWindow, bool, unsafe.Pointer), failed func(error)) (func() error, error) {
-	if source.window != window || source.ownerPID < 1 {
+	if source.window != window || source.identity.id != window.id || !source.identity.valid() {
 		return nil, errMacSCKWindow
 	}
 	if err := permitted(); err != nil {
@@ -64,7 +63,7 @@ func (source *macScreenCaptureKitSource) begin(ctx context.Context, window macFr
 	ready := make(chan struct{})
 	signalReady := sync.OnceFunc(func() { close(ready) })
 	acceptSample := macScreenCaptureKitOutput(window, receive, failed)
-	stop, err := source.launch(window, source.ownerPID, macSCKCallbacks{
+	stop, err := source.launch(window, source.identity, macSCKCallbacks{
 		permitted: permitted, ready: signalReady, failed: failed,
 		output: func(sample unsafe.Pointer) {
 			if err := permitted(); err != nil {
@@ -93,13 +92,15 @@ type macSCKCall struct {
 	stopped   chan error
 }
 
-func launchMacSCK(window macFrameWindow, ownerPID int32, callbacks macSCKCallbacks) (func() error, error) {
+func launchMacSCK(window macFrameWindow, identity macSCKWindowIdentity, callbacks macSCKCallbacks) (func() error, error) {
 	if C.gbMacSCKSupported() == 0 {
 		return nil, errMacSCKPlatform
 	}
 	state := &macSCKCall{callbacks: callbacks, stopped: make(chan error, 1)}
 	token := cgo.NewHandle(state)
-	handle := C.gbMacSCKBegin(C.uintptr_t(token), C.uint32_t(window.id), C.int32_t(ownerPID), C.int(window.width), C.int(window.height))
+	selected := C.GBSCKWindowIdentity{window: C.uint32_t(identity.id), owner: C.int32_t(identity.pid),
+		x: C.double(identity.bounds.x), y: C.double(identity.bounds.y), width: C.double(identity.bounds.width), height: C.double(identity.bounds.height)}
+	handle := C.gbMacSCKBegin(C.uintptr_t(token), selected, C.int(window.width), C.int(window.height))
 	if handle == nil {
 		token.Delete()
 		return nil, errMacSCKStart
