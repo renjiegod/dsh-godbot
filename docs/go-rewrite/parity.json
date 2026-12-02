@@ -745,6 +745,20 @@
       "behavior": "Show changed files, text hunks, and unavailable, binary or oversized states.",
       "dataFormat": "Read existing workspace summary and diff responses without changing their payloads.",
       "goTask": "GB-190 make captured workspace changes visible from the original group card."
+    },
+    {
+      "delta": "41423af66a1648f26f7e51cd576fb3b2f84d54a9a5c077de6b89e5b0c6cf4639",
+      "contract": "The Web browser owner can answer an imported mail approval.",
+      "behavior": "Commit one explicit send approval before submitting mail and show the Message-ID if acceptance remains unconfirmed.",
+      "dataFormat": "Mail cards carry a durable delivery status and optional Message-ID.",
+      "goTask": "GB-190 recover imported mail approvals with a persisted submission outcome."
+    },
+    {
+      "delta": "30a0da57878af9be70c3d2992c2ca190f7894b7b3b687a4c8b803e8ffc19c1a7",
+      "contract": "The group review explains when an oversized file cannot be previewed.",
+      "behavior": "Reuse the existing file preview text in the workspace review dialog.",
+      "dataFormat": "The change response is unchanged.",
+      "goTask": "GB-190 reuse the file preview translation in group review."
     }
   ]
 }
