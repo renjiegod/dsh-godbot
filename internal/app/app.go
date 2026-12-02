@@ -42,6 +42,7 @@ godbot office unpack <file> <directory>
 godbot office sheet <png…|dir> -o <contact.png> [--cols 4] [--width 320]
 godbot office docx read <file> [--changes] | docx fields <file>
 godbot office pptx inventory|layout <file> [--slides position-or-part]
+godbot office pptx clean <file> --dry-run
 godbot office xlsx inventory <file> | xlsx read <file> --sheet <name> [--range A1:H40]
 godbot --version`
 

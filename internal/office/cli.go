@@ -19,12 +19,14 @@ docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
 pptx layout <file> [--slides position-or-part]
+pptx clean <file> --dry-run
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
 
 type options struct {
 	json      bool
 	changes   bool
+	dryRun    bool
 	against   string
 	output    string
 	columns   string
@@ -49,14 +51,17 @@ func parseOptions(args []string) (options, error) {
 		}
 		flag, value, supplied := strings.Cut(arg, "=")
 		switch flag {
-		case "--json", "--changes":
+		case "--json", "--changes", "--dry-run":
 			if supplied {
 				return options{}, bad("usage", "%s takes no value", flag)
 			}
-			if flag == "--json" {
+			switch flag {
+			case "--json":
 				out.json = true
-			} else {
+			case "--changes":
 				out.changes = true
+			case "--dry-run":
+				out.dryRun = true
 			}
 		case "--sheet", "--range", "--slides", "--against", "-o", "--o", "--cols", "--width":
 			if !supplied {
@@ -178,8 +183,14 @@ func inspect(opts options) (any, error) {
 			return nil, bad("usage", "docx read|fields")
 		}
 	case "pptx":
-		if command != "inventory" && command != "layout" {
-			return nil, bad("usage", "pptx inventory|layout")
+		switch command {
+		case "inventory", "layout":
+		case "clean":
+			if !opts.dryRun {
+				return nil, bad("usage", "pptx clean requires --dry-run")
+			}
+		default:
+			return nil, bad("usage", "pptx inventory|layout|clean --dry-run")
 		}
 	case "xlsx":
 		if command != "read" && command != "inventory" {
@@ -200,10 +211,14 @@ func inspect(opts options) (any, error) {
 		return docxRead(pkg, opts.changes)
 	}
 	if format == "pptx" {
-		if command == "layout" {
+		switch command {
+		case "layout":
 			return pptxLayout(pkg, opts.slides)
+		case "clean":
+			return previewOfficeClean(pkg)
+		default:
+			return pptxInventory(pkg, opts.slides)
 		}
-		return pptxInventory(pkg, opts.slides)
 	}
 	if command == "read" && opts.sheet == "" {
 		return nil, bad("usage", "xlsx read needs --sheet <name>")

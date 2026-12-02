@@ -107,24 +107,12 @@ func pptxInventory(pkg *documentPackage, filter []string) (presentationInventory
 			break
 		}
 	}
-	rels, err := pkg.relationships(presentationMain)
+	refs, err := presentationParts(pkg, root)
 	if err != nil {
 		return presentationInventory{}, err
 	}
-	ids := orXML(firstSlideElement(root, 'p', "sldIdLst"), root)
-	position := 0
-	for _, ref := range ids.children("sldId") {
-		if !slideElement(ref, 'p', "sldId") {
-			continue
-		}
-		part, err := followPart(presentationMain, rels[stringOr(ref.relationshipAttr("id"), "")])
-		if err != nil {
-			return presentationInventory{}, err
-		}
-		if part == "" {
-			continue
-		}
-		position++
+	for index, ref := range refs {
+		position, part := index+1, ref.part
 		if len(filter) > 0 && !slices.Contains(filter, strconv.Itoa(position)) && !slices.Contains(filter, part) {
 			continue
 		}
@@ -136,10 +124,37 @@ func pptxInventory(pkg *documentPackage, filter []string) (presentationInventory
 		if err != nil {
 			return presentationInventory{}, err
 		}
-		result.Position, result.Part, result.SlideID = position, part, ref.attribute("", "id")
+		result.Position, result.Part, result.SlideID = position, part, ref.id
 		out.Slides = append(out.Slides, result)
 	}
 	return out, nil
+}
+
+type slideReference struct {
+	part string
+	id   *string
+}
+
+func presentationParts(pkg *documentPackage, root *element) ([]slideReference, error) {
+	rels, err := pkg.relationships(presentationMain)
+	if err != nil {
+		return nil, err
+	}
+	ids := orXML(firstSlideElement(root, 'p', "sldIdLst"), root)
+	var refs []slideReference
+	for _, ref := range ids.children("sldId") {
+		if !slideElement(ref, 'p', "sldId") {
+			continue
+		}
+		part, err := followPart(presentationMain, rels[stringOr(ref.relationshipAttr("id"), "")])
+		if err != nil {
+			return nil, err
+		}
+		if part != "" {
+			refs = append(refs, slideReference{part: part, id: ref.attribute("", "id")})
+		}
+	}
+	return refs, nil
 }
 
 func describeSlide(pkg *documentPackage, part string) (slideDescription, error) {
