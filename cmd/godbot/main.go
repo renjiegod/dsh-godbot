@@ -10,5 +10,9 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(app.Run(os.Args[1:], version, os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if code, handled := runGraphicalComputer(args, os.Stderr); handled {
+		os.Exit(code)
+	}
+	os.Exit(app.Run(args, version, os.Stdout, os.Stderr))
 }

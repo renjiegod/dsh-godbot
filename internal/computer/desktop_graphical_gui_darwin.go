@@ -1,0 +1,75 @@
+//go:build darwin && cgo && godbot_mac_capture_native
+
+package computer
+
+/*
+#cgo LDFLAGS: -framework Security
+#include "desktop_graphical_gui_darwin.h"
+*/
+import "C"
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"runtime/cgo"
+	"unsafe"
+)
+
+var (
+	errMacGraphicalSigner = errors.New("The graphical Computer Host needs its configured signing certificate")
+	errMacGraphicalBundle = errors.New("The running graphical Computer Host application could not be verified")
+	errMacGraphicalThread = errors.New("The graphical Computer Host must run on the main macOS thread")
+)
+
+// RunGraphicalComputer opens the graphical mode from the same Go program.
+// The expected certificate is compiled in by the graphical release builder.
+func RunGraphicalComputer(ctx context.Context, expectedSigner string) error {
+	pin, err := hex.DecodeString(expectedSigner)
+	if err != nil || len(pin) != sha256.Size {
+		return errMacGraphicalSigner
+	}
+	var actual [sha256.Size]byte
+	if C.gbMacGraphicalIdentity((*C.uint8_t)(unsafe.Pointer(&actual[0]))) == 0 ||
+		subtle.ConstantTimeCompare(actual[:], pin) != 1 {
+		return errMacGraphicalBundle
+	}
+	handle := C.gbMacGraphicalLoopCreate()
+	if handle == nil {
+		return errMacGraphicalThread
+	}
+	defer C.gbMacGraphicalLoopRelease(handle)
+	return runMacGraphicalLoop(ctx, macGraphicalCocoaLoop{handle}, &macGraphicalOwner{})
+}
+
+type macGraphicalCocoaLoop struct {
+	handle unsafe.Pointer
+}
+
+func (loop macGraphicalCocoaLoop) run(onAction func(macGraphicalAction)) error {
+	token := cgo.NewHandle(onAction)
+	defer token.Delete()
+	if C.gbMacGraphicalLoopRun(loop.handle, C.uintptr_t(token)) == 0 {
+		return errMacGraphicalThread
+	}
+	return nil
+}
+
+func (loop macGraphicalCocoaLoop) exit() {
+	C.gbMacGraphicalLoopExit(loop.handle)
+}
+
+//export goGBMacGraphicalAction
+func goGBMacGraphicalAction(token C.uintptr_t, action C.int) {
+	notify := cgo.Handle(token).Value().(func(macGraphicalAction))
+	switch action {
+	case C.GBGraphicalCancel:
+		notify(macGraphicalCancel)
+	case C.GBGraphicalStop:
+		notify(macGraphicalStop)
+	case C.GBGraphicalQuit:
+		notify(macGraphicalQuit)
+	}
+}

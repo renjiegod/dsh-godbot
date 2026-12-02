@@ -66,6 +66,7 @@ type macOwnerPicker struct {
 	mu       sync.Mutex
 	next     uint64
 	pending  context.CancelCauseFunc
+	drained  chan struct{}
 	approved macOwnerSelection
 }
 
@@ -92,11 +93,14 @@ func (picker *macOwnerPicker) pick(parent context.Context, req macOwnerPickReque
 	picker.next++
 	generation := picker.next
 	picker.pending = cancel
+	picker.drained = make(chan struct{})
 	picker.approved = macOwnerSelection{}
 	picker.mu.Unlock()
 	defer func() {
 		picker.mu.Lock()
 		picker.pending = nil
+		close(picker.drained)
+		picker.drained = nil
 		picker.mu.Unlock()
 		cancel(nil)
 	}()
@@ -145,13 +149,14 @@ func (picker *macOwnerPicker) pick(parent context.Context, req macOwnerPickReque
 	return selection, nil
 }
 
-func (picker *macOwnerPicker) revoke() {
+func (picker *macOwnerPicker) revoke() <-chan struct{} {
 	picker.mu.Lock()
 	defer picker.mu.Unlock()
 	picker.approved = macOwnerSelection{}
 	if picker.pending != nil {
 		picker.pending(errMacOwnerStopped)
 	}
+	return picker.drained
 }
 
 func (picker *macOwnerPicker) grant(selection macOwnerSelection, sessionGrant macCaptureGrant) macCaptureGrant {
