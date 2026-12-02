@@ -60,6 +60,7 @@ func NewBundledWebService(home, binary string, env []string, cfg WebBundleConfig
 	}
 	s.permissions = &desktopPermissionAccess{
 		application: func() (string, error) { return s.verifyPermissionApplication(cfg) },
+		installed:   func() (desktopApplicationSnapshot, error) { return s.readPermissionApplication(cfg) },
 		verify:      verifyPermissionSignature,
 		run:         desktopProbeCommand,
 	}

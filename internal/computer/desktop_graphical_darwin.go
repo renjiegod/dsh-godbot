@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 type macGraphicalAction uint32
@@ -26,6 +27,69 @@ type macGraphicalLoop interface {
 type macGraphicalOperations interface {
 	cancelSelection()
 	stopSharing(context.Context) error
+}
+
+type macObservationReviewLoop interface {
+	runObservation(func(macGraphicalAction), func(unsafe.Pointer)) error
+	showObservation(string)
+	exit()
+}
+
+// Start the event loop without a window to let LaunchServices finish
+// registration. The app shows the review window only once the signed host
+// sends a live authenticated grant. Choosing a window is a second local action.
+func runMacObservationReview(parent context.Context, loop macObservationReviewLoop,
+	serve func(context.Context, macObservationCapture) error,
+	observe func(context.Context, macBotObservationRequest, func() macBotObservationGrant, unsafe.Pointer) (macWindowFrame, error),
+	release func(unsafe.Pointer)) error {
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	accepted := make(chan unsafe.Pointer, 1)
+	var once sync.Once
+	done := make(chan error, 1)
+	go func() {
+		err := serve(ctx, func(ctx context.Context, req macBotObservationRequest, authorize func() macBotObservationGrant) (macWindowFrame, error) {
+			if err := context.Cause(ctx); err != nil {
+				return macWindowFrame{}, err
+			}
+			loop.showObservation(req.Bot)
+			select {
+			case <-ctx.Done():
+				return macWindowFrame{}, context.Cause(ctx)
+			case window := <-accepted:
+				defer release(window)
+				if err := context.Cause(ctx); err != nil {
+					return macWindowFrame{}, err
+				}
+				return observe(ctx, req, authorize, window)
+			}
+		})
+		loop.exit()
+		done <- err
+	}()
+	err := loop.runObservation(func(macGraphicalAction) { cancel(errMacOwnerStopped) }, func(window unsafe.Pointer) {
+		if window == nil {
+			return
+		}
+		queued := false
+		once.Do(func() {
+			if ctx.Err() == nil {
+				accepted <- window
+				queued = true
+			}
+		})
+		if !queued {
+			release(window)
+		}
+	})
+	cancel(nil)
+	result := <-done
+	select {
+	case unused := <-accepted:
+		release(unused)
+	default:
+	}
+	return errors.Join(err, result)
 }
 
 // Cocoa gives ownership of actions to the worker without waiting for it on the

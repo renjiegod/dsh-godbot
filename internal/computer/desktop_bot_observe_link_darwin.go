@@ -14,7 +14,6 @@ import (
 	"net"
 	"sync/atomic"
 	"time"
-	"unsafe"
 )
 
 const (
@@ -32,6 +31,7 @@ var (
 type macObservationPeer struct {
 	pid              int
 	identity, signer string
+	seal             macObservationSeal
 }
 
 type macObservationPeerVerifier func(*net.UnixConn, macObservationPeer) error
@@ -79,7 +79,7 @@ func (ticket *macObservationTicket) request(parent context.Context, conn *net.Un
 	if err := conn.SetDeadline(ticket.grant.Expires); err != nil {
 		return nil, errors.Join(errMacObservationLink, ctx.Err())
 	}
-	if appPID <= 1 || verify == nil || verify(conn, macObservationPeer{appPID, desktopBundleIdentity, desktopBundleSigner}) != nil {
+	if appPID <= 1 || verify == nil || verify(conn, macObservationPeer{pid: appPID, identity: desktopBundleIdentity, signer: desktopBundleSigner}) != nil {
 		return nil, errMacObservationPeer
 	}
 	var presented [macObservationNonceBytes]byte
@@ -126,7 +126,7 @@ func serveMacObservation(parent context.Context, conn *net.UnixConn, nonce strin
 	}
 	defer conn.Close()
 	if len(nonce) != macObservationNonceBytes || hostPID <= 1 || verify == nil || capture == nil ||
-		verify(conn, macObservationPeer{hostPID, desktopCLIIdentity, desktopCLISigner}) != nil {
+		verify(conn, macObservationPeer{pid: hostPID, identity: desktopCLIIdentity, signer: desktopCLISigner}) != nil {
 		return errMacObservationPeer
 	}
 	if err := parent.Err(); err != nil {
@@ -185,15 +185,6 @@ func serveMacObservation(parent context.Context, conn *net.UnixConn, nonce strin
 		return errors.Join(errMacObservationLink, context.Cause(ctx))
 	}
 	return context.Cause(ctx)
-}
-
-// The real local action supplies its retained window and runs this on a worker.
-func (owner *macGraphicalOwner) serveBotObservation(ctx context.Context, conn *net.UnixConn, nonce string,
-	hostPID int, retainedWindow unsafe.Pointer) error {
-	return serveMacObservation(ctx, conn, nonce, hostPID, verifyMacObservationPeer,
-		func(ctx context.Context, req macBotObservationRequest, authorize func() macBotObservationGrant) (macWindowFrame, error) {
-			return owner.observeBotFromCocoa(ctx, req, authorize, retainedWindow)
-		})
 }
 
 func writeMacObservationGrant(w io.Writer, grant macObservationWireGrant) error {

@@ -58,8 +58,8 @@ func macObservationFixturePeers() (macObservationPeerVerifier, macObservationPee
 			return nil
 		}
 	}
-	return exact(macObservationPeer{321, desktopBundleIdentity, desktopBundleSigner}),
-		exact(macObservationPeer{123, desktopCLIIdentity, desktopCLISigner})
+	return exact(macObservationPeer{pid: 321, identity: desktopBundleIdentity, signer: desktopBundleSigner}),
+		exact(macObservationPeer{pid: 123, identity: desktopCLIIdentity, signer: desktopCLISigner})
 }
 
 func macObservationLinkFixtureFrame(t *testing.T, pixels []byte) func(macOwnerSelection) macCaptureSource {
@@ -146,8 +146,8 @@ func TestMacBotObservationLinkExactGrantAndSingleClaim(t *testing.T) {
 	if started.Load() != 1 {
 		t.Fatalf("native observer began %d calls, want exactly one", started.Load())
 	}
-	if host, app := open(); verifyMacObservationPeer(host, macObservationPeer{os.Getpid(), desktopBundleIdentity, desktopBundleSigner}) == nil ||
-		verifyMacObservationPeer(app, macObservationPeer{os.Getpid(), desktopCLIIdentity, desktopCLISigner}) == nil {
+	if host, app := open(); verifyMacObservationPeer(host, macObservationPeer{pid: os.Getpid(), identity: desktopBundleIdentity, signer: desktopBundleSigner}) == nil ||
+		verifyMacObservationPeer(app, macObservationPeer{pid: os.Getpid(), identity: desktopCLIIdentity, signer: desktopCLISigner}) == nil {
 		t.Fatal("the real verifier trusted an unsigned development test process")
 	}
 }

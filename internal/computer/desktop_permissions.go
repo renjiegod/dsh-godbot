@@ -26,28 +26,39 @@ var errDesktopPermissionsUnavailable = errors.New("System permissions are not av
 
 type desktopPermissionAccess struct {
 	application func() (string, error)
+	installed   func() (desktopApplicationSnapshot, error)
 	verify      func(context.Context, string) error
 	run         func(context.Context, string, ...string) ([]byte, error)
 	prompt      sync.Mutex
 }
 
 func (s *WebService) verifyPermissionApplication(cfg WebBundleConfig) (string, error) {
+	snapshot, err := s.readPermissionApplication(cfg)
+	return snapshot.path, err
+}
+
+type desktopApplicationSnapshot struct {
+	path  string
+	files map[string][]byte
+}
+
+func (s *WebService) readPermissionApplication(cfg WebBundleConfig) (desktopApplicationSnapshot, error) {
 	loc, err := s.manager.locate(s.home, false)
 	if err != nil {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
 	plan, err := loc.installed()
 	bundle := plan.Bundle
 	if err != nil || bundle == nil || bundle.Version != cfg.Version || bundle.BuildID != cfg.BuildID {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
 	pending, err := loc.pendingDisable(plan)
 	if err != nil || pending {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
 	account, err := filepath.EvalSymlinks(filepath.Dir(filepath.Dir(s.manager.agents)))
 	if err != nil {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
 	local := filepath.Join(account, ".local")
 	root := filepath.Join(local, "share", "godbot-computer")
@@ -55,28 +66,29 @@ func (s *WebService) verifyPermissionApplication(cfg WebBundleConfig) (string, e
 	native := filepath.Join(desktop, "native")
 	application := filepath.Join(native, desktopAppName)
 	if bundle.Launcher != filepath.Join(local, "bin", "godbot-computer") || bundle.Application != application {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
 	for _, path := range []string{account, local, filepath.Dir(root), root, desktop, native, application,
 		filepath.Join(application, "Contents"), filepath.Join(application, "Contents", "MacOS")} {
 		if err := checkCompanionDirectory(path); err != nil {
-			return "", errDesktopPermissionsUnavailable
+			return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 		}
 	}
 	if version, _ := bundle.installedVersion(); version != cfg.Version {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
 	var inventory struct {
 		Files map[string]string `json:"files"`
 	}
 	manifest, err := readPrivateFile(filepath.Join(desktop, "manifest.json"))
 	if err != nil || desktopSHA(manifest) != bundle.DesktopManifestSHA || json.Unmarshal(manifest, &inventory) != nil {
-		return "", errDesktopPermissionsUnavailable
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
-	if _, err := readPreparedDesktopFiles(application, inventory.Files); err != nil {
-		return "", errDesktopPermissionsUnavailable
+	files, err := readPreparedDesktopFiles(application, inventory.Files)
+	if err != nil {
+		return desktopApplicationSnapshot{}, errDesktopPermissionsUnavailable
 	}
-	return application, nil
+	return desktopApplicationSnapshot{path: application, files: files}, nil
 }
 
 func verifyPermissionSignature(ctx context.Context, application string) error {
