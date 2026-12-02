@@ -585,6 +585,39 @@ func (s *Step) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) 
 	return &inboxStream{Stream: stream, e: s.e, row: row}, nil
 }
 
+// External opens the response of an external step (a local agent CLI's turn)
+// under the Bot inbox's rules for a model call: stale delivery attempts leave the
+// input, and the delivery the step carries goes in its context for the CLI to
+// report on (InboxDeliveryOf).
+func (s *Step) External(ctx context.Context, req llm.Request, open func(context.Context, llm.Request) (llm.Stream, error)) (llm.Stream, error) {
+	if req.SessionID == "" {
+		req.SessionID = s.SessionID
+	}
+	if s.e == nil {
+		return open(ctx, req)
+	}
+	row, err := s.e.inboxStreamStart(s.SessionID, &req)
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return open(ctx, req)
+	}
+	s.e.mu.Lock()
+	d := &InboxDelivery{ID: row.ID, e: s.e, row: row, attempt: row.Attempt}
+	if row.Resume != nil {
+		d.ID = row.Resume.ID
+	}
+	s.e.mu.Unlock()
+	native := s.e.nativeInboxRoute(req.Provider)
+	stream, err := open(withInboxDelivery(ctx, d), req)
+	if err != nil {
+		s.e.inboxStreamFailed(row, err)
+		return nil, err
+	}
+	return &inboxStream{Stream: stream, e: s.e, row: row, native: native}, nil
+}
+
 // CauseOf reads the abort cause a stopped turn's context carries (context.Cause of
 // a step's ctx), for an executor that tells its own runtime why it stops.
 func CauseOf(err error) (Cause, bool) {

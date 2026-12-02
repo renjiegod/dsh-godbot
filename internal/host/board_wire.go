@@ -236,7 +236,25 @@ func (r *Runtime) workTool(ctx context.Context, call agent.ToolCall, op string) 
 		return agent.ToolResult{}, &agent.ToolError{Name: "ToolError", Code: tools.CodeUnavailable, Message: "This tool is available to team Bots."}
 	}
 	result, err := b.life.tool(env, call.SessionID, op, args, call.CallID)
-	if op == "progress" && err == nil && result == nil {
+	if op == "progress" && err == nil {
+		// As core/tasks.js: the work item takes the update, and so does the private
+		// request this turn answers (its milestone, G3); only when neither did, the
+		// owner task's progress. The engine is asked outside the board's lock.
+		b.mu.Unlock()
+		inbox, ierr := r.engine.RecordInboxProgress(call.SessionID, str(args["text"]), args["blocked"] == true)
+		if ierr != nil {
+			b.schedule()
+			return agent.ToolResult{}, &agent.ToolError{Name: "ToolError", Code: "TOOL_FAILED", Message: ierr.Error()}
+		}
+		if result != nil || inbox {
+			b.schedule()
+			if result == nil {
+				return agent.TextResult("Progress recorded."), nil
+			}
+			return agent.ToolResult{Content: []llm.Block{llm.Text(string(jsonText(result)))}}, nil
+		}
+		b.mu.Lock()
+		env = b.env()
 		var progressed string
 		err = b.transact(func(t *btx) {
 			progressed = b.tasks.progress(t, env, call.SessionID, env.ownerOf(call.SessionID), str(args["text"]), args["blocked"] == true)

@@ -248,6 +248,20 @@
       "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3 or a P4 step lists.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: work board and workflows (P4.3, go-p4-3-board) merged onto G3 + P4.1 + P4.2 + P4.4 + P4.5 + connectors + P7."
+    },
+    {
+      "delta": "cccc029ad7077e968b798bcfd9bf86795942ed9fdeb4d6620cf546521bdc6b80",
+      "contract": "No frozen case, endpoint or golden changes. The Go host's e2e driver also offers the JS host's <home>/godbot/web/team-workspace/state.json as a view of the stopped host's team fields, as it already did for inflight.json; the G3 suite notes drop the P4 stops.",
+      "behavior": "JS runs are unchanged. On --host go, a stopped host leaves state.json (team_fields as one object) and a field a case changed there goes back into godbot.db before the next start; DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP run whole from their frozen files.",
+      "dataFormat": "None; the file is a test view of godbot.db, written only by the e2e driver; no stored data, fixtures or golden traces change.",
+      "goTask": "G3 closeout: the persistent Bot inbox delivers into local agent CLI turns (native Codex steer, receipts, restart reconciliation, delegated progress) on the writable Go host."
+    },
+    {
+      "delta": "32ccb415be139854c28c49a9b015937e5fd29329283aad83c06cf66956cb83bf",
+      "contract": "No frozen case, endpoint or golden changes. The Go case notes (test/e2e/go-g3.mjs) and the Go driver's state.json mirror carry both branches; the web e2e browser test clicks the tool-details toggle only when it exists.",
+      "behavior": "JS runs are unchanged. On --host go the g3 suite runs the G3 closeout's frozen cases beside the P4 suites.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: G3 closeout (go-g3-closeout, CLI Bots and the Bot inbox, E9 mention chip) merged onto G3 + P4.1–P4.5 + connectors + P7."
     }
   ]
 }

@@ -600,6 +600,8 @@ type TurnView struct {
 	Since     int64
 	ToolCount int
 	SteeredAt int64
+	// Tool is the tool the turn runs now (a local agent CLI's own included).
+	Tool string
 }
 
 // Turn returns a session's running turn.
@@ -610,9 +612,50 @@ func (e *Engine) Turn(sessionID string) (TurnView, bool) {
 	if entry == nil || !entry.hasTurn {
 		return TurnView{}, false
 	}
-	view := TurnView{Turn: entry.turn, Since: entry.since, ToolCount: entry.toolCount, SteeredAt: entry.steeredAt}
+	view := TurnView{Turn: entry.turn, Since: entry.since, ToolCount: entry.toolCount, SteeredAt: entry.steeredAt, Tool: entry.runningTool()}
 	if entry.turn == RecoveredTurn {
 		view.Turn = 0
+	}
+	return view, true
+}
+
+// DelegatedTurn is a private request another Bot (or a Work Board comment) has a
+// Bot's own chat run, as the paired clients read it (core/turns.js
+// delegatedWorkView): activity only, and the milestone the recipient wrote.
+type DelegatedTurn struct {
+	Turn           int64
+	Since          int64
+	Count          int
+	FromID         string
+	CanInspect     bool
+	LastActivityAt int64
+	Tool           string
+	Progress       *InboxProgress
+}
+
+// Delegated returns the private request a session's running turn executes; the
+// caller checks that the turn is one of the chat's exchange turns.
+func (e *Engine) Delegated(sessionID string) (DelegatedTurn, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry := e.live[sessionID]
+	if entry == nil || !entry.hasTurn || entry.turn == RecoveredTurn || entry.info == nil || e.owner(sessionID).Kind != PrivateChat {
+		return DelegatedTurn{}, false
+	}
+	info := entry.info
+	if info.Role != "request" || info.answersUser() {
+		return DelegatedTurn{}, false
+	}
+	inspect := info.privateRequestTools()
+	if info.SenderSessionID == "" && !inspect {
+		return DelegatedTurn{}, false
+	}
+	view := DelegatedTurn{Turn: entry.turn, Since: entry.since, Count: entry.toolCount, FromID: info.SenderSessionID, CanInspect: inspect,
+		LastActivityAt: max(entry.since, entry.lastToolAt), Tool: entry.runningTool()}
+	if row := e.inbox.rows[info.ExchangeID]; row != nil && row.Progress != nil {
+		progress := *row.Progress
+		view.Progress = &progress
+		view.LastActivityAt = max(view.LastActivityAt, progress.At)
 	}
 	return view, true
 }

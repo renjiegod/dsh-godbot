@@ -45,6 +45,9 @@ type Binding struct {
 	Options map[string]any
 	// Record is the saved native binding.
 	Record Record
+	// Refuse is why a turn cannot start on this binding before the CLI reads
+	// anything (a reasoning effort its CLI does not offer); nil when it can.
+	Refuse *llm.Failure
 }
 
 // ExecutorConfig wires an Executor.
@@ -295,6 +298,9 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 		return nil, err
 	}
 	def, _ := Lookup(b.Route, x.cfg.Runner.Custom)
+	if b.Refuse != nil {
+		return nil, b.Refuse
+	}
 	lt := newLiveTurn(sessionID, x.cfg.NewID(), turn)
 	lt.signIn = def.SignIn
 	x.mu.Lock()
@@ -302,6 +308,9 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.mu.Unlock()
 	t := Turn{SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
 		Account: b.Account, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
+	if d := turns.InboxDeliveryOf(ctx); d != nil {
+		t.Delivery = &Delivery{ID: d.ID, Starting: d.Starting, Accepted: d.Accepted, Refused: d.Refused}
+	}
 	if err := x.runner.Start(ctx, t); err != nil {
 		x.drop(lt)
 		if errors.Is(err, ErrBusy) {
@@ -595,6 +604,42 @@ func (x *Executor) teamCall(ctx context.Context, sessionID string, call TeamCall
 	}
 }
 
+// InboxTarget is the live native turn of a conversation's CLI that can take a Bot
+// inbox delivery as a steer (adapter.js inboxTarget): Codex, running the turn this
+// executor's step reads, with no call or request of the CLI waiting on Godbot.
+// binding is where the CLI records it; send steers the text into that turn only.
+func (x *Executor) InboxTarget(sessionID string) (binding json.RawMessage, send func(ctx context.Context, text string) error, ok bool) {
+	x.mu.Lock()
+	lt := x.turns[sessionID]
+	x.mu.Unlock()
+	if lt == nil || lt.background || lt.isEnded() {
+		return nil, nil, false
+	}
+	lt.mu.Lock()
+	waiting := len(lt.pending) > 0 || len(lt.carry) > 0
+	id := lt.id
+	lt.mu.Unlock()
+	if waiting {
+		return nil, nil, false
+	}
+	turnID, nativeTurn, thread, cwd, ok := x.runner.SteerTarget(sessionID)
+	if !ok || turnID != id || thread == "" {
+		return nil, nil, false
+	}
+	route := ""
+	if record, known := x.runner.Record(sessionID); known {
+		route = record.Route
+	}
+	binding, _ = json.Marshal(map[string]string{"route": route, "cliSessionId": thread, "cwd": cwd, "turnId": nativeTurn})
+	return binding, func(ctx context.Context, text string) error {
+		return x.runner.SteerNative(ctx, sessionID, turnID, nativeTurn, []Input{TextInput(text)})
+	}, true
+}
+
+// InboxBusy reports a CLI that still runs a native turn of a conversation that no
+// Godbot turn reads.
+func (x *Executor) InboxBusy(sessionID string) bool { return x.runner.NativeBusy(sessionID) }
+
 // Close stops the team servers. The Runner's sessions close with Shutdown.
 func (x *Executor) Close(ctx context.Context, recover bool) {
 	x.mu.Lock()
@@ -621,6 +666,10 @@ type turnStream struct {
 	open     bool
 	usage    *llm.Usage
 	finished bool
+	// textKey is the CLI message the open text block holds; thinking is what the
+	// open reasoning block says so far.
+	textKey  string
+	thinking string
 }
 
 func (s *turnStream) Close() error { return nil }
@@ -639,7 +688,21 @@ func (s *turnStream) closeBlocks() {
 	if s.open && s.thought >= 0 {
 		s.emit(llm.Chunk{Type: llm.ChunkBlockEnd, Index: s.thought})
 		s.thought = -1
+		s.thinking = ""
 	}
+}
+
+// think adds to the open reasoning block, which closes the text block.
+func (s *turnStream) think(text string) {
+	if s.thought < 0 {
+		s.closeText()
+		s.thought = s.index
+		s.index++
+		s.thinking = ""
+		s.emit(llm.Chunk{Type: llm.ChunkBlockStart, Index: s.thought, BlockType: llm.BlockReasoning})
+	}
+	s.thinking += text
+	s.emit(llm.Chunk{Type: llm.ChunkReasoningDelta, Index: s.thought, Text: text})
 }
 
 func (s *turnStream) call(id, name string, args json.RawMessage) {
@@ -699,10 +762,16 @@ func (s *turnStream) read(it item) {
 		if e.Text == "" {
 			return
 		}
+		if e.TextKey != s.textKey {
+			// Another message of the CLI is a text block of its own (adapter.js drain).
+			s.closeText()
+		}
+		s.textKey = e.TextKey
 		if s.text < 0 {
 			if s.thought >= 0 {
 				s.emit(llm.Chunk{Type: llm.ChunkBlockEnd, Index: s.thought})
 				s.thought = -1
+				s.thinking = ""
 			}
 			s.text = s.index
 			s.index++
@@ -713,13 +782,7 @@ func (s *turnStream) read(it item) {
 		if e.Text == "" {
 			return
 		}
-		if s.thought < 0 {
-			s.closeText()
-			s.thought = s.index
-			s.index++
-			s.emit(llm.Chunk{Type: llm.ChunkBlockStart, Index: s.thought, BlockType: llm.BlockReasoning})
-		}
-		s.emit(llm.Chunk{Type: llm.ChunkReasoningDelta, Index: s.thought, Text: e.Text})
+		s.think(e.Text)
 	case EventUsage:
 		if e.Usage == nil {
 			return
@@ -739,6 +802,17 @@ func (s *turnStream) read(it item) {
 	case EventTool:
 		if e.Tool != nil && x.cfg.Native != nil && lt.turn > 0 {
 			x.cfg.Native(lt.sessionID, lt.turn, *e.Tool)
+		}
+		if e.Tool != nil {
+			// The call's activity line stands in the reasoning where it ran, which is
+			// where the chat shows it (adapter.js drain, activity).
+			if line, ok := ActivityLine(*e.Tool); ok {
+				prefix := ""
+				if s.thinking != "" && !strings.HasSuffix(s.thinking, "\n") {
+					prefix = "\n"
+				}
+				s.think(prefix + line + "\n")
+			}
 		}
 	case EventRequest:
 		request := e.Request

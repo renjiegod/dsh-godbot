@@ -477,24 +477,35 @@ var ErrInteractionEnded = errors.New("this interaction has already ended")
 // (Claude Code), accepted with a turn id (Codex) or submitted (ACP); the turn's
 // output and end arrive as events.
 func (s *Session) Start(ctx context.Context, turnID string, input []Input, effort string) error {
+	_, err := s.StartNamed(ctx, turnID, input, effort)
+	return err
+}
+
+// StartNamed is Start that also returns the protocol's id of the turn, once the CLI
+// named it (Codex): "" when it did not.
+func (s *Session) StartNamed(ctx context.Context, turnID string, input []Input, effort string) (string, error) {
 	if turnID == "" || len(input) == 0 {
-		return errors.New("a turn id and a prompt are required")
+		return "", errors.New("a turn id and a prompt are required")
 	}
 	s.mu.Lock()
 	if s.closed || s.lost != nil || s.native.dead() {
 		s.mu.Unlock()
-		return coded(CodeExit, "the agent disconnected; reopen its session")
+		return "", coded(CodeExit, "the agent disconnected; reopen its session")
 	}
 	if s.active != nil || s.configuring {
 		s.mu.Unlock()
-		return ErrBusy
+		return "", ErrBusy
 	}
 	turn := &activeTurn{id: turnID}
 	s.active = turn
 	s.mu.Unlock()
+	named := ""
 	bind := func(id string) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if s.kind == KindCodex {
+			named = id
+		}
 		if s.active != turn || id == "" {
 			return
 		}
@@ -514,9 +525,46 @@ func (s *Session) Start(ctx context.Context, turnID string, input []Input, effor
 		failure := Classify(err, s.signIn)
 		s.finishLocked(turn, Event{Type: EventDone, Status: "failed", Failure: failure, End: ptr(EndOf("failed", nil, failure, ""))})
 		s.mu.Unlock()
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return named, nil
+}
+
+// SteerNative steers input into the running turn only while the CLI still runs the
+// native turn expected (a Bot inbox delivery, which must not land in a later turn):
+// ErrSteerRefused when it does not, or when the CLI refuses it.
+func (s *Session) SteerNative(ctx context.Context, turnID, expected string, input []Input) error {
+	s.mu.Lock()
+	turn, err := s.assertTurnLocked(turnID)
+	if err != nil {
+		s.mu.Unlock()
+		return ErrSteerRefused
+	}
+	if s.kind != KindCodex || expected == "" || turn.native != expected || !s.native.canSteer() {
+		s.mu.Unlock()
+		return ErrSteerRefused
+	}
+	s.mu.Unlock()
+	if err := s.native.steer(ctx, input, expected); err != nil {
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) {
+			return fmt.Errorf("%w: %s", ErrSteerRefused, rpcErr.Message)
+		}
 		return err
 	}
 	return nil
+}
+
+// NativeTurn is the protocol's id of the running turn, "" when it has none yet.
+func (s *Session) NativeTurn(turnID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == nil || s.active.id != turnID {
+		return ""
+	}
+	return s.active.native
 }
 
 // Steer adds input to the running turn. Codex takes it into its live turn (or

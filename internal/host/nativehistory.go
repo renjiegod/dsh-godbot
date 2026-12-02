@@ -95,11 +95,7 @@ func nativeRow(event cli.HistoryEvent) map[string]any {
 		return row
 	}
 	row["id"] = tool.ID
-	name := tool.Name
-	if mapped, ok := nativeNames[name]; ok {
-		name = mapped
-	}
-	row["name"] = name
+	row["name"] = cli.ToolName(cli.ToolEvent{Name: tool.Name})
 	if tool.Status != "" {
 		row["status"] = tool.Status
 	}
@@ -118,4 +114,16 @@ func nativeRow(event cli.HistoryEvent) map[string]any {
 		row["cwd"] = tool.Cwd
 	}
 	return row
+}
+
+var _ team.RunningTurns = (*Runtime)(nil)
+
+// TurnRunning reports the turn a session runs now, for a work process read while
+// it runs.
+func (r *Runtime) TurnRunning(sessionID string, turn int64) bool {
+	if r.engine == nil {
+		return false
+	}
+	view, running := r.engine.Turn(sessionID)
+	return running && view.Turn == turn && turn != 0
 }

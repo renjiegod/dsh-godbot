@@ -95,6 +95,10 @@ const (
 	inboxRetryMin = time.Second
 	inboxRetryMax = 30 * time.Second
 	inboxCheck    = 5 * time.Second
+	// inboxReadyTimeout bounds a route check before an offer; nativeReadTimeout a
+	// read of a CLI's own history.
+	inboxReadyTimeout = 60 * time.Second
+	nativeReadTimeout = 10 * time.Second
 )
 
 // refusedBeforeInput are failures that come before a model read any input.
@@ -114,14 +118,20 @@ type botInbox struct {
 	checking      map[string]bool
 	startupChecks map[string]bool
 	admitting     map[string]bool
-	booted        bool
-	timer         Timer
-	dueAt         int64
-	stopped       bool
+	// steering are the rows a native steer is out for; ready the route checks
+	// before an offer; reads the native receipts a reconcile waits for.
+	steering map[string]bool
+	ready    map[string]*readiness
+	reads    map[string]*nativeRead
+	booted   bool
+	timer    Timer
+	dueAt    int64
+	stopped  bool
 }
 
 func (in *botInbox) init() {
 	in.rows, in.checking, in.startupChecks, in.admitting = map[string]*InboxRow{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	in.steering, in.ready, in.reads = map[string]bool{}, map[string]*readiness{}, map[string]*nativeRead{}
 }
 
 func (in *botInbox) put(row *InboxRow) {
@@ -294,7 +304,7 @@ func (e *Engine) accept(row *InboxRow, native json.RawMessage) {
 		}
 	}
 	if len(native) > 0 && row.Attempt != nil {
-		row.Attempt.Native = native
+		row.Attempt.Native = mergeNative(row.Attempt.Native, native)
 	}
 	row.Reason, row.RetryAt, row.Check, row.Failures, row.FullText = "", 0, 0, 0, ""
 	if row.Args.Role == "reply" && row.Args.Work != "" {
@@ -540,11 +550,21 @@ func (e *Engine) offer(row *InboxRow) {
 	if a.running {
 		// Only a native Codex turn takes a Bot's request as a steer (inbox.md §4.3);
 		// a model-routed Bot reads it in a turn of its own once it is idle.
+		if row.Args.Steer {
+			e.steerNative(row, sessionID)
+		}
+		return
+	}
+	if n := e.nativeInbox(); n != nil && n.InboxBusy(sessionID) {
+		e.inboxSchedule(e.now() + inboxRetryMin.Milliseconds())
 		return
 	}
 	state := e.botState(bot.ID)
 	if b := state.Blocked; b != nil && refusedBeforeInput[b.Code] && b.At > row.At && row.Failures == 0 {
 		e.blocked(row, b.Code, true, false)
+		return
+	}
+	if !e.inboxReady(row, sessionID) {
 		return
 	}
 	token := e.cfg.NewID()
@@ -734,7 +754,7 @@ func (e *Engine) launchCheck(row *InboxRow) {
 			e.inboxSchedule(row.Check)
 		}
 	}
-	if in.startupChecks[row.ID] {
+	if in.startupChecks[row.ID] && !e.readingNative(row) {
 		delete(in.startupChecks, row.ID)
 		e.inboxNow()
 	}
@@ -920,6 +940,38 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		refusedBeforeInput[e.failureCode(*turn.reason.Error)] && len(turn.texts) == 0 {
 		e.blocked(row, e.failureCode(*turn.reason.Error), true, false)
 		return nil
+	}
+	if native {
+		// The CLI keeps the input with its marker: its own history says whether it
+		// took the delivery and what it answered (inbox.md §5.2).
+		read, done := e.readNative(row, sessionID)
+		if !done {
+			return nil
+		}
+		if read.found {
+			live, has := e.liveTurn(sessionID)
+			if a := e.agents[sessionID]; a != nil && a.running && !activeRow(row, sessionID, live, has) {
+				// A prompt of the user started while the history was read.
+				e.checkLater(row)
+				return nil
+			}
+			e.accept(row, mustJSON(map[string]string{"turnId": read.seen.TurnID}))
+			if activeRow(row, sessionID, live, has) {
+				return nil
+			}
+			switch read.seen.Status {
+			case "completed":
+				return e.settleRecovered(row, loggedTurn{reason: &EndReason{Kind: EndCompleted}, texts: []string{read.seen.Text}})
+			case "inProgress":
+				e.checkLater(row)
+				return nil
+			}
+			closed := last && turn.reason != nil && turn.reason.Kind == EndError && read.seen.Status == "interrupted"
+			if !(recoverable || closed) || !e.continueAccepted(row, *turn) {
+				e.blocked(row, "REPLY_UNKNOWN", false, false)
+			}
+			return nil
+		}
 	}
 	if recoverable && e.continueAccepted(row, *turn) {
 		return nil
@@ -1114,11 +1166,13 @@ func (e *Engine) inboxStreamFailed(row *InboxRow, err error) {
 	}
 }
 
-// inboxStream accepts its row at the first content the model streams.
+// inboxStream accepts its row at the first content the model streams; a CLI that
+// names its turn accepts it through the delivery instead (native).
 type inboxStream struct {
 	llm.Stream
-	e   *Engine
-	row *InboxRow
+	e      *Engine
+	row    *InboxRow
+	native bool
 }
 
 func (s *inboxStream) Recv() (llm.Chunk, error) {
@@ -1145,11 +1199,13 @@ func (s *inboxStream) Recv() (llm.Chunk, error) {
 					e.blocked(s.row, code, true, false)
 				}
 			}
-		} else if c.Finish == nil || c.Finish.Kind != llm.FinishAborted {
+		} else if !s.native && (c.Finish == nil || c.Finish.Kind != llm.FinishAborted) {
 			e.accept(s.row, nil)
 		}
 	case llm.ChunkTextDelta, llm.ChunkReasoningDelta, llm.ChunkToolCallDelta, llm.ChunkUsage:
-		e.accept(s.row, nil)
+		if !s.native {
+			e.accept(s.row, nil)
+		}
 	}
 	return c, err
 }
@@ -1220,7 +1276,13 @@ func (e *Engine) inboxObserve(id string, event session.Event) {
 		case row.State == RowStaged && reason.Kind == EndError:
 			e.blocked(row, e.endCode(reason), true, false)
 		case row.State == RowSending && !row.Attempt.Steered:
-			e.blocked(row, "ENGINE_RECEIPT_UNKNOWN", false, true)
+			// A CLI that names the turn it reads a delivery in, and failed before it
+			// was told where the turn would be recorded, never read it.
+			if len(row.Attempt.Native) == 0 && e.nativeInboxRoute(row.Attempt.Provider) && reason.Kind == EndError {
+				e.blocked(row, e.endCode(reason), true, false)
+			} else {
+				e.blocked(row, "ENGINE_RECEIPT_UNKNOWN", false, true)
+			}
 		case row.State == RowAccepted && row.Args.Role == "request" && reason.Kind != EndCompleted:
 			if reason.Kind == EndAborted && reason.Reason != nil && reason.Reason.Kind == CauseHook &&
 				(reason.Reason.Reason == ReasonSteer || reason.Reason.Reason == legacySteer) {

@@ -27,6 +27,10 @@ type procSpec struct {
 	Args []string
 	Env  []string
 	Dir  string
+	// SignalFirst stops the process with a signal while its input is still open
+	// (the Codex app-server, codex.js close): it settles what it runs on SIGTERM,
+	// where an input closed first ends it before it can.
+	SignalFirst bool
 }
 
 // process is one CLI process in a process group of its own, so its shell commands
@@ -49,6 +53,7 @@ type process struct {
 	killed      bool
 	stopping    chan struct{}
 	stopErr     error
+	signalFirst bool
 }
 
 // errInputClosed is a write to a CLI that no longer reads its input.
@@ -88,7 +93,7 @@ func startProcess(spec procSpec) (*process, error) {
 	}
 	outW.Close()
 	errW.Close()
-	p := &process{cmd: cmd, stdin: stdin, stdout: outR, stderr: &tailBuffer{limit: 4000}, pid: cmd.Process.Pid,
+	p := &process{cmd: cmd, stdin: stdin, stdout: outR, stderr: &tailBuffer{limit: 4000}, pid: cmd.Process.Pid, signalFirst: spec.SignalFirst,
 		done: make(chan struct{}), descendants: map[int]string{}}
 	go func() {
 		_, _ = io.Copy(p.stderr, errR)
@@ -205,11 +210,14 @@ func (p *process) stop(force bool) error {
 	p.stopping = ch
 	killed := p.killed
 	p.mu.Unlock()
-	_ = p.stdin.Close()
+	if !p.signalFirst || killed {
+		_ = p.stdin.Close()
+	}
 	err := p.stopTree(killed)
 	if err != nil {
 		err = p.stopTree(true)
 	}
+	_ = p.stdin.Close()
 	p.mu.Lock()
 	p.stopErr = err
 	if err == nil {

@@ -152,9 +152,10 @@ async function main() {
     const unsafeLinks = await page.locator('a[href^="javascript:"]').count()
     assert.equal(unsafeLinks, 0, 'unsafe javascript: links must be sanitized')
 
-    // Expand tool call cluster & individual tool detail (`chat-tool`)
+    // Expand tool call cluster & individual tool detail (`chat-tool`): a lone call
+    // stands unfolded, a run of calls folds to its count.
     const clusterBtn = page.locator('.gb-sv-toolcluster .gb-tool-group')
-    await clusterBtn.click()
+    if (await clusterBtn.count()) await clusterBtn.click()
     await page.locator('.gb-execution-tool summary').first().click()
     await page.locator('text=Full tool output from Go chat-tool endpoint').waitFor({ state: 'visible', timeout: 5000 })
 

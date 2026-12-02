@@ -174,7 +174,7 @@ func presetOfName(name string) cli.Preset {
 }
 
 // bind is how a session's CLI runs this turn (cli.ExecutorConfig.Bind).
-func (l *localAgents) bind(_ context.Context, sessionID string) (cli.Binding, bool) {
+func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, bool) {
 	r := l.r
 	var ref, effort string
 	var picks map[string]any
@@ -208,7 +208,16 @@ func (l *localAgents) bind(_ context.Context, sessionID string) (cli.Binding, bo
 	if offered := l.offered(route, model); len(offered) > 0 {
 		b.Options = cli.NativeOptions(offered, picks)
 	}
-	if effort != "" && l.knowsEffort(route, model, effort) {
+	if effort != "" && model != "" && model != "default" && l.listed(route) {
+		// A model's efforts are what its CLI listed last: an effort it no longer
+		// offers fails the turn before the CLI reads anything (dsh-llm
+		// resolveModel), and the next turn asks the CLI again.
+		if refusal := l.effortRefusal(ctx, route, model, effort); refusal != nil {
+			b.Refuse = refusal
+			l.dropModels(route)
+		}
+	}
+	if effort != "" && b.Refuse == nil && l.knowsEffort(route, model, effort) {
 		b.Effort = effort
 	}
 	if record != nil && str(record["route"]) == route {

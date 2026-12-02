@@ -48,6 +48,10 @@ type readView struct {
 	// boardLive completes a work item for a host that runs the team (BoardLive);
 	// nil on a read-only host.
 	boardLive BoardLive
+	// turnRunning reports the turn a session runs now (RunningTurns).
+	turnRunning func(sessionID string, turn int64) bool
+	// liveAttempt is a session's attempt under way (LiveAttempts).
+	liveAttempt func(sessionID string) (LiveAttempt, bool)
 }
 
 func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply {

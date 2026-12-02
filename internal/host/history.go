@@ -153,11 +153,6 @@ func (h *execHistory) record(sessionID string, turn int64, row historyRow, seq i
 	}
 }
 
-// nativeNames are Codex app-server item kinds as the chat names their calls
-// (local-agents.js codexTool).
-var nativeNames = map[string]string{"commandExecution": "Shell", "fileChange": "Edit", "webSearch": "WebSearch",
-	"imageView": "ImageView", "imageGeneration": "ImageGeneration"}
-
 func rawValue(raw json.RawMessage) any {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
@@ -169,19 +164,24 @@ func rawValue(raw json.RawMessage) any {
 	return value
 }
 
-// native records a CLI's own tool call (cli.ExecutorConfig.Native).
+// nativeToolName is the name the chat gives a CLI's own tool call.
+func nativeToolName(tool cli.ToolEvent) string { return cli.ToolName(tool) }
+
+// native records a CLI's own tool call (cli.ExecutorConfig.Native) and keeps it
+// as the running turn's work.
 func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
+	if tool.ID != "" && h.r.engine != nil {
+		trace := turns.NativeTrace{ID: tool.ID, Name: nativeToolName(tool), Status: tool.Status}
+		if len(tool.Input) > 0 {
+			trace.Args = string(tool.Input)
+		}
+		h.r.engine.TraceNativeTool(sessionID, trace)
+	}
 	if tool.ID == "" {
 		return
 	}
 	row := historyRow{"type": "tool", "id": tool.ID}
-	if tool.Name != "" {
-		name := tool.Name
-		if mapped, ok := nativeNames[name]; ok {
-			name = mapped
-		} else if name == "mcpToolCall" || name == "dynamicToolCall" {
-			name = firstString(tool.Title, name)
-		}
+	if name := nativeToolName(tool); name != "" {
 		row["name"] = name
 	}
 	switch tool.Status {

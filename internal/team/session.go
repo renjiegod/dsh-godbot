@@ -80,6 +80,33 @@ func (w *workspace) roomOf(part string) object {
 	return nil
 }
 
+// withLiveAttempt adds the step under way, as far as it has spoken, to the newest
+// page of a chat (mobile-tool-timeline.js withLiveAttempt): it is not saved until
+// the step ends, and a local agent's turn can run long.
+func (v *readView) withLiveAttempt(events []object, sessionID string) []object {
+	if v.liveAttempt == nil {
+		return events
+	}
+	attempt, ok := v.liveAttempt(sessionID)
+	if !ok {
+		return events
+	}
+	for _, event := range events {
+		kind := str(event["type"])
+		data := obj(event["data"])
+		if (kind == "assistant/message" || kind == "assistant/attempt") && number(data["turn"]) == attempt.Turn && number(data["step"]) == attempt.Step {
+			return events
+		}
+	}
+	content := make([]any, 0, len(attempt.Content))
+	for _, block := range attempt.Content {
+		content = append(content, object(block))
+	}
+	live := object{"type": "assistant/message", "time": attempt.Time,
+		"data": object{"turn": attempt.Turn, "step": attempt.Step, "message": object{"content": content}}}
+	return append(slices.Clone(events), live)
+}
+
 func chatCursor(body object) object {
 	if c := obj(body["cursor"]); c != nil {
 		return c
@@ -101,6 +128,9 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 		before = seq
 	}
 	events, more, seed := v.eventPage(part.id, before)
+	if !options.room && before == int64(math.MaxInt64) {
+		events = v.withLiveAttempt(events, part.id)
+	}
 	var items []object
 	if options.room {
 		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id)
@@ -286,6 +316,12 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 	if inline {
 		toolRows = v.inlineTools(events, partID, owner, turn)
 	}
+	// The private requests whose turn the profile owner may inspect from this chat:
+	// the trigger's event row opens the turn's tool details (parts.js displayItems).
+	var openings map[int64]int64
+	if owner != "" && len(array(obj(v.workspace().fields["exchangeTurns"])[partID])) > 0 {
+		openings = delegatedOpenings(events)
+	}
 	for _, event := range events {
 		data := obj(event["data"])
 		kind := str(event["type"])
@@ -295,6 +331,8 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		stamp := func(item object) {
 			if seq := event["seq"]; seq != nil {
 				item["seq"] = seq
+			} else if inline && kind == "assistant/message" {
+				item["live"] = true
 			}
 			if t := event["time"]; t != nil {
 				item["time"] = t
@@ -311,6 +349,9 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		switch kind {
 		case "user/message":
 			if item := projectUser(data); item != nil {
+				if opened, ok := openings[number(event["seq"])]; ok && str(item["kind"]) == "event" && v.hiddenTurn(partID, opened) {
+					item["delegatedTools"] = object{"botId": owner, "sessionId": partID, "turn": opened}
+				}
 				stamp(item)
 			}
 		case "deliverables/presented":
@@ -362,6 +403,51 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		}
 	}
 	return items
+}
+
+// delegatedOpenings maps the user/message that opened a private request's turn to
+// that turn (delegated-tools.js delegatedOpenings): the message before a turn/start
+// that claimed it, or the first input of a turn nothing has answered yet.
+func delegatedOpenings(events []object) map[int64]int64 {
+	out := map[int64]int64{}
+	private := func(source object) bool {
+		return str(source["kind"]) == "bot" && str(source["role"]) == "request" && !yes(source["handoff"]) &&
+			str(source["roomId"]) == "" && str(source["senderRoomId"]) == "" && str(source["audience"]) != "user" &&
+			(strings.HasPrefix(str(source["exchangeId"]), "board-comment/") || str(source["senderSessionId"]) != "")
+	}
+	var turn int64
+	var pending object
+	waiting := false
+	for _, event := range events {
+		data := obj(event["data"])
+		switch str(event["type"]) {
+		case "turn/start":
+			turn = number(data["turn"])
+			waiting = pending == nil
+			if pending != nil && private(obj(obj(pending["data"])["source"])) {
+				out[number(pending["seq"])] = turn
+			}
+			pending = nil
+		case "turn/end":
+			turn, pending, waiting = 0, nil, false
+		case "user/message":
+			source := obj(data["source"])
+			if !slices.Contains([]string{"user", "schedule", "bot", "bot-reply"}, str(source["kind"])) {
+				continue
+			}
+			if turn == 0 {
+				pending = event
+			} else if waiting {
+				waiting = false
+				if private(source) {
+					out[number(event["seq"])] = turn
+				}
+			}
+		case "assistant/message", "assistant/attempt":
+			waiting, pending = false, nil
+		}
+	}
+	return out
 }
 
 func projectUser(data object) object {
