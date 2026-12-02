@@ -31,6 +31,7 @@ func (r *Runtime) finishWeixinLogin(ctx context.Context, request imRegistration)
 			hub.setStatusLocked(id, "connecting", "")
 		}
 		hub.mu.Unlock()
+		hub.reapWeixinRouteLocked(ctx, id)
 	}
 	hub.syncRoutes()
 	return id, nil

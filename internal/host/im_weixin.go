@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/im/weixin"
@@ -54,11 +55,11 @@ func (h *telegramWorkers) weixinConnection(id string) (*weixin.Client, string, e
 	return client, str(obj(connection["account"])["id"]), nil
 }
 
-func (h *telegramWorkers) runWeixin(ctx context.Context, id string) {
+func (h *telegramWorkers) runWeixin(ctx context.Context, id string, replies <-chan struct{}) {
 	delay := time.Second
 	for ctx.Err() == nil {
 		h.setStatus(ctx, id, "connecting", "")
-		err := h.pollWeixin(ctx, id)
+		err := h.pollWeixin(ctx, id, replies)
 		if ctx.Err() != nil {
 			return
 		}
@@ -89,7 +90,7 @@ func (h *telegramWorkers) runWeixin(ctx context.Context, id string) {
 	}
 }
 
-func (h *telegramWorkers) pollWeixin(ctx context.Context, id string) error {
+func (h *telegramWorkers) pollWeixin(ctx context.Context, id string, replies <-chan struct{}) error {
 	client, account, err := h.weixinConnection(id)
 	if err != nil {
 		return err
@@ -104,6 +105,14 @@ func (h *telegramWorkers) pollWeixin(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	replyCtx, stopReplies := context.WithCancel(ctx)
+	var replyDone chan struct{}
+	defer func() {
+		stopReplies()
+		if replyDone != nil {
+			<-replyDone
+		}
+	}()
 	for ctx.Err() == nil {
 		batch, err := client.Poll(ctx, cursor)
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
@@ -119,6 +128,15 @@ func (h *telegramWorkers) pollWeixin(ctx context.Context, id string) error {
 			cursor = *batch.Cursor
 		}
 		h.setStatus(ctx, id, "ready", "")
+		if replyDone == nil {
+			replyDone = make(chan struct{})
+			go func() {
+				defer close(replyDone)
+				h.runWeixinReplies(replyCtx, id, account, client, replies)
+			}()
+		} else {
+			h.signalReplies()
+		}
 	}
 	return ctx.Err()
 }
@@ -130,10 +148,12 @@ func clearWeixinInbox(tx *store.WriteTx, id string) error {
 	if err := tx.DeleteRecord(weixinCursors, id); err != nil {
 		return err
 	}
-	if err := tx.DeleteRecordCollection(weixinPending(id)); err != nil {
-		return err
+	for _, collection := range []string{weixinPending(id), weixinSeen(id), weixinReplies(id), weixinSendReceipts(id)} {
+		if err := tx.DeleteRecordCollection(collection); err != nil {
+			return err
+		}
 	}
-	return tx.DeleteRecordCollection(weixinSeen(id))
+	return nil
 }
 
 func loadWeixinCursor(raw json.RawMessage, found bool, err error) (string, error) {
@@ -188,9 +208,23 @@ func weixinRoute(st *teamState, id, account, sender string) (botID, sessionID, e
 	return botID, sessionID, str(connection["weixinRouteEpoch"])
 }
 
+type weixinStagedMessage struct {
+	ID       string
+	Delivery weixinDelivery
+	Reply    *weixinReply
+}
+
 func (h *telegramWorkers) stageWeixin(ctx context.Context, id, account, cursor string, batch weixin.Batch) error {
 	r := h.host
-	redact := r.storedSecretRedactor()
+	redactStored := r.storedSecretRedactor()
+	var replacements []string
+	for _, msg := range batch.Messages {
+		if msg.ContextToken != "" {
+			replacements = append(replacements, msg.ContextToken, "[redacted]")
+		}
+	}
+	contextRedactor := strings.NewReplacer(replacements...)
+	redact := func(text string) string { return contextRedactor.Replace(redactStored(text)) }
 	if batch.Cursor != nil && redact(*batch.Cursor) != *batch.Cursor {
 		return weixin.ErrResponse
 	}
@@ -200,6 +234,51 @@ func (h *telegramWorkers) stageWeixin(ctx context.Context, id, account, cursor s
 	if !activeWeixin(connection) || obj(connection["account"])["id"] != account {
 		return errWeixinConfiguration
 	}
+
+	var staged []weixinStagedMessage
+	tokens := map[string]string{}
+	requests := map[string]bool{}
+	for _, message := range batch.Messages {
+		if message.Recipient != "" && message.Recipient != account {
+			continue
+		}
+		botID, part, epoch := weixinRoute(r.st, id, account, message.Sender)
+		if epoch == "" {
+			continue
+		}
+		hash := sha256.Sum256(mustJSON([]string{id, account, message.Sender, message.ID}))
+		requestID := "im:weixin:" + hex.EncodeToString(hash[:])
+		if requests[requestID] {
+			continue
+		}
+		requests[requestID] = true
+		if _, seen, err := r.home.ReadRecord(ctx, weixinSeen(id), requestID); err != nil {
+			return err
+		} else if seen {
+			continue
+		}
+		item := weixinStagedMessage{ID: requestID, Delivery: weixinDelivery{
+			Sender: message.Sender, BotID: botID, SessionID: part, Epoch: epoch, Text: redact(message.Text),
+		}}
+		if message.ContextToken != "" {
+			var from int64
+			if err := r.home.Main.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq)+1,0) FROM session_events WHERE session_id=?", part).Scan(&from); err != nil {
+				return err
+			}
+			tokenRef := newWeixinContextRef(id)
+			tokens[tokenRef] = message.ContextToken
+			item.Reply = &weixinReply{RequestID: requestID, Sender: message.Sender, BotID: botID, SessionID: part,
+				Epoch: epoch, Login: str(connection["weixinLogin"]), TokenRef: tokenRef, State: "queued", FromSeq: from,
+				AdmissionHash: imBlockDigest([]llm.Block{llm.Text(item.Delivery.Text)})}
+		}
+		staged = append(staged, item)
+	}
+	if len(tokens) > 0 {
+		defer r.tryWeixinContextCleanup(ctx, id)
+		if err := r.stageWeixinContexts(ctx, id, tokens); err != nil {
+			return err
+		}
+	}
 	return r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
 		current, err := loadWeixinCursor(tx.Record(weixinCursors, id))
 		if err != nil {
@@ -208,27 +287,25 @@ func (h *telegramWorkers) stageWeixin(ctx context.Context, id, account, cursor s
 		if current != cursor {
 			return errors.New("WeChat cursor changed during polling")
 		}
-		for _, message := range batch.Messages {
-			if message.Recipient != "" && message.Recipient != account {
-				continue
-			}
-			botID, part, epoch := weixinRoute(r.st, id, account, message.Sender)
-			if epoch == "" {
-				continue
-			}
-			hash := sha256.Sum256(mustJSON([]string{id, account, message.Sender, message.ID}))
-			requestID := "im:weixin:" + hex.EncodeToString(hash[:])
-			if _, seen, err := tx.Record(weixinSeen(id), requestID); err != nil {
+		for _, item := range staged {
+			if _, seen, err := tx.Record(weixinSeen(id), item.ID); err != nil {
 				return err
 			} else if seen {
 				continue
 			}
-			delivery := weixinDelivery{Sender: message.Sender, BotID: botID, SessionID: part, Epoch: epoch, Text: redact(message.Text)}
-			if err := tx.PutRecord(weixinPending(id), requestID, mustJSON(delivery)); err != nil {
+			if err := tx.PutRecord(weixinPending(id), item.ID, mustJSON(item.Delivery)); err != nil {
 				return err
 			}
-			if err := tx.PutRecord(weixinSeen(id), requestID, json.RawMessage("true")); err != nil {
+			if err := tx.PutRecord(weixinSeen(id), item.ID, json.RawMessage("true")); err != nil {
 				return err
+			}
+			if item.Reply != nil {
+				if err := tx.PutRecord(weixinReplies(id), item.ID, mustJSON(item.Reply)); err != nil {
+					return err
+				}
+				if err := tx.DeleteRecord(weixinContextMarkers, item.Reply.TokenRef); err != nil {
+					return err
+				}
 			}
 		}
 		if batch.Cursor != nil && *batch.Cursor != cursor {

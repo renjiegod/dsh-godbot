@@ -294,6 +294,11 @@ func (r *Runtime) cleanIMRemoval(ctx context.Context, id string, item imRemoval)
 		if err := removeIMRuntimeFile(r.home.Dir, id); err != nil {
 			return err
 		}
+		if item.Platform == "weixin" {
+			if err := r.retireWeixinContexts(ctx, id); err != nil {
+				return err
+			}
+		}
 	}
 	return r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
 		if item.AccountID != "" && item.Platform == "telegram" && !item.PendingAdd && !item.KeepConnection {

@@ -247,6 +247,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	} else if err := r.recoverIMRemovals(ctx); err != nil {
 		r.warn("godbot: removed IM data is waiting for cleanup")
 	}
+	if err := r.recoverWeixinContexts(ctx, ""); err != nil {
+		r.warn("godbot: WeChat context cleanup is pending")
+	}
 	r.computers = computercontrol.New(r.ctx, r.home.Dir)
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)

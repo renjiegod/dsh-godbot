@@ -3,6 +3,8 @@ package host
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -28,12 +30,13 @@ func telegramReplyConsent(connection object, sender string) telegramReplyBinding
 }
 
 type telegramReplyLink struct {
-	SessionID string
-	Receipt   telegram.Receipt
-	Binding   telegramReplyBinding
-	FromSeq   int64
-	State     string
-	RetryAt   int64
+	SessionID     string
+	Receipt       telegram.Receipt
+	Binding       telegramReplyBinding
+	FromSeq       int64
+	AdmissionHash string
+	State         string
+	RetryAt       int64
 }
 
 type telegramSendReceipt struct {
@@ -137,7 +140,16 @@ func (h *telegramWorkers) flushReply(ctx context.Context, id, requestID string, 
 	if err != nil {
 		return err
 	}
-	text, settled := telegramPrivateAnswer(events, requestID)
+	admittedHash := link.AdmissionHash
+	if admittedHash == "" {
+		admittedHash = originalIMInputDigest(events, requestID)
+		if admittedHash == "" {
+			// A legacy link may still be waiting for the original queue
+			// append. Keep it instead of treating edited text as authority.
+			return nil
+		}
+	}
+	text, settled := imPrivateAnswer(events, requestID, admittedHash)
 	if !settled {
 		return nil
 	}
@@ -284,9 +296,54 @@ func (h *telegramWorkers) retryFailedReplies(ctx context.Context, id string) err
 	})
 }
 
-// telegramPrivateAnswer replays the recorded turn, excluding any turn that
-// included an input other than the one exact Telegram request.
-func telegramPrivateAnswer(events []session.Event, requestID string) (string, bool) {
+func imBlockDigest(content []llm.Block) string {
+	digest := sha256.Sum256(mustJSON(content))
+	return hex.EncodeToString(digest[:])
+}
+
+// originalIMInputDigest answers legacy reply links without their own hash.
+// The engine durably appends the original prompt before starting its turn.
+// Replacement and movement events never establish the original admission.
+func originalIMInputDigest(events []session.Event, requestID string) string {
+	for _, event := range events {
+		switch event.Type {
+		case session.TypeUserMessage:
+			var message turns.Message
+			if decode(event.Data, &message) == nil && imMessageMatchesRequest(message, requestID) {
+				return ""
+			}
+		case session.TypeInboxSpliced:
+			var splice struct {
+				Inserted     []turns.Message
+				RemovedCount int
+				Outcome      string
+				Target       string
+			}
+			if decode(event.Data, &splice) != nil {
+				return ""
+			}
+			for _, message := range splice.Inserted {
+				if imMessageMatchesRequest(message, requestID) {
+					if splice.RemovedCount != 0 || splice.Outcome != "" ||
+						(splice.Target != "next-turn" && splice.Target != "nextTurn") {
+						return ""
+					}
+					return imBlockDigest(message.Content)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func imMessageMatchesRequest(message turns.Message, requestID string) bool {
+	var source turns.Source
+	return decode(message.Source, &source) == nil && source.Kind == turns.KindUser && source.RPCID == requestID
+}
+
+// imPrivateAnswer accepts only a completed turn that read the exact admitted
+// input. The queue editor can keep a request ID while replacing its content.
+func imPrivateAnswer(events []session.Event, requestID, admittedHash string) (string, bool) {
 	var turn int64
 	var ours, foreign bool
 	var answer string
@@ -299,7 +356,8 @@ func telegramPrivateAnswer(events []session.Event, requestID string) (string, bo
 				continue
 			}
 			var data struct {
-				Source turns.Source `json:"source"`
+				Source  turns.Source `json:"source"`
+				Content []llm.Block  `json:"content"`
 			}
 			if json.Unmarshal(event.Data, &data) != nil {
 				foreign = true
@@ -310,6 +368,7 @@ func telegramPrivateAnswer(events []session.Event, requestID string) (string, bo
 				// The engine records its own context blocks as user events.
 			case data.Source.Kind == turns.KindUser && data.Source.RPCID == requestID:
 				ours = true
+				foreign = foreign || admittedHash == "" || imBlockDigest(data.Content) != admittedHash
 			default:
 				foreign = true
 			}

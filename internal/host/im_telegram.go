@@ -22,12 +22,13 @@ type telegramWorkers struct {
 	// Polling the provider never waits under it.
 	routes sync.Mutex
 
-	mu       sync.Mutex
-	started  bool
-	closed   bool
-	workers  map[string]*telegramWorker
-	statuses map[string]telegramStatus
-	wait     sync.WaitGroup
+	mu         sync.Mutex
+	started    bool
+	closed     bool
+	workers    map[string]*telegramWorker
+	statuses   map[string]telegramStatus
+	wait       sync.WaitGroup
+	stopReaper context.CancelFunc
 }
 
 type telegramWorker struct {
@@ -36,10 +37,11 @@ type telegramWorker struct {
 }
 
 type telegramStatus struct {
-	State     string               `json:"state"`
-	Error     string               `json:"error,omitempty"`
-	At        int64                `json:"at"`
-	LastReply *telegramSendReceipt `json:"lastReply,omitempty"`
+	State       string               `json:"state"`
+	Error       string               `json:"error,omitempty"`
+	At          int64                `json:"at"`
+	LastReply   *telegramSendReceipt `json:"lastReply,omitempty"`
+	WeixinReply *weixinSendReceipt   `json:"weixinReply,omitempty"`
 }
 
 func newTelegramWorkers(r *Runtime) *telegramWorkers {
@@ -48,14 +50,28 @@ func newTelegramWorkers(r *Runtime) *telegramWorkers {
 
 func (h *telegramWorkers) start() {
 	h.mu.Lock()
+	if h.started || h.closed {
+		h.mu.Unlock()
+		return
+	}
 	h.started = true
+	ctx, stop := context.WithCancel(h.host.ctx)
+	h.stopReaper = stop
+	h.wait.Add(1)
 	h.mu.Unlock()
+	go func() {
+		defer h.wait.Done()
+		h.runWeixinReaper(ctx)
+	}()
 	h.sync()
 }
 
 func (h *telegramWorkers) close() {
 	h.mu.Lock()
 	h.closed = true
+	if h.stopReaper != nil {
+		h.stopReaper()
+	}
 	for _, worker := range h.workers {
 		worker.cancel()
 	}
@@ -68,7 +84,21 @@ func (h *telegramWorkers) view() map[string]telegramStatus {
 	defer h.mu.Unlock()
 	statuses := maps.Clone(h.statuses)
 	for id, status := range statuses {
-		if status.State != "ready" || status.LastReply == nil {
+		if status.State != "ready" {
+			continue
+		}
+		if status.WeixinReply != nil {
+			switch status.WeixinReply.State {
+			case "unknown":
+				status.State, status.Error = "error", "WeChat reply outcome is unconfirmed."
+			case "failed":
+				status.State, status.Error = "error", "WeChat refused the reply. Retry to send it again."
+			case "changed", "context-unavailable":
+				status.State, status.Error = "error", "WeChat could not resume the original reply."
+			}
+			statuses[id] = status
+		}
+		if status.LastReply == nil {
 			continue
 		}
 		switch status.LastReply.State {
@@ -147,10 +177,7 @@ func (h *telegramWorkers) syncRoutes() {
 
 func (h *telegramWorkers) spawnLocked(id, platform string) {
 	ctx, cancel := context.WithCancel(h.host.ctx)
-	worker := &telegramWorker{cancel: cancel}
-	if platform == "telegram" {
-		worker.replies = make(chan struct{}, 1)
-	}
+	worker := &telegramWorker{cancel: cancel, replies: make(chan struct{}, 1)}
 	h.workers[id] = worker
 	h.setStatusLocked(id, "connecting", "")
 	h.wait.Add(1)
@@ -158,7 +185,7 @@ func (h *telegramWorkers) spawnLocked(id, platform string) {
 		defer h.wait.Done()
 		defer cancel()
 		if platform == "weixin" {
-			h.runWeixin(ctx, id)
+			h.runWeixin(ctx, id, worker.replies)
 		} else {
 			h.run(ctx, id, worker.replies)
 		}
@@ -174,7 +201,7 @@ func (h *telegramWorkers) setStatusLocked(id, state, detail string) {
 	if old.State == state && old.Error == detail {
 		return
 	}
-	h.statuses[id] = telegramStatus{State: state, Error: detail, At: h.host.now(), LastReply: old.LastReply}
+	h.statuses[id] = telegramStatus{State: state, Error: detail, At: h.host.now(), LastReply: old.LastReply, WeixinReply: old.WeixinReply}
 	h.host.liveChanged()
 }
 
@@ -213,6 +240,7 @@ func (h *telegramWorkers) change(ctx context.Context, caller team.Caller, endpoi
 		if err != nil {
 			return nil, err
 		}
+		h.reapWeixinRouteLocked(ctx, id)
 		h.syncRoutes()
 		return value, nil
 	}
@@ -233,6 +261,8 @@ func (h *telegramWorkers) retryLocked(ctx context.Context, id string) error {
 		if err := h.retryFailedReplies(ctx, id); err != nil {
 			return err
 		}
+	} else if err := h.retryWeixinReplies(ctx, id); err != nil {
+		return err
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

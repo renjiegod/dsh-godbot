@@ -179,9 +179,17 @@ func (r *Runtime) rpcUpdateQueue(ctx context.Context, args json.RawMessage) team
 	if err != nil {
 		return engineFailure(err)
 	}
-	err = r.engine.UpdateQueue(ctx, sessionID, body.Request.ItemID, turns.QueueAction(body.Request.Action.Kind), content)
+	action := turns.QueueAction(body.Request.Action.Kind)
+	removed := ""
+	if action == turns.QueueRemove {
+		removed = r.queuedWeixinRequest(ctx, sessionID, body.Request.ItemID)
+	}
+	err = r.engine.UpdateQueue(ctx, sessionID, body.Request.ItemID, action, content)
 	if err != nil {
 		return engineFailure(err)
+	}
+	if removed != "" && r.queuedWeixinRequest(ctx, sessionID, body.Request.ItemID) == "" {
+		r.telegramIM.removeWeixinQueueReply(ctx, sessionID, removed)
 	}
 	return team.Success(map[string]any{"accepted": true})
 }

@@ -36,6 +36,11 @@ type weixinFixturePoll struct {
 	done   chan struct{}
 }
 
+type weixinFixtureSend struct {
+	recipient, token, clientID, text string
+	answer                           chan string
+}
+
 type weixinFixture struct {
 	transport http.RoundTripper
 	mode      atomic.Int32
@@ -43,11 +48,12 @@ type weixinFixture struct {
 	waits     atomic.Int32
 	starts    atomic.Int32
 	polls     chan weixinFixturePoll
+	sends     chan weixinFixtureSend
 }
 
 func newWeixinFixture(t *testing.T) *weixinFixture {
 	t.Helper()
-	fixture := &weixinFixture{polls: make(chan weixinFixturePoll, 16)}
+	fixture := &weixinFixture{polls: make(chan weixinFixturePoll, 16), sends: make(chan weixinFixtureSend, 16)}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("iLink-App-Id") != "bot" || req.Header.Get("iLink-App-ClientVersion") != "132102" {
 			t.Error("iLink client identity changed")
@@ -120,7 +126,8 @@ func newWeixinFixture(t *testing.T) *weixinFixture {
 			Info struct {
 				Version string `json:"channel_version"`
 			} `json:"base_info"`
-			Cursor *string `json:"get_updates_buf"`
+			Cursor *string         `json:"get_updates_buf"`
+			Send   json.RawMessage `json:"msg"`
 		}
 		if json.NewDecoder(req.Body).Decode(&body) != nil || body.Info.Version != "godbot" {
 			t.Error("runtime request missing base_info")
@@ -149,8 +156,43 @@ func newWeixinFixture(t *testing.T) *weixinFixture {
 				_, _ = fmt.Fprint(w, out)
 			case <-req.Context().Done():
 			}
+		case "/ilink/bot/sendmessage":
+			var message struct {
+				From  string `json:"from_user_id"`
+				To    string `json:"to_user_id"`
+				ID    string `json:"client_id"`
+				Type  int    `json:"message_type"`
+				State int    `json:"message_state"`
+				Token string `json:"context_token"`
+				Items []struct {
+					Type int                   `json:"type"`
+					Text struct{ Text string } `json:"text_item"`
+				} `json:"item_list"`
+			}
+			if json.Unmarshal(body.Send, &message) != nil || message.From != "" || message.Type != 2 || message.State != 2 ||
+				len(message.Items) != 1 || message.Items[0].Type != 1 || message.Token == "" {
+				t.Error("invalid iLink private text envelope")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			sent := weixinFixtureSend{recipient: message.To, token: message.Token, clientID: message.ID,
+				text: message.Items[0].Text.Text, answer: make(chan string, 1)}
+			select {
+			case fixture.sends <- sent:
+			case <-req.Context().Done():
+				return
+			}
+			select {
+			case out := <-sent.answer:
+				if out == "lost" {
+					w.WriteHeader(http.StatusBadGateway)
+				} else {
+					_, _ = fmt.Fprint(w, out)
+				}
+			case <-req.Context().Done():
+			}
 		default:
-			t.Error("unexpected iLink request; this fixture provides inbound only")
+			t.Error("unexpected iLink request")
 			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))

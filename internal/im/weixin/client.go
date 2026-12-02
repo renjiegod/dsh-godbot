@@ -140,7 +140,7 @@ func (c *Client) NotifyStart(ctx context.Context) error {
 }
 
 type Message struct {
-	ID, Sender, Recipient, Text string
+	ID, Sender, Recipient, Text, ContextToken string
 }
 
 type Batch struct {
@@ -158,6 +158,7 @@ func (c *Client) Poll(ctx context.Context, cursor string) (Batch, error) {
 			Sender   string          `json:"from_user_id"`
 			To       string          `json:"to_user_id"`
 			ClientID string          `json:"client_id"`
+			Context  string          `json:"context_token"`
 			ID       json.RawMessage `json:"message_id"`
 			Items    []struct {
 				Type int `json:"type"`
@@ -183,6 +184,9 @@ func (c *Client) Poll(ctx context.Context, cursor string) (Batch, error) {
 	}
 	batch := Batch{Cursor: out.Cursor}
 	for _, incoming := range out.Messages {
+		if out.Cursor != nil && incoming.Context != "" && strings.Contains(*out.Cursor, incoming.Context) {
+			return Batch{}, ErrResponse
+		}
 		id := incoming.ClientID
 		if id == "" {
 			if err := json.Unmarshal(incoming.ID, &id); err != nil {
@@ -203,7 +207,13 @@ func (c *Client) Poll(ctx context.Context, cursor string) (Batch, error) {
 		}
 		body := strings.TrimSpace(strings.Join(parts, "\n"))
 		if body != "" && len(body) <= 64*1024 {
-			batch.Messages = append(batch.Messages, Message{ID: id, Sender: incoming.Sender, Recipient: incoming.To, Text: body})
+			contextToken := incoming.Context
+			if contextToken != "" && !validToken(contextToken) {
+				continue
+			}
+			batch.Messages = append(batch.Messages, Message{
+				ID: id, Sender: incoming.Sender, Recipient: incoming.To, Text: body, ContextToken: contextToken,
+			})
 		}
 	}
 	return batch, nil

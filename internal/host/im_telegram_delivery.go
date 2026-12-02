@@ -132,9 +132,10 @@ func (h *telegramWorkers) stageDirect(ctx context.Context, id string, inbox *tel
 			if binding.Epoch == "" || binding.Grant == "" {
 				return nil
 			}
+			admittedHash := imBlockDigest([]llm.Block{llm.Text(receipt.Text)})
 			receipt.Text = ""
 			return tx.PutRecord(telegramOutboxRecords(id), receipt.RequestID, mustJSON(telegramReplyLink{
-				SessionID: part, Receipt: receipt, Binding: binding, FromSeq: fromSeq, State: "queued",
+				SessionID: part, Receipt: receipt, Binding: binding, FromSeq: fromSeq, AdmissionHash: admittedHash, State: "queued",
 			}))
 		})
 		r.mu.Unlock()

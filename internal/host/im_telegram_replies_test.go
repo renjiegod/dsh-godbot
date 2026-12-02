@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
@@ -39,13 +41,19 @@ func TestTelegramIMOwnerHTTPPrivateReplyConfirmationAndRevocation(t *testing.T) 
 		resume chan struct{}
 	}
 	gates := map[string]modelGate{
-		"private-revoked": {make(chan struct{}, 1), make(chan struct{})},
-		"private-rebound": {make(chan struct{}, 1), make(chan struct{})},
+		"private-revoked":  {make(chan struct{}, 1), make(chan struct{})},
+		"private-rebound":  {make(chan struct{}, 1), make(chan struct{})},
+		"private-web-busy": {make(chan struct{}, 1), make(chan struct{})},
+		"private-failed":   {make(chan struct{}, 1), make(chan struct{})},
 	}
 	releaseRevoked := sync.OnceFunc(func() { close(gates["private-revoked"].resume) })
 	releaseRebound := sync.OnceFunc(func() { close(gates["private-rebound"].resume) })
 	defer releaseRevoked()
 	defer releaseRebound()
+	releaseWeb := sync.OnceFunc(func() { close(gates["private-web-busy"].resume) })
+	defer releaseWeb()
+	releaseFailed := sync.OnceFunc(func() { close(gates["private-failed"].resume) })
+	defer releaseFailed()
 	cfg.HTTPClient = &http.Client{Transport: registrationTransport(func(req *http.Request) (*http.Response, error) {
 		var input struct {
 			Messages []struct {
@@ -235,8 +243,36 @@ func TestTelegramIMOwnerHTTPPrivateReplyConfirmationAndRevocation(t *testing.T) 
 	call("im-retry", object{"id": id})
 	noSend()
 
+	legacyLink := func() {
+		t.Helper()
+		err := r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
+			rows, err := tx.Records(telegramOutboxRecords(id))
+			if err != nil {
+				return err
+			}
+			if len(rows) != 1 {
+				return fmt.Errorf("expected one Telegram reply before model completion")
+			}
+			var link telegramReplyLink
+			if err := json.Unmarshal(rows[0].Data, &link); err != nil {
+				return err
+			}
+			link.AdmissionHash = ""
+			return tx.PutRecord(telegramOutboxRecords(id), rows[0].ID, mustJSON(link))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	respond(poll, 202, "private-failed")
 	poll = pollAt(203)
+	select {
+	case <-gates["private-failed"].paused:
+	case <-time.After(7 * time.Second):
+		t.Fatal("could not observe the original idle-start Telegram turn")
+	}
+	legacyLink()
+	releaseFailed()
 	waitSend("isolated definitive refusal", "refused")
 	expectStatus("failed", 0)
 	call("im-retry", object{"id": id})
@@ -275,6 +311,31 @@ func TestTelegramIMOwnerHTTPPrivateReplyConfirmationAndRevocation(t *testing.T) 
 	})
 	expectStatus("revoked", 0)
 	noSend()
+
+	respond(poll, 205, "private-repair-request")
+	poll = pollAt(206)
+	call("im-pair", object{"id": id, "senderId": "42", "allow": true})
+	rpc := imTestOwnerRPC(t, r, func(raw []byte) bool { return !bytes.Contains(raw, []byte(fixtureOldIMToken)) })
+	rpc("session/prompt", object{"requestId": "telegram-web-blocker", "sessionId": fixtureTelegramBotA,
+		"mode": "queue", "content": []object{{"type": "text", "text": "private-web-busy"}}})
+	select {
+	case <-gates["private-web-busy"].paused:
+	case <-time.After(7 * time.Second):
+		t.Fatal("could not hold the Bot for a real queue edit")
+	}
+	respond(poll, 206, "private-telegram-original")
+	poll = pollAt(207)
+	state := rpc("session/state", object{"sessionId": fixtureTelegramBotA})
+	queued := objects(obj(state["queue"])["nextTurn"])
+	if len(queued) != 1 || !strings.HasPrefix(str(obj(queued[0]["source"])["rpcId"]), "im:telegram:") {
+		t.Fatal("private Telegram input did not enter the ordinary Web queue")
+	}
+	legacyLink()
+	rpc("session/updateQueue", object{"sessionId": fixtureTelegramBotA, "itemId": queued[0]["id"],
+		"action": object{"kind": "edit", "content": []object{{"type": "text", "text": "fixture-web-edit-telegram"}}}})
+	releaseWeb()
+	expectStatus("no-reply", 0)
+	noSend()
 	call("im-remove", object{"id": id})
 	select {
 	case <-poll.done:
@@ -292,7 +353,9 @@ func TestTelegramPrivateAnswerNeverCrossesOtherInputs(t *testing.T) {
 		return session.Event{Type: kind, Data: mustJSON(payload)}
 	}
 	start := event(session.TypeTurnStart, object{"turn": 1})
-	ours := event(session.TypeUserMessage, object{"source": object{"kind": "user", "rpcId": id}})
+	input := []llm.Block{llm.Text("original")}
+	ours := event(session.TypeUserMessage, object{"source": object{"kind": "user", "rpcId": id}, "content": input})
+	edited := event(session.TypeUserMessage, object{"source": object{"kind": "user", "rpcId": id}, "content": []llm.Block{llm.Text("edited")}})
 	context := event(session.TypeUserMessage, object{"source": object{"kind": "runtime-context"}})
 	web := event(session.TypeUserMessage, object{"source": object{"kind": "user", "rpcId": "web-steer"}})
 	reply := event(session.TypeAssistantMessage, object{"turn": 1, "message": object{"content": []object{
@@ -307,6 +370,7 @@ func TestTelegramPrivateAnswerNeverCrossesOtherInputs(t *testing.T) {
 		settled bool
 	}{
 		{"private with host context", []session.Event{start, context, ours, reply, complete}, "answer", true},
+		{"edited queue input", []session.Event{start, context, edited, reply, complete}, "", true},
 		{"Web input before answer", []session.Event{start, context, ours, web, reply, complete}, "", true},
 		{"Web input after answer", []session.Event{start, context, ours, reply, web, complete}, "", true},
 		{"aborted answer", []session.Event{start, ours, reply, abort}, "", true},
@@ -314,7 +378,7 @@ func TestTelegramPrivateAnswerNeverCrossesOtherInputs(t *testing.T) {
 		{"unrelated completed turn", []session.Event{start, web, reply, complete}, "", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			text, settled := telegramPrivateAnswer(test.events, id)
+			text, settled := imPrivateAnswer(test.events, id, imBlockDigest(input))
 			if text != test.text || settled != test.settled {
 				t.Fatalf("reply %q, settled %v", text, settled)
 			}
