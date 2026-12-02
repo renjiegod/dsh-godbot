@@ -227,15 +227,11 @@ func Search(ctx context.Context, address, password string, server Server, query 
 	if err != nil {
 		return nil, err
 	}
-	uids := found.AllUIDs()
-	if len(uids) == 0 {
+	matches, _ := found.All.(imap.UIDSet)
+	set := recentUIDSet(matches, query.Limit)
+	if len(set) == 0 {
 		return nil, nil
 	}
-	slices.Sort(uids)
-	limit := max(1, min(100, query.Limit))
-	uids = uids[max(0, len(uids)-limit):]
-	var set imap.UIDSet
-	set.AddNum(uids...)
 	rows, err := client.Fetch(set, &imap.FetchOptions{Envelope: true, Flags: true, UID: true}).Collect()
 	if err != nil {
 		return nil, err
@@ -253,6 +249,27 @@ func Search(ctx context.Context, address, password string, server Server, query 
 		messages = append(messages, message)
 	}
 	return messages, nil
+}
+
+// recentUIDSet trims a parsed IMAP UID set by message count. The IMAP client
+// normalizes the received spans into ascending, disjoint ranges. Keeping the
+// ranges compact also avoids wrapping a UID counter at the largest valid UID.
+func recentUIDSet(matches imap.UIDSet, limit int) imap.UIDSet {
+	if matches.Dynamic() {
+		return nil
+	}
+	left := imap.UID(max(1, min(limit, 100)))
+	for i := len(matches) - 1; i >= 0; i-- {
+		span := matches[i]
+		count := span.Stop - span.Start + 1
+		if count >= left {
+			set := slices.Clone(matches[i:])
+			set[0].Start = span.Stop - left + 1
+			return set
+		}
+		left -= count
+	}
+	return matches
 }
 
 func addresses(values []imap.Address) string {
