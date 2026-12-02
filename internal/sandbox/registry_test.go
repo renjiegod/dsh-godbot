@@ -80,11 +80,11 @@ func TestIdentityUsesPinnedGuestAndMinimalEnvironment(t *testing.T) {
 		Programs: map[string]string{"antigravity": "/opt/fixture/agy"}, SSH: []string{"/bin/sh", "-c", check, "fixture"},
 		Start: []string{"/usr/bin/true"}, Workspaces: []Workspace{{work, "/work", &ro, "virtiofs", "fixture-export"}},
 	}
-	if got := account.CheckIdentity(context.Background(), "antigravity"); got != (Identity{"signed-in", "fixture@example.test"}) {
+	if got := account.CheckIdentity(context.Background(), "antigravity", LimaScope{}); got != (Identity{"signed-in", "fixture@example.test"}) {
 		t.Fatalf("identity = %+v", got)
 	}
 	account.ID = "gb-deadbeef0000"
-	if got := account.CheckIdentity(context.Background(), "antigravity"); got != (Identity{Status: "unavailable"}) {
+	if got := account.CheckIdentity(context.Background(), "antigravity", LimaScope{}); got != (Identity{Status: "unavailable"}) {
 		t.Fatalf("managed VM check bypassed its lifecycle guard: %+v", got)
 	}
 }

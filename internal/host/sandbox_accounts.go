@@ -477,7 +477,7 @@ func (l *localAgents) checkSandboxIdentity(ctx context.Context, kind, key string
 	}); err != nil {
 		return nil, err
 	}
-	identity := slot.CheckIdentity(ctx, kind)
+	identity := slot.CheckIdentity(ctx, kind, l.r.limaScope())
 	err := l.r.home.Write(ctx, func(tx *store.WriteTx) error {
 		current, _, err := accountTarget(tx, kind, key)
 		if err != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -289,6 +290,30 @@ func TestLimaStartGuardsDiskAndPreservesManualStopUntilGuestVerified(t *testing.
 		if _, err := scope.acquire(t.Context(), readOnlyProbe, account); err == nil || acquireInputs != calls || leaseCount() != 0 {
 			t.Fatal("usage admitted a changed SSH launcher")
 		}
+	})
+	t.Run("managed provider probes use the frozen SSH launcher", func(t *testing.T) {
+		if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+			t.Skip("managed VZ usage is validated on Apple Silicon")
+		}
+		t.Setenv(registryEnv, registry)
+		write(account.SSH[1], godbot.SandboxSSHLauncher, 0o600)
+		write(binary, `#!/bin/sh
+set -eu
+test "$1" = '--tty=false'
+case "$2" in
+list)
+	test "$3" = '--json' && test "$4" = '`+id+`'
+	printf '%s\n' '{"name":"`+id+`","status":"Running","vmType":"vz"}'
+	;;
+shell)
+	test "$3" = '--start=false' && test "$4" = '--preserve-env=false' && test "$7" = '`+id+`'
+	test "${12}" = '1234' && test "${13}" = '`+machine+`'
+	printf '%s\n' 'ready'
+	;;
+*) exit 2 ;;
+esac
+`, 0o700)
+		checkManagedProviderProbes(t, LimaScope{UserHome: userHome, ProfileHome: profile}, account, db)
 	})
 	if err := doStart(); err == nil || starts != 1 {
 		t.Fatal("a new workflow could claim an unrelated Running VM")

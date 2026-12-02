@@ -36,7 +36,7 @@ func LoginArgs(kind string) []string {
 	}
 }
 
-func (a Account) CheckIdentity(ctx context.Context, kind string) Identity {
+func (a Account) CheckIdentity(ctx context.Context, kind string, scope LimaScope) Identity {
 	unavailable := Identity{Status: "unavailable"}
 	if len(a.Workspaces) == 0 {
 		return unavailable
@@ -44,12 +44,12 @@ func (a Account) CheckIdentity(ctx context.Context, kind string) Identity {
 	ctx, cancel := context.WithTimeout(ctx, 165*time.Second)
 	defer cancel()
 	guest, err := a.guest(kind, a.Workspaces[0].HostPath)
-	if err != nil || guest.start(ctx) != nil {
+	if err != nil || guest.begin(ctx, scope) != nil {
 		return unavailable
 	}
 	output, err := guest.run(ctx, 45*time.Second, "identity", kind, godbot.SandboxAccountProbe)
 	var identity Identity
-	if err != nil || json.Unmarshal(output, &identity) != nil {
+	if releaseErr := guest.use.release(); releaseErr != nil || err != nil || json.Unmarshal(output, &identity) != nil {
 		return unavailable
 	}
 	switch identity.Status {
@@ -67,7 +67,7 @@ func (a Account) CheckIdentity(ctx context.Context, kind string) Identity {
 
 // CheckUsage runs the same packaged read-only quota probe inside the provider's
 // registered account and verifies the guest identity and workspace first.
-func (a Account) CheckUsage(ctx context.Context, kind string) (json.RawMessage, error) {
+func (a Account) CheckUsage(ctx context.Context, kind string, scope LimaScope) (json.RawMessage, error) {
 	sources := godbot.ProviderUsageSources(kind)
 	if len(sources) == 0 || len(a.Workspaces) == 0 {
 		return nil, errors.New("sandbox provider quota is unavailable")
@@ -78,10 +78,14 @@ func (a Account) CheckUsage(ctx context.Context, kind string) (json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	if err := guest.start(ctx); err != nil {
+	if err := guest.begin(ctx, scope); err != nil {
 		return nil, err
 	}
-	return guest.run(ctx, 45*time.Second, "usage", append([]string{kind}, sources...)...)
+	raw, err := guest.run(ctx, 45*time.Second, "usage", append([]string{kind}, sources...)...)
+	if err := errors.Join(err, guest.use.release()); err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
 
 func validEmail(email string) bool {
@@ -97,6 +101,9 @@ func Login(ctx context.Context, id, kind string, input *os.File, output *os.File
 	if !isatty.IsTerminal(input.Fd()) || !isatty.IsTerminal(output.Fd()) {
 		return errors.New("open the login command in an interactive terminal")
 	}
+	if Reserved(id) {
+		return errors.New("managed sandbox login is unavailable")
+	}
 	account, err := Read(id)
 	if err != nil {
 		return errors.New("sandbox account is unavailable")
@@ -105,7 +112,7 @@ func Login(ctx context.Context, id, kind string, input *os.File, output *os.File
 	if err != nil {
 		return err
 	}
-	if err := guest.prepare(ctx); err != nil {
+	if err := guest.prepare(ctx, LimaScope{}); err != nil {
 		return err
 	}
 	unit := "godbot-agent-" + uuid.NewString() + ".service"
@@ -145,9 +152,11 @@ func (a Account) guest(kind, cwd string) (guest, error) {
 	return guest{account: a, binding: selection.Binding, spec: string(raw)}, err
 }
 
-func (g guest) start(ctx context.Context) error {
+func (g *guest) begin(ctx context.Context, scope LimaScope) error {
 	if Reserved(g.account.ID) {
-		return errors.New("managed Lima execution requires a controller lease")
+		var err error
+		g.use, err = scope.acquire(ctx, hostLimaProbe(), g.account)
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
@@ -161,11 +170,9 @@ func (g guest) start(ctx context.Context) error {
 	return nil
 }
 
-func (g guest) prepare(ctx context.Context) error {
-	if g.use == nil {
-		if err := g.start(ctx); err != nil {
-			return err
-		}
+func (g *guest) prepare(ctx context.Context, scope LimaScope) error {
+	if err := g.begin(ctx, scope); err != nil {
+		return err
 	}
 	output, err := g.run(ctx, 30*time.Second, "check")
 	if err != nil || string(output) != "ready" {

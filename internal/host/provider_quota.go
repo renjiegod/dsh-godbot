@@ -261,7 +261,7 @@ func (l *localAgents) refreshQuota(ctx context.Context, kind, accountID, key str
 	if accountID == localAccountKey {
 		raw, _ = readNativeQuota(ctx, kind, target)
 	} else {
-		raw, _ = target.slot.CheckUsage(ctx, kind)
+		raw, _ = target.slot.CheckUsage(ctx, kind, l.r.limaScope())
 	}
 	var local quotaTarget
 	if accountID == localAccountKey {

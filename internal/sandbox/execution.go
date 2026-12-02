@@ -54,13 +54,7 @@ func (t Target) prepare(ctx context.Context) (guest, error) {
 	if g.binding != t.Binding {
 		return guest{}, errors.New("sandbox workspace binding changed")
 	}
-	if Reserved(t.Account.ID) {
-		g.use, err = t.Lima.acquire(ctx, hostLimaProbe(), t.Account)
-		if err != nil {
-			return guest{}, err
-		}
-	}
-	if err := g.prepare(ctx); err != nil {
+	if err := g.prepare(ctx, t.Lima); err != nil {
 		return guest{}, errors.Join(err, g.use.release())
 	}
 	return g, nil
