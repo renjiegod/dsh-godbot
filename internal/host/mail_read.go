@@ -36,20 +36,26 @@ func (h *connectorHub) mailRead(ctx context.Context, call agent.ToolCall) (agent
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {
 		return agent.TextResult("Invalid mailbox read arguments."), nil
 	}
-	uid, err := strconv.ParseUint(args.UID, 10, 32)
-	if err != nil || uid == 0 || len(args.Folder) > 512 || strings.ContainsAny(args.Folder, "\x00\r\n") {
+	if args.UID == "" || len(args.Folder) > 512 || strings.ContainsAny(args.Folder, "\x00\r\n") {
 		return agent.TextResult("Provide a valid UID and mailbox folder."), nil
 	}
 	if args.Thread || args.SaveAttachments {
 		return agent.TextResult("This host reads one message at a time and only returns attachment names and sizes."), nil
 	}
-	if args.Folder == "" {
-		args.Folder = "INBOX"
-	}
 	accounts := configuredMail(saved)
 	account, ok := selectMail(accounts, args.Account)
 	if !ok {
 		return agent.TextResult("Name a connected mailbox account."), nil
+	}
+	if account.Auth == "google" {
+		return h.readGmail(ctx, account, args.UID, args.Folder)
+	}
+	if args.Folder == "" {
+		args.Folder = "INBOX"
+	}
+	uid, err := strconv.ParseUint(args.UID, 10, 32)
+	if err != nil || uid == 0 {
+		return agent.TextResult("Provide a valid UID and mailbox folder."), nil
 	}
 	password, ok := h.mailPassword(account, accounts)
 	if !ok {

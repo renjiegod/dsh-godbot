@@ -31,6 +31,7 @@ type mailAccount struct {
 	SMTP             mailbox.Server `json:"smtp"`
 	CreatedAt        int64          `json:"createdAt"`
 	PasswordRevision string         `json:"passwordRevision,omitempty"`
+	GoogleRevision   string         `json:"googleRevision,omitempty"`
 	Error            string         `json:"error,omitempty"`
 }
 
@@ -137,13 +138,32 @@ func (h *connectorHub) mailPassword(account mailAccount, accounts []mailAccount)
 }
 
 func (h *connectorHub) mailAvailable(saved object) bool {
+	read, _ := h.mailCapabilities(saved)
+	return read
+}
+
+func (h *connectorHub) mailCapabilities(saved object) (read, write bool) {
 	accounts := configuredMail(saved)
 	for _, account := range accounts {
-		if _, ok := h.mailPassword(account, accounts); ok {
-			return true
+		if account.Auth == "google" {
+			read = read || h.mailAccountReady(account, accounts)
+		} else if _, ok := h.mailPassword(account, accounts); ok {
+			return true, true
 		}
 	}
-	return false
+	return read, false
+}
+
+func (h *connectorHub) mailAccountReady(account mailAccount, accounts []mailAccount) bool {
+	if account.Auth == "google" {
+		if !h.googleMailEnabled() {
+			return false
+		}
+		_, _, ok := h.mailGoogleCredentials(account)
+		return ok
+	}
+	_, ok := h.mailPassword(account, accounts)
+	return ok
 }
 
 func (h *connectorHub) mailView(saved object) object {
@@ -154,25 +174,30 @@ func (h *connectorHub) mailView(saved object) object {
 		row := object{"id": account.ID, "address": account.Address, "provider": account.Provider, "auth": account.Auth, "state": "off"}
 		if account.Error != "" {
 			row["state"], row["error"] = "error", account.Error
-		} else if _, ok := h.mailPassword(account, accounts); ok {
+		} else if h.mailAccountReady(account, accounts) {
 			row["state"] = "ready"
 		}
 		rows = append(rows, row)
 	}
-	return object{"accounts": rows, "google": false, "offFor": anyList(strs(mail["offFor"])),
+	return object{"accounts": rows, "google": h.googleMailEnabled(), "offFor": anyList(strs(mail["offFor"])),
 		"rulesAvailable": false, "allowedRecipients": anyList(strs(mail["allowedRecipients"])), "noDraftFor": anyList(strs(mail["noDraftFor"]))}
 }
 
-func parseMailSetup(body object) (mailAccount, string, error) {
-	if yes(body["google"]) {
-		return mailAccount{}, "", refused("Google sign-in is not available on this standalone host.")
+func validMailAddress(address string) bool {
+	if len(address) > 254 {
+		return false
 	}
-	address := strings.ToLower(strings.TrimSpace(str(body["address"])))
 	parsed, err := mail.ParseAddress(address)
 	_, domain, _ := strings.Cut(address, "@")
-	if err != nil || parsed.Name != "" || parsed.Address != address || !strings.Contains(domain, ".") || len(address) > 254 {
+	return err == nil && parsed.Name == "" && parsed.Address == address && strings.Contains(domain, ".")
+}
+
+func parseMailSetup(body object) (mailAccount, string, error) {
+	address := strings.ToLower(strings.TrimSpace(str(body["address"])))
+	if !validMailAddress(address) {
 		return mailAccount{}, "", invalid("Enter an email address.")
 	}
+	_, domain, _ := strings.Cut(address, "@")
 	password := strings.TrimSpace(str(body["password"]))
 	if password == "" || len(password) > 2048 || strings.ContainsAny(password, "\r\n\x00") {
 		return mailAccount{}, "", invalid("Enter the authorization code or app password.")
@@ -216,7 +241,12 @@ func mailPort(input any, defaultPort int) (int, bool) {
 func (h *connectorHub) mailEndpoint(ctx context.Context, endpoint string, body object) (object, error) {
 	switch endpoint {
 	case "mail-account-add":
+		if yes(body["google"]) {
+			return h.beginMailGoogle(body)
+		}
 		return h.addMailAccount(ctx, body)
+	case "mail-sign-in-code":
+		return h.mailGoogleCode(body)
 	case "mail-account-remove":
 		return h.removeMailAccount(ctx, body)
 	case "mail-rule-set":
@@ -334,7 +364,7 @@ func (h *connectorHub) addMailAccount(ctx context.Context, body object) (object,
 		account.ID = "m" + uuid.NewString()
 		account.CreatedAt = h.r.now()
 	}
-	account.PasswordRevision = strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])
+	account.PasswordRevision = newMailRevision()
 	name := mailSecret(account)
 	if err := h.r.setSecret(ctx, name, password, "Mailbox "+account.Address); err != nil {
 		return nil, err
@@ -371,6 +401,10 @@ func (h *connectorHub) removeMailAccount(ctx context.Context, body object) (obje
 	return h.mailView(h.saved()), nil
 }
 
+func newMailRevision() string {
+	return strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])
+}
+
 func mailAccountRows(saved object) object {
 	if rows := obj(obj(saved["mail"])["accounts"]); rows != nil {
 		return rows
@@ -379,6 +413,7 @@ func mailAccountRows(saved object) object {
 }
 
 func (h *connectorHub) discardMailAccountSecrets(account mailAccount, accounts []mailAccount) {
+	h.removeMailGoogleSecrets(account)
 	if !shareMailSecret(accounts, account.ID, mailSecret) {
 		h.discardMailSecret(mailSecret(account))
 	}
@@ -427,10 +462,6 @@ func (h *connectorHub) mailSearch(ctx context.Context, call agent.ToolCall) (age
 	if !ok {
 		return agent.TextResult("Name a connected mailbox account."), nil
 	}
-	password, ok := h.mailPassword(account, accounts)
-	if !ok {
-		return agent.TextResult("Reconnect this mailbox in Settings before searching."), nil
-	}
 	since, sinceOK := mailSearchDate(args.Since)
 	before, beforeOK := mailSearchDate(args.Before)
 	if !sinceOK || !beforeOK || len(args.Folder) > 512 || len(args.From)+len(args.To)+len(args.Subject)+len(args.Text) > 4096 {
@@ -442,10 +473,16 @@ func (h *connectorHub) mailSearch(ctx context.Context, call agent.ToolCall) (age
 	if args.Limit == 0 {
 		args.Limit = 20
 	}
-	messages, err := mailbox.Search(ctx, account.Address, password, account.IMAP, mailbox.Query{
-		Folder: args.Folder, From: args.From, To: args.To, Subject: args.Subject, Text: args.Text,
-		Since: since, Before: before, Unread: args.Unread, Limit: args.Limit,
-	})
+	query := mailbox.Query{Folder: args.Folder, From: args.From, To: args.To, Subject: args.Subject, Text: args.Text,
+		Since: since, Before: before, Unread: args.Unread, Limit: args.Limit}
+	if account.Auth == "google" {
+		return h.searchGmail(ctx, account, query)
+	}
+	password, ok := h.mailPassword(account, accounts)
+	if !ok {
+		return agent.TextResult("Reconnect this mailbox in Settings before searching."), nil
+	}
+	messages, err := mailbox.Search(ctx, account.Address, password, account.IMAP, query)
 	if err != nil {
 		return agent.TextResult("Could not search the mailbox. Check the account settings and folder."), nil
 	}
@@ -500,6 +537,9 @@ func (h *connectorHub) mailDraft(ctx context.Context, call agent.ToolCall) (agen
 	account, ok := selectMail(accounts, args.Account)
 	if !ok {
 		return agent.TextResult("Name a connected mailbox account."), nil
+	}
+	if account.Auth == "google" {
+		return agent.TextResult("This Google mailbox supports search and read. Save drafts in Gmail."), nil
 	}
 	password, ok := h.mailPassword(account, accounts)
 	if !ok {

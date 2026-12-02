@@ -118,8 +118,9 @@ type connectorHub struct {
 	// catalog is the service catalog (tests point an entry at a loopback fake).
 	catalog func() []connectors.Entry
 
-	syncMu sync.Mutex // one reconcile at a time (the JS queue)
-	mailMu sync.Mutex // serializes account and vault changes
+	syncMu     sync.Mutex // one reconcile at a time (the JS queue)
+	mailMu     sync.Mutex // serializes account and vault changes
+	mailGoogle *mailGoogle
 
 	mu        sync.Mutex
 	mounts    map[string]*mount
@@ -144,6 +145,7 @@ func newConnectorHub(r *Runtime) *connectorHub {
 		environ: os.Environ, userHome: os.UserHomeDir, goos: hostOS(),
 		mounts: map[string]*mount{}, statuses: map[string]connectorStatus{}, pendings: map[string]*pendingSignIn{},
 		refreshes: map[string]*refreshJob{}, observed: map[string]*observation{}}
+	h.mailGoogle = newMailGoogle(r)
 	h.catalog = func() []connectors.Entry { return connectors.Catalog(h.clientID) }
 	h.oauth = &connectors.OAuth{CIMDClientID: cimd}
 	if r.cfg.ConnectorHTTP != nil {
@@ -633,6 +635,7 @@ func (h *connectorHub) start() { go h.sync(false) }
 
 // close unmounts everything and ends the sign-ins waiting.
 func (h *connectorHub) close() {
+	h.mailGoogle.stop()
 	h.mu.Lock()
 	h.stopped = true
 	mounts := h.mounts
@@ -684,10 +687,16 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 	}
 	saved := h.saved()
 	var out tools.Connector
-	if info.BotID != "" && !slices.Contains(offFor(saved, "mail"), info.BotID) && h.mailAvailable(saved) {
-		out.Tools = append(out.Tools, h.mailSearchTool(), h.mailReadTool(), h.mailDraftTool())
-		if !info.Local && (teamView{h.r}).Owner(sessionID).Kind == turns.PrivateChat {
-			out.Tools = append(out.Tools, h.mailSendTool())
+	if info.BotID != "" && !slices.Contains(offFor(saved, "mail"), info.BotID) {
+		read, write := h.mailCapabilities(saved)
+		if read {
+			out.Tools = append(out.Tools, h.mailSearchTool(), h.mailReadTool())
+		}
+		if write {
+			out.Tools = append(out.Tools, h.mailDraftTool())
+			if !info.Local && (teamView{h.r}).Owner(sessionID).Kind == turns.PrivateChat {
+				out.Tools = append(out.Tools, h.mailSendTool())
+			}
 		}
 	}
 	h.mu.Lock()

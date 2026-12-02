@@ -340,7 +340,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "im-chat", "im-unpair":
 		value, err := r.changeMigratedIM(ctx, caller, endpoint, body)
 		return reply(value, err), true
-	case "mail-account-add", "mail-account-remove", "mail-rule-set":
+	case "mail-account-add", "mail-account-remove", "mail-rule-set", "mail-sign-in-code":
 		if caller != team.BrowserOwner {
 			return team.Failure("bot/forbidden", "Mailbox settings require the profile browser."), true
 		}
