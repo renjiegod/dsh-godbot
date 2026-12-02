@@ -238,6 +238,27 @@ func TestListModels(t *testing.T) {
 	}
 }
 
+func TestAnthropicListingKeepsFieldPrecedence(t *testing.T) {
+	listed, err := parseListing(AnthropicMessages, []byte(`{"data":[
+		{"id":"legacy","display_name":"Legacy display","name":"Other name","displayName":"Camel display",
+		 "max_input_tokens":64000,"context_window":65000,"contextWindow":66000,
+		 "max_tokens":1024,"max_output_tokens":2048,"maxTokens":4096,
+		 "inputModalities":["text","audio","image"]},
+		{"id":"camel","displayName":"Camel display","contextWindow":32000,"maxOutputTokens":256}
+	]}`))
+	if err != nil || len(listed) != 2 {
+		t.Fatalf("listed %+v: %v", listed, err)
+	}
+	legacy, camel := listed[0], listed[1]
+	if legacy.Name != "Legacy display" || legacy.ContextWindow != 64000 || legacy.MaxTokens != 1024 ||
+		!reflect.DeepEqual(legacy.InputModalities, []string{"text", "image"}) {
+		t.Fatalf("legacy fields %+v", legacy)
+	}
+	if camel.Name != "Camel display" || camel.ContextWindow != 32000 || camel.MaxTokens != 256 || camel.InputModalities != nil {
+		t.Fatalf("fallback aliases %+v", camel)
+	}
+}
+
 func TestCatalog(t *testing.T) {
 	var listings atomic.Int32
 	catalog := NewCatalog(
