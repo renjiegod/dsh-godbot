@@ -488,14 +488,22 @@ func TestPhoneUsesTheMigratedIdentity(t *testing.T) {
 	}
 	// Feed events ride the link while the phone is ready.
 	eventually(t, "the feed tap", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.tap != nil })
-	_ = hub.Publish("revision", map[string]int{"revision": 7})
-	select {
-	case event := <-ph.events:
-		if name, _ := event.Str("event"); name != "revision" || string(event["data"]) != `{"revision":7}` {
-			t.Fatalf("event %s %s", name, event["data"])
+	for _, row := range []struct{ name, data string }{
+		{"revision", `{"revision":7}`},
+		{"message", `{"botId":"bot","sessionId":"chat","item":{"kind":"bot","seq":12,"time":123,"turn":1,"text":"fixture"}}`},
+		{"room", `{"roomId":"alpha"}`},
+	} {
+		if err := hub.Publish(row.name, json.RawMessage(row.data)); err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the feed event did not reach the phone")
+		select {
+		case event := <-ph.events:
+			if name, _ := event.Str("event"); name != row.name || string(event["data"]) != row.data {
+				t.Fatalf("event %s %s, want %s %s", name, event["data"], row.name, row.data)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the %s event did not reach the paired phone", row.name)
+		}
 	}
 	view := p.View()
 	if view["status"] != "online" || view["server"] != relay.url() || view["pushAvailable"] != true {

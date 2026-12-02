@@ -218,6 +218,9 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 	if err == nil && committedLine != nil {
 		s.recordRunLine(roomID, committedLine)
 	}
+	if err == nil && seq > 0 {
+		r.roomChanged(roomID)
+	}
 	if err == nil && seq > 0 && str(line["who"]) != "User" {
 		botID := str(line["botId"])
 		switch str(line["kind"]) {

@@ -439,7 +439,7 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 				if str(block["type"]) == "reasoning" && (options.inline || options.reasoning) {
 					v.chatReasoning(partID, turn, event, seq, i, text, toolRows, options.reasoning, stamp)
 				}
-				if str(block["type"]) != "text" || strings.TrimSpace(text) == "" {
+				if _, visible := assistantText(block); !visible {
 					continue
 				}
 				item := object{"kind": "bot", "text": text}

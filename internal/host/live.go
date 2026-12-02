@@ -18,6 +18,7 @@ import (
 const (
 	liveDelay = 150 * time.Millisecond
 	chatDelay = 300 * time.Millisecond
+	roomDelay = 150 * time.Millisecond
 )
 
 // feedState batches live and chat-timeline events and remembers the replies
@@ -26,6 +27,7 @@ type feedState struct {
 	mu      sync.Mutex
 	live    *time.Timer
 	chats   map[string]*time.Timer
+	rooms   map[string]*time.Timer
 	writing map[string][2]string // attempt id → {botId, sessionId}
 	stopped bool
 	// attempts are the model requests (or CLI turns) under way, by session: what
@@ -51,6 +53,9 @@ func (f *feedState) stop() {
 		f.live.Stop()
 	}
 	for _, timer := range f.chats {
+		timer.Stop()
+	}
+	for _, timer := range f.rooms {
 		timer.Stop()
 	}
 }
@@ -114,6 +119,82 @@ func (r *Runtime) chatChanged(sessionID string, turn int64) {
 			r.publish("chat-timeline", map[string]any{"sessionId": sessionID})
 		}
 	})
+}
+
+// roomChanged coalesces group activity for 150 ms per room, as the legacy
+// mobile feed does. Its signal carries only the group identity.
+func (r *Runtime) roomChanged(roomID string) {
+	if r.cfg.Publish == nil || roomID == "" {
+		return
+	}
+	f := &r.feed
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopped || f.rooms[roomID] != nil {
+		return
+	}
+	if f.rooms == nil {
+		f.rooms = map[string]*time.Timer{}
+	}
+	f.rooms[roomID] = time.AfterFunc(roomDelay, func() {
+		f.mu.Lock()
+		delete(f.rooms, roomID)
+		stopped := f.stopped
+		f.mu.Unlock()
+		if !stopped {
+			r.publish("room", object{"roomId": roomID})
+		}
+	})
+}
+
+// sessionFeed follows the frozen message and room scopes. A member's private
+// execution in a group must never be sent on the direct-chat feed. Its public
+// group lines are invalidated separately by roomStore.Say.
+func (r *Runtime) sessionFeed(sessionID string, event session.Event) {
+	if r.cfg.Publish == nil {
+		return
+	}
+	switch event.Type {
+	case session.TypeUserMessage, session.TypeAssistantMessage, session.TypeToolCall, session.TypeToolResult:
+	default:
+		return
+	}
+	var assistant struct {
+		Turn *int64 `json:"turn"`
+	}
+	if event.Type == session.TypeAssistantMessage && (decode(event.Data, &assistant) != nil || assistant.Turn == nil) {
+		return
+	}
+	var owner turns.Owner
+	var hidden bool
+	var roomID string
+	r.read(func(st *teamState) {
+		owner = st.idx.owners[sessionID]
+		if owner.Kind == turns.GroupRoom {
+			roomID = owner.RoomID
+		} else if st.room(sessionID) != nil {
+			// JS roomOf accepts the stable room ID as well as the current part.
+			roomID = sessionID
+		}
+		if owner.Kind == turns.PrivateChat && assistant.Turn != nil {
+			for _, value := range listOf(obj(st.fields["exchangeTurns"])[sessionID]) {
+				if n, ok := integer(value); ok && n == *assistant.Turn {
+					hidden = true
+					break
+				}
+			}
+		}
+	})
+	if roomID != "" && event.Type != session.TypeAssistantMessage {
+		r.roomChanged(roomID)
+	}
+	if owner.Kind != turns.PrivateChat || owner.BotID == "" ||
+		(event.Type != session.TypeUserMessage && event.Type != session.TypeAssistantMessage) {
+		return
+	}
+	for _, item := range team.MessageFeedItems(event, hidden) {
+		r.publish("message", object{"botId": owner.BotID, "sessionId": sessionID, "item": item})
+	}
 }
 
 // onNotice takes the engine's Agent notifications (turns.Config.Notify). It runs
@@ -190,6 +271,7 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		// it reads the session's state again.
 		r.liveChanged()
 	}
+	r.sessionFeed(sessionID, e)
 	switch e.Type {
 	case session.TypeUserMessage, session.TypeAssistantMessage, session.TypeAssistantAttempt, session.TypeTurnEnd,
 		session.TypeToolCall, session.TypeToolResult:
