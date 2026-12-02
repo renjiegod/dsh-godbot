@@ -103,7 +103,13 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     // MediaStore view and may not contain files just staged with adb push.
     await tap('open the roots of the native file picker', 'Show roots', '显示根目录')
     const storage = ui.shell('getprop ro.product.model').trim()
-    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.id === 'android:id/title' && node.text === storage), 'the device storage root'))
+    // The root row is visible slightly before the drawer starts accepting taps.
+    // Repeat the navigation only while the drawer still contains that row.
+    await ui.waitFor(nodes => {
+      if (ui.find(nodes, 'Download')) return true
+      const root = nodes.find(node => node.id === 'android:id/title' && node.text === storage)
+      if (root) ui.tap(root)
+    }, 'the device storage contents')
     await tap('open the local Download folder', 'Download', '下载')
     await tap('select local proof', 'phone-proof.txt')
     const finish = ui.find(ui.dumpUi().nodes, 'OPEN', 'Open', 'Select', '打开', '选择')
