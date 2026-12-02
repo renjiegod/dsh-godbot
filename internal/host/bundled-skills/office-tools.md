@@ -6,6 +6,7 @@ Run these commands through the installed `godbot office` executable. They work o
 - `godbot office docx fields <file>` reads simple and complex fields and their cached results.
 - `godbot office pptx inventory <file> [--slides position-or-part]` reads slides, shape locations, fonts, pictures and notes. Repeat `--slides` to select multiple slides.
 - `godbot office pptx layout <file> [--slides position-or-part] --json` reports overlap and off-slide findings from the resolved boxes. Add `--autofit -o <new-file>` to set normal text autofit on flagged text boxes. Rendering is needed to see overflow inside a text box.
+- `godbot office pptx slides <file> --order 3,1,1 -o <new-file>` reorders slides by their current positions, duplicates repeated positions and removes omitted slides. Use `--in-place` to replace the input archive.
 - `godbot office pptx clean <file> --dry-run` lists unlisted slides and unreachable package parts. Use `-o <new-file>` to write a cleaned archive after review.
 - `godbot office xlsx inventory <file>` reads sheet dimensions, formulas and cached errors.
 - `godbot office xlsx read <file> --sheet <name> [--range A1:H40]` reads cached values and formulas.

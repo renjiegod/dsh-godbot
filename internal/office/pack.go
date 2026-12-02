@@ -127,12 +127,16 @@ func withOfficeEdits(pkg *documentPackage, edits map[string][]byte) *documentPac
 		}
 		updated.partNames = append(updated.partNames, name)
 		if changed {
-			updated.parts[name] = &documentPart{size: uint64(len(data)), open: func() (io.ReadCloser, error) {
-				return io.NopCloser(bytes.NewReader(data)), nil
-			}}
+			updated.parts[name] = memoryOfficePart(data)
 		}
 	}
 	return updated
+}
+
+func memoryOfficePart(data []byte) *documentPart {
+	return &documentPart{size: uint64(len(data)), open: func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(data)), nil
+	}}
 }
 
 func writeOfficeReplacement(target string, updated *documentPackage) error {

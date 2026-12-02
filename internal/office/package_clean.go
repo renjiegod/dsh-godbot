@@ -83,11 +83,28 @@ func cleanOffice(pkg *documentPackage, opts options, source string) (cleanReport
 	if target == "" {
 		return cleanReport{}, bad("usage", "an edit writes to -o <file> or --in-place")
 	}
-	edits := make(map[string][]byte, len(out.Removed))
-	for _, name := range out.Removed {
+	updated, err := applyOfficeClean(pkg, out.Removed, edges)
+	if err != nil {
+		return cleanReport{}, err
+	}
+	report, err := inspectPackage(updated)
+	if err != nil {
+		return cleanReport{}, err
+	}
+	if err := writeOfficeReplacement(target, updated); err != nil {
+		return cleanReport{}, err
+	}
+	checks := len(report.Findings)
+	out.Check, out.File = &checks, target
+	return out, nil
+}
+
+func applyOfficeClean(pkg *documentPackage, removed []string, edges map[string]map[string]relationship) (*documentPackage, error) {
+	edits := make(map[string][]byte, len(removed))
+	for _, name := range removed {
 		switch name {
 		case presentationMain, "word/document.xml", "xl/workbook.xml":
-			return cleanReport{}, bad("package", "clean would remove an unlinked document: %s", name)
+			return nil, bad("package", "clean would remove an unlinked document: %s", name)
 		}
 		edits[name] = nil
 	}
@@ -115,7 +132,7 @@ func cleanOffice(pkg *documentPackage, opts options, source string) (cleanReport
 			return changed && targetEdit == nil || pkg.parts[target] == nil
 		})
 		if err != nil {
-			return cleanReport{}, bad("xml", "%s: %v", name, err)
+			return nil, bad("xml", "%s: %v", name, err)
 		}
 		if rewrite != nil {
 			edits[name] = rewrite
@@ -128,22 +145,12 @@ func cleanOffice(pkg *documentPackage, opts options, source string) (cleanReport
 		return changed && content == nil || pkg.parts[name] == nil
 	})
 	if err != nil {
-		return cleanReport{}, bad("xml", "%s: %v", manifest, err)
+		return nil, bad("xml", "%s: %v", manifest, err)
 	}
 	if rewrite != nil {
 		edits[manifest] = rewrite
 	}
-	updated := withOfficeEdits(pkg, edits)
-	report, err := inspectPackage(updated)
-	if err != nil {
-		return cleanReport{}, err
-	}
-	if err := writeOfficeReplacement(target, updated); err != nil {
-		return cleanReport{}, err
-	}
-	checks := len(report.Findings)
-	out.Check, out.File = &checks, target
-	return out, nil
+	return withOfficeEdits(pkg, edits), nil
 }
 
 func removeOfficeListItems(part *documentPart, kind string, drop func(*xmlOffsets) bool) ([]byte, error) {

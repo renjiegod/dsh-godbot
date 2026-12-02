@@ -19,6 +19,7 @@ docx read <file> [--changes]
 docx fields <file>
 pptx inventory <file> [--slides position-or-part]
 pptx layout <file> [--slides position-or-part] [--autofit -o <new-file>|--in-place]
+pptx slides <file> --order 3,1,1,5 (-o <new-file>|--in-place)
 pptx clean <file> [--dry-run|-o <new-file>|--in-place]
 xlsx inventory <file>
 xlsx read <file> --sheet <name> [--range A1:H40]`
@@ -35,6 +36,7 @@ type options struct {
 	columns   string
 	width     string
 	slides    []string
+	order     string
 	sheet     string
 	cellRange *string
 	args      []string
@@ -72,7 +74,7 @@ func parseOptions(args []string) (options, error) {
 			case "--in-place":
 				out.inPlace = true
 			}
-		case "--sheet", "--range", "--slides", "--against", "-o", "--o", "--cols", "--width":
+		case "--sheet", "--range", "--slides", "--order", "--against", "-o", "--o", "--cols", "--width":
 			if !supplied {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
 					return options{}, bad("usage", "%s requires a value", flag)
@@ -87,6 +89,8 @@ func parseOptions(args []string) (options, error) {
 				out.cellRange = &value
 			case "--slides":
 				out.slides = append(out.slides, value)
+			case "--order":
+				out.order = value
 			case "--against":
 				out.against = value
 			case "-o", "--o":
@@ -196,9 +200,9 @@ func inspect(opts options) (any, error) {
 		}
 	case "pptx":
 		switch command {
-		case "inventory", "layout", "clean":
+		case "inventory", "layout", "slides", "clean":
 		default:
-			return nil, bad("usage", "pptx inventory|layout|clean")
+			return nil, bad("usage", "pptx inventory|layout|slides|clean")
 		}
 	case "xlsx":
 		if command != "read" && command != "inventory" {
@@ -222,6 +226,8 @@ func inspect(opts options) (any, error) {
 		switch command {
 		case "layout":
 			return pptxLayoutOutput(pkg, opts, name)
+		case "slides":
+			return editPresentationSlides(pkg, opts, name)
 		case "clean":
 			return cleanOffice(pkg, opts, name)
 		default:
