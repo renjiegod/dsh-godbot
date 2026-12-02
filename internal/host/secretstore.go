@@ -196,12 +196,16 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 	if err := r.saveSecretsLocked(ctx); err != nil {
 		return nil, err
 	}
+	return secretMetadata(entry), nil
+}
+
+func secretMetadata(entry secrets.Entry) object {
 	view := object{"name": entry.Name, "purpose": entry.Purpose, "scope": entry.Scope, "requestedBy": entry.RequestedBy,
 		"createdAt": entry.CreatedAt, "updatedAt": entry.UpdatedAt}
 	if entry.LastUsedAt != nil {
 		view["lastUsedAt"] = *entry.LastUsedAt
 	}
-	return view, nil
+	return view
 }
 
 func (r *Runtime) secretEndpoint(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
