@@ -1109,15 +1109,23 @@ func (e *Engine) reconcileEnded(ctx context.Context, id string, record TurnRecor
 	sender := asker.SenderSessionID
 	name := e.botName(e.selfOf(id))
 	said := strings.Join(turn.texts, "\n\n")
+	reason := turn.reason
+	if reason != nil && reason.Kind == endFailed {
+		legacy := *reason
+		legacy.Kind = EndError
+		reason = &legacy
+	}
 	if sender == "" {
 		switch {
-		case turn.reason != nil && turn.reason.Kind == EndCompleted:
+		case reason != nil && reason.Kind == EndCompleted:
 			if e.waitsWork(workID) {
 				e.holdWork(workID, said)
 			} else {
 				e.closeWork(workID, name, e.answerText(workID, said, name))
 			}
-		case turn.reason == nil || turn.reason.Kind != EndBlocked:
+		case reason != nil && (reason.Kind == EndError || reason.Kind == EndAborted):
+			e.closeWorkWith(workID, name, "", reason, nil)
+		case reason == nil || reason.Kind != EndBlocked:
 			e.dropWork(workID)
 		}
 		return nil
@@ -1143,10 +1151,9 @@ func (e *Engine) reconcileEnded(ctx context.Context, id string, record TurnRecor
 		return errors.New("the reply destination history is unavailable")
 	}
 	if answeredIn(sent, workID) || e.hasLegacyBotReply(workID) {
-		e.closeWork(workID, name, e.answerText(workID, said, name))
+		e.closeWorkWith(workID, name, e.answerText(workID, said, name), reason, nil)
 		return nil
 	}
-	reason := turn.reason
 	if reason == nil || reason.Kind == EndBlocked {
 		return nil
 	}
@@ -1157,10 +1164,10 @@ func (e *Engine) reconcileEnded(ctx context.Context, id string, record TurnRecor
 		if reason.Error != nil {
 			f = e.turnFailure(*reason.Error)
 		}
-		e.answerSender(id, asker, name+" could not answer your message: its model call failed ("+failureLine(f)+"). Tell the user if it matters; do not retry right away.", nil)
+		e.answerSenderAfter(id, asker, name+" could not answer your message: its model call failed ("+failureLine(f)+"). Tell the user if it matters; do not retry right away.", nil, reason)
 		return nil
 	case EndAborted:
-		e.answerSender(id, asker, name+" was stopped before it could answer your message.", nil)
+		e.answerSenderAfter(id, asker, name+" was stopped before it could answer your message.", nil, reason)
 		return nil
 	}
 	answer := said

@@ -914,11 +914,12 @@ func (w *botTasks) failLocked(t *btx, env *boardEnv, id, kind, reason string) st
 
 // turnEnded is observeEnd: a delivery whose turn failed or stopped fails; one that
 // completed keeps the turn that answered.
-func (w *botTasks) turnEnded(sessionID string, turn int64, works []string, kind string, message string, interrupted bool) {
-	if interrupted {
+func (w *botTasks) turnEnded(sessionID string, turn int64, works []string, reason turns.EndReason, interrupted bool) {
+	if interrupted || len(works) == 0 {
 		return
 	}
 	b := w.b
+	kind, detail := b.turnTaskFailure(&reason)
 	b.mu.Lock()
 	env := b.env()
 	var retry []string
@@ -928,25 +929,20 @@ func (w *botTasks) turnEnded(sessionID string, turn int64, works []string, kind 
 			if delivery == nil || !ownedStates[str(delivery["state"])] {
 				continue
 			}
-			switch kind {
-			case "error":
-				if message == "" {
-					message = "Bot 回合失败"
+			if kind != "" {
+				if sessionID != "" && turn != 0 {
+					t.update("botTaskDeliveries", id, object{"sessionId": sessionID, "turnId": turn})
 				}
-				if bot := w.failLocked(t, env, id, "failed", utf16Head(message, 500)); bot != "" {
+				if bot := w.failLocked(t, env, id, kind, detail); bot != "" {
 					retry = append(retry, bot)
 				}
-			case "aborted":
-				if bot := w.failLocked(t, env, id, "interrupted", "Bot 回合已停止"); bot != "" {
-					retry = append(retry, bot)
-				}
-			default:
-				var question any
-				if q := obj(env.questions[sessionID]); q != nil {
-					question = q["id"]
-				}
-				t.update("botTaskDeliveries", id, object{"sessionId": sessionID, "turnId": turn, "questionId": question})
+				continue
 			}
+			var question any
+			if q := obj(env.questions[sessionID]); q != nil {
+				question = q["id"]
+			}
+			t.update("botTaskDeliveries", id, object{"sessionId": sessionID, "turnId": turn, "questionId": question})
 		}
 	})
 	b.mu.Unlock()

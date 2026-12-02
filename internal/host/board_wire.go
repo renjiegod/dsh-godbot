@@ -110,12 +110,8 @@ func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
 		if isCommentRun(live.work) || slices.ContainsFunc(live.works, isCommentRun) {
 			b.talk.observe(env, sessionID, "end", live.work, live.works, data.Turn, &data.Reason)
 		}
-		message := ""
-		if data.Reason.Error != nil {
-			message = data.Reason.Error.Message
-		}
 		cut := restartCut(data.Reason) || data.Reason.Kind == turns.EndInterrupted
-		b.tasks.turnEnded(sessionID, data.Turn, live.works, string(data.Reason.Kind), message, cut)
+		b.tasks.turnEnded(sessionID, data.Turn, live.works, data.Reason, cut)
 		if !cut && live.role == "room" {
 			b.mu.Lock()
 			var closeWork func()
@@ -137,24 +133,61 @@ func (b *board) prepareStep(sessionID string, turn, step int64, messages []llm.M
 	return b.life.prepareStep(b.env(), sessionID, turn, step, messages)
 }
 
-// WorkClosed: a delivery or a comment run was answered.
-func (h hooks) WorkClosed(id, text string) {
+func (b *board) turnTaskFailure(ending *turns.EndReason) (kind, detail string) {
+	if ending == nil {
+		return "", ""
+	}
+	switch ending.Kind {
+	case turns.EndError:
+		if ending.Error != nil {
+			failure := turns.TurnFailure(*ending.Error, b.r.redactStored)
+			return "failed", utf16Head(firstString(failure.Message, failure.Code), 500)
+		}
+		return "failed", "Bot 回合失败"
+	case turns.EndAborted:
+		return "interrupted", "Bot 回合已停止"
+	default:
+		return "", ""
+	}
+}
+
+// WorkClosed settles the delivery before a later session observer sees the
+// terminal event. Failure notices still travel to their ordinary Bot sender.
+func (h hooks) WorkClosed(id, text string, ending *turns.EndReason) {
 	b := h.r.board
 	if b == nil {
 		return
 	}
 	// The turn that answers is still running: note it for the delivery's receipt.
+	var answerSession string
 	var turn int64
 	running := map[string]int64{}
 	b.liveMu.Lock()
 	for sessionID, live := range b.live {
 		running[sessionID] = live.turn
 		if live.work == id || slices.Contains(live.works, id) {
-			turn = live.turn
+			answerSession, turn = sessionID, live.turn
 		}
 	}
 	b.liveMu.Unlock()
 	b.async(func() {
+		if kind, detail := b.turnTaskFailure(ending); kind != "" {
+			status := kind
+			if kind == "interrupted" {
+				status = "stopped"
+			}
+			if isCommentRun(id) {
+				if answerSession != "" && turn != 0 {
+					b.talk.recordTurn(answerSession, id, turn, status, detail)
+				} else {
+					b.talk.update(id, status, detail)
+				}
+				return
+			}
+			b.tasks.turnEnded(answerSession, turn, []string{id}, *ending, false)
+			b.full.endLocked(id, status, detail, nil)
+			return
+		}
 		if isCommentRun(id) {
 			b.talk.reply(id, text, running)
 			return

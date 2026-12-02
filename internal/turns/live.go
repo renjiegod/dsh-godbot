@@ -847,11 +847,11 @@ func (e *Engine) answer(end endState, source Source, reply string) {
 	}
 	switch {
 	case end.failure != nil:
-		e.answerSender(end.id, source, end.name+" could not answer your message: its model call failed ("+failureLine(*end.failure)+"). Tell the user if it matters; do not retry right away.", nil)
+		e.answerSenderAfter(end.id, source, end.name+" could not answer your message: its model call failed ("+failureLine(*end.failure)+"). Tell the user if it matters; do not retry right away.", nil, &end.reason)
 	case reply != "":
-		e.answerSender(end.id, source, reply, nil)
+		e.answerSenderAfter(end.id, source, reply, nil, &end.reason)
 	case end.reason.Kind == EndAborted:
-		e.answerSender(end.id, source, end.name+" was stopped before it could answer your message.", nil)
+		e.answerSenderAfter(end.id, source, end.name+" was stopped before it could answer your message.", nil, &end.reason)
 	}
 }
 
@@ -900,6 +900,10 @@ func (e *Engine) sendAnswer(id string, asker Source, text, name string) {
 // (core/turns.js answerSender): the work it was for closes, the reply goes to the
 // sender's session it came from, and a failed delivery is reported instead.
 func (e *Engine) answerSender(id string, source Source, text string, long *LongText) {
+	e.answerSenderAfter(id, source, text, long, nil)
+}
+
+func (e *Engine) answerSenderAfter(id string, source Source, text string, long *LongText, ending *EndReason) {
 	if e.ib().InboxHas(source.ExchangeID) {
 		e.ib().InboxReply(source.ExchangeID, id, source, text, long)
 		return
@@ -910,7 +914,7 @@ func (e *Engine) answerSender(id string, source Source, text string, long *LongT
 	}
 	self := e.selfOf(id)
 	name := e.botName(self)
-	work := e.closeWork(source.ExchangeID, name, text)
+	work := e.closeWorkWith(source.ExchangeID, name, text, ending, nil)
 	if source.SenderSessionID == "" || (back == "" && source.SenderRoomID != "") {
 		return
 	}

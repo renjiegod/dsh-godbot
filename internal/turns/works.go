@@ -88,8 +88,9 @@ func headOf(text string, n int) string {
 // botReply and botFailed, work-board-discussion.js reply). Called with the
 // engine's lock held: it must not call the engine.
 type WorkObserver interface {
-	// WorkClosed: the work's answer is on its way, text is what the Bot said.
-	WorkClosed(id, text string)
+	// WorkClosed receives the reply and the terminal outcome, when it came
+	// from a turn. A failed or stopped turn can still send a notice.
+	WorkClosed(id, text string, ending *EndReason)
 	// WorkDropped: the work ended without an answer.
 	WorkDropped(id string)
 }
@@ -267,16 +268,16 @@ func (e *Engine) resultText(result WorkResult) (string, bool) {
 // closeWork removes a work whose answer is on its way; the result joins the work
 // above it, which goes on waiting until a turn reads the answer. It returns that work.
 func (e *Engine) closeWork(id, name, text string) string {
-	return e.closeWorkWith(id, name, text, nil)
+	return e.closeWorkWith(id, name, text, nil, nil)
 }
 
-func (e *Engine) closeWorkWith(id, name, text string, extra func(*WorkResult)) string {
+func (e *Engine) closeWorkWith(id, name, text string, ending *EndReason, extra func(*WorkResult)) string {
 	work := e.works[id]
 	if work == nil {
 		return ""
 	}
 	if observer, ok := e.hooks.(WorkObserver); ok {
-		observer.WorkClosed(id, text)
+		observer.WorkClosed(id, text, ending)
 	}
 	delete(e.works, id)
 	e.touch(FieldWorks, id)
@@ -745,7 +746,7 @@ func (e *Engine) abandonWork(id, reason string) bool {
 	e.rememberAbandoned(id, AbandonedWork{At: e.now(), From: work.From, To: work.To, Room: work.Room, Parent: parentID, Name: name,
 		Reason: reason, Waiting: parent.To})
 	at := e.now()
-	e.closeWorkWith(id, name, text, func(r *WorkResult) { r.Abandoned, r.AbandonedAt, r.AbandonedReason = true, at, reason })
+	e.closeWorkWith(id, name, text, nil, func(r *WorkResult) { r.Abandoned, r.AbandonedAt, r.AbandonedReason = true, at, reason })
 	// The wait is over now, not when the Bot next reads the result.
 	parent.Open = slices.DeleteFunc(parent.Open, func(other string) bool { return other == id })
 	e.touch(FieldWorks, parentID)
