@@ -281,10 +281,7 @@ func (h *connectorHub) completeMailGoogle(p *mailGoogleAttempt, code, issuer str
 	if !profile.Verified || !validMailAddress(address) || (p.expectedAddress != "" && address != p.expectedAddress) {
 		return refused("Google did not verify the requested mailbox address.")
 	}
-	var mailboxProfile struct {
-		Address string `json:"emailAddress"`
-	}
-	if err := g.get(ctx, g.gmail+"/profile", tokens.AccessToken, &mailboxProfile); err != nil || !strings.EqualFold(mailboxProfile.Address, address) {
+	if err := g.verifyMailGoogleProfile(ctx, address, tokens.AccessToken); err != nil {
 		return refused("Gmail did not confirm access to the verified mailbox.")
 	}
 	g.mu.Lock()
@@ -293,6 +290,19 @@ func (h *connectorHub) completeMailGoogle(p *mailGoogleAttempt, code, issuer str
 		return refused("No Google sign-in is waiting.")
 	}
 	return h.saveMailGoogle(ctx, address, tokens)
+}
+
+func (g *mailGoogle) verifyMailGoogleProfile(ctx context.Context, address, access string) error {
+	var profile struct {
+		Address string `json:"emailAddress"`
+	}
+	if err := g.get(ctx, g.gmail+"/profile", access, &profile); err != nil {
+		return err
+	}
+	if !strings.EqualFold(profile.Address, address) {
+		return errors.New("Google mailbox address does not match its saved account")
+	}
+	return nil
 }
 
 func validGoogleToken(token string) bool {
@@ -362,24 +372,36 @@ func (h *connectorHub) saveMailGoogle(ctx context.Context, address string, token
 		previous = &old
 		account.ID, account.CreatedAt = entry.ID, entry.CreatedAt
 	}
-	access, refresh := mailGoogleSecretNames(account)
-	vault := h.r.cfg.Vault
-	if ctx.Err() != nil || !h.r.managedSecretVault() || access == "" {
-		return refused("Could not store the Google mailbox credentials.")
-	}
-	if err := vault.PutMany(map[string]string{access: tokens.AccessToken, refresh: tokens.RefreshToken}); err != nil {
-		h.removeMailGoogleSecrets(account)
-		return refused("Could not store the Google mailbox credentials.")
-	}
 	rows := mailAccountRows(saved)
 	rows[account.ID] = account
-	err := h.commitMailGoogleAccounts(ctx, rows)
-	if err != nil {
-		h.removeMailGoogleSecrets(account)
-		return refused("Could not save the Google mailbox.")
+	if err := h.persistMailGoogleCredentials(ctx, account, tokens.AccessToken, tokens.RefreshToken, rows); err != nil {
+		return err
 	}
 	if previous != nil {
 		h.discardMailAccountSecrets(*previous, accounts)
+	}
+	return nil
+}
+
+// persistMailGoogleCredentials stages a fresh vault generation, then publishes
+// it with the account. The existing configured generation remains valid if
+// either operation fails.
+func (h *connectorHub) persistMailGoogleCredentials(ctx context.Context, account mailAccount, access, refresh string, rows object) error {
+	accessName, refreshName := mailGoogleSecretNames(account)
+	if ctx.Err() != nil || !h.r.managedSecretVault() || accessName == "" {
+		return refused("Could not store the Google mailbox credentials.")
+	}
+	values := map[string]string{accessName: access}
+	if refresh != "" {
+		values[refreshName] = refresh
+	}
+	if err := h.r.cfg.Vault.PutMany(values); err != nil {
+		h.removeMailGoogleSecrets(account)
+		return refused("Could not store the Google mailbox credentials.")
+	}
+	if err := h.commitMailGoogleAccounts(ctx, rows); err != nil {
+		h.removeMailGoogleSecrets(account)
+		return refused("Could not save the Google mailbox.")
 	}
 	h.r.liveChanged()
 	return nil
@@ -421,7 +443,8 @@ func (h *connectorHub) mailGoogleCredentials(account mailAccount) (string, strin
 		return "", "", false
 	}
 	values, err := vault.GetMany([]string{access, refresh})
-	return values[access], values[refresh], err == nil && validGoogleToken(values[access]) && validGoogleToken(values[refresh])
+	return values[access], values[refresh], err == nil && validGoogleToken(values[access]) &&
+		(values[refresh] == "" || validGoogleToken(values[refresh]))
 }
 
 // refreshMailGoogle serializes a 401 refresh with concurrent reads and with
@@ -431,7 +454,7 @@ func (h *connectorHub) refreshMailGoogle(ctx context.Context, account mailAccoun
 	defer h.mailMu.Unlock()
 	saved := h.saved()
 	current, ok := selectMail(configuredMail(saved), account.ID)
-	if !ok || current.GoogleRevision != account.GoogleRevision || !h.googleMailEnabled() {
+	if !ok || current.ID != account.ID || current.GoogleRevision != account.GoogleRevision {
 		return "", errors.New("the mailbox credentials changed")
 	}
 	token, refresh, ok := h.mailGoogleCredentials(current)
@@ -441,26 +464,50 @@ func (h *connectorHub) refreshMailGoogle(ctx context.Context, account mailAccoun
 	if token != failedToken {
 		return token, nil
 	}
+	if refresh == "" || !h.googleMailEnabled() {
+		return "", errors.New("Google mailbox refresh is unavailable")
+	}
 	g := h.mailGoogle
 	tokens, err := g.oauth.Refresh(ctx, g.discovery, g.client, refresh)
 	if err != nil {
 		if connectors.InvalidGrant(err) {
-			current.Error = "Sign in again"
-			rows := mailAccountRows(saved)
-			rows[current.ID] = current
-			if h.commitMailGoogleAccounts(ctx, rows) == nil {
-				h.r.liveChanged()
-			}
+			h.markMailGoogleSignInRequired(ctx, saved, current)
 		}
 		return "", errors.New("Google mailbox token refresh failed")
 	}
-	if !validGoogleToken(tokens.AccessToken) || !validGoogleToken(tokens.RefreshToken) ||
-		!strings.EqualFold(tokens.TokenType, "bearer") || (tokens.Scope != "" && !strings.Contains(" "+tokens.Scope+" ", " "+gmailReadScope+" ")) {
+	if !validMailGoogleRefresh(tokens) {
 		return "", errors.New("Google mailbox token refresh was invalid")
+	}
+	if err := g.verifyMailGoogleProfile(ctx, current.Address, tokens.AccessToken); err != nil {
+		return "", errors.New("Google did not confirm the mailbox after refresh")
 	}
 	accessName, refreshName := mailGoogleSecretNames(current)
 	if err := h.r.cfg.Vault.PutMany(map[string]string{accessName: tokens.AccessToken, refreshName: tokens.RefreshToken}); err != nil {
 		return "", errors.New("could not store new Google mailbox credentials")
 	}
 	return tokens.AccessToken, nil
+}
+
+func validMailGoogleRefresh(tokens connectors.Tokens) bool {
+	if !validGoogleToken(tokens.AccessToken) || !validGoogleToken(tokens.RefreshToken) || !strings.EqualFold(tokens.TokenType, "bearer") {
+		return false
+	}
+	if tokens.Scope == "" {
+		return true
+	}
+	for _, scope := range strings.Fields(tokens.Scope) {
+		if scope == gmailReadScope || scope == gmailModifyScope {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *connectorHub) markMailGoogleSignInRequired(ctx context.Context, saved object, account mailAccount) {
+	account.Error = "Sign in again"
+	rows := mailAccountRows(saved)
+	rows[account.ID] = account
+	if h.commitMailGoogleAccounts(ctx, rows) == nil {
+		h.r.liveChanged()
+	}
 }

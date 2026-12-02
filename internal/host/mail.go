@@ -156,8 +156,9 @@ func (h *connectorHub) mailCapabilities(saved object) (read, write bool) {
 
 func (h *connectorHub) mailAccountReady(account mailAccount, accounts []mailAccount) bool {
 	if account.Auth == "google" {
-		if !h.googleMailEnabled() {
-			return false
+		if account.GoogleRevision == "" {
+			_, _, ok := h.legacyMailGoogleCredentials(account, accounts)
+			return ok
 		}
 		_, _, ok := h.mailGoogleCredentials(account)
 		return ok

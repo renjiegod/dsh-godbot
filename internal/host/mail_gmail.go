@@ -48,12 +48,19 @@ func (m gmailMessage) header(name string) string {
 }
 
 func (h *connectorHub) mailGmailGetter(ctx context.Context, account mailAccount) (func(string, any) error, error) {
-	if !h.googleMailEnabled() {
-		return nil, errors.New("Google mailbox credentials are unavailable")
-	}
-	access, _, ok := h.mailGoogleCredentials(account)
-	if !ok {
-		return nil, errors.New("Google mailbox credentials are unavailable")
+	var access string
+	if account.GoogleRevision == "" {
+		promoted, token, err := h.promoteLegacyMailGoogle(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		account, access = promoted, token
+	} else {
+		token, _, ok := h.mailGoogleCredentials(account)
+		if !ok {
+			return nil, errors.New("Google mailbox credentials are unavailable")
+		}
+		access = token
 	}
 	refreshed := false
 	g := h.mailGoogle

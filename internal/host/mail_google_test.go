@@ -36,6 +36,10 @@ type googleMailFixture struct {
 	denyGmail       atomic.Bool
 	rejectGrant     atomic.Bool
 	blockExchange   atomic.Bool
+	legacyGrant     atomic.Bool
+	legacyAccess    atomic.Bool
+	profileMismatch atomic.Bool
+	profiles        atomic.Int64
 	exchanges       atomic.Int64
 	refreshes       atomic.Int64
 	writes          atomic.Int64
@@ -46,8 +50,13 @@ type googleMailFixture struct {
 func fakeGoogleMail(t *testing.T) (*Runtime, *googleMailFixture, string) {
 	t.Helper()
 	r, dir := openConnectorRuntime(t)
-	g := r.connectors.mailGoogle
-	g.client = connectors.ClientInfo{ID: "fixture-app-id", Secret: "fixture-app-secret"}
+	f := startGoogleMailFixture(t)
+	f.attach(r)
+	return r, f, dir
+}
+
+func startGoogleMailFixture(t *testing.T) *googleMailFixture {
+	t.Helper()
 	f := &googleMailFixture{exchangeStarted: make(chan struct{}, 1), releaseExchange: make(chan struct{})}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -85,12 +94,21 @@ func fakeGoogleMail(t *testing.T) (*Runtime, *googleMailFixture, string) {
 					TokenType: "Bearer", Scope: gmailReadScope})
 			case "refresh_token":
 				f.refreshes.Add(1)
+				if req.PostForm.Has("scope") {
+					http.Error(w, "unexpected grant scope request", 400)
+					return
+				}
 				if f.rejectGrant.Load() || req.PostForm.Get("refresh_token") != googleFixtureRefresh {
 					w.WriteHeader(http.StatusBadRequest)
 					_, _ = io.WriteString(w, `{"error":"invalid_grant","error_description":"PRIVATE FIXTURE ERROR"}`)
 					return
 				}
-				_ = json.NewEncoder(w).Encode(connectors.Tokens{AccessToken: googleFixtureNew, TokenType: "Bearer"})
+				tokens := connectors.Tokens{AccessToken: googleFixtureNew, TokenType: "Bearer"}
+				if f.legacyGrant.Load() {
+					tokens.Scope = gmailModifyScope
+					tokens.RefreshToken = "fixture-mail-rotated-refresh"
+				}
+				_ = json.NewEncoder(w).Encode(tokens)
 			default:
 				http.Error(w, "unexpected token request", 400)
 			}
@@ -105,13 +123,24 @@ func fakeGoogleMail(t *testing.T) (*Runtime, *googleMailFixture, string) {
 			}
 			_ = json.NewEncoder(w).Encode(object{"email": email, "email_verified": true})
 		case "/gmail/profile":
-			if req.Header.Get("Authorization") != "Bearer "+googleFixtureAccess || f.denyGmail.Load() {
+			f.profiles.Add(1)
+			if f.denyGmail.Load() {
 				http.Error(w, "unexpected gmail credentials", 403)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(object{"emailAddress": testMailAddress})
+			auth := req.Header.Get("Authorization")
+			if auth != "Bearer "+googleFixtureNew && (auth != "Bearer "+googleFixtureAccess || (f.legacyGrant.Load() && !f.legacyAccess.Load())) {
+				http.Error(w, "unexpected gmail credentials", 401)
+				return
+			}
+			address := testMailAddress
+			if f.profileMismatch.Load() {
+				address = "another-mailbox@example.test"
+			}
+			_ = json.NewEncoder(w).Encode(object{"emailAddress": address})
 		case "/gmail/messages":
-			if req.Header.Get("Authorization") != "Bearer "+googleFixtureNew {
+			if auth := req.Header.Get("Authorization"); auth != "Bearer "+googleFixtureNew &&
+				(auth != "Bearer "+googleFixtureAccess || !f.legacyAccess.Load()) {
 				http.Error(w, "refresh required", http.StatusUnauthorized)
 				return
 			}
@@ -121,7 +150,8 @@ func fakeGoogleMail(t *testing.T) (*Runtime, *googleMailFixture, string) {
 			}
 			_, _ = io.WriteString(w, `{"messages":[{"id":"18deadbeef"}]}`)
 		case "/gmail/messages/18deadbeef":
-			if req.Header.Get("Authorization") != "Bearer "+googleFixtureNew {
+			if auth := req.Header.Get("Authorization"); auth != "Bearer "+googleFixtureNew &&
+				(auth != "Bearer "+googleFixtureAccess || !f.legacyAccess.Load()) {
 				http.Error(w, "refresh required", http.StatusUnauthorized)
 				return
 			}
@@ -135,11 +165,16 @@ func fakeGoogleMail(t *testing.T) (*Runtime, *googleMailFixture, string) {
 		}
 	}))
 	t.Cleanup(f.server.Close)
+	return f
+}
+
+func (f *googleMailFixture) attach(r *Runtime) {
+	g := r.connectors.mailGoogle
+	g.client = connectors.ClientInfo{ID: "fixture-app-id", Secret: "fixture-app-secret"}
 	g.discovery.AuthorizationServerURL = f.server.URL
 	metadata := g.discovery.Metadata
 	metadata.Issuer, metadata.AuthorizationEndpoint, metadata.TokenEndpoint = f.server.URL, f.server.URL+"/authorize", f.server.URL+"/token"
 	g.userInfo, g.gmail = f.server.URL+"/user", f.server.URL+"/gmail"
-	return r, f, dir
 }
 
 func mailGoogleWrite(t *testing.T, r *Runtime, caller team.Caller, endpoint string, body object) team.Reply {
