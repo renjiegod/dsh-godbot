@@ -157,6 +157,8 @@ type Config struct {
 	Tools   Toolset     // optional
 	Prompts Prompts     // optional
 	Files   Attachments // optional
+	// BeforeTool observes an admitted call before its body starts.
+	BeforeTool func(context.Context, ToolCall)
 	// Parts is the team's record of conversation parts. Without it no session is
 	// a Bot's and the custodian leaves everything to dsh's own compaction.
 	Parts Parts

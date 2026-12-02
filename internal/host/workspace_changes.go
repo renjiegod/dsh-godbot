@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -26,6 +28,7 @@ type workspaceBaseline struct {
 	turn   int64
 	base   *workspacechanges.Baseline
 	worked bool
+	ready  chan struct{}
 }
 
 type changeReviews struct {
@@ -63,31 +66,79 @@ func (c *changeReviews) resolveGit(ctx context.Context) string {
 	return c.git
 }
 
+// A model reply with no workspace-writing tool never runs Git. Native CLIs,
+// whose tool calls arrive after dispatch, take their baseline at step entry.
+func (r *Runtime) beforeWorkspaceTool(ctx context.Context, call agent.ToolCall) {
+	switch call.Name {
+	case "write", "edit", "bash", "subagent", "subagent_fork":
+		r.beginWorkspaceReview(ctx, call.SessionID, call.Turn)
+	}
+}
+
+func (r *Runtime) beginWorkspaceReview(ctx context.Context, id string, turn int64) {
+	owner := (teamView{r}).Owner(id)
+	if (owner.Kind == turns.PrivateChat || owner.Kind == turns.GroupMember) && !r.sandboxConversation(id) {
+		r.changes.begin(ctx, id, turn, r.cwdFor(id))
+	}
+}
+
+// Check for a directory or worktree marker without invoking Git in ordinary
+// non-repository workspaces. Git still validates a discovered marker.
+func hasRepository(cwd string) bool {
+	dir, err := filepath.EvalSymlinks(cwd)
+	if err != nil || !filepath.IsAbs(dir) {
+		return false
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
 func (c *changeReviews) begin(ctx context.Context, id string, turn int64, cwd string) {
 	c.mu.Lock()
+	if existing, ok := c.pending[id]; ok {
+		c.mu.Unlock()
+		if existing.turn == turn {
+			select {
+			case <-existing.ready:
+			case <-ctx.Done():
+			}
+		}
+		return
+	}
 	if c.closed || len(c.pending) >= 3 {
 		c.mu.Unlock()
 		return
 	}
-	c.pending[id] = workspaceBaseline{turn: turn}
+	ready := make(chan struct{})
+	c.pending[id] = workspaceBaseline{turn: turn, ready: ready}
 	c.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	baseline := workspacechanges.Open(ctx, cwd, c.resolveGit(ctx))
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	row, keep := c.pending[id]
-	if !keep || c.closed || row.turn != turn || baseline == nil {
-		if row.turn == turn {
-			delete(c.pending, id)
-		}
-		if baseline != nil {
-			baseline.Close()
-		}
-		return
+	defer close(ready)
+
+	var baseline *workspacechanges.Baseline
+	if hasRepository(cwd) {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		baseline = workspacechanges.Open(ctx, cwd, c.resolveGit(ctx))
 	}
-	row.base = baseline
-	c.pending[id] = row
+	c.mu.Lock()
+	row, keep := c.pending[id]
+	if keep && !c.closed && row.ready == ready {
+		row.base = baseline
+		c.pending[id] = row
+		baseline = nil
+	}
+	c.mu.Unlock()
+	if baseline != nil {
+		baseline.Close()
+	}
 }
 
 func (c *changeReviews) onToolResult(id string, turn int64) {
@@ -218,6 +269,8 @@ func (c *changeReviews) Diff(ctx context.Context, id string, seq, index int64) (
 	if review == nil || index < 0 || index >= 500 {
 		return nil, false
 	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return review.Diff(ctx, int(index))
 }
 
@@ -234,21 +287,7 @@ func (c *changeReviews) groupLine(work object) object {
 	if !found || review == nil {
 		return nil
 	}
-	summary := review.Summary()
-	if summary["turn"] != turn {
-		return nil
-	}
-	files := objects(summary["files"])
-	files = files[:min(len(files), 8)]
-	visible := make([]any, 0, len(files))
-	for _, file := range files {
-		path := file["display"]
-		delete(file, "display")
-		file["path"] = path
-		visible = append(visible, file)
-	}
-	return object{"sessionId": id, "seq": key.seq, "turn": turn, "files": visible,
-		"total": summary["total"], "added": summary["added"], "deleted": summary["deleted"]}
+	return review.GroupLine(id, key.seq, turn)
 }
 
 // Changes connects the live-only workspace recorder to the read endpoint.

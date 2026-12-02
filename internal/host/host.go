@@ -274,6 +274,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Routes:        routes{r},
 		Models:        models,
 		Tools:         r.tools,
+		BeforeTool:    r.beforeWorkspaceTool,
 		Prompts:       prompts{r},
 		Files:         files{r},
 		Parts:         parts{r},

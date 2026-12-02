@@ -233,6 +233,12 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 	if ctx.Err() != nil {
 		return abortedBeforeDispatch()
 	}
+	if observe := b.x.cfg.BeforeTool; observe != nil {
+		observe(ctx, call)
+		if ctx.Err() != nil {
+			return abortedBeforeDispatch()
+		}
+	}
 	result, err := tool.Execute(ctx, call)
 	if ctx.Err() != nil {
 		// A tool that never started its body (one still waiting for the user's

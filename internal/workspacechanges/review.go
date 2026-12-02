@@ -129,17 +129,33 @@ func (w workspace) parseFiles(raw []byte) ([]file, error) {
 	return files, nil
 }
 
-func (r *Review) Summary() map[string]any {
-	files := make([]any, 0, len(r.files))
-	for _, f := range r.files {
+func fileRows(files []file, forGroup bool) []any {
+	rows := make([]any, 0, len(files))
+	for _, f := range files {
 		item := map[string]any{"path": f.durable, "display": f.display, "added": f.added, "deleted": f.deleted}
+		if forGroup {
+			item["path"] = f.display
+			delete(item, "display")
+		}
 		if f.binary {
 			item["binary"] = true
 		}
-		files = append(files, item)
+		rows = append(rows, item)
 	}
+	return rows
+}
+
+func (r *Review) Summary() map[string]any {
 	return map[string]any{"turn": r.turn, "cwd": r.workspace.cwd, "total": r.total, "added": r.added, "deleted": r.deleted,
-		"files": files, "snapshot": map[string]string{"before": r.before, "after": r.after}}
+		"files": fileRows(r.files, false), "snapshot": map[string]string{"before": r.before, "after": r.after}}
+}
+
+func (r *Review) GroupLine(id string, seq, turn int64) map[string]any {
+	if r.turn != turn {
+		return nil
+	}
+	return map[string]any{"sessionId": id, "seq": seq, "turn": turn, "files": fileRows(r.files[:min(len(r.files), 8)], true),
+		"total": r.total, "added": r.added, "deleted": r.deleted}
 }
 
 func (r *Review) Diff(ctx context.Context, index int) (map[string]any, bool) {
