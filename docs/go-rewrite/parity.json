@@ -360,6 +360,20 @@
       "behavior": "E14 closes the board after checking the matching task.",
       "dataFormat": "Schedule ownership and persisted request shape are shared.",
       "goTask": "P4 scheduling and P5 Android verification."
+    },
+    {
+      "delta": "b039cd06f4200cc7fe36c2b5d56f862521d4323888187c6163be8ce478c19914",
+      "contract": "The standalone owner browser can read New-session metadata, opt into direct delegation and reasoning rows, batch execution.history onlyTools, and open structured inline tool receipts. The mobile chat and detail contracts are unchanged. Frozen E1, NEW-SESSION and DRAFT-ATTACHMENTS cases are unchanged.",
+      "behavior": "Go standalone restores a returning draft’s caret, draws the new-session divider and renders inline CLI tools and reasoning in transcript order. The shared tool row also recognizes skill file reads when the receipt reports a read.",
+      "dataFormat": "No schema, fixture or golden changes. Go native receipt writes preserve the original Claude tool name and store ACP file diffs using existing execution-history fields.",
+      "goTask": "G3 E1 and G4 standalone Web chat parity (GB-181)."
+    },
+    {
+      "delta": "a0a6670559f804c7b626d69bbdb5172e9751e2c2697578ac8c4db3ac2db8c2d5",
+      "contract": "Browser owner tool details and turn presentation share private delegation rules.",
+      "behavior": "Standalone chat surfaces full receipts, reasoning, draft restore and session-opening markers.",
+      "dataFormat": "Phone chat and persisted session data retain existing visibility defaults.",
+      "goTask": "P3 and P4 browser parity."
     }
   ]
 }

@@ -29,6 +29,13 @@ func (v *readView) executionEvents(part string, turn int64) []object {
 	return events
 }
 
+func (v *readView) executionToolEvents(part string, turn int64) []object {
+	if first(v.rowMap(v.history, "SELECT turn FROM execution_turns WHERE part=? AND turn=?", part, turn)) == nil {
+		return v.executionEvents(part, turn)
+	}
+	return v.jsonRowsOn(v.history, "SELECT data FROM execution_events WHERE part=? AND turn=? AND identity LIKE 'tool:%' ORDER BY seq", part, turn)
+}
+
 // Before execution_history was populated, ordinary DSH calls and replies
 // lived only in the numbered Session turn's events.
 func (v *readView) loggedExecution(part string, turn int64) []object {
@@ -161,7 +168,7 @@ func orderedExecution(events []object) []object {
 			case "host-tool":
 				host[str(piece["id"])] = true
 			case "activity":
-				markers = append(markers, toolSlot{anchor: toolAnchor{int64(i), j},
+				markers = append(markers, toolSlot{anchor: toolAnchor{seq: int64(i), block: j},
 					id: str(piece["id"]), name: str(piece["name"]), text: str(piece["text"]), status: str(piece["status"])})
 			}
 		}
@@ -226,7 +233,7 @@ func orderedExecution(events []object) []object {
 				fallthrough
 			case "activity":
 				if str(piece["type"]) != "tool" {
-					piece = bound[toolAnchor{int64(i), j}]
+					piece = bound[toolAnchor{seq: int64(i), block: j}]
 				}
 				if id := str(piece["id"]); piece != nil && !shown[id] {
 					out = append(out, piece)

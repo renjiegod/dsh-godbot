@@ -173,12 +173,16 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 			return errNotCurrent
 		}
 		open := object{"sessionId": part, "startedAt": p.r.now()}
+		if at := firstNonNil(bot["threadStartedAt"], bot["createdAt"]); at != nil {
+			open["threadStartedAt"] = at
+		}
 		if segments := listOf(bot["segments"]); len(segments) > 0 {
 			open["segments"] = segments
 		}
 		bot["openParts"] = append(listOf(bot["openParts"]), open)
 		delete(bot, "segments")
 		bot["sessionId"] = fresh
+		bot["threadStartedAt"] = open["startedAt"]
 		st.touchEntity("bots", botID)
 		return nil
 	})

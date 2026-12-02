@@ -1,13 +1,11 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChatRows, DelegatedToolsButton } from '../../../src/client/team-ui/cells.js'
+import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow } from '../../../src/client/team-ui/cells.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
-import { ExecutionProcess } from '../../../src/client/execution-history.js'
-import { ProcessIcon, processLabel } from '../../../src/client/team-ui/process-activity.js'
-import { toolKind } from '../../../src/host/team-runtime/shared/tool-kind.js'
+import { ExecutionProcess, ExecutionRows, useExecutionTools } from '../../../src/client/execution-history.js'
 import { ChevronDownIcon, ChevronRightIcon } from '../../../src/client/team-ui/icons.js'
 import { hostText, mdLabels, t } from '../../../src/client/team-ui/i18n.js'
 import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
-import { usesConversationLayout } from '../../../src/client/team-ui/themes.js'
+import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
 import { MarkdownText } from '../shims/dsh-primitives.js'
 import { callTeam } from '../transport/http-client.js'
 import {
@@ -68,132 +66,56 @@ function loadChatPage(req) {
   return callTeam(req.endpoint, req.endpoint === 'chat' ? { ...req.payload, turnDurations: true } : req.payload)
 }
 
-function InlineToolCard({ item, defaultBotId, defaultSessionId }) {
-  const [open, setOpen] = useState(false)
-  const [detail, setDetail] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const botId = item.botId || defaultBotId
-  const sessionId = item.sessionId || defaultSessionId
-  const kind = toolKind(item.name, item.text)
-
-  const loadDetail = useCallback(async () => {
-    if (!botId || !sessionId || !item.toolId || !Number.isSafeInteger(item.turn)) return
-    setLoading(true)
-    setError('')
-    try {
-      const value = await callTeam('chat-tool', {
-        botId,
-        sessionId,
-        turn: item.turn,
-        toolId: item.toolId,
-      })
-      setDetail(value ?? {})
-    } catch (err) {
-      setError(hostText(err?.message ?? 'Could not load tool details'))
-    } finally {
-      setLoading(false)
-    }
-  }, [botId, sessionId, item.turn, item.toolId])
-
-  const onToggle = (event) => {
-    const next = event.currentTarget.open
-    setOpen(next)
-    if (next && detail === null && !loading) void loadDetail()
-  }
-
-  return h('details', {
-    className: 'gb-execution-tool',
-    open,
-    'data-status': item.status ?? 'completed',
-    'data-gb-execution-tool': item.toolId ?? '',
-    onToggle,
-  },
-  h('summary', null,
-    h('span', { className: 'gb-execution-action' }, h(ProcessIcon, { kind }), processLabel(kind)),
-    h('span', { className: 'gb-execution-name' }, item.name || item.toolId || 'tool'),
-    item.text ? h('span', { className: 'gb-execution-meta gb-execution-target', title: item.text }, h('bdi', null, item.text)) : null,
-    h('span', { className: 'gb-execution-trail' },
-      h('span', { className: 'gb-execution-state' }, item.status === 'failed' ? '失败' : item.status === 'running' ? '运行中' : '完成'))),
-  open ? h('div', { className: 'gb-execution-body' },
-    loading ? h('p', { className: 'gb-execution-note', role: 'status' }, '正在读取工具详情…') : null,
-    error ? h('p', { className: 'gb-execution-error', role: 'alert' }, error) : null,
-    detail ? h('div', { className: 'gb-execution-list' },
-      detail.cwd ? h('div', null, h('h4', null, '工作目录'), h('pre', { className: 'gb-execution-code' }, detail.cwd)) : null,
-      detail.input !== undefined ? h('div', null, h('h4', null, '输入'), h('pre', { className: 'gb-execution-code' }, typeof detail.input === 'string' ? detail.input : JSON.stringify(detail.input, null, 2))) : null,
-      detail.output !== undefined ? h('div', null, h('h4', null, '输出'), h('pre', { className: 'gb-execution-code' }, typeof detail.output === 'string' ? detail.output : JSON.stringify(detail.output, null, 2))) : null,
-      detail.error !== undefined ? h('div', null, h('h4', null, '错误'), h('pre', { className: 'gb-execution-code' }, typeof detail.error === 'string' ? detail.error : JSON.stringify(detail.error, null, 2))) : null) : null) : null)
-}
-
-// A work_open or work_link call that opened or picked up a work item stands on its
-// own row with a button to the card, as the DSH shell's turn process shows it
-// (execution-segments.js, execution-history.js).
-function WorkToolRow({ item, botId, sessionId, openWork }) {
-  return h('div', { className: 'gb-execution-work-tool' },
-    h(InlineToolCard, { item, defaultBotId: botId, defaultSessionId: sessionId }),
-    openWork ? h('button', {
-      type: 'button',
-      className: 'gb-execution-button',
-      'aria-label': t('Open work item {id}', { id: item.workItemId }),
-      onClick: () => openWork(item.workItemId),
-    }, item.workItemId) : null)
-}
-
-// A turn's tool calls: runs of ordinary calls fold into a cluster, work item
-// calls stand on their own.
-function InlineTools({ client, items, botId, sessionId, openWork }) {
-  const parts = []
-  for (const item of items) {
-    if (item.workItemId) parts.push({ work: item })
-    else if (parts.at(-1)?.items) parts.at(-1).items.push(item)
-    else parts.push({ items: [item] })
-  }
-  return h(Fragment, null, parts.map((part, index) => part.work
-    ? h(WorkToolRow, { key: part.work.timelineId ?? part.work.toolId ?? `work-${index}`, item: part.work, botId, sessionId, openWork })
-    : h(InlineToolCluster, { key: part.items[0]?.timelineId ?? part.items[0]?.toolId ?? `tools-${index}`, client, items: part.items, botId, sessionId })))
-}
-
-function InlineToolCluster({ client, items, botId, sessionId }) {
-  // A lone call stands in the chat as it is; a run of calls folds to its count
-  // (tool-call-groups.js).
-  const grouped = items.length > 1
-  const [folded, setExpanded] = useState(false)
-  const expanded = !grouped || folded
+// A trace row is anchored by the chat timeline. Its lightweight receipt can
+// enrich that row without changing its place among the Bot's messages.
+function InlineTools({ client, items, botId, sessionId, openWork, running, privateTurn, writable }) {
   const turn = items[0]?.turn
-  const [showProcess, setShowProcess] = useState(false)
-  const canProcess = Boolean(botId && sessionId && Number.isSafeInteger(turn))
+  const owner = items[0]?.botId ?? botId
+  const part = items[0]?.sessionId ?? sessionId
+  const canProcess = Boolean(owner && part && Number.isSafeInteger(turn))
+  const receipts = useExecutionTools(client, owner, part, turn, canProcess)
+  const receiptById = new Map(receipts.map(receipt => [receipt.id, receipt]))
+  const target = { client, botId: owner, sessionId: part, turn, openWorkItem: openWork, scope: writable ? 'inline' : undefined }
+  const groups = []
+  for (const item of items) {
+    const source = { type: 'tool', id: item.toolId, name: item.name, text: item.text, status: item.status, workItemId: item.workItemId }
+    const receipt = receiptById.get(item.toolId)
+    const event = receipt ? { ...source, ...receipt } : source
+    if (event.workItemId) groups.push({ work: event })
+    else if (groups.at(-1)?.events) groups.at(-1).events.push(event)
+    else groups.push({ events: [event] })
+  }
+  return h(Fragment, null, groups.map((group, index) => group.work
+    ? h(ExecutionRows, { key: group.work.id ?? index, events: [group.work], target, running })
+    : h(InlineToolCluster, { key: group.events[0].id ?? index, events: group.events, target, running, canProcess: canProcess && !privateTurn })))
+}
 
-  return h('div', { className: 'gb-execution-inline gb-sv-toolcluster', 'data-gb-tool-count': items.length },
-    h('div', { className: 'gb-sv-toolhead' },
-      grouped ? h('button', {
-        type: 'button',
-        className: 'gb-execution-button gb-tool-group',
-        'aria-expanded': expanded,
-        onClick: () => setExpanded(v => !v),
-      },
-      h(expanded ? ChevronDownIcon : ChevronRightIcon),
-      h('span', null, t('{count} tool calls', { count: items.length }))) : h('span', null),
-      canProcess ? h('button', {
-        type: 'button',
-        className: 'gb-soft gb-soft-sm gb-sv-process-btn',
-        'aria-expanded': showProcess,
-        onClick: () => setShowProcess(v => !v),
-      }, showProcess ? '收起工作过程' : '工作过程') : null),
-    expanded ? h('div', { className: 'gb-execution-list' },
-      items.map((item, idx) => h(InlineToolCard, {
-        key: item.timelineId ?? item.toolId ?? `tool-${idx}`,
-        item,
-        defaultBotId: botId,
-        defaultSessionId: sessionId,
-      }))) : null,
-    showProcess && canProcess ? h('div', { className: 'gb-sv-turnprocess' },
-      h(ExecutionProcess, {
-        client,
-        botId,
-        sessionId,
-        turn,
-        running: false,
-      })) : null)
+function InlineToolCluster({ events, target, running, canProcess }) {
+  const grouped = events.length > 1
+  const [open, setOpen] = useState(false)
+  const expanded = !grouped || open
+  const [showProcess, setShowProcess] = useState(false)
+  const active = running ? events.filter(event => event.status === 'running' || event.status === 'pending').length : 0
+
+  return h('div', { className: 'gb-execution-inline gb-sv-toolcluster', 'data-gb-tool-count': events.length },
+    grouped ? h('button', {
+      type: 'button',
+      className: 'gb-execution-button gb-tool-group',
+      'data-gb-tool-group': '',
+      'aria-expanded': expanded,
+      onClick: () => setOpen(value => !value),
+    },
+    h(expanded ? ChevronDownIcon : ChevronRightIcon),
+    h('span', null, t('{count} tool calls', { count: events.length })),
+    active > 0 ? h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: active })) : null) : null,
+    h(ExecutionRows, { events, target, running, visible: expanded }),
+    canProcess ? h('button', {
+      type: 'button',
+      className: 'gb-soft gb-soft-sm gb-sv-process-btn',
+      'aria-expanded': showProcess,
+      onClick: () => setShowProcess(value => !value),
+    }, showProcess ? '收起工作过程' : '工作过程') : null,
+    showProcess && canProcess ? h('div', { className: 'gb-sv-turnprocess' }, h(ExecutionProcess, { ...target, running })) : null)
 }
 
 // Inject Connection-less execution client wrapper so Inline/ExecutionProcess reuses
@@ -230,6 +152,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 export function SessionView({ roster, activeTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {} }) {
   const target = useMemo(() => resolveSessionTarget(roster, activeTarget), [roster, activeTarget])
   const [items, setItems] = useState([])
+  const [partStart, setPartStart] = useState(null)
   const [cursor, setCursor] = useState(null)
   const [loadingInitial, setLoadingInitial] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -248,6 +171,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     () => workStore?.getSnapshot() ?? NO_WORK,
   )
   const mode = composerMode(roster, target)
+  const showReasoning = target?.kind === 'bot' && layoutOf(roster.prefs) === 'conversation' && thinkingShown(roster.prefs)
   const writable = mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
   const writeTarget = useMemo(() => (writable ? composerTarget(target) : null), [writable, target?.kind, target?.sessionId, target?.botId, target?.roomId])
 
@@ -301,7 +225,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       setError('')
     }
     try {
-      const req = paginateRequestFor({ target: cur, cursor: null })
+      const req = paginateRequestFor({ target: cur, cursor: null, includeDelegated: writable, showReasoning })
       const res = await loadChatPage(req)
       if (gen !== generationRef.current) return
       const incoming = Array.isArray(res?.items) ? res.items : []
@@ -331,6 +255,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         ? null
         : (res?.cursor ?? null)
       setCursor(nextCursor)
+      setPartStart(res?.partStart ? { ...res.partStart, sessionId: cur.sessionId } : null)
       setError('')
       // A finished reply's streamed words give way to the chat once it holds them.
       setStream(prev => (prev?.ended && streamLanded(incoming, prev.text) ? null : prev))
@@ -350,7 +275,19 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     } finally {
       if (gen === generationRef.current && !silent) setLoadingInitial(false)
     }
-  }, [actions])
+  }, [actions, writable, showReasoning])
+
+  const delegatedTurn = work.delegated?.[target?.sessionId]?.turn
+  useEffect(() => {
+    if (!writable || !Number.isSafeInteger(delegatedTurn)) return undefined
+    let reading = false
+    const timer = setInterval(async () => {
+      if (reading) return
+      reading = true
+      try { await loadInitial(true) } finally { reading = false }
+    }, 350)
+    return () => clearInterval(timer)
+  }, [delegatedTurn, loadInitial, targetKey, writable])
 
   useEffect(() => {
     generationRef.current += 1
@@ -373,7 +310,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     setLoadingMore(true)
     setError('')
     try {
-      const req = paginateRequestFor({ target: cur, cursor })
+      const req = paginateRequestFor({ target: cur, cursor, includeDelegated: writable, showReasoning })
       const res = await loadChatPage(req)
       if (gen !== generationRef.current) return
       const older = Array.isArray(res?.items) ? res.items : []
@@ -388,7 +325,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     } finally {
       if (gen === generationRef.current) setLoadingMore(false)
     }
-  }, [cursor, loadingMore])
+  }, [cursor, loadingMore, writable, showReasoning])
 
   useLayoutEffect(() => {
     const pending = restoreScrollRef.current
@@ -429,7 +366,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       queueTimer = setTimeout(() => { void liveRef.current?.refresh() }, 150)
     }
     let seenHello = false
-    const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision', 'live'], (payload, topic) => {
+    const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision', 'live', 'turn-end'], (payload, topic) => {
       const cur = targetRef.current
       if (!cur) return
       if (topic === 'live') {
@@ -450,7 +387,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         scheduleQueueRefresh()
         return
       }
-      if (topic === 'chat-timeline' && payload?.sessionId === cur.sessionId) {
+      if ((topic === 'chat-timeline' || topic === 'turn-end') && payload?.sessionId === cur.sessionId) {
         scheduleTailRefresh()
         scheduleQueueRefresh()
         return
@@ -559,23 +496,31 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       onScroll,
     },
     h('div', { className: 'gb_scrollBody gb-sv-scrollbody' },
-      h('div', { className: 'gb_column gb-sv-column', 'data-chat-flow': '' },
+      h('div', { className: 'gb_column gb-sv-column', 'data-chat-flow': '', 'data-slot': 'conversation.chat.flow' },
         h('div', { ref: topSentinelRef, className: 'bt-earlier-top' },
           loadingMore ? h('span', { className: 'bt-muted', role: 'status' }, t('Loading earlier messages…'))
             : cursor ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: loadEarlier }, t('Load earlier')) : null),
         loadingInitial ? h('div', { className: 'gb-sv-status', role: 'status' }, '正在读取会话内容…') : null,
         error ? h('div', { className: 'bt-error gb-sv-error', role: 'alert' }, error,
           curRetryButton(target, () => void loadInitial(false))) : null,
-        !loadingInitial && !error && displayItemsCount === 0
+        target.kind === 'bot' && partStart?.sessionId === target.sessionId && cursor?.beforeSeq === undefined
+          ? h(PartStart, { sessionId: target.sessionId, source: partStart, time: partStart.time, roster, bot: target.bot })
+          : null,
+        !loadingInitial && !error && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
           ? h('div', { className: 'gb-sv-empty-chat', role: 'status' }, '此会话暂无可显示的聊天记录。')
           : null,
         segments.map((seg, idx) => {
           const anchorKey = seg.items?.[0]?.timelineId ?? seg.items?.[0]?.seq ?? seg.items?.[0]?.toolId ?? seg.items?.[0]?.turn ?? idx
           if (seg.kind === 'tools') {
+            const part = seg.items[0]?.sessionId ?? target.sessionId
+            const activeTurn = work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
             return h(InlineTools, {
               key: `tools-${anchorKey}`,
               client,
               items: seg.items,
+              running: activeTurn === seg.items[0]?.turn,
+              privateTurn: roster.exchangeTurns?.[part]?.includes(seg.items[0]?.turn),
+              writable,
               botId: target.botId,
               sessionId: target.sessionId,
               openWork: actions?.openWorkBoard ? id => actions.openWorkBoard({ id }) : undefined,
@@ -600,6 +545,10 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
               ? h('div', { key: it.timelineId, className: 'gb-turn-duration' },
                 t('Completed in {duration}', { duration: elapsedLabel(Math.max(1000, it.durationMs)) }))
               : null
+          }
+          if (seg.kind === 'reasoning') {
+            const it = seg.item
+            return showReasoning ? h(ThinkingRow, { key: it.timelineId, viewKey: it.timelineId, text: it.text, preview: true, live: it.live }) : null
           }
           const rowsTurn = target.kind === 'bot' ? [...new Set(seg.items.map(it => it.turn).filter(Number.isSafeInteger))].at(-1) : undefined
           return h(Fragment, { key: `std-${anchorKey}` },

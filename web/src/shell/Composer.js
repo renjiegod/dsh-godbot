@@ -395,7 +395,14 @@ export function WritableComposer({ target, roster, rosterStore, actions, useRost
 
   // Each conversation keeps its own draft in the box.
   useLayoutEffect(() => {
-    writeBox(boxRef.current, drafts.get(sessionId).text)
+    const box = boxRef.current
+    const saved = drafts.get(sessionId)
+    writeBox(box, saved.text)
+    // Restore the editing position when returning to an unfinished draft.
+    if (box && !draftEmpty(saved) && matchMedia('(pointer: fine)').matches) {
+      box.focus({ preventScroll: true })
+      placeCaretAtEnd(box)
+    }
     markNames()
     setMenu(null)
     setNote('')

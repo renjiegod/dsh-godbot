@@ -21,7 +21,7 @@ export function splitRenderSegments(items) {
       flushStandard()
       if (tools.length > 0 && tools[0].turn !== item.turn) flushTools()
       tools.push(item)
-    } else if (item?.kind === 'turn-status' || item?.kind === 'turn-completion') {
+    } else if (item?.kind === 'turn-status' || item?.kind === 'turn-completion' || item?.kind === 'reasoning') {
       flushTools()
       flushStandard()
       segments.push({ kind: item.kind, item })
@@ -42,7 +42,7 @@ export function splitRenderSegments(items) {
   return segments
 }
 
-export function paginateRequestFor({ target, cursor }) {
+export function paginateRequestFor({ target, cursor, includeDelegated = false, showReasoning = false }) {
   if (target.kind === 'room') {
     return {
       endpoint: 'room-chat',
@@ -59,9 +59,11 @@ export function paginateRequestFor({ target, cursor }) {
       payload: {
         botId: target.botId,
         partId: target.partId,
-        ...(cursor?.beforeSeq !== undefined ? { cursor: { beforeSeq: cursor.beforeSeq } } : {}),
+        ...(cursor?.beforeSeq !== undefined ? { cursor: { beforeSeq: cursor.beforeSeq } } : { includePartStart: true }),
         inlineTools: true,
         turnStatuses: true,
+        ...(includeDelegated ? { includeDelegated } : {}),
+        ...(showReasoning ? { showReasoning } : {}),
       },
     }
   }
@@ -79,8 +81,11 @@ export function paginateRequestFor({ target, cursor }) {
     payload: {
       botId: target.botId,
       ...(cursor ? { cursor } : {}),
+      ...(!cursor ? { includePartStart: true } : {}),
       inlineTools: true,
       turnStatuses: true,
+      ...(includeDelegated ? { includeDelegated } : {}),
+      ...(showReasoning ? { showReasoning } : {}),
     },
   }
 }

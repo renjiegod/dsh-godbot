@@ -211,6 +211,12 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	if caller == RemotePeer && request.Endpoint == "folder-pick" {
 		return Failure("bot/refused", "Choosing a folder requires the profile browser.")
 	}
+	if caller != BrowserOwner || !s.writable() {
+		delete(body, "includeDelegated")
+	}
+	if caller != BrowserOwner {
+		delete(body, "showReasoning")
+	}
 	if !caller.IsOwner() {
 		switch request.Endpoint {
 		case "bot-goal-get":
@@ -260,6 +266,10 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	} else if writeAnswers[request.Endpoint] {
 		return Failure("bot/read-only", readOnlyReason)
 	}
+	return s.configuredRead(ctx, func(v *readView) Reply { return s.endpoint(v, caller, request.Endpoint, body) })
+}
+
+func (s *Service) configuredRead(ctx context.Context, read func(*readView) Reply) Reply {
 	return s.repo.read(ctx, func(v *readView) Reply {
 		v.resolvePath = s.config.ResolvePath
 		v.keyPresent = s.keyPresent
@@ -275,7 +285,7 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		if live, ok := s.config.Writer.(LiveAttempts); ok {
 			v.liveAttempt = live.LiveAttempt
 		}
-		return s.endpoint(v, caller, request.Endpoint, body)
+		return read(v)
 	})
 }
 
@@ -289,6 +299,28 @@ func (s *Service) keyPresent(ref string) bool {
 
 func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) Reply {
 	method = strings.TrimPrefix(method, "godbot/")
+	if method == "dispatch" {
+		var body struct {
+			Request object `json:"request"`
+			Args    struct {
+				Request object `json:"request"`
+			} `json:"args"`
+		}
+		if decodeStored(string(args), &body) == nil {
+			req := body.Request
+			if req == nil {
+				req = body.Args.Request
+			}
+			if str(req["action"]) == "execution.history" {
+				if str(req["scope"]) == "inline" && str(req["toolId"]) != "" {
+					return s.configuredRead(ctx, func(v *readView) Reply { return v.inlineToolDetail(req, s.writable()) })
+				}
+				if yes(req["onlyTools"]) && req["toolId"] == nil {
+					return s.configuredRead(ctx, func(v *readView) Reply { return v.executionToolLists(req, s.writable()) })
+				}
+			}
+		}
+	}
 	if w := s.config.Writer; w != nil {
 		if reply, handled := w.RPC(ctx, method, args); handled {
 			return reply

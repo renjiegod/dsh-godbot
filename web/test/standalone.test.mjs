@@ -196,7 +196,7 @@ test('callRpc normalizes standalone snapshot mode and bridges execution.history'
   }
 })
 
-test('createClient reads one turn, multiple turns and tool details through the standalone RPC bridge', async (t) => {
+test('createClient reads process details and batches onlyTools through standalone dispatch', async (t) => {
   const calls = []
   const teamRoute = '/api/godbot/team'
   const dispatchRoute = '/api/godbot/dispatch'
@@ -204,7 +204,15 @@ test('createClient reads one turn, multiple turns and tool details through the s
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const body = JSON.parse(init.body)
     calls.push({ url, body })
-    if (url === dispatchRoute) return Response.json(readOnly)
+    if (url === dispatchRoute) {
+      if (body.args?.request?.onlyTools === true) {
+        return Response.json({ ok: true, value: { byTurn: {
+          3: { running: false, events: [{ type: 'tool', id: 't-3' }] },
+          4: { running: true, events: [{ type: 'tool', id: 't-4' }] },
+        } } })
+      }
+      return Response.json(readOnly)
+    }
     assert.equal(url, teamRoute)
     if (body.endpoint === 'chat-tool') {
       return Response.json({ ok: true, value: { name: 'Read', output: 'full text' } })
@@ -221,12 +229,15 @@ test('createClient reads one turn, multiple turns and tool details through the s
   const session = { botId: 'b1', sessionId: 's1' }
   const history = { ...session, action: 'execution.history' }
   const turn3 = { running: false, events: [{ type: 'tool', toolId: 't-3', id: 't-3' }] }
-  const turn4 = { running: true, events: [{ type: 'tool', toolId: 't-4', id: 't-4' }] }
+  const onlyTools = { ...history, turns: [3, 4], onlyTools: true }
 
   assert.deepEqual(await client.dispatch({ ...history, turn: 3 }), turn3)
   assert.deepEqual(
-    await client.dispatch({ ...history, turns: [3, 4], onlyTools: true }),
-    { byTurn: { 3: turn3, 4: turn4 } },
+    await client.dispatch(onlyTools),
+    { byTurn: {
+      3: { running: false, events: [{ type: 'tool', id: 't-3' }] },
+      4: { running: true, events: [{ type: 'tool', id: 't-4' }] },
+    } },
   )
   assert.deepEqual(
     await client.dispatch({ ...history, turn: 4, toolId: 't-4' }),
@@ -238,8 +249,7 @@ test('createClient reads one turn, multiple turns and tool details through the s
   assert.deepEqual(await callRpc('godbot/dispatch', { request: write }), readOnly)
   assert.deepEqual(calls, [
     { url: teamRoute, body: { endpoint: 'turn-process', payload: { ...session, turn: 3 } } },
-    { url: teamRoute, body: { endpoint: 'turn-process', payload: { ...session, turn: 3 } } },
-    { url: teamRoute, body: { endpoint: 'turn-process', payload: { ...session, turn: 4 } } },
+    { url: dispatchRoute, body: { args: { request: onlyTools } } },
     { url: teamRoute, body: { endpoint: 'chat-tool', payload: { ...session, turn: 4, toolId: 't-4' } } },
     { url: dispatchRoute, body: { args: { request: write } } },
     { url: dispatchRoute, body: { request: write } },

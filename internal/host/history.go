@@ -186,7 +186,7 @@ func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
 		h.r.engine.TraceNativeTool(sessionID, trace)
 	}
 	row := historyRow{"type": "tool", "id": tool.ID}
-	if name := nativeToolName(tool); name != "" {
+	if name := nativeToolName(tool); name != "" && name != "result" {
 		row["name"] = name
 	}
 	switch tool.Status {
@@ -199,6 +199,24 @@ func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
 	for field, value := range map[string]any{"input": rawValue(tool.Input), "output": rawValue(tool.Output), "locations": rawValue(tool.Locations)} {
 		if value != nil {
 			row[field] = value
+		}
+	}
+	var changes, content []any
+	for _, block := range listOf(rawValue(tool.Content)) {
+		if str(obj(block)["type"]) == "diff" {
+			changes = append(changes, block)
+		} else {
+			content = append(content, block)
+		}
+	}
+	if len(changes) > 0 {
+		row["changes"] = changes
+	}
+	if len(content) > 0 {
+		if result := row["output"]; result != nil {
+			row["output"] = object{"result": result, "content": content}
+		} else {
+			row["output"] = content
 		}
 	}
 	if tool.ExitCode != nil {

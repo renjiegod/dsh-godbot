@@ -9,16 +9,9 @@
 // file stops at E0.mjs:16 on the DSH shell's own sidebar (sidebar-paint.mjs:116).
 export const webCases = {
   'NEW-SESSION': { file: 'cases/NEW-SESSION.mjs', scope: 'full', frozen: 'cases/NEW-SESSION.mjs', model: 'none',
-    modelReason: 'the Web shell compares the sessions the case asserts, not the recorded prompts',
-    rest: [
-      "NEW-SESSION.mjs:64 (first stop) the fresh part's line .bt-part-line[data-fresh] and .bt-part-fresh: the Go shell's SessionView draws the chat endpoint's rows and has no PartStart (team-ui cells.js) yet (Web shell)",
-      'NEW-SESSION.mjs:65-391 the session menu, details panel and sidebar rows, background parts while the Bot works (Web shell)',
-    ] },
+    modelReason: 'the Web shell compares the sessions the case asserts, not the recorded prompts' },
   'DRAFT-ATTACHMENTS': { file: 'cases/DRAFT-ATTACHMENTS.mjs', scope: 'full', frozen: 'cases/DRAFT-ATTACHMENTS.mjs', model: 'none',
-    modelReason: "the recorded image went out through the DSH composer's attachment store",
-    rest: [
-      'DRAFT-ATTACHMENTS.mjs:47 (first stop) Enter after coming back to the chat does not empty the draft\'s image tile; the file input and the per-chat draft (lines 32-45) pass (Web shell composer)',
-    ] },
+    modelReason: "the recorded image went out through the DSH composer's attachment store" },
   'CONVERSATION-TOOLS': { file: 'cases/CONVERSATION-TOOLS.mjs', scope: 'full', frozen: 'cases/CONVERSATION-TOOLS.mjs', model: 'none',
     modelReason: 'the Web shell compares the toolbar geometry the case asserts, not the recorded prompts' },
   E13: { file: 'cases/E13.mjs', scope: 'full', frozen: 'cases/E13.mjs', model: 'none',

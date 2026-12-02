@@ -118,7 +118,7 @@ func chatCursor(body object) object {
 }
 
 type pageOptions struct {
-	inline, statuses, room, steps, durations bool
+	inline, statuses, room, steps, delegated, reasoning, durations bool
 }
 
 func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
@@ -194,12 +194,34 @@ func chat(v *readView, body object) Reply {
 	}
 	inline := yes(body["inlineTools"])
 	page := v.partPage(parts, index, floor, cursor, id,
-		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"]), durations: yes(body["turnDurations"])})
+		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"]), durations: yes(body["turnDurations"]),
+			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"])})
 	page["sessionId"] = parts[len(parts)-1].id
 	if inline {
 		page["inlineTools"] = true
 	}
+	if yes(body["includePartStart"]) {
+		if start := v.partStart(parts[len(parts)-1].id); start != nil {
+			page["partStart"] = start
+		}
+	}
 	return Success(page)
+}
+
+// partStart is the standalone rendering hint for the New session divider.
+// Only the opening message determines this, including when the latest page
+// starts farther into the conversation.
+func (v *readView) partStart(id string) object {
+	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND type = 'user/message' ORDER BY seq LIMIT 1`, id)
+	if len(events) == 0 {
+		return nil
+	}
+	event := events[0]
+	source := obj(obj(event["data"])["source"])
+	if !yes(source["handoff"]) || !(yes(source["manual"]) || yes(source["opening"])) {
+		return nil
+	}
+	return object{"time": event["time"], "opening": yes(source["opening"])}
 }
 
 func roomChat(v *readView, body object) Reply {
@@ -312,9 +334,18 @@ func (v *readView) hiddenTurn(id string, turn int64) bool {
 func (v *readView) chatItems(events []object, partID, owner string, turn int64, options pageOptions) []object {
 	items := []object{}
 	presented := map[int64][]object{}
+	hiddenTurns := map[int64]bool{}
+	hidden := func(n int64) bool {
+		if value, ok := hiddenTurns[n]; ok {
+			return value
+		}
+		value := v.hiddenTurn(partID, n) && !(options.delegated && v.privateDelegationFromBot(owner, partID, n, true))
+		hiddenTurns[n] = value
+		return value
+	}
 	var toolRows map[toolAnchor][]object
 	if options.inline {
-		toolRows = v.inlineTools(events, partID, owner, turn)
+		toolRows = v.inlineTools(events, partID, owner, turn, hidden)
 	}
 	// The private requests whose turn the profile owner may inspect from this chat:
 	// the trigger's event row opens the turn's tool details (parts.js displayItems).
@@ -344,10 +375,10 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 			}
 			items = append(items, item)
 		}
-		for _, item := range toolRows[toolAnchor{number(event["seq"]), -1}] {
+		seq := number(event["seq"])
+		for _, item := range toolRows[toolAnchor{seq: seq, block: -1}] {
 			stamp(item)
 		}
-		hidden := v.hiddenTurn(partID, turn)
 		switch kind {
 		case "turn/start":
 			turnStarted = number(event["time"])
@@ -368,15 +399,15 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 				}
 			}
 		case "assistant/message":
-			if hidden {
+			if hidden(turn) {
 				continue
 			}
 			for i, raw := range array(obj(data["message"])["content"]) {
-				for _, item := range toolRows[toolAnchor{number(event["seq"]), i}] {
-					stamp(item)
-				}
 				block := obj(raw)
 				text := str(block["text"])
+				if str(block["type"]) == "reasoning" && (options.inline || options.reasoning) {
+					v.chatReasoning(partID, turn, event, seq, i, text, toolRows, options.reasoning, stamp)
+				}
 				if str(block["type"]) != "text" || strings.TrimSpace(text) == "" {
 					continue
 				}
@@ -387,7 +418,7 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 				stamp(item)
 			}
 		case "turn/end":
-			if (options.statuses || options.durations) && !hidden {
+			if (options.statuses || options.durations) && !hidden(turn) {
 				if outcome := turnOutcome(obj(data["reason"])); outcome != nil && outcome["status"] == "completed" {
 					if duration := number(event["time"]) - turnStarted; options.durations && hasUser && turnStarted > 0 && duration >= 0 {
 						stamp(object{"kind": "turn-completion", "durationMs": duration, "timelineId": timelineID(partID, turn, "completion")})
@@ -414,6 +445,30 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 		}
 	}
 	return items
+}
+
+func (v *readView) chatReasoning(part string, turn int64, event object, seq int64, block int, text string, tools map[toolAnchor][]object, show bool, stamp func(object)) {
+	show = show && !v.hiddenTurn(part, turn)
+	var prose []string
+	flush := func(line int) {
+		if text := strings.TrimSpace(strings.Join(prose, "\n")); text != "" {
+			step := nonNull(obj(event["data"])["step"], seq)
+			stamp(object{"kind": "reasoning", "text": text, "timelineId": timelineID(part, turn, "reasoning", step, block, line-len(prose))})
+		}
+		prose = prose[:0]
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if _, marker := toolActivity(line); marker {
+			flush(i)
+			for _, item := range tools[toolAnchor{seq: seq, block: block, line: i}] {
+				stamp(item)
+			}
+		} else if show {
+			prose = append(prose, line)
+		}
+	}
+	flush(len(lines))
 }
 
 // delegatedOpenings maps the user/message that opened a private request's turn to
