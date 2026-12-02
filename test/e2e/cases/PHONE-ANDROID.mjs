@@ -3,7 +3,7 @@
 // Needs GODBOT_RELAY_BIN (godbot-relay), GODBOT_ANDROID_E2E (a godbot-app checkout with a built
 // APK) and a running emulator; ANDROID_SERIAL picks one when several are attached.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { saveEvidence } from '../artifacts.mjs'
@@ -38,16 +38,16 @@ function runApp(app, env) {
 }
 
 // Text currently on the emulator's screen, from a uiautomator dump.
-function screenText() {
-  const serial = process.env.ANDROID_SERIAL ? ['-s', process.env.ANDROID_SERIAL] : []
-  const xml = execFileSync('adb', [...serial, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], { encoding: 'utf8', timeout: 30_000 })
+function screenText(ui) {
+  const xml = ui.adb(['exec-out', 'uiautomator', 'dump', '/dev/tty'], { timeout: 30_000 })
   return [...xml.matchAll(/(?:text|content-desc)="([^"]*)"/g)].map(match => match[1]).join('\n')
 }
 
 export default async function check({ makeHost, candidate, reportDir, scratch, note }) {
   const app = process.env.GODBOT_ANDROID_E2E
   if (!app) throw new EnvironmentError('Set GODBOT_ANDROID_E2E to a godbot-app checkout to run PHONE-ANDROID')
-  try { execFileSync('adb', ['get-state'], { stdio: 'ignore', timeout: 10_000 }) }
+  const ui = await import(pathToFileURL(join(app, 'e2e', 'adb.mjs')).href)
+  try { ui.adb(['get-state'], { timeout: 10_000 }) }
   catch { throw new EnvironmentError('No Android emulator or device is attached (adb get-state failed)') }
   const relay = await startRelay(scratch, note)
   try {
@@ -73,12 +73,11 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     note('phone', { name: phone.name, push: phone.push })
 
     // The Bot's reply travels back over the link and shows in the app.
-    await until(() => screenText().includes('Reply for ' + marker), 'the Bot reply on the phone screen', 60_000)
+    await until(() => screenText(ui).includes('Reply for ' + marker), 'the Bot reply on the phone screen', 60_000)
     note('reply-on-phone', { marker })
 
     // Keep connected in background: the app's foreground service holds the link, and news for
     // a phone whose app is in the background becomes a system notification.
-    const ui = await import(pathToFileURL(join(app, 'e2e', 'adb.mjs')).href)
     ui.tap(await ui.waitFor(nodes => ui.find(nodes, 'Open team list', '打开团队列表'), 'the team list button'))
     ui.tap(await ui.waitFor(nodes => ui.find(nodes, 'Settings', '设置'), 'the Settings button'))
     const keepAlive = nodes => nodes.find(node => node.cls.endsWith('Switch') && /Keep connected in background|后台保持连接/.test(node.desc))
