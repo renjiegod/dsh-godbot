@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 )
 
@@ -25,7 +26,22 @@ func (w *WriteTx) SessionTx() *sql.Tx { return w.tx }
 // The first statement takes SQLite's write lock, so what fn reads is not changed
 // underneath it by another writer.
 func (h *Home) Write(ctx context.Context, fn func(*WriteTx) error) error {
-	tx, err := h.Main.BeginTx(ctx, nil)
+	return write(ctx, h.Main, fn)
+}
+
+// WriteDurable syncs WAL commits before they authorize a change to another
+// durable store. It leaves ordinary writes at their configured sync level.
+func (h *Home) WriteDurable(ctx context.Context, fn func(*WriteTx) error) error {
+	db, err := open(ctx, filepath.Join(h.Dir, MainDB), "FULL")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return write(ctx, db, fn)
+}
+
+func write(ctx context.Context, db *sql.DB, fn func(*WriteTx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

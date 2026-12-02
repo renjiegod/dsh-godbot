@@ -163,13 +163,16 @@ func (v *Vault) load() (*state, error) {
 	}
 	plaintext, err := openGCM(key, file.IV, file.Tag, file.Ciphertext, vaultAAD)
 	if err != nil {
+		clear(key)
 		if file.Key == KeySourcePassphrase {
 			return nil, ErrLocked
 		}
 		return nil, ErrDamaged
 	}
+	defer clear(plaintext)
 	var payload vaultPayload
 	if json.Unmarshal(plaintext, &payload) != nil || payload.Items == nil {
+		clear(key)
 		return nil, ErrDamaged
 	}
 	file.IV, file.Tag, file.Ciphertext = "", "", ""
@@ -223,6 +226,7 @@ func (v *Vault) save(s *state) error {
 	if err != nil {
 		return err
 	}
+	defer clear(plaintext)
 	iv, tag, ciphertext, err := sealGCM(s.key, plaintext, vaultAAD)
 	if err != nil {
 		return err
@@ -234,14 +238,34 @@ func (v *Vault) save(s *state) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(v.Path), 0o700); err != nil {
+	directory := filepath.Dir(v.Path)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return err
 	}
-	tmp := v.Path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	output, err := os.CreateTemp(directory, ".vault-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, v.Path)
+	defer os.Remove(output.Name())
+	_, err = output.Write(data)
+	if err == nil {
+		err = output.Sync()
+	}
+	if err = errors.Join(err, output.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(output.Name(), v.Path); err != nil {
+		return err
+	}
+	return syncVaultDirectory(directory)
+}
+
+func syncVaultDirectory(directory string) error {
+	parent, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	return errors.Join(parent.Sync(), parent.Close())
 }
 
 func (v *Vault) update(change func(items map[string]string) bool) error {
@@ -256,6 +280,7 @@ func (v *Vault) update(change func(items map[string]string) bool) error {
 			return err
 		}
 	}
+	defer clear(s.key)
 	if !change(s.items) {
 		return nil
 	}
@@ -271,6 +296,56 @@ func (v *Vault) Put(item, value string) error {
 		items[item] = value
 		return true
 	})
+}
+
+// PutMany stores a complete set of values in one atomic encrypted vault update.
+// The caller must choose item names that cannot overlap existing credentials.
+func (v *Vault) PutMany(values map[string]string) error {
+	if len(values) == 0 {
+		return nil
+	}
+	for item := range values {
+		if item == "" {
+			return errors.New("a vault item needs a name")
+		}
+	}
+	return v.update(func(items map[string]string) bool {
+		for item, value := range values {
+			items[item] = value
+		}
+		return true
+	})
+}
+
+// DeleteMany removes the named values in one update, preserving all other keys.
+// Recovery may repeat it even when there was never a vault file to begin with.
+func (v *Vault) DeleteMany(names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	s, err := v.load()
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		return syncVaultDirectory(filepath.Dir(v.Path))
+	}
+	defer clear(s.key)
+	changed := false
+	for _, item := range names {
+		if _, exists := s.items[item]; exists {
+			delete(s.items, item)
+			changed = true
+		}
+	}
+	if !changed {
+		// A prior cleanup may have renamed the vault and stopped before
+		// syncing the directory. Finish that sync before clearing its journal.
+		return syncVaultDirectory(filepath.Dir(v.Path))
+	}
+	return v.save(s)
 }
 
 // Delete removes an item; a missing item is not an error.
@@ -292,6 +367,7 @@ func (v *Vault) Get(item string) (string, bool, error) {
 	if err != nil || s == nil {
 		return "", false, err
 	}
+	defer clear(s.key)
 	value, ok := s.items[item]
 	return value, ok, nil
 }
@@ -305,6 +381,7 @@ func (v *Vault) GetMany(items []string) (map[string]string, error) {
 	if err != nil || s == nil {
 		return map[string]string{}, err
 	}
+	defer clear(s.key)
 	out := make(map[string]string, len(items))
 	for _, item := range items {
 		if value, ok := s.items[item]; ok {

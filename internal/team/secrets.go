@@ -79,7 +79,7 @@ func publicSecrets(doc object) []object {
 	out := []object{}
 	for _, entry := range objects(doc["secrets"]) {
 		if str(entry["name"]) != "" {
-			out = append(out, selectKeys(entry, "name", "purpose", "scope", "use", "createdAt", "updatedAt"))
+			out = append(out, selectKeys(entry, "name", "purpose", "scope", "use", "requestedBy", "createdAt", "updatedAt", "lastUsedAt"))
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return str(out[i]["name"]) < str(out[j]["name"]) })

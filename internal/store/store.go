@@ -80,12 +80,16 @@ func HistoryMigrations() ([]Migration, error) { return migrations("history_") }
 // fail at once (SQLITE_BUSY_SNAPSHOT) when another connection committed meanwhile,
 // which concurrent session appends and team saves do.
 func Open(path string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate"
+	return open(context.Background(), path, "NORMAL")
+}
+
+func open(ctx context.Context, path, synchronous string) (*sql.DB, error) {
+	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(" + synchronous + ")&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Ping(); err != nil {
+	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}

@@ -230,6 +230,9 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	}
 	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}, changes: newChangeReviews()}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
+	if err := r.recoverSecretLayout(ctx); err != nil {
+		r.warn("godbot: the team secret vault is waiting for recovery")
+	}
 	r.computers = computercontrol.New(r.ctx, r.home.Dir)
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)

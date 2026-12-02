@@ -51,6 +51,14 @@ type unlockedSecrets struct {
 	rows     []object
 }
 
+// clearLayout invalidates projections before changing the storage authority.
+// It runs under mu, so a failed commit is re-read before secrets are reused.
+func (c *secretCache) clearLayout() {
+	c.loaded, c.legacyPassphrase = false, ""
+	c.raw, c.entries, c.values = nil, nil, nil
+	c.unlocked.Store(nil)
+}
+
 func (r *Runtime) secretSettings(ctx context.Context) ([]byte, error) {
 	var raw []byte
 	err := r.home.Read(ctx, func(tx *store.ReadTx) error {
@@ -68,6 +76,9 @@ func (r *Runtime) secretSettings(ctx context.Context) ([]byte, error) {
 func (c *secretCache) load(ctx context.Context, r *Runtime) error {
 	if c.loaded {
 		return nil
+	}
+	if err := r.recoverSecretLayout(ctx); err != nil {
+		return errSecretsLocked
 	}
 	raw, err := r.secretSettings(ctx)
 	if err != nil {
@@ -165,7 +176,7 @@ func (r *Runtime) UnlockedSecrets(envelope [32]byte) ([]map[string]any, bool) {
 }
 
 func (r *Runtime) unlockSecrets(ctx context.Context, caller team.Caller, passphrase string) (team.Reply, bool) {
-	if caller != team.BrowserOwner && (caller != team.PhoneOwner || team.PhoneDevice(ctx) == "") {
+	if !secretLayoutOwner(ctx, caller) {
 		return team.Failure("bot/refused", "Secret settings require the profile owner."), true
 	}
 	if err := secrets.CheckPassphrase(passphrase); err != nil {

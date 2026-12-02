@@ -169,31 +169,11 @@ func CheckPassphrase(passphrase string) error {
 	return nil
 }
 
-// DecryptTeamFile opens a version 2 envelope (scrypt N≤2^17, r 8, p 1;
-// AES-256-GCM with the "ds-bot secrets v2" AAD).
+// DecryptTeamFile opens a version 2 envelope and reads its typed entries.
 func DecryptTeamFile(raw []byte, passphrase string) (TeamPayload, error) {
-	var envelope teamEnvelope
-	if json.Unmarshal(raw, &envelope) != nil || envelope.Version != TeamSecretsEncryptedVersion || !envelope.Encrypted {
-		return TeamPayload{}, ErrFormat
-	}
-	if passphrase == "" {
-		return TeamPayload{}, ErrPassphrase
-	}
-	salt, err := base64.StdEncoding.DecodeString(envelope.Salt)
-	if err != nil || len(salt) != saltBytes {
-		return TeamPayload{}, ErrFormat
-	}
-	key, err := deriveKey(passphrase, salt, envelope.KDF)
+	plaintext, err := DecryptTeamDocument(raw, passphrase)
 	if err != nil {
-		return TeamPayload{}, ErrFormat
-	}
-	defer clear(key)
-	plaintext, err := openGCM(key, envelope.IV, envelope.Tag, envelope.Ciphertext, teamAAD)
-	if errors.Is(err, ErrDamaged) {
-		return TeamPayload{}, ErrFormat
-	}
-	if err != nil {
-		return TeamPayload{}, ErrPassphrase
+		return TeamPayload{}, err
 	}
 	defer clear(plaintext)
 	var payload TeamPayload
@@ -203,8 +183,50 @@ func DecryptTeamFile(raw []byte, passphrase string) (TeamPayload, error) {
 	return payload, nil
 }
 
+// DecryptTeamDocument returns the authenticated JSON without removing metadata.
+// The caller owns and must clear the plaintext buffer.
+func DecryptTeamDocument(raw []byte, passphrase string) ([]byte, error) {
+	var envelope teamEnvelope
+	if json.Unmarshal(raw, &envelope) != nil || envelope.Version != TeamSecretsEncryptedVersion || !envelope.Encrypted {
+		return nil, ErrFormat
+	}
+	if passphrase == "" {
+		return nil, ErrPassphrase
+	}
+	salt, err := base64.StdEncoding.DecodeString(envelope.Salt)
+	if err != nil || len(salt) != saltBytes {
+		return nil, ErrFormat
+	}
+	key, err := deriveKey(passphrase, salt, envelope.KDF)
+	if err != nil {
+		return nil, ErrFormat
+	}
+	defer clear(key)
+	plaintext, err := openGCM(key, envelope.IV, envelope.Tag, envelope.Ciphertext, teamAAD)
+	if errors.Is(err, ErrDamaged) {
+		return nil, ErrFormat
+	}
+	if err != nil {
+		return nil, ErrPassphrase
+	}
+	return plaintext, nil
+}
+
 // EncryptTeamFile writes a version 2 envelope the JS host can open.
 func EncryptTeamFile(payload TeamPayload, passphrase string) ([]byte, error) {
+	plaintext, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(plaintext)
+	return EncryptTeamDocument(plaintext, passphrase)
+}
+
+// EncryptTeamDocument preserves the caller's complete legacy JSON document.
+func EncryptTeamDocument(plaintext []byte, passphrase string) ([]byte, error) {
+	if !json.Valid(plaintext) {
+		return nil, ErrFormat
+	}
 	if err := CheckPassphrase(passphrase); err != nil {
 		return nil, err
 	}
@@ -217,11 +239,6 @@ func EncryptTeamFile(payload TeamPayload, passphrase string) ([]byte, error) {
 		return nil, err
 	}
 	defer clear(key)
-	plaintext, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(plaintext)
 	iv, tag, ciphertext, err := sealGCM(key, plaintext, teamAAD)
 	if err != nil {
 		return nil, err

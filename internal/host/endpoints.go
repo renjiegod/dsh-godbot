@@ -100,6 +100,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(bot, err), true
 	case "secret-set", "secret-update", "secret-delete":
 		return r.secretEndpoint(ctx, caller, endpoint, body), true
+	case "secret-encrypt", "secret-decrypt":
+		return r.changeTeamSecretMode(ctx, caller, endpoint == "secret-encrypt", str(body["passphrase"])), true
 	case "secret-unlock":
 		return r.unlockSecrets(ctx, caller, str(body["passphrase"]))
 	case "secret-cancel":

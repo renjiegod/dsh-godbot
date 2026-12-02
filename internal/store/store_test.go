@@ -2,11 +2,46 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestWriteDurableSyncsWALWithoutChangingOrdinaryWrites(t *testing.T) {
+	ctx := t.Context()
+	home, err := OpenHome(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer home.Close()
+	if err := home.WriteDurable(ctx, func(tx *WriteTx) error {
+		var sync int
+		if err := tx.SessionTx().QueryRow("PRAGMA main.synchronous").Scan(&sync); err != nil {
+			return err
+		}
+		if sync != 2 {
+			return fmt.Errorf("durable write sync level = %d, want FULL (2)", sync)
+		}
+		return tx.PutSettings("durable-fixture", json.RawMessage(`{"committed":true}`))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var sync int
+	if err := home.Main.QueryRow("PRAGMA main.synchronous").Scan(&sync); err != nil || sync != 1 {
+		t.Fatalf("ordinary write sync level = %d, want NORMAL (1): %v", sync, err)
+	}
+	if err := home.Read(ctx, func(tx *ReadTx) error {
+		raw, err := tx.Settings("durable-fixture")
+		if err == nil && string(raw) != `{"committed":true}` {
+			return fmt.Errorf("durable commit was not visible: %s", raw)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestOpenHomeMigratesAndBacksUp(t *testing.T) {
 	ctx := context.Background()
