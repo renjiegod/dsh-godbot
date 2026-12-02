@@ -117,7 +117,8 @@ var writeAnswers = map[string]bool{
 	"background-stop": true,
 	"set-main":        true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 	"delete-room": true, "section-delete": true, "section-order": true,
-	"view-reply": true, "dismiss-view": true,
+	"computer-set-enabled": true,
+	"view-reply":           true, "dismiss-view": true,
 }
 
 type Service struct {
@@ -416,6 +417,8 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		"diagnostics", "diagnostics-log", "diagnostics-clear", "approval-answer", "computer-system-status",
 		"computer-shot", "browser-frame", "browser-wait", "browser-result":
 		return s.auxiliary(v, caller, endpoint, body)
+	case "computer-set-enabled":
+		return Success(computerView(v.workspace()))
 	case "set-main", "delete-room", "section-delete", "section-order":
 		// Reached only after the writer changed the team: the answer is its view.
 		return Success(s.teamView(v))

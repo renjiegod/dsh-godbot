@@ -97,6 +97,18 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(bot, err), true
 	case "secret-set", "secret-update", "secret-delete":
 		return r.secretEndpoint(ctx, caller, endpoint, body), true
+	case "computer-set-enabled", "computer-set-level":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Computer settings require the profile owner."), true
+		}
+		if endpoint == "computer-set-enabled" {
+			if err := r.setComputerEnabled(ctx, body["enabled"]); err != nil {
+				return reply(nil, err), true
+			}
+			// The read path returns the settings view after the write.
+			return team.Reply{}, false
+		}
+		return reply(true, r.setComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
 	case "folders":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Working folders require the profile owner."), true

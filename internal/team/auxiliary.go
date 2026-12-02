@@ -124,14 +124,31 @@ func (s *Service) update(v *readView, caller Caller, endpoint string, body objec
 	return Success(result)
 }
 
+// ComputerLevelValid reports whether the computer policy recognizes the level.
+func ComputerLevelValid(level string) bool {
+	switch level {
+	case "off", "view", "background", "foreground":
+		return true
+	default:
+		return false
+	}
+}
+
 func computerView(ws *workspace) object {
 	bots := object{}
 	for _, bot := range ws.all("bots") {
 		settings := obj(bot["computer"])
-		bots[str(bot["id"])] = object{
-			"level": firstString(settings["level"], "background"), "apps": nonNull(settings["apps"], object{}),
+		level := str(settings["level"])
+		if !ComputerLevelValid(level) {
+			level = "background"
 		}
+		bots[str(bot["id"])] = object{"level": level, "apps": nonNull(settings["apps"], object{})}
 	}
-	return object{"enabled": yes(obj(ws.fields["computer"])["enabled"]), "macos": runtime.GOOS == "darwin",
-		"provider": object{"state": "off"}, "bots": bots}
+	enabled := yes(obj(ws.fields["computer"])["enabled"])
+	status := "off"
+	if enabled {
+		// The Go host can store a policy without supplying a computer provider.
+		status = "unsupported"
+	}
+	return object{"enabled": enabled, "macos": runtime.GOOS == "darwin", "provider": object{"state": status}, "bots": bots}
 }
