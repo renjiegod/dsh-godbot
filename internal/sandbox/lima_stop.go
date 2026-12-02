@@ -33,10 +33,10 @@ units = subprocess.check_output(['/usr/bin/systemctl', '--user', 'list-units', '
 print('busy' if units.strip() else 'idle')
 `
 
-// StopLima gracefully stops an existing managed instance registered to the
+// ManageLima starts or gracefully stops an existing instance registered to the
 // current profile. It neither adopts older registrations nor provisions VMs.
-func StopLima(ctx context.Context, userHome, profileHome, id string, changed func()) error {
-	if !Reserved(id) {
+func ManageLima(ctx context.Context, userHome, profileHome, id, action string, changed func()) error {
+	if !Reserved(id) || action != "start" && action != "stop" {
 		return errors.New("choose a registered Godbot Lima instance")
 	}
 	registry, err := Registry()
@@ -47,16 +47,21 @@ func StopLima(ctx context.Context, userHome, profileHome, id string, changed fun
 	if err != nil {
 		return errors.New("the registered Lima account is unavailable")
 	}
-	return hostLimaProbe().stop(ctx, userHome, profileHome, registry, account, changed)
+	return hostLimaProbe().manage(ctx, userHome, profileHome, registry, account, action, changed)
 }
 
-type limaStop struct {
+type limaLifecycle struct {
 	db                    *sql.DB
 	home, registry, token string
 	account               Account
+	action                string
+	startRetry            bool
 }
 
-func (p limaProbe) stop(ctx context.Context, userHome, profileHome, registry string, account Account, changed func()) error {
+func (p limaProbe) manage(ctx context.Context, userHome, profileHome, registry string, account Account, action string, changed func()) error {
+	if action == "start" && (p.platform != "darwin" || p.arch != "arm64") {
+		return errors.New("starting registered Lima instances is currently available on Apple Silicon")
+	}
 	home, environment, err := limaHomeEnvironment(userHome)
 	if err != nil {
 		return err
@@ -90,14 +95,19 @@ func (p limaProbe) stop(ctx context.Context, userHome, profileHome, registry str
 		return err
 	}
 	defer db.Close()
-	op := limaStop{db: db, home: home, registry: registry, token: uuid.NewString(), account: account}
+	op := limaLifecycle{db: db, home: home, registry: registry, token: uuid.NewString(), account: account, action: action}
 	if err := op.update(ctx, "claim"); err != nil {
 		return err
 	}
 	if changed != nil {
 		changed()
 	}
-	operationErr := p.performStop(ctx, op, binary, environment, expectedVM)
+	var operationErr error
+	if action == "start" {
+		operationErr = p.performStart(ctx, &op, binary, environment)
+	} else {
+		operationErr = p.performStop(ctx, &op, binary, environment, expectedVM)
+	}
 	finalize, cancel := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
 	defer cancel()
 	phase := "complete"
@@ -105,7 +115,7 @@ func (p limaProbe) stop(ctx context.Context, userHome, profileHome, registry str
 		phase = "failed"
 	}
 	if err := op.update(finalize, phase); err != nil {
-		return errors.New("could not record the result of the Lima stop; inspect the runtime before retrying")
+		return errors.New("could not record the Lima operation result; inspect the runtime before retrying")
 	}
 	if changed != nil {
 		changed()
@@ -146,19 +156,20 @@ func safeLimaWorkspace(home, profileHome, registry string, account Account) bool
 	return !within(home, workspace) && !within(workspace, home)
 }
 
-func (p limaProbe) performStop(ctx context.Context, op limaStop, binary string, environment []string, expectedVM string) error {
-	id := op.account.ID
-	status := func() string {
-		check, cancel := context.WithTimeout(ctx, 4*time.Second)
-		defer cancel()
-		raw, err := p.run(check, binary, []string{"--tty=false", "list", "--json", id}, environment)
-		views := map[string]LimaVM{}
-		if err != nil || applyLimaStatus(views, []string{id}, raw, expectedVM) != nil {
-			return ""
-		}
-		return views[id].RuntimeState
+func (p limaProbe) status(ctx context.Context, binary, id, expectedVM string, environment []string) string {
+	check, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	raw, err := p.run(check, binary, []string{"--tty=false", "list", "--json", id}, environment)
+	views := map[string]LimaVM{}
+	if err != nil || applyLimaStatus(views, []string{id}, raw, expectedVM) != nil {
+		return ""
 	}
-	before := status()
+	return views[id].RuntimeState
+}
+
+func (p limaProbe) performStop(ctx context.Context, op *limaLifecycle, binary string, environment []string, expectedVM string) error {
+	id := op.account.ID
+	before := p.status(ctx, binary, id, expectedVM, environment)
 	switch before {
 	case "Running":
 		instance := filepath.Join(op.home, id)
@@ -186,7 +197,7 @@ func (p limaProbe) performStop(ctx context.Context, op limaStop, binary string, 
 		stop, cancel := context.WithTimeout(ctx, 45*time.Second)
 		_, err := p.run(stop, binary, []string{"--tty=false", "stop", id}, environment)
 		cancel()
-		if err != nil || status() != "Stopped" {
+		if err != nil || p.status(ctx, binary, id, expectedVM, environment) != "Stopped" {
 			return errors.New("could not verify the Lima instance stopped")
 		}
 	}
@@ -195,7 +206,7 @@ func (p limaProbe) performStop(ctx context.Context, op limaStop, binary string, 
 
 // Each write takes the same BEGIN IMMEDIATE lock used by the frozen controller.
 // Pending commands hold an operation row across processes, not the database lock.
-func (op limaStop) update(ctx context.Context, phase string) error {
+func (op *limaLifecycle) update(ctx context.Context, phase string) error {
 	tx, err := op.db.BeginTx(ctx, nil)
 	if err != nil {
 		return errors.New("the Lima lifecycle database is busy")
@@ -221,23 +232,35 @@ func (op limaStop) update(ctx context.Context, phase string) error {
 		if err != nil || active != 0 {
 			return errors.New("the Lima sandbox has active or unverified leases")
 		}
-		document["operation"], _ = json.Marshal(limaOperation{Action: "stop", PID: os.Getpid(), Token: op.token})
+		op.startRetry = record.Failure != nil && record.Failure.Reason == "start" && record.Failure.StartIntent ||
+			record.Operation != nil && record.Operation.Action == "start" && record.Operation.StartIntent
+		document["operation"], _ = json.Marshal(limaOperation{Action: op.action, PID: os.Getpid(), Token: op.token})
 		document["failure"] = json.RawMessage("null")
 	} else {
-		if record.Operation == nil || record.Operation.Action != "stop" || record.Operation.PID != os.Getpid() ||
+		if record.Operation == nil || record.Operation.Action != op.action || record.Operation.PID != os.Getpid() ||
 			record.Operation.Token != op.token {
-			return errors.New("the Lima stop no longer owns the operation")
+			return errors.New("this request no longer owns the Lima operation")
 		}
 		if phase == "intent" {
 			active, err := countLimaLeases(ctx, tx, id)
 			if err != nil || active != 0 {
 				return errors.New("the Lima sandbox has active or unverified leases")
 			}
-			document["stoppedByUser"] = json.RawMessage("true")
+			if op.action == "stop" {
+				document["stoppedByUser"] = json.RawMessage("true")
+			} else {
+				record.Operation.StartIntent = true
+				document["operation"], _ = json.Marshal(record.Operation)
+			}
 		} else {
 			document["operation"] = json.RawMessage("null")
 			if phase == "failed" {
-				document["failure"] = json.RawMessage(`{"reason":"stop","message":"Could not verify the sandbox stopped. Inspect the instance and try again."}`)
+				document["failure"], _ = json.Marshal(map[string]any{
+					"reason": op.action, "message": "Could not verify the sandbox " + op.action + ". Inspect the instance and try again.",
+					"startIntent": record.Operation.StartIntent || op.startRetry,
+				})
+			} else if op.action == "start" {
+				document["stoppedByUser"] = json.RawMessage("false")
 			}
 		}
 	}

@@ -27,14 +27,16 @@ type limaRecord struct {
 	UpdatedAt     int64          `json:"updatedAt"`
 	Operation     *limaOperation `json:"operation"`
 	Failure       *struct {
-		Reason string `json:"reason"`
+		Reason      string `json:"reason"`
+		StartIntent bool   `json:"startIntent,omitempty"`
 	} `json:"failure"`
 }
 
 type limaOperation struct {
-	Action string `json:"action"`
-	PID    int    `json:"pid"`
-	Token  string `json:"token,omitempty"`
+	Action      string `json:"action"`
+	PID         int    `json:"pid"`
+	Token       string `json:"token,omitempty"`
+	StartIntent bool   `json:"startIntent,omitempty"`
 }
 
 func (r limaRecord) owns(home, registry string, account Account) bool {
@@ -109,6 +111,8 @@ func readLimaControl(ctx context.Context, home, registry string, accounts map[st
 				projection.Issue = "lima-failed"
 			}
 		}
+		projection.startRecovery = record.Failure != nil && record.Failure.Reason == "start" && record.Failure.StartIntent ||
+			record.Operation != nil && record.Operation.Action == "start" && record.Operation.StartIntent && !liveLimaPID(record.Operation.PID)
 		views[id] = projection
 	}
 	return views, nil

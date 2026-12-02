@@ -30,14 +30,16 @@ type LimaReadiness struct {
 }
 
 type LimaVM struct {
-	State         string
-	RuntimeState  string
-	Issue         string
-	ControlKnown  bool
-	StoppedByUser bool
-	Active        int
-	UpdatedAt     int64
-	StopAvailable bool
+	State          string
+	RuntimeState   string
+	Issue          string
+	ControlKnown   bool
+	StoppedByUser  bool
+	Active         int
+	UpdatedAt      int64
+	StopAvailable  bool
+	StartAvailable bool
+	startRecovery  bool
 }
 
 type limaProbe struct {
@@ -227,6 +229,13 @@ func (p limaProbe) inspect(ctx context.Context, userHome, registry string, accou
 			instance := filepath.Join(home, id)
 			view.StopAvailable = ownedLimaPath(filepath.Join(instance, "lima.yaml"), false) &&
 				ownedLimaPath(filepath.Join(instance, "ssh.config"), false)
+		}
+		stopped := view.RuntimeState == "Stopped" && (view.State == "stopped" || view.Issue == "start" || view.Issue == "stop" || durable.startRecovery)
+		resumable := view.RuntimeState == "Running" && durable.startRecovery
+		if view.ControlKnown && view.Active == 0 && (stopped || resumable) && p.platform == "darwin" && p.arch == "arm64" &&
+			bundled != "" && account.Start[2] == bundled {
+			_, err := checkLimaStartFiles(home, bundled, account)
+			view.StartAvailable = err == nil
 		}
 		result.VMs[id] = view
 	}

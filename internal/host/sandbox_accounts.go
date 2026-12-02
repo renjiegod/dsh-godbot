@@ -156,14 +156,14 @@ func (l *localAgents) sandboxSettingsAction(ctx context.Context, request object)
 		if team.RPCCaller(ctx) != team.BrowserOwner {
 			return nil, refused("Only the signed-in profile owner can manage Lima instances")
 		}
-		if operation := str(request["operation"]); operation == "stop" {
+		if operation := str(request["operation"]); operation == "stop" || operation == "start" {
 			id := str(request["id"])
-			if err := sandbox.StopLima(ctx, l.r.cfg.UserHome, l.r.home.Dir, id, l.r.liveChanged); err != nil {
+			if err := sandbox.ManageLima(ctx, l.r.cfg.UserHome, l.r.home.Dir, id, operation, l.r.liveChanged); err != nil {
 				return nil, refused(err.Error())
 			}
 			return object{"id": id}, nil
 		}
-		return nil, refused("This host can only stop previously registered Lima instances")
+		return nil, refused("This host can only start or stop previously registered Lima instances")
 	default:
 		return nil, refused("This host does not provide managed sandbox operations")
 	}
@@ -219,8 +219,15 @@ func (l *localAgents) sandboxSetup(ctx context.Context) (object, error) {
 					status["updatedAt"] = view.UpdatedAt
 				}
 			}
-			if view.StopAvailable && registryErr == nil {
-				row["actions"] = []any{"stop"}
+			if registryErr == nil {
+				actions := []any{}
+				if view.StartAvailable {
+					actions = append(actions, "start")
+				}
+				if view.StopAvailable {
+					actions = append(actions, "stop")
+				}
+				row["actions"] = actions
 			}
 		}
 		rows = append(rows, row)

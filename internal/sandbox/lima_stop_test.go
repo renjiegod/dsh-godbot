@@ -137,7 +137,7 @@ esac
 			return runLimaProbe(ctx, tool, args, env)
 		}}
 	doStop := func(changed func()) error {
-		return probe.stop(t.Context(), userHome, profile, registry, account, changed)
+		return probe.manage(t.Context(), userHome, profile, registry, account, "stop", changed)
 	}
 	expectRefusal := func(err error, excerpt string) {
 		t.Helper()
