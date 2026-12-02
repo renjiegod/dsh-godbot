@@ -518,11 +518,8 @@ func (r *Runtime) workDir(place agent.Place) string {
 			dir = str(st.bot(place.BotID)["workDir"])
 		}
 		if dir == "" {
-			dir = str(obj(st.fields["team"])["workDir"])
+			dir = r.workspaceFolder(st)
 		}
 	})
-	if dir == "" {
-		dir = r.cfg.WorkDir
-	}
 	return dir
 }

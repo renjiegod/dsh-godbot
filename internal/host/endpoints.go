@@ -109,12 +109,21 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Reply{}, false
 		}
 		return reply(true, r.setComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
-	case "folders":
+	case "folders", "folder-list", "team-workspace":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Working folders require the profile owner."), true
 		}
-		return team.Success(r.knownFolders()), true
-	case "folder-pick", "folder-list":
+		switch endpoint {
+		case "folder-list":
+			listing, err := r.listFolders(ctx, str(body["path"]))
+			return reply(listing, err), true
+		case "team-workspace":
+			dir, err := r.setTeamWorkspace(ctx, str(body["path"]))
+			return reply(object{"team": dir}, err), true
+		default:
+			return team.Success(r.knownFolders()), true
+		}
+	case "folder-pick":
 		return team.Failure("bot/refused", "This Godbot host has no folder chooser."), true
 	case "duplicate-bot", "delete-bot":
 		if !caller.IsOwner() {
