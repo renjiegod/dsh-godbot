@@ -94,11 +94,32 @@ func teamConfig(ctx context.Context, version string, diagnostics *team.Diagnosti
 		config.BrowserViews = os.Getenv("GODBOT_TEST_BROWSER") == "1"
 		config.External.RepoStarsURL = loopbackFixtureURL(os.Getenv("GODBOT_TEST_REPO_STARS_URL"))
 		config.ResolvePath = fixtureWorkspace(os.Getenv("GODBOT_TEST_WORKSPACE_FROM"), os.Getenv("GODBOT_TEST_WORKSPACE_TO"))
+		if clock := testEpochClock(); clock != nil {
+			config.Now = clock
+		}
 		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_CLOCK_MS"), 10, 64); err == nil && ms > 0 {
 			config.Now = func() time.Time { return time.UnixMilli(ms) }
 		}
 	}
 	return config
+}
+
+// testEpochClock is the e2e fixture clock (test/e2e/fixture-clock.mjs, which moved
+// the JS host's Date.now): with GODBOT_TEST=1, GODBOT_E2E_EPOCH (milliseconds since
+// the Unix epoch) makes the host's clock start at that instant and run on from it,
+// so a case crosses UTC billing windows without touching the system clock. Nil
+// outside the test seam.
+func testEpochClock() func() time.Time {
+	if os.Getenv("GODBOT_TEST") != "1" {
+		return nil
+	}
+	ms, err := strconv.ParseFloat(os.Getenv("GODBOT_E2E_EPOCH"), 64)
+	if err != nil || !(ms > 0) || ms > 8.64e15 {
+		return nil
+	}
+	epoch := time.UnixMilli(int64(ms))
+	installed := time.Now()
+	return func() time.Time { return epoch.Add(time.Since(installed)) }
 }
 
 func loopbackFixtureURL(raw string) string {

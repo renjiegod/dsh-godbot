@@ -151,6 +151,9 @@ type Runtime struct {
 	board       *board
 	teamService *team.Service
 
+	// budgets is the usage policy, its receipts and the work held at a limit (P4.6).
+	budgets *budgets
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	closed bool
@@ -218,6 +221,10 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	// local agents' executor; every other route goes to the model gateway.
 	viaLocal := &localModels{models: models}
 	models = viaLocal
+	// A Bot whose route's quota ran out goes on with its usage policy's backup route
+	// (usage-policy.js llm/stream, prepended: it sees every conversation request).
+	r.budgets = newBudgets(r)
+	models = budgetModels{r: r, models: models}
 	r.loop = agent.New(agent.Config{
 		Log:           r.db,
 		Routes:        routes{r},
@@ -281,6 +288,8 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if err := r.sched.Start(ctx); err != nil {
 		return err
 	}
+	// Work a limit held before the stop is looked at again (BotBudget changed).
+	r.budgets.changed()
 	go r.local.scan()
 	r.connectors.start()
 	r.goals.start()
@@ -309,6 +318,8 @@ func (r *Runtime) Close() {
 	r.board.close()
 	r.terminals.dispose()
 	r.engine.Close()
+	// The receipts the last turns metered are written before the store closes.
+	r.budgets.close()
 	r.local.close()
 	r.connectors.close()
 	if r.set != nil {

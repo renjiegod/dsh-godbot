@@ -290,6 +290,20 @@
       "behavior": "JS runs are unchanged. On --host go the Go Web shell draws a group chat's rows as the DSH shell's group Session (user rows .bt-umsg, member messages with .bt-group-work, round event lines), and a member's failed round turn hands the user's task to backup Bots in the same group.",
       "dataFormat": "Group book lines and member posts written by the Go host carry work {sessionId, turn, tools}, the field JS group lines already carry; no stored data, fixtures or golden traces change.",
       "goTask": "P4.1/P4.3 leftovers (go-p4-groups-2): WORK-BOARD group chat view and ROOM-BACKUP failover."
+    },
+    {
+      "delta": "a6a0192a51507dc1fbef82806640c31a44963f8dd07e506333b654805c5cd52e",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-6 suite (test/e2e/go-p46.mjs: E7, E15, NEW-SESSION-HANDOFF, TURN-OUTCOMES, and BOT-MANAGEMENT and E11 by name); the rest notes of BOT-MANAGEMENT (go-g2.mjs) and E11 (go-p45.mjs) name where they now stop.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that a G3 or P4 step lists; E7's fixture clock (GODBOT_E2E_EPOCH) reaches the Go host as a GODBOT_TEST=1 seam.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4.6 usage and budgets (go-p4-6-usage): usage receipts, budget.view/configure, held work, quota fallback."
+    },
+    {
+      "delta": "89cd9228e6a288e73e7d094aa54c556171f7be9b830c8618f20b29039836b45e",
+      "contract": "Usage budgets and standalone Web cases remain independently selectable.",
+      "behavior": "Usage limits gate all routed turns before native chat admission.",
+      "dataFormat": "Budget receipts persist through host shutdown.",
+      "goTask": "P4.6 integration."
     }
   ]
 }

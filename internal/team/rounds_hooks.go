@@ -88,6 +88,18 @@ func (r *Rounds) FailRoomTurn(sessionID string, failure turns.Failure) bool {
 	return len(waiters) > 0
 }
 
+// WorkingRoomWaiter lets the round go on without a member whose input waits for
+// its usage limit (bot-budget.js roomWaiters resolve working): the member posts
+// its answer when the input is released.
+func (r *Rounds) WorkingRoomWaiter(exchangeID string) bool {
+	if exchangeID == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.finish(exchangeID, reply{working: true})
+}
+
 // YieldRoomTurn: a member that waits for the user's approval gives up its place
 // in the round (SEM-ROOM-003); its turn goes on and posts when it ends.
 func (r *Rounds) YieldRoomTurn(sessionID string) {

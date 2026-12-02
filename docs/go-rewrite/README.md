@@ -33,6 +33,7 @@ go build -trimpath -ldflags="-X main.version=dev-local" -o /tmp/godbot-dev ./cmd
   DRAFT-ATTACHMENTS 停在 `DRAFT-ATTACHMENTS.mjs:47`（回到聊天后回车没清空草稿里的图片），BACKGROUND-REPLY 停在 `BACKGROUND-REPLY.mjs:58`
   （宿主没有 `notices` 通知环），E13 与 SANDBOX-ACCOUNT-SWITCH 停在沙箱账号（P6）。E0 的冻结文件停在 `E0.mjs:16`（DSH 壳自己的侧栏），
   其 Web 部分仍由 G2 套件的 `go/E0.mjs` 覆盖；E1 停在 `E1.mjs:182`（Web 外壳在委派会话的聊天里不按 `onlyTools` 读工具回执）。
+- [p4-6-usage.md](p4-6-usage.md)：用量与预算（P4.6，部分）——用量回执、`budget.view`/`budget.configure`、超限暂缓与释放、额度耗尽改走备用路线、`GODBOT_E2E_EPOCH` 测试时钟；本机 Agent 用量与额度探测、多人共享与 OIDC 未做
 
 ## P6：连接器
 
