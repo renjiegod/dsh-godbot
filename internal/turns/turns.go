@@ -307,6 +307,8 @@ type Engine struct {
 	mu      sync.Mutex
 	changed *sync.Cond
 
+	updateActivityAt time.Time
+
 	agents map[string]*agent
 	live   map[string]*liveEntry
 	steer  map[string]*steerTrack
@@ -361,12 +363,13 @@ func New(cfg Config) *Engine {
 		cfg.HistoryTimeout = 20 * time.Second
 	}
 	e := &Engine{
-		cfg:    cfg,
-		hooks:  cfg.Hooks,
-		agents: map[string]*agent{},
-		live:   map[string]*liveEntry{},
-		steer:  map[string]*steerTrack{},
-		works:  map[string]*Work{},
+		cfg:              cfg,
+		hooks:            cfg.Hooks,
+		updateActivityAt: cfg.Now(),
+		agents:           map[string]*agent{},
+		live:             map[string]*liveEntry{},
+		steer:            map[string]*steerTrack{},
+		works:            map[string]*Work{},
 
 		requests:     map[string]*RequestRecord{},
 		abandoned:    map[string]*AbandonedWork{},

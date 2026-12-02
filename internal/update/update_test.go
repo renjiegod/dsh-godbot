@@ -279,3 +279,45 @@ func TestParseKeys(t *testing.T) {
 		t.Fatal("a malformed key must fail")
 	}
 }
+
+func TestInterruptedActivationUsesTheFixedBinaryDigest(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{Home: dir, Current: "1.0.0", Bin: filepath.Join(dir, "godbot")}
+	old, next := script("1.0.0"), script("1.0.1")
+	if err := writeExecutable(cfg.Bin, old); err != nil {
+		t.Fatal(err)
+	}
+	pending := State{Current: "1.0.0", Bin: cfg.Bin, Pending: "1.0.1", Digest: executableDigest(next)}
+	if err := cfg.writeState(pending); err != nil {
+		t.Fatal(err)
+	}
+	if state := cfg.ReadState(); state.Current != "1.0.0" || state.Previous != "" {
+		t.Fatalf("before the rename: %+v", state)
+	}
+	if err := writeExecutable(cfg.Bin, next); err != nil {
+		t.Fatal(err)
+	}
+	if state := cfg.ReadState(); state.Current != "1.0.1" || state.Previous != "1.0.0" {
+		t.Fatalf("after the rename: %+v", state)
+	}
+}
+
+func TestVerifiedExecutableCannotChangeBetweenStagingAndActivation(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{Home: dir, Current: "1.0.0", Bin: filepath.Join(dir, "godbot")}
+	old, next := script("1.0.0"), script("1.0.1")
+	if err := writeExecutable(cfg.Bin, old); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "staged-godbot")
+	if err := writeExecutable(path, append(next, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	_, err := cfg.activateStaged(stagedRelease{version: "1.0.1", path: path, digest: sha256.Sum256(next)}, true)
+	if !errors.Is(err, ErrRefused) {
+		t.Fatal("a changed staged executable was accepted")
+	}
+	if got, err := os.ReadFile(cfg.Bin); err != nil || !bytes.Equal(got, old) {
+		t.Fatalf("the fixed executable changed after refusal: %v", err)
+	}
+}

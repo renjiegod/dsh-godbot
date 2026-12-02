@@ -50,11 +50,12 @@ const (
 type botTerminals struct {
 	r *Runtime
 
-	mu       sync.Mutex
-	byChat   map[string]*terminalEntry
-	opening  map[string]chan struct{}
-	claims   map[string]*terminalClaim // by chat part
-	stopping bool
+	mu               sync.Mutex
+	byChat           map[string]*terminalEntry
+	opening          map[string]chan struct{}
+	claims           map[string]*terminalClaim // by chat part
+	stopping         bool
+	updateActivityAt time.Time
 }
 
 type terminalClaim struct{ done chan struct{} }
@@ -157,6 +158,9 @@ func (b *botTerminals) releaseClaim(part string, claim *terminalClaim) {
 	defer b.mu.Unlock()
 	if b.claims[part] == claim {
 		delete(b.claims, part)
+		if b.r != nil {
+			b.updateActivityAt = b.r.cfg.Now()
+		}
 		close(claim.done)
 	}
 }
@@ -479,6 +483,7 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 			defer func() {
 				b.mu.Lock()
 				delete(b.opening, key)
+				b.updateActivityAt = b.r.cfg.Now()
 				b.mu.Unlock()
 				close(done)
 			}()

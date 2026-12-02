@@ -217,6 +217,7 @@ type asset struct {
 
 type release struct {
 	Tag        string  `json:"tag_name"`
+	Notes      string  `json:"body"`
 	Draft      bool    `json:"draft"`
 	Prerelease bool    `json:"prerelease"`
 	Assets     []asset `json:"assets"`
@@ -226,6 +227,7 @@ type release struct {
 type Candidate struct {
 	Version string
 	Tag     string
+	Notes   string
 	archive asset
 	sums    asset
 	sig     asset
@@ -249,7 +251,7 @@ func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
 		if r.Draft || version == "" || ((r.Prerelease || strings.Contains(version, "-")) && !c.Prerelease) {
 			continue
 		}
-		cand := Candidate{Version: version, Tag: r.Tag}
+		cand := Candidate{Version: version, Tag: r.Tag, Notes: r.Notes}
 		for _, a := range r.Assets {
 			switch a.Name {
 			case ArchiveName(version, c.GOOS, c.GOARCH):
@@ -318,50 +320,66 @@ func VerifySums(keys []ed25519.PublicKey, sums, sig []byte, name string) (string
 	return "", fmt.Errorf("%w: %s lists no SHA-256 for %s", ErrRefused, sumsName, name)
 }
 
+type stagedRelease struct {
+	version string
+	path    string
+	digest  [sha256.Size]byte
+}
+
 // Fetch downloads, verifies and unpacks a release into versions/<v>/godbot.
 func (c Config) Fetch(ctx context.Context, cand Candidate) (string, error) {
+	staged, err := c.stage(ctx, cand)
+	return staged.path, err
+}
+
+func (c Config) stage(ctx context.Context, cand Candidate) (stagedRelease, error) {
 	sums, err := c.get(ctx, cand.sums.URL, maxSmallAsset)
 	if err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
 	sig, err := c.get(ctx, cand.sig.URL, maxSmallAsset)
 	if err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
 	want, err := VerifySums(c.Keys, sums, sig, cand.archive.Name)
 	if err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
 	if d := strings.TrimPrefix(strings.ToLower(cand.archive.Digest), "sha256:"); d != "" && d != want {
-		return "", fmt.Errorf("%w: GitHub's digest for %s differs from the signed list", ErrRefused, cand.archive.Name)
+		return stagedRelease{}, fmt.Errorf("%w: GitHub's digest for %s differs from the signed list", ErrRefused, cand.archive.Name)
 	}
 	archive, err := c.get(ctx, cand.archive.URL, maxArchive)
 	if err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
 	if cand.archive.Size > 0 && int64(len(archive)) != cand.archive.Size {
-		return "", fmt.Errorf("%w: %s has %d bytes, the release states %d", ErrRefused, cand.archive.Name, len(archive), cand.archive.Size)
+		return stagedRelease{}, fmt.Errorf("%w: %s has %d bytes, the release states %d", ErrRefused, cand.archive.Name, len(archive), cand.archive.Size)
 	}
 	if got := sha256.Sum256(archive); hex.EncodeToString(got[:]) != want {
-		return "", fmt.Errorf("%w: %s does not match its signed SHA-256", ErrRefused, cand.archive.Name)
+		return stagedRelease{}, fmt.Errorf("%w: %s does not match its signed SHA-256", ErrRefused, cand.archive.Name)
 	}
 	binary, err := binaryFrom(archive)
 	if err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
+	lock, err := c.lockVersions()
+	if err != nil {
+		return stagedRelease{}, err
+	}
+	defer lock.Close()
 	dir := filepath.Join(c.versions(), cand.Version)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
 	path := filepath.Join(dir, "godbot")
 	if err := writeExecutable(path, binary); err != nil {
-		return "", err
+		return stagedRelease{}, err
 	}
 	if err := checkVersion(ctx, path, cand.Version); err != nil {
 		os.Remove(path)
-		return "", err
+		return stagedRelease{}, err
 	}
-	return path, nil
+	return stagedRelease{version: cand.Version, path: path, digest: sha256.Sum256(binary)}, nil
 }
 
 // binaryFrom takes the single regular file "godbot" from a release archive.
@@ -407,6 +425,8 @@ type State struct {
 	Current  string `json:"current"`
 	Previous string `json:"previous,omitempty"`
 	Bin      string `json:"bin"`
+	Pending  string `json:"pending,omitempty"`
+	Digest   string `json:"pendingSha256,omitempty"`
 }
 
 func (c Config) versions() string { return filepath.Join(c.Home, "versions") }
@@ -415,36 +435,94 @@ func (c Config) versions() string { return filepath.Join(c.Home, "versions") }
 func (c Config) ReadState() State {
 	var s State
 	if data, err := os.ReadFile(filepath.Join(c.versions(), "state.json")); err == nil && json.Unmarshal(data, &s) == nil && s.Current != "" {
+		if s.Pending != "" {
+			if data, err := os.ReadFile(c.Bin); err == nil && executableDigest(data) == s.Digest {
+				if s.Current != s.Pending {
+					s.Previous = s.Current
+				}
+				s.Current = s.Pending
+			}
+			s.Pending, s.Digest = "", ""
+		}
 		return s
 	}
 	return State{Current: c.Current, Bin: c.Bin}
 }
 
+func executableDigest(data []byte) string {
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
+}
+
 // Activate puts versions/<version>/godbot at the fixed path. The binary it replaces is
 // kept as versions/<its version>/godbot for rollback.
 func (c Config) Activate(ctx context.Context, version string) (State, error) {
+	return c.activateVersion(ctx, version, false)
+}
+
+func (c Config) activateStaged(value stagedRelease, requireNewer bool) (State, error) {
+	lock, err := c.lockVersions()
+	if err != nil {
+		return State{}, err
+	}
+	defer lock.Close()
 	state := c.ReadState()
+	if requireNewer && !Newer(value.version, state.Current) {
+		return state, fmt.Errorf("%w: the fixed executable already holds this version or a later one", ErrRefused)
+	}
+	data, err := os.ReadFile(value.path)
+	if err != nil {
+		return state, err
+	}
+	if sha256.Sum256(data) != value.digest {
+		return state, fmt.Errorf("%w: staged executable changed after verification", ErrRefused)
+	}
+	return c.activate(state, value.version, data)
+}
+
+func (c Config) activateVersion(ctx context.Context, version string, rollback bool) (State, error) {
+	lock, err := c.lockVersions()
+	if err != nil {
+		return State{}, err
+	}
+	defer lock.Close()
+	state := c.ReadState()
+	if rollback {
+		version = state.Previous
+	}
+	if version == "" || CleanVersion(version) != version {
+		return state, fmt.Errorf("%w: no valid version is kept", ErrRefused)
+	}
 	src := filepath.Join(c.versions(), version, "godbot")
 	if err := checkVersion(ctx, src, version); err != nil {
 		return state, err
 	}
-	if state.Current != "" && state.Current != version {
-		keep := filepath.Join(c.versions(), state.Current, "godbot")
-		if _, err := os.Stat(keep); errors.Is(err, os.ErrNotExist) {
-			if err := os.MkdirAll(filepath.Dir(keep), 0o700); err != nil {
-				return state, err
-			}
-			data, err := os.ReadFile(c.Bin)
-			if err != nil {
-				return state, err
-			}
-			if err := writeExecutable(keep, data); err != nil {
-				return state, err
-			}
-		}
-	}
 	data, err := os.ReadFile(src)
 	if err != nil {
+		return state, err
+	}
+	return c.activate(state, version, data)
+}
+
+func (c Config) activate(state State, version string, data []byte) (State, error) {
+	if state.Current != "" && state.Current != version && CleanVersion(state.Current) == state.Current {
+		keep := filepath.Join(c.versions(), state.Current, "godbot")
+		if err := os.MkdirAll(filepath.Dir(keep), 0o700); err != nil {
+			return state, err
+		}
+		old, err := os.ReadFile(c.Bin)
+		if err != nil {
+			return state, err
+		}
+		if err := writeExecutable(keep, old); err != nil {
+			return state, err
+		}
+	}
+	// Seal the intent before replacing the executable. After a crash, the
+	// digest identifies whether the rename committed and preserves rollback.
+	pending := state
+	pending.Pending, pending.Digest = version, executableDigest(data)
+	if err := c.writeState(pending); err != nil {
 		return state, err
 	}
 	if err := writeExecutable(c.Bin, data); err != nil {
@@ -461,11 +539,7 @@ func (c Config) Activate(ctx context.Context, version string) (State, error) {
 
 // Rollback activates the version the last activation replaced.
 func (c Config) Rollback(ctx context.Context) (State, error) {
-	state := c.ReadState()
-	if state.Previous == "" {
-		return state, fmt.Errorf("%w: no earlier version is kept", ErrRefused)
-	}
-	return c.Activate(ctx, state.Previous)
+	return c.activateVersion(ctx, "", true)
 }
 
 func (c Config) writeState(s State) error {

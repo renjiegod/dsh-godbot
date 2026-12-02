@@ -320,6 +320,7 @@ func (e *Engine) wakeLocked(a *agent, afterAbort bool) {
 		return
 	}
 	a.running = true
+	e.updateActivityAt = e.cfg.Now()
 	a.turn, a.step = a.lastTurn, 0
 	a.ctx, a.cancel = context.WithCancelCause(background)
 	a.cause, a.wakeRequested = nil, false
@@ -337,6 +338,7 @@ func (e *Engine) kick(a *agent) {
 	defer e.mu.Unlock()
 	a.cancel(nil)
 	a.running = false
+	e.updateActivityAt = e.cfg.Now()
 	a.lastTurn = a.turn
 	e.noticeLocked(Notice{SessionID: a.id, Kind: "status", Status: "idle"})
 	if a.wakeRequested && a.hasPending() {

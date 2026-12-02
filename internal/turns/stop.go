@@ -108,6 +108,7 @@ func (e *Engine) noteSubagentStart(parent, child, label string, since int64) {
 		run.label = labelFromCall(e.live[parent])
 	}
 	runs[child] = run
+	e.updateActivityAt = e.cfg.Now()
 }
 
 func (e *Engine) noteSubagentEnd(child string) {
@@ -126,6 +127,7 @@ func (e *Engine) noteSubagentEnd(child string) {
 		}
 	}
 	delete(runs, child)
+	e.updateActivityAt = e.cfg.Now()
 	if runs != nil && len(runs) == 0 {
 		delete(s.byParent, parent)
 	}

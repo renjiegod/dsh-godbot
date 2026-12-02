@@ -77,10 +77,11 @@ func Main(args []string, version string, stdout, stderr io.Writer) int {
 			print(map[string]any{"current": current, "installed": false})
 			return 1
 		}
-		if _, err := cfg.Fetch(ctx, *cand); err != nil {
+		staged, err := cfg.stage(ctx, *cand)
+		if err != nil {
 			return fail(err)
 		}
-		state, err := cfg.Activate(ctx, cand.Version)
+		state, err := cfg.activateStaged(staged, *want == "")
 		if err != nil {
 			return fail(err)
 		}

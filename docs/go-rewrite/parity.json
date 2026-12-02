@@ -409,6 +409,13 @@
       "behavior": "The browser redeems a one-time login before the preview link changes.",
       "dataFormat": "Legacy source stays intact and bridge fixture imports resume.",
       "goTask": "P7 bridge user entry."
+    },
+    {
+      "delta": "a0581b9f644dbb04f04e5e092bc865f53f97daca0c4100e8745cbbe566b03fa5",
+      "contract": "Adds the Go-native UPDATE case for an isolated signed feed. The JS host retains its frozen UPDATE and team wire endpoints. The strict Go release suite still blocks on managed automatic restart and failed-start rollback.",
+      "behavior": "The writable Go host retains update mode, stages a signed archive, checks work and terminal activity before activation, and keeps a recoverable fixed binary receipt. The standalone case verifies explicit restart and rollback.",
+      "dataFormat": "The imported update-settings document stores mode. versions/state.json accepts a pending version and SHA-256 to recover an interrupted activation.",
+      "goTask": "P7 signed in-process updater, persistent options, activation gate and local restart/rollback evidence."
     }
   ]
 }

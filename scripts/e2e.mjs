@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { release as osRelease, tmpdir } from 'node:os'
@@ -47,10 +48,11 @@ const { values } = parseArgs({ options: {
 // The G2 suite runs its cases' G2 parts; any other run, or a single case, runs a
 // registered case's frozen file. The strict Go release suite uses the complete
 // release roster, including entries whose Go equivalent is still pending.
+const goUpdateCase = { UPDATE: { file: 'go/UPDATE.mjs', frozen: 'cases/UPDATE.mjs', scope: 'go-update' } }
 const goReleaseBlockers = {
   E12: 'P7 must verify migration from the 0.1.0 JS package to Go',
   'UPGRADE-PREVIOUS': 'P7 must verify the previous public package and bridge migration to Go',
-  UPDATE: 'P7 needs the Go service update and rollback scenario',
+  UPDATE: 'P7 needs automatic installed-service restart and rollback after failed starts',
   'REMOTE-COMPUTERS': 'P6 needs the standalone remote computer runtime',
   'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',
 }
@@ -63,7 +65,7 @@ const androidGoCases = Object.fromEntries(androidCases.map(id => {
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'full' }]
 }))
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases }
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases, ...goUpdateCase }
 const goRelease = values.host === 'go' && values.suite === 'release'
 if (goRelease) {
   for (const id of release) {
@@ -176,7 +178,9 @@ if (values.help) {
     process.on('SIGTERM', interrupt)
   }
   try {
-    const candidate = goHost ? await buildGoHost(scratch) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
+    const updatePublisher = goHost && !goRelease && cases.includes('UPDATE') ? generateKeyPairSync('ed25519') : undefined
+    const publisherKey = updatePublisher?.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64')
+    const candidate = goHost ? await buildGoHost(scratch, { publisherKey }) : values.artifact ? await inspectArchive(values.artifact) : await buildArchive(scratch)
     report[goHost ? 'goBuild' : 'archive'] = { sha256: candidate.sha256, buildId: candidate.buildId, version: candidate.version, ...(goHost ? { clientSha256: candidate.clientSha256 } : {}) }
     const previous = values.previous ? await inspectArchive(values.previous) : undefined
     const legacy = !goHost && cases.includes('E12') && hasRevision(upgradeBaseline) ? await buildArchive(scratch, upgradeBaseline) : undefined
@@ -232,7 +236,7 @@ if (values.help) {
           hosts.push(host)
           return host
         }
-        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id })
+        await check({ makeHost, candidate, previous: id === 'E12' ? legacy : previous, reportDir: dir, scratch: own, note, scenario: id, updatePublisher, publisherKey })
         if (!evidence.some(item => item.event === 'started' && item.buildId === candidate.buildId && item.clientSha256 === candidate.clientSha256)) {
           throw new Error('Scenario did not load the candidate Host and browser client')
         }

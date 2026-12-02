@@ -37,6 +37,7 @@ import (
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
+	"github.com/renjiegod/godbot/internal/update"
 )
 
 // Config wires a Runtime.
@@ -97,14 +98,15 @@ type Config struct {
 
 // Runtime is a writable team host.
 type Runtime struct {
-	cfg    Config
-	home   *store.Home
-	db     *session.DB
-	files  *session.Attachments
-	engine *turns.Engine
-	loop   *agent.Executor
-	models *gatewaySwitch
-	tools  agent.Toolset
+	cfg     Config
+	home    *store.Home
+	db      *session.DB
+	files   *session.Attachments
+	engine  *turns.Engine
+	updater *update.Controller
+	loop    *agent.Executor
+	models  *gatewaySwitch
+	tools   agent.Toolset
 	// set is the tools.Set when the host offers its own toolset.
 	set           *tools.Set
 	toolApprovals *tools.Approvals

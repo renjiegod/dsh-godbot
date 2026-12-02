@@ -65,7 +65,16 @@ func openWritable(ctx context.Context, cfg serveConfig, version string, diagnost
 	config.Writer = rt
 	service := team.NewService(team.NewRepository(home, dir), config)
 	rt.SetTeam(service)
+	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck)
+	if updateErr == nil {
+		rt.SetUpdater(updater)
+	} else {
+		diagnostics.Warn("standalone updater could not read its configuration", "update")
+	}
 	closeAll := func() {
+		if updater != nil {
+			updater.Close()
+		}
 		rt.Close()
 		dir.Close()
 		home.Close()

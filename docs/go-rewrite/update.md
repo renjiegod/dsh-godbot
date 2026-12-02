@@ -56,9 +56,30 @@ installer's other variables.
 
 Exit codes: 0 done, 1 refused or nothing newer, 2 usage or I/O error. A refused release never
 touches the fixed path. After `apply` or `rollback`, `godbot service restart` starts the new
-binary. Still to come: idle detection (no running turn or terminal for 2 minutes), the
-`auto`/`notify`/`off` setting, and automatic rollback after two failed starts. They need the turn
-engine (P2) and serve integration.
+binary. Activation seals a pending receipt before the executable rename. If the process stops
+between the rename and the final receipt, the fixed executable's digest preserves the actual
+installed and previous versions. The version lock serializes staging, activation and rollback.
+
+### Running host
+
+On `serve --writable`, the team update endpoints expose the installed version, available archive,
+release notes, verification phase and idle reasons. Update mode lives in the `update-settings`
+home document and retains the mode imported from the JS profile. `auto` checks and stages new
+versions and activates them after two idle minutes. `notify` stages and waits for a click. `off`
+waits for an explicit check and install. Reading status uses local state. A fresh check wakes the
+network worker. Only a trusted publisher's verified executable can pass the final activation
+check. A build with no embedded publisher key can save a preference and reports checks disabled.
+
+The host counts active turns, background work and native terminal claims. Turn activity and
+terminal handback start a new idle interval. The final decision holds the same locks used to
+admit turns and open terminals. Downloading and signature verification occur before activation.
+The served process keeps its running build and conversation receipts until it restarts.
+
+`node scripts/e2e.mjs --host go --case UPDATE --strict` exercises this path using a temporary
+Ed25519 publisher and an isolated loopback feed. The case verifies persisted modes, signature
+rejection, staged bytes, the idle interval, an explicit supervised restart, manual rollback,
+and retained workspace history. Managed automatic restart and rollback after two failed boots
+are separate release requirements.
 
 ## Smoke test
 

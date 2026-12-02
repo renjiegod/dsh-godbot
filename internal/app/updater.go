@@ -1,0 +1,61 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/host"
+	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/update"
+)
+
+func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, version string, enabled bool) (*update.Controller, error) {
+	cfg, err := (update.Config{Home: home.Dir, Prerelease: strings.Contains(version, "-")}).Defaults(version)
+	if err != nil {
+		return nil, err
+	}
+	var settings, features map[string]any
+	if err := home.Read(ctx, func(tx *store.ReadTx) error {
+		for name, dst := range map[string]*map[string]any{"update-settings": &settings, "host-features": &features} {
+			data, err := tx.Settings(name)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// An old JSON document with an unsupported shape falls back to the
+			// same default as a JS host that cannot read its update-settings file.
+			_ = json.Unmarshal(data, dst)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	mode, _ := settings["mode"].(string)
+	if features["updateCheck"] == false {
+		enabled = false
+	}
+	var delay time.Duration
+	if os.Getenv("GODBOT_TEST") == "1" {
+		if ms, err := strconv.ParseInt(os.Getenv("GODBOT_TEST_UPDATE_IDLE_MS"), 10, 32); err == nil && ms > 0 {
+			delay = time.Duration(ms) * time.Millisecond
+		}
+	}
+	return update.NewController(ctx, cfg, enabled, mode, delay, runtime.UpdateGate, func(ctx context.Context, mode string) error {
+		settings["mode"] = mode
+		data, err := json.Marshal(settings)
+		if err != nil {
+			return err
+		}
+		return home.Write(ctx, func(tx *store.WriteTx) error { return tx.PutSettings("update-settings", data) })
+	}), nil
+}

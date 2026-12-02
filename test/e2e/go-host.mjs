@@ -59,18 +59,19 @@ const ticketPolicy = { rules: [
 const run = promisify(execFile)
 
 /** Builds the Go host once per suite: the binary, its build ID and the embedded Web shell's digest. */
-export async function buildGoHost(destination) {
+export async function buildGoHost(destination, { publisherKey, version: requestedVersion, buildId: requestedBuildId } = {}) {
   const go = findExecutable('go')
   if (!go) throw new EnvironmentError('go is required to build the Go host')
   const head = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository })).stdout.trim()
   const dirty = (await run('git', ['status', '--porcelain', '--', 'cmd', 'internal', 'go.mod', 'go.sum'], { cwd: repository })).stdout.trim() !== ''
-  const buildId = 'go-' + head.slice(0, 12) + (dirty ? '-' + randomUUID().slice(0, 8) : '')
-  const version = '1.0.0-g2.' + head.slice(0, 7)
+  const buildId = requestedBuildId ?? ('go-' + head.slice(0, 12) + (dirty ? '-' + randomUUID().slice(0, 8) : ''))
+  const version = requestedVersion ?? ('1.0.0-g2.' + head.slice(0, 7))
   const dir = await mkdtemp(join(destination, 'go-build-'))
   const path = join(dir, 'godbot')
   try {
     await run(go, ['build', '-trimpath', '-o', path, '-ldflags',
-      '-X main.version=' + version + ' -X github.com/renjiegod/godbot/internal/app.revision=' + buildId, './cmd/godbot'],
+      '-X main.version=' + version + ' -X github.com/renjiegod/godbot/internal/app.revision=' + buildId
+        + (publisherKey ? ' -X github.com/renjiegod/godbot/internal/update.publisherKeys=' + publisherKey : ''), './cmd/godbot'],
     { cwd: repository, timeout: 600_000, maxBuffer: 8_000_000 })
   } catch (error) {
     throw new EnvironmentError('Building the Go host failed: ' + redact(error.stderr || error.message))
