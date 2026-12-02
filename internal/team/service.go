@@ -116,7 +116,8 @@ type BoardLive interface {
 var writeAnswers = map[string]bool{
 	"background-stop": true,
 	"agent-rename":    true,
-	"set-main":        true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
+	"im-chat":         true, "im-unpair": true,
+	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 	"delete-room": true, "section-delete": true, "section-order": true, "private-release": true,
 	"goal-draft": true, "goal-control": true, "task-note": true, "task-cancel": true,
 	"computer-set-enabled": true,
