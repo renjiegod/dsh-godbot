@@ -36,7 +36,7 @@ export const p45Cases = {
   E10: {
     file: 'cases/E10.mjs', scope: 'full', frozen: 'cases/E10.mjs', model: 'none',
     modelReason: 'the Bot browser through the model (P4, P6)',
-    rest: ['E10.mjs:204 (first stop) the dsh-godbot-browser:1 Docker image is not built on this machine (environment); the case uses no command line: the Bot browser, takeover and container providers are P4 and P6'],
+    rest: ['E10.mjs:216 → :65 (first stop) the local-browser scenario passed and browser.open rejects the unconfigured container provider; isolated desktop tools and cloud remain (P6)'],
   },
   E11: {
     file: 'cases/E11.mjs', scope: 'full', frozen: 'cases/E11.mjs', model: 'none',
@@ -52,7 +52,7 @@ export const p45Cases = {
   'WORKSPACE-CAPABILITIES': {
     file: 'cases/WORKSPACE-CAPABILITIES.mjs', scope: 'full', frozen: 'cases/WORKSPACE-CAPABILITIES.mjs', model: 'none',
     modelReason: 'business components, the Bot browser and execution policies (P4)',
-    rest: ['WORKSPACE-CAPABILITIES.mjs:335 → :157 (first stop) 接管网页 is unavailable for the Bot browser CDP session',
-      'WORKSPACE-CAPABILITIES.mjs:337-356 governance policies and remote agents (P4)'],
+    rest: ['WORKSPACE-CAPABILITIES.mjs:339 → :200 (first stop) 规则名称 remains disabled while workspace governance dispatch is unavailable',
+      'WORKSPACE-CAPABILITIES.mjs:341-356 remote agents and the combined restart check (P4)'],
   },
 }

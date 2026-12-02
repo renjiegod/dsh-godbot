@@ -104,10 +104,10 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 | E6 | 通过 | — |
 | E8 | 通过 | — |
 | E8-WORKSPACE | 通过 | `test/e2e/go/E8.mjs`：E8 去掉任务分配，改为 Bot 在私聊里回复证据，其余照冻结文件 |
-| E10 | 环境失败 | `E10.mjs:204` 缺 Docker 镜像 `dsh-godbot-browser:1`；用例不用命令行，测的是 Bot 浏览器（P4/P6） |
+| E10 | 本地阶段通过 | 两个 Bot 分别保留登录状态，接管时拦住模型操作，过期与重启后拒绝旧接管权。使用本机 Docker 镜像摘要越过预检后，`E10.mjs:216` → `:65` 容器执行环境未接入 |
 | E11 | 未通过 | `E11.mjs:34`：任务板页的「多人共享与审计」邀请（`automation.people.*`，P4.6） |
 | E17 | 通过 | — |
-| WORKSPACE-CAPABILITIES | 未通过 | 业务组件已通过发布与交互回复。`WORKSPACE-CAPABILITIES.mjs:335` → `:157`：Bot 浏览器 CDP 会话未显示「接管网页」 |
+| WORKSPACE-CAPABILITIES | 部分通过 | 已通过组件发布与回复、浏览器接管与电脑设置、录制网页示范和审核 Skill。`WORKSPACE-CAPABILITIES.mjs:339` → `:200`：执行策略中「规则名称」不可编辑 |
 
 ## 5. 还没做
 

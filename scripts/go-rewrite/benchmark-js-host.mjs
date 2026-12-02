@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { cpus, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util'
 import { inspectArchive } from '../../test/e2e/artifacts.mjs'
 import { buildGoHost, goHostDriver } from '../../test/e2e/go-host.mjs'
 import { createHost, installedVersions, openBrowser, until } from '../../test/e2e/host.mjs'
+import { verifyHostManifest } from './host-artifact.mjs'
 
 const sampleCount = 30
 const botCount = 3
@@ -103,16 +104,30 @@ async function measureHost(host) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { host: { type: 'string', default: 'js' }, artifact: { type: 'string' }, output: { type: 'string' } } })
+  const { values } = parseArgs({ options: {
+    host: { type: 'string', default: 'js' },
+    artifact: { type: 'string' },
+    'go-publisher-key': { type: 'string' },
+    output: { type: 'string' },
+  } })
   const goHost = values.host === 'go'
-  if (!values.output || !['js', 'go'].includes(values.host) || goHost === Boolean(values.artifact)) {
-    throw new Error('Usage: benchmark-js-host.mjs [--host go | --artifact PACKAGE.tgz] --output REPORT.json')
+  if (!values.output || !['js', 'go'].includes(values.host) || (!goHost && !values.artifact)
+      || Boolean(values['go-publisher-key']) !== (goHost && Boolean(values.artifact))) {
+    throw new Error('Usage: benchmark-js-host.mjs [--artifact PACKAGE.tgz | --host go [--artifact candidate.json --go-publisher-key PUBLIC_KEY_FILE]] --output REPORT.json')
   }
   const scratch = await mkdtemp(join(tmpdir(), 'godbot-host-perf-'))
   let browser
   let host
   try {
-    const artifact = goHost ? await buildGoHost(scratch) : await inspectArchive(values.artifact)
+    let artifact
+    if (goHost && values.artifact) {
+      const publisher = await readFile(values['go-publisher-key'], 'utf8')
+      const platform = process.platform + '-' + (process.arch === 'x64' ? 'amd64' : process.arch)
+      const verified = await verifyHostManifest(values.artifact, publisher, { destination: scratch, platform })
+      artifact = verified.artifact
+    } else {
+      artifact = goHost ? await buildGoHost(scratch) : await inspectArchive(values.artifact)
+    }
     const launch = await openBrowser()
     browser = launch.browser
     host = await createHost({ scratch, browser, reportDir: scratch, note() {} }, {}, goHost ? goHostDriver : undefined)
@@ -122,6 +137,7 @@ async function main() {
       recordedAt: new Date().toISOString(), platform: process.platform + '/' + process.arch,
       osRelease: release(), cpuModel: cpus()[0].model, browser: browser.version(), versions: installedVersions(),
       version: artifact.version, [goHost ? 'binarySha256' : 'archiveSha256']: artifact.sha256, buildId: artifact.buildId,
+      ...(artifact.archiveSha256 ? { archiveSha256: artifact.archiveSha256, manifestSha256: artifact.manifestSha256 } : {}),
       clientSha256: artifact.clientSha256, ...metrics,
     }
     await writeFile(values.output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 })

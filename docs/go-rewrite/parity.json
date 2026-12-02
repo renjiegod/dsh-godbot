@@ -535,6 +535,20 @@
       "behavior": "Group chat keeps the work-process link visible on consecutive replies by the same member.",
       "dataFormat": "No stored data changes.",
       "goTask": "GB-186 PHONE-MEMBER-WORK completed process entry."
+    },
+    {
+      "delta": "aeb545f99af0944a32e61988038d4a9df329f9470d699af5169d6c04fa18f5ef",
+      "contract": "Frozen JavaScript contracts are unchanged.",
+      "behavior": "The Go-only fixture applies the existing browser lease setting and uses the selected Chromium executable.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 G6 isolated local browser."
+    },
+    {
+      "delta": "5f5f556a3d3c46d01c1141e04f608d701b43253943cfbb4e38f8280b6663306f",
+      "contract": "Frozen cases unchanged.",
+      "behavior": "The evidence registry tracks the previously verified local browser, desktop settings and demonstration phases.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 G6 frozen phase observations."
     }
   ]
 }
