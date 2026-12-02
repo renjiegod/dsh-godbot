@@ -269,6 +269,13 @@
       "behavior": "JS runs are unchanged. On --host go E1 still runs its frozen file; the note names its new first stop (E1.mjs:182).",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 integration: record E1's stop after the connectors and the G3 closeout merged."
+    },
+    {
+      "delta": "efa31dca962e3abdbae05f78507b4b707ed0836b5b20da9a57893237a2b77a3d",
+      "contract": "Adds the authenticated browser-only migration-readings endpoint, with an e2e case using the packaged JS host and Go verifier. The prior 212 endpoint entries, Android capabilities and frozen goldens keep their contract.",
+      "behavior": "The JS bridge collects all pages of Bot and group chats and board cards, schedules, per-scope memory and per-Bot usage through its read APIs. Migration verify compares a staged Go home before cutover.",
+      "dataFormat": "Schema 1 private migration-readings.json is sealed by the snapshot manifest and retained as verification evidence. The report lists counts and fixed codes.",
+      "goTask": "P7 bridge readout export and comparison, including legacy structural check and rejection of altered or missing bridge evidence."
     }
   ]
 }

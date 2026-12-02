@@ -38,6 +38,37 @@ folded database still in WAL mode (a snapshot taken before this rule, which may 
 dropped its WAL commits), stops the import as a changed snapshot: take a new one. The team directory may be `team-workspace/` (0.2.71) or `ds-bot/` (0.1.0
 through 0.2.70).
 
+## Bridge readouts (P7)
+
+The JS bridge can export the installed workspace's client view before the host
+stops. From the authenticated profile browser, POST
+`{"endpoint":"migration-readings","payload":{}}` to `/api/godbot/team`. The
+bridge waits for the call's reads to finish and returns only their count and
+capture time. If turns, background work, or native terminals are active, or the
+team or board revision changes during collection, it asks for a fresh export.
+Only the profile browser can initiate this operation.
+
+The export is written atomically as a private `migration-readings.json` in the
+team directory. It contains chat and board content. Keep it with the protected
+source data. Stop the JS host, snapshot normally, and run `migrate verify` or
+`migrate check` against a staged Go home. The snapshot hashes the export in its
+manifest. The Go home does not import it as a setting or copy it to the new
+workspace.
+
+Verification reads the team, each page of each Bot conversation part and group
+chat, all visible board phases and card details, schedules, memory scopes, and
+per-Bot usage through the Go team service with writes disabled. It follows each
+host's own cursors. A missing or malformed required bridge export, an unreadable
+endpoint or different IDs, membership, messages, schedules, memory entries or
+board cards produces a blocking code. Differences in the remaining projected
+fields are counted as warnings. Reports carry endpoint names, counts and fixed
+codes. A pre-bridge source without an export has `bridgeReadings: 0` and still
+receives the structural verification.
+
+This is the readout and verification step of P7. The About action, stopping and
+starting user services, pausing the scheduler, phone and remote-computer
+handoff, atomic cutover, and rollback belong to the remaining bridge workflow.
+
 ## Where things go
 
 | Source | Home | Notes |

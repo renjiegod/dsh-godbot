@@ -154,7 +154,7 @@ func Verify(ctx context.Context, migrationDir, homeDir string, vault Vault, seed
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {
 			name := entry.Name()
-			if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".json") || name == "state.json" {
+			if !settingsDocument(entry) {
 				continue
 			}
 			want, _ := os.ReadFile(filepath.Join(dir, name))
@@ -231,6 +231,11 @@ func Verify(ctx context.Context, migrationDir, homeDir string, vault Vault, seed
 		v.Checks["credentials"]++
 	}
 	rows.Close()
+	if len(v.Blocking) == 0 {
+		if err := verifyBridgeReadings(ctx, v, home, team); err != nil {
+			return nil, fmt.Errorf("read bridge export: %w", err)
+		}
+	}
 	sort.Strings(v.Blocking)
 	sort.Strings(v.Warnings)
 	return v, nil
