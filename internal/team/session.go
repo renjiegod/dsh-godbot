@@ -397,7 +397,7 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 			}
 		case "tool/call", "tool/ptc-dispatch-start":
 			name := strings.TrimPrefix(strings.TrimPrefix(str(data["name"]), "mcp__godbot__"), "mcp_godbot_")
-			if name == "show_component" {
+			if name == "show_component" || name == "show_view" {
 				componentCalls[firstString(data["callId"], data["subCallId"])] = true
 			}
 		case "tool/result", "tool/ptc-dispatch":

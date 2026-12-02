@@ -238,7 +238,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.learning = &learningStore{r: r}
 	r.ledger = &ledger{dir: filepath.Join(cfg.Home.Dir, "ledger")}
 	r.rounds = team.NewRounds(team.RoundsConfig{Store: roomStore{r}, Engine: roundEngine{r}, Now: cfg.Now, NewID: cfg.NewID,
-		Warn: r.warn, Language: r.uiLanguage})
+		Warn: r.warn, Language: r.uiLanguage, WorkspaceReview: r.changes.groupLine})
 	r.toolApprovals = r.newApprovals()
 	r.connectors = newConnectorHub(r)
 	r.browsers = newBrowserViews(r)

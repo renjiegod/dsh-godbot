@@ -349,24 +349,70 @@ func (r *Runtime) componentTool(ctx context.Context, call agent.ToolCall) (agent
 		}
 		shown["kind"], shown["version"] = componentReceiptKind, pub["version"]
 		if yes(shown["interactive"]) {
-			card := object{"id": r.cfg.NewID(), "title": shown["title"], "view": shown["view"], "askedAt": r.now()}
-			if call.CallID != "" {
-				card["callId"] = call.CallID
-			}
-			st.objectField("views")[call.SessionID] = card
-			st.touch("views")
+			r.queueView(st, call, shown)
 		}
 		return nil
 	})
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
+	return r.shownViewResult(call, owner.BotID, shown), nil
+}
+
+// A one-off view uses the same declarative validator and pending-card state as a
+// published component. In particular the view cannot contain raw HTML.
+func (r *Runtime) showViewTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+	owner := (teamView{r}).Owner(call.SessionID)
+	if owner.Kind != turns.PrivateChat || owner.BotID == "" {
+		return agent.TextResult("View cards only work in your own chat. In a group, ask in your message instead."), nil
+	}
+	var args object
+	if json.Unmarshal(call.Arguments, &args) != nil {
+		return agent.TextResult("The view is not JSON data."), nil
+	}
+	title := args["title"]
+	if title == nil {
+		title = ""
+	}
+	shown, err := checkComponentView(title, args["view"])
+	if err != nil {
+		return agent.TextResult(err.Error()), nil
+	}
+	interactive := yes(shown["interactive"])
+	if !interactive && args["await_reply"] == true {
+		return agent.TextResult("This view has nothing to submit; call show_view with await_reply: false."), nil
+	}
+	if interactive && args["await_reply"] == false {
+		return agent.TextResult("This view has controls to submit, so it waits for the user's answer; call show_view without await_reply: false."), nil
+	}
+	shown["kind"] = componentReceiptKind
+	if interactive {
+		if err := r.change(ctx, func(st *teamState) error {
+			r.queueView(st, call, shown)
+			return nil
+		}); err != nil {
+			return agent.ToolResult{}, err
+		}
+	}
+	return r.shownViewResult(call, owner.BotID, shown), nil
+}
+
+func (r *Runtime) queueView(st *teamState, call agent.ToolCall, shown object) {
+	card := object{"id": r.cfg.NewID(), "title": shown["title"], "view": shown["view"], "askedAt": r.now()}
+	if call.CallID != "" {
+		card["callId"] = call.CallID
+	}
+	st.objectField("views")[call.SessionID] = card
+	st.touch("views")
+}
+
+func (r *Runtime) shownViewResult(call agent.ToolCall, botID string, shown object) agent.ToolResult {
 	result := agent.TextResult(jsStringify(shown))
 	if yes(shown["interactive"]) {
-		r.botNotice(owner.BotID, object{"kind": "view", "sessionId": call.SessionID, "text": shown["title"]})
+		r.botNotice(botID, object{"kind": "view", "sessionId": call.SessionID, "text": shown["title"]})
 		result.ConcludesTurn = true
 	}
-	return result, nil
+	return result
 }
 
 func validComponentValue(value any, kind string) bool {

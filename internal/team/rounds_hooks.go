@@ -230,7 +230,7 @@ func (r *Rounds) LateRoomReply(sessionID string, info turns.Source, text string,
 	askedBy := info.AskedBy
 	work := r.workOf(sessionID)
 	if isPass(text) {
-		if shown && askedBy != "" {
+		if (shown && askedBy != "") || r.hasWorkspaceReview(work) {
 			r.postToRoom(room, member, Post{Late: true, Done: true, AskedBy: askedBy, Work: work})
 		}
 		return

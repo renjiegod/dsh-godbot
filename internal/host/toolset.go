@@ -149,6 +149,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.browserTool(ctx, call)
 	case "list_components", "show_component":
 		return t.r.componentTool(ctx, call)
+	case "show_view":
+		return t.r.showViewTool(ctx, call)
 	case "list_bots":
 		return t.r.listBots(call)
 	case "group_todo":

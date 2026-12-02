@@ -122,6 +122,8 @@ type RoundsConfig struct {
 	ReplyTimeout, WorkGrace time.Duration
 	// Language is what a new group's greeting is written in.
 	Language func() string
+	// WorkspaceReview finds a completed member turn's changes, if it wrote files.
+	WorkspaceReview func(work map[string]any) map[string]any
 }
 
 // Post is one message a round takes in: the user's, a Bot's post, a greeting.
@@ -992,6 +994,11 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		final := *res.text
 		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt}, work))
 		r.callFrom(room, rd, member, final, called)
+	case res.text != nil && r.hasWorkspaceReview(work):
+		// A member can write files and finish without a final answer. Its completion
+		// line opens the change review and wakes an offline phone.
+		s.status = "posted"
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "kind": "done", "text": ""}, work))
 	case res.text != nil && len(said) > 0:
 		s.status = "posted"
 	default:
@@ -1499,6 +1506,10 @@ func withWork(line Line, work map[string]any) Line {
 		line["work"] = work
 	}
 	return line
+}
+
+func (r *Rounds) hasWorkspaceReview(work map[string]any) bool {
+	return work != nil && r.cfg.WorkspaceReview != nil && r.cfg.WorkspaceReview(work) != nil
 }
 
 func headOf(text string, n int) string {
