@@ -136,6 +136,8 @@ type Post struct {
 	Member, Late, Progress, Quiet, Resumed, Stopped, Done bool
 	Failed                                                *turns.Failure
 	AskedBy                                               string
+	// Work is the member's turn the post comes from, which its line opens.
+	Work map[string]any
 }
 
 func (p Post) event() bool { return p.Failed != nil || p.Resumed || p.Stopped || p.Done }
@@ -166,6 +168,15 @@ type round struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	nudge       chan struct{}
+	// failover is the user's message that opened the round, the task a backup Bot
+	// takes over from a member whose model call failed (groups.js failoverInput).
+	failover *FailoverInput
+}
+
+// FailoverInput is the task a round call offers a backup Bot.
+type FailoverInput struct {
+	Text          string
+	Images, Files []json.RawMessage
 }
 
 func (rd *round) wake() {
@@ -188,6 +199,7 @@ type waiter struct {
 	finished                 bool
 	timer, grace             turns.Timer
 	say                      func(text string)
+	failover                 *FailoverInput
 }
 
 // Rounds runs a host's group rounds.
@@ -532,6 +544,7 @@ func postsOf(messages []turns.Message) []Post {
 				Member, Late, Progress, Quiet, Resumed, Stopped, Done bool
 				Failed                                                *turns.Failure
 				AskedBy                                               string
+				Work                                                  map[string]any
 			}
 			_ = json.Unmarshal(m.Source, &flags)
 			if _, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(text, "[Group post from") {
@@ -539,7 +552,7 @@ func postsOf(messages []turns.Message) []Post {
 			}
 			posts = append(posts, Post{Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
 				Progress: flags.Progress, Quiet: flags.Quiet, Resumed: flags.Resumed, Stopped: flags.Stopped, Done: flags.Done,
-				Failed: flags.Failed, AskedBy: flags.AskedBy})
+				Failed: flags.Failed, AskedBy: flags.AskedBy, Work: flags.Work})
 		}
 	}
 	return posts
@@ -659,13 +672,13 @@ func (r *Rounds) sayPost(room RoundRoom, sender RoundMember, post Post) {
 		case post.Stopped:
 			kind = "stopped"
 		}
-		r.cfg.Store.Say(room.ID, Line{"who": sender.Name, "botId": sender.ID, "kind": kind, "text": ""})
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": sender.Name, "botId": sender.ID, "kind": kind, "text": ""}, post.Work))
 	default:
 		line := Line{"who": sender.Name, "botId": sender.ID, "text": post.Text, "session": true}
 		if len(post.Files) > 0 {
 			line["files"] = post.Files
 		}
-		r.cfg.Store.Say(room.ID, line)
+		r.cfg.Store.Say(room.ID, withWork(line, post.Work))
 	}
 }
 
@@ -738,6 +751,9 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	_, named := mentions(opener.Text, r.members(room))
 	rd.kickoff = opener.Kickoff
 	rd.userMessage = slices.ContainsFunc(posts, Post.userPost)
+	if opener.userPost() {
+		rd.failover = &FailoverInput{Text: opener.Text, Images: opener.Images, Files: opener.Files}
+	}
 	var admin *RoundMember
 	for _, m := range r.members(room) {
 		if isAdmin(room, m.ID) {
@@ -919,6 +935,8 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		said = append(said, line)
 		r.callFrom(room, rd, member, line, called)
 	})
+	// The turn that answered (or still runs), for the line's process.
+	work := r.workOf(sessionID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
@@ -928,14 +946,14 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		r.noteFailure(room, member, *res.failure)
 	case res.approval:
 		s.status = "waiting-approval"
-		r.cfg.Store.Say(room.ID, Line{"who": member.Name, "botId": member.ID, "kind": "approval"})
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "kind": "approval"}, work))
 	case res.working:
 		s.status = "working"
-		r.cfg.Store.Say(room.ID, Line{"who": member.Name, "botId": member.ID, "kind": "working"})
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "kind": "working"}, work))
 	case res.text != nil && !isPass(*res.text):
 		s.status = "posted"
 		final := *res.text
-		r.cfg.Store.Say(room.ID, Line{"who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt})
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt}, work))
 		r.callFrom(room, rd, member, final, called)
 	case res.text != nil && len(said) > 0:
 		s.status = "posted"
@@ -994,12 +1012,15 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 	seenAt := r.cfg.Store.Seq(room.ID)
 	busy := r.cfg.Engine.Busy(sessionID)
 	w := &waiter{sessionID: sessionID, botID: member.ID, roomID: room.ID, done: make(chan reply, 1)}
+	if s.by == "" {
+		w.failover = rd.failover
+	}
 	w.say = func(raw string) {
 		step := stripOwnName(member.Name, raw)
 		if isPass(step) {
 			return
 		}
-		r.cfg.Store.Say(room.ID, Line{"who": member.Name, "botId": member.ID, "text": step})
+		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": step}, r.workOf(sessionID)))
 		heard(step)
 	}
 	r.mu.Lock()
@@ -1014,7 +1035,7 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 	})
 	defer stop()
 	d := turns.Delivery{To: member.ID, SessionID: sessionID, Role: "room", RoomID: room.ID, ExchangeID: exchangeID, Note: note,
-		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by}
+		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: turns.PersonOrigin()}
 	if _, err := r.cfg.Engine.Deliver(rd.ctx, d); err != nil {
 		r.cfg.Warn("godbot: group delivery to %s failed: %s", member.Name, err)
 		r.mu.Lock()
@@ -1410,6 +1431,37 @@ func placeLines(rd *round, s *slot) []string {
 		lines = append(lines, "Also in this round: "+strings.Join(others, ", ")+".")
 	}
 	return lines
+}
+
+// TurnWorks is the engine's record of each session's running or last turn, read
+// without its lock (turns.Engine.TurnWork).
+type TurnWorks interface {
+	TurnWork(sessionID string) (turns.TurnWork, bool)
+}
+
+// workOf is the turn a member's group line comes from: its process opens from the
+// line (core/turns.js turnWork).
+func (r *Rounds) workOf(sessionID string) map[string]any {
+	source, ok := r.cfg.Engine.(TurnWorks)
+	if !ok || sessionID == "" {
+		return nil
+	}
+	work, ok := source.TurnWork(sessionID)
+	if !ok {
+		return nil
+	}
+	out := map[string]any{"sessionId": work.SessionID, "turn": work.Turn}
+	if work.Tools > 0 {
+		out["tools"] = work.Tools
+	}
+	return out
+}
+
+func withWork(line Line, work map[string]any) Line {
+	if work != nil {
+		line["work"] = work
+	}
+	return line
 }
 
 func headOf(text string, n int) string {

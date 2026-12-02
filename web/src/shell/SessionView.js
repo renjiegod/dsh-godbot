@@ -17,6 +17,7 @@ import {
 import { ComposerSeat, ReadOnlyComposer, WritableComposer } from './Composer.js'
 import { composerMode, composerTarget, createDraftStore, isRunning } from './composer-model.js'
 import { createLiveSession } from './live-session.js'
+import { RoomRows } from './room-rows.js'
 
 export { paginateRequestFor, resolveSessionTarget, splitRenderSegments }
 
@@ -572,7 +573,15 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
           }
           const rowsTurn = target.kind === 'bot' ? [...new Set(seg.items.map(it => it.turn).filter(Number.isSafeInteger))].at(-1) : undefined
           return h(Fragment, { key: `std-${anchorKey}` },
-            h(ChatRows, {
+            // A group chat draws its rows as the DSH shell draws its group Session.
+            target.kind === 'room' ? h(RoomRows, {
+              items: seg.items,
+              sessionId: target.sessionId,
+              roster,
+              actions,
+              useUi,
+              useRoster: hooks.useRoster,
+            }) : h(ChatRows, {
               items: seg.items,
               sessionId: target.sessionId,
               roster,

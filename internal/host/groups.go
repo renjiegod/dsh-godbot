@@ -292,6 +292,10 @@ func (e roundEngine) Followup(ctx context.Context, sessionID string, m turns.Mes
 	return e.r.engine.Followup(ctx, sessionID, m)
 }
 
+func (e roundEngine) TurnWork(sessionID string) (turns.TurnWork, bool) {
+	return e.r.engine.TurnWork(sessionID)
+}
+
 func (e roundEngine) Busy(sessionID string) bool {
 	return e.r.engine.Running(sessionID) || e.r.engine.BackgroundWork(sessionID)
 }
@@ -657,6 +661,36 @@ func (h hooks) AttachLong(text, name string) (turns.LongText, bool) {
 }
 
 var _ turns.RoomHooks = hooks{}
+
+// --- failover inside a group (core/failover.js) ----------------------------------------
+
+func (h hooks) RoomFailoverInput(exchangeID string) (string, []json.RawMessage, []json.RawMessage, bool) {
+	return h.r.rounds.RoomFailoverInput(exchangeID)
+}
+
+// RoomFailoverTarget: both Bots are members of the group, the target answers
+// nothing in its running round, and a handoff never widens the permission: the
+// group's own preset, else each Bot's, must match.
+func (h hooks) RoomFailoverTarget(roomID, botID, targetID string) bool {
+	ok := false
+	h.r.read(func(st *teamState) {
+		room := st.room(roomID)
+		members := strs(room["members"])
+		if room == nil || !slices.Contains(members, botID) || !slices.Contains(members, targetID) {
+			return
+		}
+		preset := str(room["permission"])
+		ok = preset != "" || str(st.bot(targetID)["permission"]) == str(st.bot(botID)["permission"])
+	})
+	return ok && !h.r.rounds.InRound(roomID, targetID)
+}
+
+func (h hooks) RoomFailoverSession(ctx context.Context, roomID, botID string) (string, error) {
+	id, _, err := roomStore{h.r}.MemberSession(ctx, roomID, botID)
+	return id, err
+}
+
+var _ turns.RoomFailover = hooks{}
 
 // messageBot runs message_bot for a Bot's session.
 func (r *Runtime) messageBot(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {

@@ -283,6 +283,13 @@
       "behavior": "JS runs are unchanged. On --host go, --suite web (and --case for its ids) runs NEW-SESSION, DRAFT-ATTACHMENTS, CONVERSATION-TOOLS, E13, E13-AGENTS, BACKGROUND-REPLY, E2 and SANDBOX-ACCOUNT-SWITCH, each case noting where it stops.",
       "dataFormat": "None; no stored data, fixtures or golden traces change.",
       "goTask": "P4 Web shell and chat surface (G4): native terminal takeover (dsh terminal RPCs), custom ACP agents and local-agent-usage on the writable Go host."
+    },
+    {
+      "delta": "a09192b1ac22b3e8f635f85ef8281b40247c90e66d186c83f5dd2d1e4ab4efb8",
+      "contract": "No frozen case, endpoint or golden changes. The Go case notes (test/e2e/go-g2.mjs rest) move BOT-FAILOVER-SECTIONS's first stop from :220 to :275.",
+      "behavior": "JS runs are unchanged. On --host go the Go Web shell draws a group chat's rows as the DSH shell's group Session (user rows .bt-umsg, member messages with .bt-group-work, round event lines), and a member's failed round turn hands the user's task to backup Bots in the same group.",
+      "dataFormat": "Group book lines and member posts written by the Go host carry work {sessionId, turn, tools}, the field JS group lines already carry; no stored data, fixtures or golden traces change.",
+      "goTask": "P4.1/P4.3 leftovers (go-p4-groups-2): WORK-BOARD group chat view and ROOM-BACKUP failover."
     }
   ]
 }

@@ -75,6 +75,9 @@ func (e *Engine) dispatch(id string, event session.Event) {
 	entry := e.live[id]
 	e.governanceStage(id, owner, event, entry != nil && entry.hasTurn)
 	e.turnsStage(id, owner, event)
+	if entry := e.live[id]; entry != nil {
+		e.noteWork(id, entry)
+	}
 	e.failoverStage(id, owner, event)
 	e.steerStage(id, owner, event)
 	if e.inboxEnabled {

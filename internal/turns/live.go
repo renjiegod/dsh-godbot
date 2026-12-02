@@ -249,6 +249,37 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 	}
 }
 
+// TurnWork is the turn a group line comes from (core/turns.js turnWork): the
+// running turn of a session, else the one it ended last, with how many tools it
+// ran. A group's rows carry it, so a reply opens the process that produced it.
+type TurnWork struct {
+	SessionID string `json:"sessionId"`
+	Turn      int64  `json:"turn"`
+	Tools     int    `json:"tools,omitempty"`
+}
+
+// TurnWork reads a session's turn work without the engine's lock, so the hooks
+// the engine calls with its lock held may ask; false for a session with none or
+// a turn adopted after a restart, whose number is not known.
+func (e *Engine) TurnWork(sessionID string) (TurnWork, bool) {
+	value, ok := e.turnWorks.Load(sessionID)
+	if !ok {
+		return TurnWork{}, false
+	}
+	return value.(TurnWork), true
+}
+
+func (e *Engine) noteWork(id string, entry *liveEntry) {
+	if !entry.hasTurn {
+		return
+	}
+	if entry.turn == RecoveredTurn {
+		e.turnWorks.Delete(id)
+		return
+	}
+	e.turnWorks.Store(id, TurnWork{SessionID: id, Turn: entry.turn, Tools: entry.toolCount})
+}
+
 // NoteNativeTool counts a tool a local agent CLI runs inside one model request,
 // which the log has no tool/call for (core/turns.js noteNativeTool): it counts as
 // the running turn's tool, so failover does not replay the request.
@@ -292,6 +323,7 @@ func (e *Engine) TraceNativeTool(sessionID string, t NativeTrace) {
 			// A tool reported only once it was done (a Codex file change) still counts.
 			entry.markNative(t.ID)
 			entry.toolCount++
+			e.noteWork(sessionID, entry)
 		default:
 			return
 		}
@@ -310,6 +342,7 @@ func (e *Engine) TraceNativeTool(sessionID string, t NativeTrace) {
 		if !entry.nativeSeen[t.ID] {
 			entry.markNative(t.ID)
 			entry.toolCount++
+			e.noteWork(sessionID, entry)
 			if member {
 				rooms.WorkRoomTurn(sessionID, t.Name)
 			}
@@ -601,6 +634,7 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 	if watched && turn != RecoveredTurn {
 		t := turn
 		entry.lastWork = &t
+		e.turnWorks.Store(id, TurnWork{SessionID: id, Turn: turn, Tools: toolCount})
 	}
 	later := entry.later
 	*entry = liveEntry{pending: entry.pending, pendingText: entry.pendingText, carry: entry.carry, route: entry.route, lastWork: entry.lastWork}

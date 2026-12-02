@@ -32,6 +32,10 @@ func runOrigin(kind, triggerID, actor string) *Origin {
 	return &Origin{Kind: kind, Actor: actor, TriggerID: triggerID, Unattended: kind != "person" && kind != "workflow"}
 }
 
+// PersonOrigin is the origin of work the user started (run-origin.js
+// runOrigin("person")): a group round's calls carry it unless it knows better.
+func PersonOrigin() *Origin { return runOrigin("person", "", "") }
+
 // delegatedOrigin is the origin of work a Bot hands on under parent.
 func delegatedOrigin(parent *Origin, botID string) *Origin {
 	base := runOrigin("unknown", "", "")
