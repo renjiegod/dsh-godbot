@@ -54,6 +54,19 @@ var DeepSeekEfforts = []EffortLevel{
 	{ID: "max", Name: "Max", Description: "Reserve for the hardest quality-first tasks."},
 }
 
+// DeepSeekReasoning describes the official route's selectable reasoning levels.
+func DeepSeekReasoning(config Config) ([]EffortLevel, string) {
+	if config.Thinking == "disabled" {
+		return DeepSeekEfforts[:1], "off"
+	}
+	switch config.ReasoningEffort {
+	case "off", "low", "max":
+		return DeepSeekEfforts, config.ReasoningEffort
+	default:
+		return DeepSeekEfforts, "high"
+	}
+}
+
 // DeepSeekModels is dsh's advisory official catalog (models.ts).
 var DeepSeekModels = []ModelSpec{
 	{ID: "deepseek-flash", Name: "DeepSeek-V4.1-Flash", ContextWindow: 1_048_576, InputModalities: []string{"text", "image"},

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/renjiegod/godbot/internal/llm"
 )
 
 var protocols = []string{"openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"}
@@ -12,13 +14,6 @@ var deepSeekDefaults = []any{
 	object{"id": "deepseek-flash", "name": "DeepSeek-V4.1-Flash", "inputModalities": []string{"text", "image"}},
 	object{"id": "deepseek-v4-pro", "name": "DeepSeek-V4-Pro", "inputModalities": []string{"text"},
 		"description": "Stronger agentic coding, knowledge, and difficult reasoning; suited to complex or quality-critical tasks at higher cost."},
-}
-
-var deepSeekEfforts = []object{
-	{"id": "off", "name": "Off", "description": "Use for simple tasks that do not need reasoning."},
-	{"id": "low", "name": "Low", "description": "Prefer for routine or latency-sensitive tasks."},
-	{"id": "high", "name": "High", "description": "The default balance for most tasks."},
-	{"id": "max", "name": "Max", "description": "Reserve for the hardest quality-first tasks."},
 }
 
 var builtinProviders = strings.Fields(`amazon-bedrock ant-ling anthropic azure baseten cerebras cloudflare-ai-gateway cloudflare-workers-ai
@@ -67,6 +62,18 @@ func (v *readView) catalog() ([]object, string) {
 		configured = deepSeekDefaults
 	}
 	add("deepseek-official", "DeepSeek", configured, !v.keyConfigured(providerKey("deepseek-official", deepseek)))
+	// The frozen model list includes resolved effort metadata for models a Bot
+	// uses. An unused model's picker can request the metadata on demand.
+	used := make(map[string]bool)
+	for _, bot := range v.workspace().all("bots") {
+		used[str(bot["model"])] = true
+		used[str(bot["appliedModel"])] = true
+	}
+	for _, model := range models {
+		if model["reasoning"] == nil && used[str(model["ref"])] {
+			model["reasoning"] = deepSeekModelReasoning(deepseek)
+		}
+	}
 	providers := obj(v.modelConfig("llm-pi-ai")["providers"])
 	names := make([]string, 0, len(providers))
 	for name := range providers {
@@ -109,6 +116,19 @@ func (v *readView) catalog() ([]object, string) {
 	return models, ref
 }
 
+// Preserve the frozen field order in the JSON forming modelsKey.
+type catalogReasoning struct {
+	Efforts       []llm.EffortLevel `json:"efforts"`
+	DefaultEffort string            `json:"defaultEffort"`
+}
+
+func deepSeekModelReasoning(config object) catalogReasoning {
+	levels, fallback := llm.DeepSeekReasoning(llm.Config{
+		Thinking: str(config["thinking"]), ReasoningEffort: str(config["reasoningEffort"]),
+	})
+	return catalogReasoning{Efforts: levels, DefaultEffort: fallback}
+}
+
 func reasoningLevels(levels object, defaultEffort string) object {
 	order := []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 	keys := make([]string, 0, len(levels))
@@ -143,7 +163,11 @@ func efforts(v *readView, ref string) Reply {
 		if out["efforts"] == nil {
 			out["efforts"] = []any{}
 			if str(entry["provider"]) == "deepseek-official" {
-				out["efforts"], out["defaultEffort"] = deepSeekEfforts, "high"
+				reasoning, ok := entry["reasoning"].(catalogReasoning)
+				if !ok {
+					reasoning = deepSeekModelReasoning(v.modelConfig("llm-deepseek"))
+				}
+				out["efforts"], out["defaultEffort"] = reasoning.Efforts, reasoning.DefaultEffort
 			}
 		}
 		if entry["options"] != nil {

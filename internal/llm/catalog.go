@@ -425,17 +425,7 @@ func describe(provider Provider, spec ModelSpec) ModelInfo {
 		if info.DefaultMaxTokens == 0 {
 			info.DefaultMaxTokens = DeepSeekDefaultMaxTokens
 		}
-		if provider.Config.Thinking == "disabled" {
-			info.Efforts = DeepSeekEfforts[:1]
-			info.DefaultEffort = "off"
-		} else {
-			info.Efforts = DeepSeekEfforts
-			info.DefaultEffort = "high"
-			switch provider.Config.ReasoningEffort {
-			case "off", "low", "max":
-				info.DefaultEffort = provider.Config.ReasoningEffort
-			}
-		}
+		info.Efforts, info.DefaultEffort = DeepSeekReasoning(provider.Config)
 	} else if len(info.Efforts) > 0 {
 		info.DefaultEffort = info.Efforts[len(info.Efforts)-1].ID
 		for _, level := range info.Efforts {
