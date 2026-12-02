@@ -86,6 +86,10 @@ func (r *Runtime) updateGate(delay time.Duration, action func() error, managed b
 }
 
 func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint string, body object) (team.Reply, bool) {
+	restart := endpoint == "update-restart" || endpoint == "update-restart-cancel"
+	if restart && caller != team.BrowserOwner {
+		return team.Failure("bot/forbidden", "Restart scheduling requires the profile browser."), true
+	}
 	if r.updater == nil {
 		return team.Reply{}, false
 	}
@@ -94,7 +98,13 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 	}
 	switch endpoint {
 	case "update-check":
-		return team.Success(r.updater.Check(body["fresh"] == true)), true
+		value := r.updater.Check(body["fresh"] == true)
+		if caller == team.BrowserOwner {
+			canSchedule, restart := r.updater.RestartStatus()
+			value["canRestartDsh"], value["restart"] = canSchedule, r.browserRestartView(restart, canSchedule)
+			value["canInterruptRestart"] = false
+		}
+		return team.Success(value), true
 	case "update-settings":
 		mode := str(body["mode"])
 		if !update.ValidMode(mode) {
@@ -102,6 +112,21 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 		}
 		value, err := r.updater.SetMode(ctx, mode)
 		return reply(value, err), true
+	case "update-restart", "update-restart-cancel":
+		var restart update.RestartStatus
+		var err error
+		if endpoint == "update-restart" {
+			if input, present := body["mode"]; present && input != "when-idle" {
+				return team.Failure("bot/invalid", "Choose a restart after active work finishes."), true
+			}
+			restart, err = r.updater.ScheduleRestart()
+		} else {
+			restart, err = r.updater.CancelRestart()
+		}
+		if err != nil {
+			return team.Failure("bot/refused", err.Error()), true
+		}
+		return team.Success(r.browserRestartView(restart, true)), true
 	case "update-install":
 		value, ok := r.updater.Install()
 		if !ok {
@@ -110,4 +135,18 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 		return team.Success(value), true
 	}
 	return team.Reply{}, false
+}
+
+// A restart uses the same boot identifier the browser's feed uses.
+func (r *Runtime) browserRestartView(view update.RestartStatus, includeWork bool) update.RestartStatus {
+	if r.teamService != nil {
+		view.Boot = r.teamService.BootID()
+	}
+	if includeWork && len(view.Work) == 0 {
+		work, _, _ := r.UpdateGate(0, nil)
+		if len(work) != 0 {
+			view.Work = work
+		}
+	}
+	return view
 }

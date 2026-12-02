@@ -187,6 +187,9 @@ func (s *Service) publishLive() {
 	}
 }
 
+// BootID identifies this lifetime of the HTTP owner and its feed.
+func (s *Service) BootID() string { return s.boot }
+
 func (s *Service) FeedHello(ctx context.Context) (FeedCursor, error) {
 	cursor := FeedCursor{API: apiVersion, Boot: s.boot, Seq: s.notices.cursor()}
 	reply := s.repo.read(ctx, func(v *readView) Reply {

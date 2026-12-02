@@ -9,9 +9,91 @@ import { promisify } from 'node:util'
 import { sha256 } from '../artifacts.mjs'
 import { buildGoHost } from '../go-host.mjs'
 import { until } from '../host.mjs'
+import { openFullTeam } from '../native-ui.mjs'
 
 const run = promisify(execFile)
 const updateAPI = '/repos/renjiegod/godbot/releases'
+
+async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer, note) {
+  let release
+  const main = await openFullTeam(host)
+  const text = 'Finish this turn before the pending browser update restarts.'
+  const reply = 'The browser restart waited for this completed turn.'
+  try {
+    await host.bot('update-settings', { mode: 'notify' })
+    offer()
+    await host.bot('update-check', { fresh: true })
+    const ready = await until(async () => {
+      const check = await host.bot('update-check')
+      return check.phase === 'ready' && check.canRestartDsh && check
+    }, 'a verified staged update exposes browser-only scheduling')
+    assert.equal(ready.canInterruptRestart, false)
+    assert.equal(ready.latest, next.version)
+    assert.ok(ready.restart.boot)
+    const denied = await host.fetch(host.url + '/api/godbot/team', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: host.url },
+      body: JSON.stringify({ endpoint: 'update-restart', payload: {} }),
+    })
+    assert.equal(denied.status, 401)
+    await assert.rejects(host.bot('update-restart', { mode: 'now' }), /after active work finishes/u)
+
+    const notice = host.page.locator('.bt-update-notice[data-phase="ready"]')
+    const openNotice = async () => {
+      await notice.waitFor()
+      if (await notice.getAttribute('aria-expanded') !== 'true') await notice.click()
+    }
+    const schedule = host.page.getByRole('button', { name: /^(?:Restart when work finishes|任务结束后重启)$/u })
+    const cancel = host.page.getByRole('button', { name: /^(?:Cancel scheduled restart|取消计划重启)$/u })
+    const blockTurn = async () => {
+      let active = false
+      const untilReleased = new Promise(resolve => { release = resolve })
+      host.model.reply = async body => {
+        if (JSON.stringify(body.messages.at(-1)?.content ?? '').includes(text)) {
+          active = true
+          await untilReleased
+        }
+        return reply
+      }
+      await host.bot('send', { sessionId: main, text })
+      await until(() => active, 'the browser restart fixture turn is active')
+    }
+    await blockTurn()
+    await openNotice()
+    await schedule.click()
+    await cancel.waitFor()
+    assert.equal(await host.page.getByRole('button', { name: /Interrupt work and restart now|立即中断并重启/u }).count(), 0)
+    const pending = await host.bot('update-check')
+    assert.equal(pending.restart.phase, 'waiting')
+    assert.ok(pending.restart.work.some(item => item.kind === 'turns'))
+    assert.equal((await host.bot('update-restart')).id, pending.restart.id, 'duplicate schedule reuses its receipt')
+    await cancel.click()
+    await until(async () => !(await host.bot('update-check')).restart.phase, 'the browser cancelled its queued restart')
+    release()
+    await until(async () => !(await host.bot('state')).partsRunning?.[main], 'the cancelled restart lets the turn finish')
+    await delay(idleMs + 1100)
+    assert.equal(sha256(await readFile(fixed)), candidate.sha256)
+    assert.equal((await host.bot('update-check')).restart.boot, ready.restart.boot)
+    assert.equal((await host.snapshot()).buildId, candidate.buildId)
+
+    await blockTurn()
+    await openNotice()
+    await schedule.click()
+    await cancel.waitFor()
+    assert.equal(sha256(await readFile(fixed)), candidate.sha256)
+    release()
+    const upgraded = await host.nextManagedBoot(next)
+    assert.equal(upgraded.version, next.version)
+    assert.equal(sha256(await readFile(fixed)), next.sha256)
+    assert.notEqual((await host.bot('update-check')).restart.boot, ready.restart.boot)
+    const history = (await host.bot('chat', { botId: main })).items
+    assert.equal(history.filter(item => item.text === text).length, 2)
+    assert.equal(history.filter(item => item.text === reply).length, 2)
+    note('browser-managed-update-restart', { cancelledBeforeIdle: true, deniedAnonymous: true, refusedForce: true,
+      activatedAfterIdle: true, changedBoot: true, preservedCompletedTurns: true })
+  } finally {
+    release?.()
+  }
+}
 
 export default async function goUpdate({ candidate, makeHost, note, scratch, updatePublisher, publisherKey }) {
   assert.ok(updatePublisher && publisherKey, 'Go update verification requires the one-time fixture publisher')
@@ -164,6 +246,16 @@ exit 27
     assert.equal((await check(false)).mode, 'off')
     note('go-update-verified', { fromBuild: candidate.buildId, toBuild: next.buildId, rejectedUntrustedPublisher: true,
       persistedModes: ['off', 'notify', 'auto'], deniedDuringTurn: true, idleThresholdMs: idleMs, rolledBack: true, manualInstallWithOff: true })
+
+    published = false
+    const browserManaged = await makeHost({ managed: true, env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: origin,
+      GODBOT_TEST_UPDATE_IDLE_MS: String(idleMs), GODBOT_TEST_RESUME_DELAY_MS: '300' } })
+    const browserBin = join(browserManaged.bin, 'godbot-browser-restart-fixture')
+    await copyFile(candidate.path, browserBin)
+    await browserManaged.install({ ...candidate, path: browserBin })
+    await browserManaged.start()
+    await verifyBrowserRestart(browserManaged, candidate, next, browserBin, idleMs, () => { published = true }, note)
+    await browserManaged.stop()
 
     published = false
     const managed = await makeHost({ managed: true, env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: origin,

@@ -101,17 +101,20 @@ export function RestartDshButton({ update, actions, className }) {
   const phase = update.restart?.phase
   const pending = phase === 'restarting'
   const waiting = phase === 'waiting'
-  const work = update.restart?.work ?? []
-  if (!update.canRestartDsh && !pending) return null
+  const work = (update.restart?.work ?? []).filter(item => item.kind !== 'idle')
+  const standalone = update.source === 'archive'
+  const restarting = t(standalone ? 'Updating Godbot…' : 'Restarting DSH…')
+  const restart = t(standalone ? 'Restart to update' : 'Restart DSH')
+  if (!update.canRestartDsh && !pending && !waiting) return null
   if (pending || (!waiting && !work.length)) return h('button', {
     type: 'button', className, disabled: pending || update.restartSubmitting, 'aria-live': 'polite', onClick: () => actions.restartDsh(),
-  }, pending ? t('Restarting DSH…') : t('Restart DSH'))
+  }, pending ? restarting : restart)
   return h('div', { className: 'bt-restart-options' },
     waiting ? h('span', { role: 'status' }, t('Waiting for work to finish before restarting.')) : null,
-    work.length ? h('ul', { 'aria-label': t('Work affected by restarting DSH') },
+    work.length ? h('ul', { 'aria-label': t(standalone ? 'Working' : 'Work affected by restarting DSH') },
       work.map(item => h('li', { key: `${item.sessionId}:${item.kind}` },
-        h('strong', null, item.bot ?? t('DSH conversation')), ' · ',
-        item.kind === 'terminal' ? t('Native terminal open')
+        h('strong', null, item.bot ?? (standalone ? 'Godbot' : t('DSH conversation'))), ' · ',
+        item.kind === 'terminal' || item.kind === 'terminals' ? t('Native terminal open')
           : item.kind === 'background' ? t('{count} background tasks', { count: item.count })
             : item.turn !== undefined ? t('Turn {turn} in progress', { turn: item.turn }) : t('Working')))) : null,
     h('div', { className: 'bt-restart-buttons' },
@@ -119,7 +122,7 @@ export function RestartDshButton({ update, actions, className }) {
         onClick: actions.cancelDshRestart }, t('Cancel scheduled restart'))
         : h('button', { type: 'button', className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
           t('Restart when work finishes')),
-      work.length ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-restart-interrupt',
+      work.length && update.canInterruptRestart !== false ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-restart-interrupt',
         disabled: update.restartSubmitting, onClick: () => actions.restartDsh('now') }, t('Interrupt work and restart now')) : null))
 }
 
@@ -146,7 +149,7 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
         ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.openOwnApp()) }, t('Download'))
         : null
   const botControl = ownRow !== null ? ownControl
-    : phase === 'installed' ? restartControl
+    : phase === 'installed' || update.canRestartDsh || update.restart?.phase ? restartControl
     : phase === 'updated' || update.source === 'app' ? null
     : update.available || phase === 'installing'
       ? h('button', { type: 'button', className: 'bt-fb-primary', disabled: phase === 'installing', onClick: () => run(actions.installUpdate()) },

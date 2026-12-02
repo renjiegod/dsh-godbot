@@ -60,7 +60,7 @@ func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, v
 			return waiting, ran, err
 		}
 	}
-	return update.NewController(ctx, cfg, enabled, mode, delay, gate, func(ctx context.Context, mode string) error {
+	return update.NewController(ctx, cfg, enabled, restart != nil, mode, delay, gate, func(ctx context.Context, mode string) error {
 		settings["mode"] = mode
 		data, err := json.Marshal(settings)
 		if err != nil {

@@ -954,7 +954,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
         : dshPhase === 'installed' ? t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
           : pending ?? (update?.available ? t('Godbot {version} is available', { version: update.latest })
             : t('DSH {version} is available', { version: dsh?.verified }))
-  const statusSummary = update?.restart?.phase === 'restarting' ? t('Restarting DSH…')
+  const statusSummary = update?.restart?.phase === 'restarting' ? t(update.source === 'archive' ? 'Updating Godbot…' : 'Restarting DSH…')
     : update?.restart?.phase === 'waiting' ? t('Waiting for work to finish before restarting.')
     : phase === 'failed' || error ? t('Godbot update failed')
       : dshPhase === 'failed' || dshError ? t('DSH update failed')
@@ -1004,7 +1004,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
         !wide ? changes : null,
         h('div', { className: 'bt-update-actions' },
           !wide && canDismiss ? h('button', { type: 'button', className: 'bt-update-go', onClick: dismiss }, t('Dismiss')) : null,
-          phase === 'installed' ? restartControl : phase === 'updated' ? null : h('button', {
+          phase === 'installed' || update.canRestartDsh || update.restart?.phase ? restartControl : phase === 'updated' ? null : h('button', {
             type: 'button', className: 'bt-update-go', disabled: phase === 'installing', onClick: start,
           }, phase === 'installing' ? t('Updating…') : phase === 'failed' ? t('Try again') : phase === 'downloading' ? t('Install when downloaded') : t('Update')))) : null,
       dshRow ? h('div', { className: 'bt-update-dsh' },

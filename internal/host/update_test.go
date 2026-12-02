@@ -68,3 +68,15 @@ func TestManagedUpdateStopsAdmissionAfterCurrentRequests(t *testing.T) {
 		t.Fatal("the draining host admitted a terminal")
 	}
 }
+
+func TestScheduledUpdateRestartRequiresBrowser(t *testing.T) {
+	r := &Runtime{}
+	for _, caller := range []team.Caller{0, team.PhoneOwner, team.RemotePeer} {
+		for _, endpoint := range []string{"update-restart", "update-restart-cancel"} {
+			value, handled := r.Write(t.Context(), caller, endpoint, nil)
+			if !handled || value.Error == nil || value.Error.Code != "bot/forbidden" {
+				t.Fatalf("caller %d could use %s: %+v", caller, endpoint, value)
+			}
+		}
+	}
+}
