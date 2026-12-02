@@ -36,6 +36,10 @@ func TestFolderContractsRespectOwnerAndPrivateWorkspaces(t *testing.T) {
 	if !handled || got.OK || got.Error.Code != "bot/refused" {
 		t.Fatalf("private workspace overlap was not refused: %+v", got)
 	}
+	got, handled = r.Write(ctx, team.RemotePeer, "private-release", object{"id": "archived"})
+	if !handled || got.OK || got.Error.Code != "bot/refused" {
+		t.Fatalf("remote peer released a private archive: %+v", got)
+	}
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("refused change created a folder: %v", err)
 	}

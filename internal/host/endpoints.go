@@ -135,6 +135,14 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		bot, err := r.duplicateBot(ctx, id)
 		return reply(bot, err), true
+	case "private-release":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Private archive settings require the profile owner."), true
+		}
+		if err := r.releasePrivateArchive(ctx, str(body["id"])); err != nil {
+			return reply(nil, err), true
+		}
+		return team.Reply{}, false
 	case "create-room":
 		room, err := r.createRoom(ctx, body)
 		return reply(room, err), true

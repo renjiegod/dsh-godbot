@@ -116,3 +116,60 @@ func TestTeamWorkspaceFolderContract(t *testing.T) {
 		t.Fatalf("returning to the original path created a second id: %q", identity())
 	}
 }
+
+func TestPrivateArchiveReleaseContract(t *testing.T) {
+	first := seedBot{id: "bot-private", name: "Private", model: lead.model}
+	second := seedBot{id: "bot-kept-private", name: "Still private", model: lead.model}
+	h := newG2Host(t, lead, first, second)
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(folder, "retained.txt")
+	const content = "This archived file stays in place."
+	if err := os.WriteFile(sentinel, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+	for id, dir := range map[string]string{first.id: folder, second.id: t.TempDir()} {
+		h.call("update-bot", map[string]any{"id": id, "workDir": dir}, nil)
+		h.call("update-bot", map[string]any{"id": id, "private": true}, nil)
+	}
+	h.call("delete-bot", map[string]any{"id": first.id}, nil)
+	h.call("delete-bot", map[string]any{"id": second.id}, nil)
+
+	type roster struct{ PrivateArchives []map[string]any }
+	var before roster
+	h.call("state", nil, &before)
+	if len(before.PrivateArchives) != 2 || before.PrivateArchives[0]["id"] != first.id ||
+		before.PrivateArchives[0]["workDir"] != folder {
+		t.Fatalf("private archives before release: %+v", before.PrivateArchives)
+	}
+	for _, archive := range before.PrivateArchives {
+		if _, exists := archive["sessionIds"]; exists {
+			t.Fatalf("the roster exposed private archive session IDs: %+v", archive)
+		}
+	}
+	body := map[string]any{"path": folder}
+	if r := h.try("team-workspace", body); r.OK || r.Error.Code != "bot/refused" {
+		t.Fatalf("the archive did not protect the workspace: %+v", r)
+	}
+	var after roster
+	release := map[string]any{"id": first.id}
+	h.call("private-release", release, &after)
+	if len(after.PrivateArchives) != 1 || after.PrivateArchives[0]["id"] != second.id {
+		t.Fatalf("private archives after release: %+v", after.PrivateArchives)
+	}
+	if r := h.try("private-release", release); r.OK || r.Error.Code != "bot/refused" {
+		t.Fatalf("release of an unknown archive was accepted: %+v", r)
+	}
+	h.call("team-workspace", body, nil)
+	h.restart()
+	h.call("state", nil, &after)
+	if len(after.PrivateArchives) != 1 || after.PrivateArchives[0]["id"] != second.id {
+		t.Fatalf("restart forgot the release: %+v", after.PrivateArchives)
+	}
+	if got, err := os.ReadFile(sentinel); err != nil || string(got) != content {
+		t.Fatalf("released archive file: %q (%v)", got, err)
+	}
+}

@@ -300,10 +300,14 @@ func (s *Service) state(v *readView, body object) object {
 	if id := str(ws.fields["mainBotId"]); len(main) == 0 && id != "" {
 		main = []string{id}
 	}
+	privateArchives := []object{}
+	for _, archive := range objects(ws.fields["privateArchives"]) {
+		privateArchives = append(privateArchives, selectKeys(archive, "id", "name", "workDir"))
+	}
 	answer := object{
 		"revision": revision, "workspaceId": ws.fields["workspaceId"], "mainBotId": textOrNil(first(main)), "mainBotIds": main,
 		"bots": projectBots(v, ws, history.tails, str(body["avatars"]) == "ref", yes(body["sessionOrder"])), "rooms": projectRooms(v, ws),
-		"privateArchives": nonNull(ws.fields["privateArchives"], []any{}), "sections": nonNull(ws.fields["sections"], []any{}),
+		"privateArchives": privateArchives, "sections": nonNull(ws.fields["sections"], []any{}),
 		"agents": ws.all("agents"), "colors": colors, "models": catalog, "defaultModel": textOrNil(defaultModel),
 		"profileDefaultModel": textOrNil(defaultModel), "modelsKey": key, "liveKey": liveKey,
 		"permissions": permissionView(v), "prefs": nonNull(ws.fields["prefs"], object{}),

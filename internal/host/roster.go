@@ -262,6 +262,21 @@ func (r *Runtime) duplicateBot(ctx context.Context, id string) (object, error) {
 	return r.createBot(ctx, opts)
 }
 
+// releasePrivateArchive removes the protection the owner previously left on a
+// deleted Bot. It leaves the archived sessions, memory and folder themselves alone.
+func (r *Runtime) releasePrivateArchive(ctx context.Context, id string) error {
+	return r.change(ctx, func(st *teamState) error {
+		archives := objects(st.fields["privateArchives"])
+		kept := slices.DeleteFunc(slices.Clone(archives), func(entry object) bool { return str(entry["id"]) == id })
+		if len(kept) == len(archives) {
+			return refused("Nothing kept closed for this Bot")
+		}
+		st.fields["privateArchives"] = kept
+		st.touch("privateArchives")
+		return nil
+	})
+}
+
 func (r *Runtime) deleteBot(ctx context.Context, id string) error {
 	var sessions []string
 	if err := r.change(ctx, func(st *teamState) error {
