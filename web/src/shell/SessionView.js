@@ -68,7 +68,7 @@ function loadChatPage(req) {
 
 // A trace row is anchored by the chat timeline. Its lightweight receipt can
 // enrich that row without changing its place among the Bot's messages.
-function InlineTools({ client, items, botId, sessionId, openWork, running, privateTurn, writable }) {
+function InlineTools({ client, items, botId, sessionId, openWork, running, privateTurn, writable, roster, actions }) {
   const turn = items[0]?.turn
   const owner = items[0]?.botId ?? botId
   const part = items[0]?.sessionId ?? sessionId
@@ -81,11 +81,18 @@ function InlineTools({ client, items, botId, sessionId, openWork, running, priva
     const source = { type: 'tool', id: item.toolId, name: item.name, text: item.text, status: item.status, workItemId: item.workItemId }
     const receipt = receiptById.get(item.toolId)
     const event = receipt ? { ...source, ...receipt } : source
-    if (event.workItemId) groups.push({ work: event })
+    const peer = item.botTarget?.replace(/^@/, '')
+    const other = peer && actions?.openExchange && (roster.byId[peer]
+      ?? roster.bots.find(bot => bot.name.toLowerCase() === peer.toLowerCase()))
+    if (other) {
+      groups.push({ message: { kind: 'event', role: event.status === 'failed' ? 'message-failed' : 'messaged', botId: other.id } })
+    } else if (event.workItemId) groups.push({ work: event })
     else if (groups.at(-1)?.events) groups.at(-1).events.push(event)
     else groups.push({ events: [event] })
   }
-  return h(Fragment, null, groups.map((group, index) => group.work
+  return h(Fragment, null, groups.map((group, index) => group.message
+    ? h(ChatRows, { key: `exchange-${index}`, items: [group.message], sessionId: owner, roster, actions })
+    : group.work
     ? h(ExecutionRows, { key: group.work.id ?? index, events: [group.work], target, running })
     : h(InlineToolCluster, { key: group.events[0].id ?? index, events: group.events, target, running, canProcess: canProcess && !privateTurn })))
 }
@@ -521,6 +528,8 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
               running: activeTurn === seg.items[0]?.turn,
               privateTurn: roster.exchangeTurns?.[part]?.includes(seg.items[0]?.turn),
               writable,
+              roster,
+              actions,
               botId: target.botId,
               sessionId: target.sessionId,
               openWork: actions?.openWorkBoard ? id => actions.openWorkBoard({ id }) : undefined,

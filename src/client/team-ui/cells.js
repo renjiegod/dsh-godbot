@@ -784,7 +784,8 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       if (row.role === 'background') return h('div', { key, className: 'bt-event' }, t('A background task reported back'))
       if (row.role === 'report') return h(GroupEvent, { key, prefix: t('Replies from'), room: roster.roomsById[row.roomId], name: t('a group chat'), roster, actions })
       const other = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
-      const prefix = { stopped: t('Stopped by'), reply: t('Reply from') }[row.role] ?? t('Message from')
+      if (row.role === 'message-failed') return h('div', { key, className: 'bt-event' }, t("Couldn't message {name}", { name: other.name }))
+      const prefix = { stopped: t('Stopped by'), reply: t('Reply from'), messaged: t('Messaged') }[row.role] ?? t('Message from')
       return h(EventLine, { key, prefix, bots: [other], onOpen: () => { if (selfId && other.id) actions.openExchange(selfId, other.id) }, whole: true })
     }
     default: return null

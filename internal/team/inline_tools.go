@@ -14,7 +14,7 @@ type toolAnchor struct {
 type toolSlot struct {
 	anchor              toolAnchor
 	key, id, name, text string
-	status              string
+	status, botTarget   string
 }
 
 type toolReadGroup struct {
@@ -113,6 +113,19 @@ func workToolReceipt(name, status string, output any) string {
 	return id
 }
 
+// The outer tool row can open the Bot exchange without exposing message arguments.
+func toolBotTarget(name string, input any) string {
+	name = strings.TrimPrefix(strings.TrimPrefix(name, "mcp__godbot__"), "mcp_godbot_")
+	if name != "message_bot" {
+		return ""
+	}
+	data := obj(input)
+	if raw := str(input); raw != "" {
+		_ = decodeStored(raw, &data)
+	}
+	return head(strings.TrimSpace(str(data["to"])), 160)
+}
+
 func readToolGroups(events []object, turn int64, hidden func(int64) bool) map[int64]*toolReadGroup {
 	result := map[int64]*toolReadGroup{}
 	for _, event := range events {
@@ -165,7 +178,7 @@ func readToolGroups(events []object, turn int64, hidden func(int64) bool) map[in
 			id := firstString(data["subCallId"], data["callId"])
 			if id != "" && !group.owners[id] {
 				group.owners[id] = true
-				group.calls = append(group.calls, toolSlot{anchor: toolAnchor{seq: seq, block: -1}, id: id, key: id, name: str(data["name"]), status: "running"})
+				group.calls = append(group.calls, toolSlot{anchor: toolAnchor{seq: seq, block: -1}, id: id, key: id, name: str(data["name"]), status: "running", botTarget: toolBotTarget(str(data["name"]), data["arguments"])})
 			}
 		case "tool/result", "tool/ptc-dispatch":
 			message := obj(data["message"])
@@ -265,6 +278,9 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			}
 			if text != "" {
 				row["text"] = head(text, 400)
+			}
+			if peer := firstString(slot.botTarget, toolBotTarget(slot.name, receipt["input"])); peer != "" {
+				row["botTarget"] = peer
 			}
 			if item := firstString(receipt["workItemId"], work); item != "" {
 				row["workItemId"] = item

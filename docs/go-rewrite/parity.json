@@ -437,6 +437,13 @@
       "behavior": "The Go-host acceptance registry clears the E15 stop after the frozen local and sandbox account usage and quota journey passes.",
       "dataFormat": "No data format change.",
       "goTask": "G4 and G6 local-agent usage and quota (GB-186)."
+    },
+    {
+      "delta": "e9709117272c27ba517eb81fb74be539a9f2f3f8918e50b7bf0bbdcb68830031",
+      "contract": "Go inline timeline adds botTarget to message_bot receipts.",
+      "behavior": "Click a sent message to open the existing Bot exchange and read its durable delivery state.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 PHONE-BOT-DELIVERIES"
     }
   ]
 }
