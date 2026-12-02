@@ -35,8 +35,8 @@ function normalizeAuthedUrl() {
 function createStandaloneConnection(feed) {
   return {
     rpc: {
-      call(_endpoint, method, params) {
-        return callRpc(method, params)
+      call(_endpoint, method, params, signal) {
+        return callRpc(method, params, signal)
       },
     },
     state: feed.state,

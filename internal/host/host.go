@@ -30,6 +30,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/computercontrol"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/schedule"
 	"github.com/renjiegod/godbot/internal/secrets"
@@ -134,6 +135,7 @@ type Runtime struct {
 	// connectors mounts the MCP connectors (P6).
 	connectors  *connectorHub
 	browsers    *browserViews
+	computers   *computercontrol.Controller
 	secretStore secretCache
 	remoteMu    sync.Mutex // serializes agent registration with credential rotation
 	// sched is the one scheduler: conversation schedules, routines, GitHub polls
@@ -210,6 +212,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	}
 	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
+	r.computers = computercontrol.New(r.ctx, r.home.Dir)
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
 	r.memory = newMemoryStore(r)
@@ -358,6 +361,7 @@ func (r *Runtime) Close() {
 	r.terminals.dispose()
 	r.engine.Close()
 	r.browsers.close()
+	r.computers.Close()
 	// The receipts the last turns metered are written before the store closes.
 	r.budgets.close()
 	r.local.close()

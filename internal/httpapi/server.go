@@ -108,7 +108,7 @@ func (s *Server) callRPC(w http.ResponseWriter, r *http.Request) {
 		writeReply(w, http.StatusBadRequest, team.Failure("bot/invalid", "RPC requires a method and object parameters."))
 		return
 	}
-	writeReply(w, http.StatusOK, s.backend.RPC(r.Context(), r.PathValue("method"), args))
+	writeReply(w, http.StatusOK, s.backend.RPC(team.WithRPCCaller(r.Context(), team.BrowserOwner), r.PathValue("method"), args))
 }
 
 // pluginMethods are the godbot plugin's own methods (src/host/dsh-remote.js), which
@@ -132,7 +132,7 @@ func (s *Server) callPlugin(w http.ResponseWriter, r *http.Request) {
 		writeReply(w, http.StatusBadRequest, team.Failure("bot/invalid", "RPC requires object parameters."))
 		return
 	}
-	writeReply(w, http.StatusOK, s.backend.RPC(r.Context(), "godbot/"+method, args))
+	writeReply(w, http.StatusOK, s.backend.RPC(team.WithRPCCaller(r.Context(), team.BrowserOwner), "godbot/"+method, args))
 }
 
 func objectPayload(data json.RawMessage) bool {

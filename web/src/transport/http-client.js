@@ -152,6 +152,8 @@ export async function callRpc(method, rawArgs = {}, signal) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal,
+    // A closing tab drops its viewer before its remote session lease expires.
+    ...(cleanMethod === 'godbot/machine' && request?.action === 'leave' ? { keepalive: true } : {}),
   })
   if (response.status === 401) {
     return { ok: false, error: { code: 'bot/forbidden', message: 'Sign in to Godbot.' } }

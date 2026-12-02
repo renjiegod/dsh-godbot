@@ -2,6 +2,7 @@
 package team
 
 import (
+	"context"
 	"encoding/json"
 )
 
@@ -15,6 +16,19 @@ const (
 
 func (c Caller) IsOwner() bool {
 	return c == BrowserOwner || c == PhoneOwner
+}
+
+type rpcCallerKey struct{}
+
+// WithRPCCaller records the caller authenticated by the RPC transport.
+func WithRPCCaller(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, rpcCallerKey{}, caller)
+}
+
+// RPCCaller is zero for calls outside an authenticated RPC transport.
+func RPCCaller(ctx context.Context) Caller {
+	caller, _ := ctx.Value(rpcCallerKey{}).(Caller)
+	return caller
 }
 
 type Request struct {
