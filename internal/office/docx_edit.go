@@ -207,7 +207,16 @@ func (edit *wordEdit) apply(kind string, settings json.RawMessage) error {
 		}
 		edit.mark(wordMain)
 		return nil
-	case "comment", "accept_changes", "reject_changes":
+	case "accept_changes", "reject_changes":
+		var enabled bool
+		if err := json.Unmarshal(settings, &enabled); err != nil {
+			return err
+		}
+		if !enabled {
+			return fmt.Errorf("unknown op {%q:%s}", kind, settings)
+		}
+		return edit.resolveChanges(kind == "accept_changes")
+	case "comment":
 		return fmt.Errorf("operation %s is unavailable in this build", kind)
 	default:
 		return fmt.Errorf("unknown op {%q:%s}", kind, settings)
