@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { findExecutable } from '../../src/drivers/external/discover.js'
 import { repository, sha256 } from './artifacts.mjs'
 import { startModel } from './model.mjs'
-import { EnvironmentError, redact, until } from './js-host.mjs'
+import { EnvironmentError, redact, stopGroup, until } from './js-host.mjs'
 import { fetchObserved, openFeed, postJson, tapBrowser } from './trace-http.mjs'
 import { workspaceHome } from '../../src/host/workspace-home.js'
 import { embeddedClientSha256 } from '../../scripts/go-rewrite/host-artifact.mjs'
@@ -393,10 +393,10 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       if (!child) return
       const owned = child
       if (owned.exitCode === null && owned.signalCode === null) {
-        try { process.kill(-owned.pid, signal) } catch (error) { if (error.code !== 'ESRCH') throw error }
+        await stopGroup(owned, signal, exited)
         await Promise.race([exited, delay(6000, undefined, { ref: false })])
         if (owned.exitCode === null && owned.signalCode === null) {
-          try { process.kill(-owned.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
+          await stopGroup(owned, 'SIGKILL', exited)
           await exited
         }
       }

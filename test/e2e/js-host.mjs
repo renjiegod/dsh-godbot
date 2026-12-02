@@ -158,7 +158,7 @@ export async function openBrowser() {
   }
 }
 
-async function stopGroup(child, signal, exited) {
+export async function stopGroup(child, signal, exited) {
   try { process.kill(-child.pid, signal) }
   catch (error) {
     if (error.code === 'ESRCH') return
