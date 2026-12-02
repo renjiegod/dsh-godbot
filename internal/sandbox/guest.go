@@ -108,6 +108,7 @@ func Login(ctx context.Context, id, kind string, input *os.File, output *os.File
 
 type guest struct {
 	account Account
+	binding Binding
 	spec    string
 }
 
@@ -124,7 +125,7 @@ func (a Account) guest(kind, cwd string) (guest, error) {
 		"filesystem": selection.Workspace.Filesystem, "source": selection.Workspace.Source, "readOnly": selection.Workspace.ReadOnly,
 		"program": a.Programs[kind],
 	})
-	return guest{account: a, spec: string(raw)}, err
+	return guest{account: a, binding: selection.Binding, spec: string(raw)}, err
 }
 
 func (g guest) start(ctx context.Context) error {

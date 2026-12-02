@@ -291,6 +291,9 @@ func mentionsMember(text string, members []object) bool {
 }
 
 func (r *Runtime) classifyRoomMessage(ctx context.Context, room object, members []object, text, ref string) object {
+	if r.sandboxConversation(roomPart(room)) {
+		return nil
+	}
 	var recent []string
 	for _, line := range objects(room["log"]) {
 		if str(line["kind"]) == "" && str(line["text"]) != "" {

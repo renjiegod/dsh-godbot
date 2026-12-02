@@ -27,6 +27,8 @@ type procSpec struct {
 	Args []string
 	Env  []string
 	Dir  string
+	// Guest stderr can contain credentials or login URLs.
+	DiscardStderr bool
 	// SignalFirst stops the process with a signal while its input is still open
 	// (the Codex app-server, codex.js close): it settles what it runs on SIGTERM,
 	// where an input closed first ends it before it can.
@@ -96,7 +98,11 @@ func startProcess(spec procSpec) (*process, error) {
 	p := &process{cmd: cmd, stdin: stdin, stdout: outR, stderr: &tailBuffer{limit: 4000}, pid: cmd.Process.Pid, signalFirst: spec.SignalFirst,
 		done: make(chan struct{}), descendants: map[int]string{}}
 	go func() {
-		_, _ = io.Copy(p.stderr, errR)
+		var output io.Writer = p.stderr
+		if spec.DiscardStderr {
+			output = io.Discard
+		}
+		_, _ = io.Copy(output, errR)
 		errR.Close()
 	}()
 	go func() {

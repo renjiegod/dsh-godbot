@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -38,6 +39,7 @@ type Binding struct {
 	Preset  Preset
 	Cwd     string
 	Account *Account
+	Sandbox *sandbox.Target
 	// Instructions are the team's instructions as a local agent reads them: the
 	// Bot's own part of the prompt only (local-agents.js localAgentPresentation).
 	Instructions string
@@ -300,6 +302,9 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 		return nil, err
 	}
 	def, _ := Lookup(b.Route, x.cfg.Runner.custom())
+	if b.Sandbox != nil {
+		def, _ = sandboxDefinition(b.Route, b.Sandbox)
+	}
 	if b.Refuse != nil {
 		return nil, b.Refuse
 	}
@@ -309,7 +314,7 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.turns[sessionID] = lt
 	x.mu.Unlock()
 	t := Turn{SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
-		Account: b.Account, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
+		Account: b.Account, Sandbox: b.Sandbox, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
 	if d := turns.InboxDeliveryOf(ctx); d != nil {
 		t.Delivery = &Delivery{ID: d.ID, Starting: d.Starting, Accepted: d.Accepted, Refused: d.Refused}
 	}

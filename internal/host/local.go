@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -177,20 +178,19 @@ func presetOfName(name string) cli.Preset {
 // bind is how a session's CLI runs this turn (cli.ExecutorConfig.Bind).
 func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, bool) {
 	r := l.r
-	var ref, effort, accountProfile string
+	var ref, effort string
 	var picks map[string]any
-	var record object
+	var bot, record object
 	r.read(func(st *teamState) {
 		owner := st.idx.owners[sessionID]
-		bot := st.bot(owner.BotID)
+		bot = maps.Clone(st.bot(owner.BotID))
 		if bot == nil {
 			return
 		}
 		ref = firstString(bot["model"], bot["appliedModel"])
 		effort = str(bot["effort"])
-		accountProfile = str(bot["accountProfileId"])
 		picks = obj(bot["modelOptions"])
-		record = obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID])
+		record = maps.Clone(obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID]))
 	})
 	// A CLI reads the Bot's identity as its instructions, and its section (the
 	// user's description and the section's memory) as a model request would carry
@@ -204,9 +204,14 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 	}
 	route, model := splitRef(ref)
 	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID), Instructions: instructions}
-	if strings.HasPrefix(route, "local-sandbox-") || accountProfile != "" {
-		b.Refuse = &llm.Failure{Code: cli.CodeMissing, Message: "Sandbox guest execution is unavailable on this host"}
-		return b, true
+	if sandboxBound(bot) || strings.HasPrefix(route, "local-sandbox-") {
+		target, err := l.sandboxTurnTarget(ctx, sessionID, route, bot, record)
+		if err != nil {
+			b.Refuse = &llm.Failure{Code: cli.CodeMissing, Message: err.Error()}
+			return b, true
+		}
+		b.Sandbox = target
+		b.Cwd = target.Binding.HostCwd
 	}
 	if !isLocalRef(ref) {
 		b.Route, b.Model = "", ""
@@ -231,6 +236,10 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
 			PromptHash: str(record["promptHash"])}
+		if b.Sandbox != nil {
+			binding := b.Sandbox.Binding
+			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
+		}
 	}
 	return b, true
 }
@@ -247,6 +256,16 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 			local["sessions"] = sessions
 		}
 		entry := object{"route": record.Route}
+		if record.SandboxBinding != nil {
+			bot := st.bot(st.idx.owners[sessionID].BotID)
+			prior := obj(sessions[sessionID])
+			if str(bot["accountProfileId"]) != record.AccountProfileID || sandboxBindingOf(bot["sandboxBinding"]) != *record.SandboxBinding ||
+				(prior != nil && str(prior["route"]) != record.Route) {
+				return nil
+			}
+			entry["accountProfileId"] = record.AccountProfileID
+			entry["sandboxBinding"] = sandboxBindingObject(*record.SandboxBinding)
+		}
 		if record.NativeID != "" {
 			entry["cliSessionId"] = record.NativeID
 		}

@@ -99,15 +99,7 @@ func (a *acpProto) ensure(ctx context.Context) (*peer, error) {
 
 func (a *acpProto) startPeer() (*peer, error) {
 	name := a.engine.Def.Name
-	bin, args, err := a.engine.executable()
-	if err != nil {
-		return nil, err
-	}
-	env, err := a.engine.env(nil)
-	if err != nil {
-		return nil, err
-	}
-	proc, err := startProcess(procSpec{Path: bin, Args: args, Env: env, Dir: a.cwd})
+	proc, err := a.engine.startACP(a.cwd)
 	if err != nil {
 		return nil, coded(CodeExit, fmt.Sprintf("%s could not start: %v", name, err))
 	}

@@ -118,6 +118,9 @@ type sectionModels struct {
 }
 
 func (m sectionModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	if m.r.sandboxConversation(req.SessionID) {
+		return nil, refused("Sandbox conversation content cannot be sent to a host model")
+	}
 	if req.Purpose != "" || req.SessionID == "" {
 		return m.models.Stream(ctx, req)
 	}
@@ -174,6 +177,9 @@ func (m observedModels) Stream(ctx context.Context, req llm.Request) (llm.Stream
 
 func (m *localModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	if m.local != nil && isLocalRef(req.Provider+"/"+req.Model) {
+		if m.local.r.sandboxConversation(req.SessionID) {
+			return nil, refused("Sandbox conversation content cannot be sent to another Agent")
+		}
 		return m.local.exec.Stream(ctx, req)
 	}
 	return m.models.Stream(ctx, req)

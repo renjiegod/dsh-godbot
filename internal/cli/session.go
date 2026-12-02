@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -38,6 +39,7 @@ type Launch struct {
 	// Env merges over the minimal environment.
 	Env     map[string]string
 	Account *Account
+	guest   *sandbox.Execution
 }
 
 // OpenOptions opens one CLI conversation.
@@ -170,7 +172,15 @@ func (e *Engine) env(extra map[string]string) ([]string, error) {
 }
 
 // Close stops the engine's processes.
-func (e *Engine) Close(ctx context.Context) error { return e.proto.close(ctx, false) }
+func (e *Engine) Close(ctx context.Context) error { return e.close(ctx, false) }
+
+func (e *Engine) close(ctx context.Context, force bool) error {
+	err := e.proto.close(ctx, force)
+	if e.Launch.guest != nil {
+		err = errors.Join(err, e.Launch.guest.Close())
+	}
+	return err
+}
 
 // Sessions counts the engine's open conversations.
 func (e *Engine) Sessions() int { return e.proto.sessions() }
@@ -215,11 +225,14 @@ type activeTurn struct {
 func Open(ctx context.Context, def Definition, launch Launch, o OpenOptions, onEvent func(Event)) (*Session, error) {
 	engine, err := NewEngine(def, launch)
 	if err != nil {
+		if launch.guest != nil {
+			err = errors.Join(err, launch.guest.Close())
+		}
 		return nil, err
 	}
 	session, err := engine.Open(ctx, o, onEvent)
 	if err != nil {
-		_ = engine.proto.close(context.Background(), true)
+		_ = engine.close(context.Background(), true)
 		return nil, err
 	}
 	session.ownsEngine = true
@@ -231,8 +244,10 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 	if o.Cwd == "" || !filepath.IsAbs(o.Cwd) {
 		return nil, errors.New("a local workspace directory is required")
 	}
-	if info, err := os.Stat(o.Cwd); err != nil || !info.IsDir() {
-		return nil, errors.New("a local workspace directory is required")
+	if e.Launch.guest == nil {
+		if info, err := os.Stat(o.Cwd); err != nil || !info.IsDir() {
+			return nil, errors.New("a local workspace directory is required")
+		}
 	}
 	if o.MCP != nil {
 		endpoint, err := url.Parse(o.MCP.URL)
@@ -763,7 +778,7 @@ func (s *Session) close(ctx context.Context, force bool, detail, code string) er
 	s.mu.Unlock()
 	err := s.native.release(ctx, force)
 	if s.ownsEngine {
-		if closeErr := s.engine.proto.close(ctx, force); err == nil {
+		if closeErr := s.engine.close(ctx, force); err == nil {
 			err = closeErr
 		}
 	}

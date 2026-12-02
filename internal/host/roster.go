@@ -169,13 +169,13 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	if selection != nil {
 		bot["accountProfileId"] = selection.accountID
 		bot["sandboxKind"] = selection.kind
-		bot["sandboxBinding"] = object{"bindingId": selection.binding.ID, "hostCwd": selection.binding.HostCwd, "guestCwd": selection.binding.GuestCwd}
+		bot["sandboxBinding"] = sandboxBindingObject(selection.binding)
 	}
 	greeting := object{"text": text, "from": nil}
 	if o.main {
 		greeting["main"] = true
 	}
-	if model == "" || selection != nil {
+	if model == "" || selection != nil && selection.kind != "antigravity" {
 		bot["kickoff"] = greeting
 	}
 	err := r.change(ctx, func(st *teamState) error {
@@ -210,7 +210,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		return nil, err
 	}
 	r.seedPermission(ctx, id, teamView{r}.PermissionPreset(id))
-	if model != "" && selection == nil {
+	if model != "" && (selection == nil || selection.kind == "antigravity") {
 		r.local.sentKickoff(id, greeting)
 		if _, err := r.engine.Deliver(ctx, turns.Delivery{To: id, Text: text, Role: "kickoff"}); err != nil {
 			r.warn("godbot: kickoff for %s failed: %s", name, err)

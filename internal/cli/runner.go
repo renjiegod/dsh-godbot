@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -73,12 +74,14 @@ type RunnerConfig struct {
 
 // Record is what the host keeps to resume a conversation's native session.
 type Record struct {
-	Route      string `json:"route"`
-	NativeID   string `json:"nativeId,omitempty"`
-	Handed     string `json:"handed,omitempty"` // the last message the CLI has read
-	Cwd        string `json:"cwd,omitempty"`
-	Model      string `json:"model,omitempty"`
-	PromptHash string `json:"promptHash,omitempty"`
+	Route            string           `json:"route"`
+	NativeID         string           `json:"nativeId,omitempty"`
+	Handed           string           `json:"handed,omitempty"` // the last message the CLI has read
+	Cwd              string           `json:"cwd,omitempty"`
+	Model            string           `json:"model,omitempty"`
+	PromptHash       string           `json:"promptHash,omitempty"`
+	AccountProfileID string           `json:"accountProfileId,omitempty"`
+	SandboxBinding   *sandbox.Binding `json:"sandboxBinding,omitempty"`
 }
 
 // Turn is a turn the engine asks a CLI Bot to run.
@@ -91,6 +94,7 @@ type Turn struct {
 	Preset       Preset
 	Cwd          string
 	Account      *Account
+	Sandbox      *sandbox.Target
 	Instructions string
 	MCP          *MCP
 	// Messages is the conversation as the engine holds it, ending with this turn's
@@ -151,31 +155,34 @@ func NewRunner(cfg RunnerConfig) *Runner {
 }
 
 type live struct {
-	id     string
-	def    Definition
-	engine *Engine
+	id         string
+	def        Definition
+	engine     *Engine
+	sandboxTag string
 
-	mu           sync.Mutex
-	gen          int
-	session      *Session
-	model        string
-	preset       Preset
-	cwd          string
-	record       Record
-	handedBefore string
-	turn         string
-	current      *Turn
-	retried      bool
-	queue        [][]Input
-	pending      map[string]Request
-	idle         Timer
-	stall        Timer
-	timeout      Timer
-	heard        time.Time
-	ownTurn      bool   // the CLI runs a turn of its own now
-	muted        bool   // the user stopped: the CLI's own words go nowhere until its turn ends
-	unshown      string // what the CLI said in its own turns, not shown yet
-	context      ContextState
+	mu              sync.Mutex
+	gen             int
+	session         *Session
+	sandboxOpening  context.CancelFunc
+	sandboxDetached bool
+	model           string
+	preset          Preset
+	cwd             string
+	record          Record
+	handedBefore    string
+	turn            string
+	current         *Turn
+	retried         bool
+	queue           [][]Input
+	pending         map[string]Request
+	idle            Timer
+	stall           Timer
+	timeout         Timer
+	heard           time.Time
+	ownTurn         bool   // the CLI runs a turn of its own now
+	muted           bool   // the user stopped: the CLI's own words go nowhere until its turn ends
+	unshown         string // what the CLI said in its own turns, not shown yet
+	context         ContextState
 }
 
 func engineKey(route string, account *Account) string {
@@ -218,22 +225,31 @@ func (r *Runner) get(sessionID string) *live {
 // and its end reach OnEvent.
 func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	def, ok := Lookup(turn.Route, r.cfg.custom())
+	tag := ""
+	if turn.Sandbox != nil {
+		def, ok = sandboxDefinition(turn.Route, turn.Sandbox)
+		tag = turn.Sandbox.Binding.Tag()
+	}
 	if !ok {
 		return coded(CodeMissing, "unknown local agent route "+turn.Route)
 	}
-	engine, err := r.engineFor(def, turn.Account)
-	if err != nil {
-		return err
+	var engine *Engine
+	if turn.Sandbox == nil {
+		var err error
+		engine, err = r.engineFor(def, turn.Account)
+		if err != nil {
+			return err
+		}
 	}
 	r.mu.Lock()
 	lv := r.live[turn.SessionID]
-	if lv == nil || lv.engine != engine {
+	if lv == nil || lv.engine != engine || lv.sandboxTag != tag {
 		if lv != nil {
 			r.mu.Unlock()
 			r.closeLive(ctx, lv, TextSessionClosed, CodeInterrupted)
 			r.mu.Lock()
 		}
-		lv = &live{id: turn.SessionID, def: def, engine: engine, record: turn.Record, pending: map[string]Request{}}
+		lv = &live{id: turn.SessionID, def: def, engine: engine, sandboxTag: tag, record: turn.Record, pending: map[string]Request{}}
 		lv.record.Route = turn.Route
 		r.live[turn.SessionID] = lv
 	}
@@ -327,13 +343,38 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		lv.mu.Lock()
 		lv.gen++
 		gen := lv.gen
+		openCtx := ctx
+		if turn.Sandbox != nil {
+			if lv.sandboxDetached {
+				lv.mu.Unlock()
+				return coded(CodeInterrupted, TextSessionClosed)
+			}
+			var cancel context.CancelFunc
+			openCtx, cancel = context.WithCancel(ctx)
+			lv.sandboxOpening = cancel
+			defer cancel()
+		}
 		lv.mu.Unlock()
-		opened, err := lv.engine.Open(ctx, o, func(e Event) { r.handle(lv, gen, e) })
+		onEvent := func(e Event) { r.handle(lv, gen, e) }
+		var opened *Session
+		var err error
+		if turn.Sandbox != nil {
+			opened, err = openSandbox(openCtx, lv.def, *turn.Sandbox, o, onEvent)
+		} else {
+			opened, err = lv.engine.Open(openCtx, o, onEvent)
+		}
+		lv.mu.Lock()
+		lv.sandboxOpening = nil
 		if err != nil {
+			lv.mu.Unlock()
 			return err
 		}
+		if cause := context.Cause(openCtx); turn.Sandbox != nil && cause != nil {
+			lv.mu.Unlock()
+			_ = opened.ForceClose(context.Background())
+			return cause
+		}
 		native := opened.NativeID()
-		lv.mu.Lock()
 		lv.session = opened
 		lv.model, lv.preset, lv.cwd = turn.Model, turn.Preset, turn.Cwd
 		// A resume that failed over to a new native session lost the conversation:
@@ -347,6 +388,10 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 			lv.record.PromptHash = ""
 		}
 		lv.record.Cwd, lv.record.Model = turn.Cwd, turn.Model
+		if turn.Sandbox != nil {
+			binding := turn.Sandbox.Binding
+			lv.record.AccountProfileID, lv.record.SandboxBinding = turn.Sandbox.Account.ID, &binding
+		}
 		lv.mu.Unlock()
 		session = opened
 	}
@@ -1027,6 +1072,9 @@ func (r *Runner) idleOut(lv *live, gen int) {
 func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string) {
 	lv.mu.Lock()
 	session := lv.session
+	if lv.sandboxOpening != nil {
+		lv.sandboxOpening()
+	}
 	lv.mu.Unlock()
 	if session == nil {
 		return
@@ -1064,12 +1112,17 @@ func (r *Runner) dropSession(lv *live) {
 
 // releaseEngine stops an engine's process once no conversation uses it.
 func (r *Runner) releaseEngine(ctx context.Context, engine *Engine) {
-	if engine.Sessions() == 0 {
+	if engine != nil && engine.Sessions() == 0 {
 		_ = engine.proto.close(ctx, false)
 	}
 }
 
 func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) {
+	if lv.sandboxTag != "" {
+		lv.mu.Lock()
+		lv.sandboxDetached = true
+		lv.mu.Unlock()
+	}
 	r.closeSession(ctx, lv, detail, code)
 	r.mu.Lock()
 	if r.live[lv.id] == lv {
