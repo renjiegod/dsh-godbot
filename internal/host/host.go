@@ -155,6 +155,7 @@ type Runtime struct {
 	desktopApprovals desktopApprovals
 	secretStore      secretCache
 	remoteMu         sync.Mutex // serializes agent registration with credential rotation
+	agentSessionsMu  sync.Mutex // serializes Agent archive and removal operations
 	// sched is the one scheduler: conversation schedules, routines, GitHub polls
 	// and the automation API (P4.4).
 	sched   *schedule.Scheduler

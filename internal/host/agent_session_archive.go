@@ -27,6 +27,14 @@ func agentArchiveMember(st *teamState, agentID, id string) (object, error) {
 }
 
 func (r *Runtime) archiveAgentSession(ctx context.Context, agentID, id string) error {
+	r.agentSessionsMu.Lock()
+	defer r.agentSessionsMu.Unlock()
+	return r.archiveAgentMember(ctx, agentID, id)
+}
+
+// archiveAgentMember runs under agentSessionsMu so bulk removal can retry the
+// remaining members without competing with another archive or removal.
+func (r *Runtime) archiveAgentMember(ctx context.Context, agentID, id string) error {
 	var memberErr error
 	r.read(func(st *teamState) { _, memberErr = agentArchiveMember(st, agentID, id) })
 	if memberErr != nil {
@@ -85,6 +93,70 @@ func (r *Runtime) commitAgentArchive(ctx context.Context, agentID, id string) er
 		}
 	}
 	return err
+}
+
+// removeAgent archives each eligible member and keeps the first refusal for
+// the caller. Each successful archive has already removed that member from the
+// Agent. An Agent is deleted only after the current membership is empty.
+func (r *Runtime) removeAgent(ctx context.Context, agentID string) error {
+	r.agentSessionsMu.Lock()
+	defer r.agentSessionsMu.Unlock()
+	var members []string
+	var found bool
+	r.read(func(st *teamState) {
+		if entry := st.entity("agents", agentID); entry != nil {
+			found = true
+			members = strs(entry["sessions"])
+		}
+	})
+	if !found {
+		return refused("Unknown DSH Agent")
+	}
+	var firstErr error
+	for _, id := range members {
+		if err := ctx.Err(); err != nil {
+			if firstErr != nil {
+				return firstErr
+			}
+			return err
+		}
+		if err := r.archiveAgentMember(ctx, agentID, id); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		return firstErr
+	}
+	return r.removeEmptyAgent(ctx, agentID)
+}
+
+func (r *Runtime) removeEmptyAgent(ctx context.Context, agentID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st := r.st
+	entry := st.entity("agents", agentID)
+	if entry == nil {
+		return refused("Unknown DSH Agent")
+	}
+	if len(strs(entry["sessions"])) > 0 {
+		return refused("The DSH Agent still has sessions to archive.")
+	}
+	key := [2]string{"agents", agentID}
+	wasDirty := st.dirtyEntities[key]
+	priorOrder := slices.Clone(st.order["agents"])
+	agents := st.objectField("agents")
+	delete(agents, agentID)
+	st.dropEntity("agents", agentID)
+	if err := r.saveLocked(ctx); err != nil {
+		agents[agentID] = entry
+		st.order["agents"] = priorOrder
+		delete(st.gone, key)
+		if wasDirty {
+			st.dirtyEntities[key] = true
+		}
+		return err
+	}
+	return nil
 }
 
 // checkArchivedAgentSession keeps a migrated plain session from being reopened

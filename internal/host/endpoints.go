@@ -80,6 +80,14 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Failure("bot/refused", "Archiving a DSH Agent session requires the profile owner."), true
 		}
 		return reply(true, r.archiveAgentSession(ctx, str(body["agentId"]), str(body["sessionId"]))), true
+	case "remove-agent":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Removing a DSH Agent requires the profile owner."), true
+		}
+		if err := r.removeAgent(ctx, str(body["agentId"])); err != nil {
+			return reply(nil, err), true
+		}
+		return team.Reply{}, false
 	case "agent-rename":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Renaming a DSH Agent session requires the profile owner."), true
