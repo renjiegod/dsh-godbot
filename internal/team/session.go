@@ -209,10 +209,11 @@ func chat(v *readView, body object) Reply {
 }
 
 // partStart is the standalone rendering hint for the New session divider.
-// Only the opening message determines this, including when the latest page
-// starts farther into the conversation.
+// Runtime contexts may precede the opening message in its first step. The
+// first other user/message determines the divider, even after later pages.
 func (v *readView) partStart(id string) object {
-	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND type = 'user/message' ORDER BY seq LIMIT 1`, id)
+	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND type = 'user/message'
+		AND coalesce(json_extract(line, '$.data.source.kind'), '') <> ? ORDER BY seq LIMIT 1`, id, turns.KindRuntimeContext)
 	if len(events) == 0 {
 		return nil
 	}
