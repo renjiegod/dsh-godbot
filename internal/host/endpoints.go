@@ -174,6 +174,14 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "room-todo":
 		value, err := r.roomTodoEndpoint(ctx, body)
 		return reply(value, err), true
+	case "task-note", "task-cancel":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Group task changes require the profile owner."), true
+		}
+		if err := r.changeGroupTask(ctx, endpoint, body); err != nil {
+			return reply(nil, err), true
+		}
+		return team.Reply{}, false
 	case "delete-room":
 		if err := r.deleteRoom(ctx, str(body["id"])); err != nil {
 			return reply(nil, err), true
