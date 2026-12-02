@@ -74,8 +74,9 @@ type mcpTool struct {
 
 // mount is one connector's mounted server.
 type mount struct {
-	id string
-	fp string
+	id         string
+	fp         string
+	capability *capabilitySpec
 	// gen changes with every published tool list; a tool offered from an older
 	// one is refused (errGrantChanged).
 	gen    uint64
@@ -367,6 +368,9 @@ func (h *connectorHub) sync(force bool) {
 	h.mu.Lock()
 	var gone []string
 	for id := range h.mounts {
+		if h.mounts[id].capability != nil {
+			continue
+		}
 		if entry, ok := h.entryFor(saved, id); !ok || !h.hasCredential(saved, entry) {
 			gone = append(gone, id)
 		}
@@ -381,6 +385,7 @@ func (h *connectorHub) sync(force bool) {
 		}
 		h.mountOne(saved, entry)
 	}
+	h.syncCapabilities()
 	h.r.liveChanged()
 }
 
@@ -449,7 +454,7 @@ func (h *connectorHub) mountOne(saved object, entry connectorEntry) {
 	h.mounts[entry.ID] = m
 	h.mu.Unlock()
 	h.setStatus(entry.ID, nil)
-	go h.supervise(m, transport)
+	go h.supervise(m)
 	h.settleRequests(entry.ID)
 }
 
@@ -465,7 +470,7 @@ func (h *connectorHub) connect(m *mount, transport connectors.Transport, saved o
 	client.OnToolsChanged = func() { h.resyncTools(m, client) }
 	instructions := strings.TrimRight(client.Instructions(), " \t\r\n")
 	if instructions != "" {
-		instructions = "### MCP server: " + m.id + "\n\n" + instructions
+		instructions = "### MCP server: " + m.serverName() + "\n\n" + instructions
 		if len(instructions) > 32768 {
 			_ = client.Close()
 			return fmt.Errorf("mcp-client(%s): server instructions exceed maxInstructionBytes (32768)", m.id)
@@ -493,7 +498,7 @@ func (h *connectorHub) listTools(ctx context.Context, m *mount, client *connecto
 	seen := map[string]bool{}
 	for _, tool := range listed {
 		flags[tool.Name] = tool.ReadOnly()
-		public := connectors.PublicToolName(m.id, tool.Name)
+		public := connectors.PublicToolName(m.serverName(), tool.Name)
 		if seen[public] {
 			return fmt.Errorf("mcp-client(%s): server listed tool %q more than once — invalid tool list", m.id, tool.Name)
 		}
@@ -539,7 +544,7 @@ func (h *connectorHub) resyncTools(m *mount, client *connectors.Client) {
 
 // supervise reconnects a mount whose connection was lost, with dsh-mcp-client's
 // backoff; after the last attempt its tools are gone until the next re-mount.
-func (h *connectorHub) supervise(m *mount, transport connectors.Transport) {
+func (h *connectorHub) supervise(m *mount) {
 	attempts := 0
 	connectedAt := time.Now()
 	for {
@@ -581,13 +586,28 @@ func (h *connectorHub) supervise(m *mount, transport connectors.Transport) {
 				return
 			case <-time.After(delay):
 			}
-			saved := h.saved()
-			entry, ok := h.entryFor(saved, m.id)
-			if !ok {
-				return
+			var next connectors.Transport
+			var settings object
+			if m.capability != nil {
+				if !h.currentCapability(m.capability) {
+					return
+				}
+				fresh, err := h.capabilityTransport(m.capability)
+				if err != nil {
+					reason = h.reason(err)
+					continue
+				}
+				next = fresh
+			} else {
+				saved := h.saved()
+				entry, ok := h.entryFor(saved, m.id)
+				if !ok {
+					return
+				}
+				next, _, _ = h.transportFor(saved, entry)
+				settings = obj(saved[m.id])
 			}
-			next, _, _ := h.transportFor(saved, entry)
-			if err := h.connect(m, next, obj(saved[m.id])); err != nil {
+			if err := h.connect(m, next, settings); err != nil {
 				reason = h.reason(err)
 				continue
 			}
@@ -640,6 +660,14 @@ func (h *connectorHub) usable(saved object, m *mount, botID string) bool {
 	if status, ok := h.statuses[m.id]; ok && status.state != "ready" {
 		return false
 	}
+	select {
+	case <-m.client.Done():
+		return false
+	default:
+	}
+	if m.capability != nil {
+		return botID == m.capability.botID
+	}
 	if botID != "" && slices.Contains(offFor(saved, m.id), botID) {
 		return false
 	}
@@ -665,7 +693,12 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 	var out tools.Connector
 	for _, id := range ids {
 		m := h.mounts[id]
-		out.ResourceServers = append(out.ResourceServers, id)
+		if m.capability != nil {
+			if info.BotID != m.capability.botID || h.mounts[m.serverName()] != nil {
+				continue
+			}
+		}
+		out.ResourceServers = append(out.ResourceServers, m.serverName())
 		if !h.usable(saved, m, info.BotID) {
 			continue
 		}
@@ -746,6 +779,9 @@ func (t connectorTool) Execute(ctx context.Context, call agent.ToolCall) (agent.
 		client, readOnlyTool = m.client, m.readOnly[t.tool.raw]
 	}
 	h.mu.Unlock()
+	if ok && m.capability != nil && !h.currentCapability(m.capability) {
+		ok = false
+	}
 	if !ok {
 		return agent.ToolResult{}, errGrantChanged
 	}
@@ -779,11 +815,18 @@ func (h *connectorHub) resource(ctx context.Context, botID, server, method strin
 	h.mu.Lock()
 	m := h.mounts[server]
 	ok := m != nil && m.client != nil && (botID == "" || !slices.Contains(offFor(saved, server), botID))
+	if m == nil {
+		m = h.mounts[capabilityMountID(botID, server)]
+		ok = h.usable(saved, m, botID)
+	}
 	var client *connectors.Client
 	if ok {
 		client = m.client
 	}
 	h.mu.Unlock()
+	if ok && m.capability != nil && !h.currentCapability(m.capability) {
+		ok = false
+	}
 	if !ok {
 		return nil, fmt.Errorf("MCP resource server %q is unavailable in this agent's scope", server)
 	}
@@ -811,7 +854,7 @@ func (h *connectorHub) promptSection() string {
 	defer h.mu.Unlock()
 	var names []string
 	for id, m := range h.mounts {
-		if m.client != nil {
+		if m.client != nil && m.capability == nil {
 			names = append(names, id)
 		}
 	}

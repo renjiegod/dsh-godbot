@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -191,6 +192,57 @@ func callTool(t *testing.T, h *connectorHub, name string) (agent.ToolResult, err
 	}
 	t.Fatalf("no tool %s", name)
 	return agent.ToolResult{}, nil
+}
+
+func TestHTTPMCPCapabilityIsScopedToAttachedBot(t *testing.T) {
+	service := startOAuthService(t)
+	service.access = "test-capability-token"
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	allowed, err := r.createBot(ctx, botOptions{name: "Allowed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := r.createBot(ctx, botOptions{name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowedID, otherID := str(allowed["id"]), str(other["id"])
+	if _, err := r.storeSecret(ctx, "SCOPED_MCP", "test-capability-token", nil, &secrets.Scope{Bots: []string{allowedID}}, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.saveCapability(ctx, object{"name": "scoped", "kind": "mcp", "transport": "streamable-http", "url": service.URL + "/mcp",
+		"headers": object{"Authorization": "Bearer $DSH_SECRET_SCOPED_MCP"}}, "", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{allowedID, otherID} {
+		if _, err := r.attachCapability(ctx, id, "scoped", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := r.connectors
+	h.sync(false)
+	if str(h.capabilityStatus(allowedID, "scoped")["state"]) != "ready" || str(h.capabilityStatus(otherID, "scoped")["state"]) != "error" {
+		t.Fatal("only the Bot whose scope contains the secret should connect")
+	}
+	visible, err := h.Connector(ctx, allowedID)
+	if err != nil || len(visible.Tools) != 1 || visible.Tools[0].Definition().Name != "mcp__scoped__read" {
+		t.Fatalf("attached catalog: %v %v", visible.Tools, err)
+	}
+	hidden, err := h.Connector(ctx, otherID)
+	if err != nil || len(hidden.Tools) != 0 {
+		t.Fatal("another Bot received the capability")
+	}
+	call := agent.ToolCall{SessionID: allowedID, Name: "mcp__scoped__read", Arguments: json.RawMessage(`{}`)}
+	if result, err := visible.Tools[0].Execute(ctx, call); err != nil || len(result.Content) != 1 || result.Content[0].Text != "read ok" {
+		t.Fatalf("scoped tool round trip failed: %v", err)
+	}
+	if _, err := r.attachCapability(ctx, allowedID, "scoped", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := visible.Tools[0].Execute(ctx, call); !errors.Is(err, errGrantChanged) {
+		t.Fatalf("a detached capability accepted a stale tool: %v", err)
+	}
 }
 
 // TestConnectorOAuthSignIn signs a catalog connector in with the MCP browser

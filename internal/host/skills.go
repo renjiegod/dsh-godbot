@@ -563,6 +563,9 @@ func (r *Runtime) saveCapability(ctx context.Context, body map[string]any, botID
 		st.touchCapabilities()
 		return nil
 	})
+	if err == nil && (kind == "mcp" || kind == "pack") {
+		go r.connectors.sync(false)
+	}
 	return item, err
 }
 
@@ -605,7 +608,7 @@ func capabilityEditCheck(st *teamState, item object, botID, verb string) error {
 }
 
 func (r *Runtime) deleteCapability(ctx context.Context, name, botID string, ui bool) error {
-	return r.change(ctx, func(st *teamState) error {
+	err := r.change(ctx, func(st *teamState) error {
 		items := st.capabilityItems()
 		item := obj(items[name])
 		if item == nil {
@@ -633,6 +636,10 @@ func (r *Runtime) deleteCapability(ctx context.Context, name, botID string, ui b
 		st.touchCapabilities()
 		return nil
 	})
+	if err == nil {
+		go r.connectors.sync(false)
+	}
+	return err
 }
 
 // attachCapability puts a capability on a Bot or takes it off.
@@ -660,6 +667,9 @@ func (r *Runtime) attachCapability(ctx context.Context, botID, name string, atta
 	})
 	if out == nil {
 		out = []string{}
+	}
+	if err == nil {
+		go r.connectors.sync(false)
 	}
 	return out, err
 }
@@ -768,7 +778,7 @@ func (r *Runtime) loadSkill(_ context.Context, call agent.ToolCall) (agent.ToolR
 }
 
 // capabilityStatuses is each Bot's attached capabilities' state: a skill is
-// ready; an MCP server waits for its client (P6).
+// ready immediately; an HTTP MCP capability waits for its tools list.
 func (r *Runtime) capabilityStatuses() map[string]any {
 	out := map[string]any{}
 	r.read(func(st *teamState) {
@@ -783,6 +793,8 @@ func (r *Runtime) capabilityStatuses() map[string]any {
 				case "mcp":
 					if str(item["transport"]) == "stdio" && item["approved"] != true {
 						statuses[name] = map[string]any{"state": "needs-approval"}
+					} else if str(item["transport"]) == "streamable-http" && r.connectors != nil {
+						statuses[name] = r.connectors.capabilityStatus(str(bot["id"]), name)
 					}
 				case "pack":
 					for _, child := range strs(item["items"]) {
