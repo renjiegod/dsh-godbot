@@ -56,8 +56,10 @@ const goMigrationCases = Object.fromEntries(['E12', 'UPGRADE-PREVIOUS'].map(id =
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'go-migration' }]
 }))
+const goComputerCase = {
+  'REMOTE-COMPUTERS': { file: 'cases/REMOTE-COMPUTERS.mjs', frozen: 'cases/REMOTE-COMPUTERS.mjs', scope: 'full' },
+}
 const goReleaseBlockers = {
-  'REMOTE-COMPUTERS': 'P6 needs the standalone remote computer runtime',
   'BUNDLED-COMPUTER-HOST': 'P6 needs the standalone computer host replacement scenario',
 }
 const phoneCases = Object.fromEntries(['PHONE', 'PHONE-PAGES'].map(id => {
@@ -69,7 +71,7 @@ const androidGoCases = Object.fromEntries(androidCases.map(id => {
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'full' }]
 }))
-const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases, ...goMigrationCases, ...goUpdateCase }
+const goCases = values.suite === 'g2' ? g2Cases : { ...g2Cases, ...goP41Cases, ...goP42Cases, ...g3Cases, ...goP43Cases, ...p45Cases, ...p44Cases, ...p46Cases, ...webCases, ...phoneCases, ...androidGoCases, ...goMigrationCases, ...goUpdateCase, ...goComputerCase }
 const goRelease = values.host === 'go' && values.suite === 'release'
 if (goRelease) {
   for (const id of release) {

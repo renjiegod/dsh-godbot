@@ -8,25 +8,32 @@ import { until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
 import { checkLocalHostPanel } from '../local-host-panel.mjs'
 import { startRelay } from '../phone-relay.mjs'
+import { localRequest as goLocalRequest, startGoComputerTarget } from '../go-remote-computer.mjs'
 
 export default async function remoteComputers({ makeHost, candidate, scratch, reportDir, note }) {
   const dir = await mkdtemp(join(scratch, 'remote-computer-'))
   const home = join(dir, 'target')
   await mkdir(home, { mode: 0o700 })
-  execFileSync('tar', ['-xzf', candidate.path, '-C', dir])
-  const folder = join(dir, 'package', 'computer-host')
-  const { startComputerHost } = await import(pathToFileURL(join(folder, 'runtime.js')))
-  const { localRequest } = await import(pathToFileURL(join(folder, 'local.js')))
   const relay = await startRelay(dir, note)
   let target
   try {
-    target = await startComputerHost({
-      home,
-      relay: relay.url,
-      name: 'E2E workstation',
-      headless: true,
-      noPrompts: true,
-    })
+    let localRequest
+    if (candidate.kind === 'go') {
+      localRequest = goLocalRequest
+      target = await startGoComputerTarget({ candidate, home, relay: relay.url, name: 'E2E workstation', note })
+    } else {
+      execFileSync('tar', ['-xzf', candidate.path, '-C', dir])
+      const folder = join(dir, 'package', 'computer-host')
+      const { startComputerHost } = await import(pathToFileURL(join(folder, 'runtime.js')))
+      localRequest = (await import(pathToFileURL(join(folder, 'local.js')))).localRequest
+      target = await startComputerHost({
+        home,
+        relay: relay.url,
+        name: 'E2E workstation',
+        headless: true,
+        noPrompts: true,
+      })
+    }
     await until(
       async () => (await localRequest(home, 'status')).link === 'online' || target.link.status === 'online',
       'machine host online',
