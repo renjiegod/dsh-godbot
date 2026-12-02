@@ -63,12 +63,13 @@ function androidProjection(app, envelope, key, wrongKey, expected) {
 
 async function capture({ artifact, browser, scratch, go, androidApp }) {
   const root = await mkdtemp(join(scratch, go ? 'go-' : 'js-'))
-  const host = await createHost({ scratch, browser, reportDir: root, note: () => {} }, {}, go ? goHostDriver : undefined)
   const phases = {}
-  const relay = await startRelay(root, () => {})
-  const tickets = await startTickets()
   const links = []
+  let host, relay, tickets
   try {
+    host = await createHost({ scratch, browser, reportDir: root, note: () => {} }, {}, go ? goHostDriver : undefined)
+    relay = await startRelay(root, () => {})
+    tickets = await startTickets()
     await installTicketPolicy(host)
     await host.install(artifact)
     await host.start()
@@ -323,9 +324,11 @@ async function capture({ artifact, browser, scratch, go, androidApp }) {
       groupItems: runData.items, groupFile: await readFile(join(host.workspace, 'phone-notice-proof.txt'), 'utf8').catch(() => null) }
   } finally {
     for (const link of links) await link.close().catch(() => {})
-    await host.close()
-    await tickets.close()
-    await relay.close()
+    try {
+      await host?.close()
+    } finally {
+      try { await tickets?.close() } finally { await relay?.close() }
+    }
   }
 }
 
