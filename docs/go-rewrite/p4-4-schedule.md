@@ -50,8 +50,11 @@ cron 用 Vixie 规则，rrule 用 rrule-go）；例程到期只派一次，`dueA
 - 同一（发起者，请求 ID）只建一个运行：重复请求答第一次的结果，内容不同答 409；并发的同一请求串行处理。回执
   （`automationRequests`）与运行在同一事务里提交。
 
-**运行本身**（给 Bot 派工、运行工作流、查看运行状态）通过 `schedule.Runs` 接口交给工作看板步骤（P4.3）。在它合入前，宿主用
-`noRuns`：`/runs` 与 Webhook 答 503，例程的每次运行在历史里记为失败。
+**运行本身**（给 Bot 派工、运行工作流、查看运行状态）通过 `schedule.Runs` 接口交给工作看板：可写宿主的实现在
+`internal/host/board_automation.go`（automation-runs.js `assignRun`、`inspectRun`，workflows.js `startWorkflowSnapshot`）。派工、运行
+（`automationRuns`，`initiator` 为触发来源）与触发者的回执在同一个看板事务里提交；派工投递时用运行记下的来源（例程的 `schedule`、
+CI 的 `ci`、Webhook 的 `webhook`，只检查的例程带 `readOnly`）。没有看板的宿主（测试里不给 `Runs`）仍用 `noRuns`：`/runs` 与
+Webhook 答 503。
 
 测试接缝（仅 `GODBOT_TEST=1`）：`GODBOT_TEST_GITHUB_API` 把 GitHub 指向本机假服务；`GODBOT_E2E_COMMIT_GATE` 是 e2e 崩溃探针的闸门文件，
 命中时在回执提交前或提交后、答复前自杀（与 receipt-crash.mjs 对 Node 宿主的做法相同）。Go 宿主 e2e 驱动把本仓的 `bin/godbot.mjs`

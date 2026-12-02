@@ -83,7 +83,7 @@ type Config struct {
 	HeldBackDelay time.Duration
 
 	// Runs starts the Bot task and workflow runs routines, webhooks, GitHub events
-	// and the automation API ask for; nil answers that they are not available yet.
+	// and the automation API ask for; nil runs them on the host's work board.
 	Runs schedule.Runs
 	// GitHubAPI is the GitHub REST root GitHub event sources poll (tests point it
 	// at a loopback fake); empty uses https://api.github.com.
@@ -271,10 +271,12 @@ func (r *Runtime) Start(ctx context.Context) error {
 		return err
 	}
 	r.loop.Start()
+	// The board picks up the deliveries a restart left before the scheduler can
+	// start new runs on it.
+	r.board.start()
 	if err := r.sched.Start(ctx); err != nil {
 		return err
 	}
-	r.board.start()
 	go r.local.scan()
 	r.connectors.start()
 	r.goals.start()

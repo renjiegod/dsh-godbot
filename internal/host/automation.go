@@ -41,8 +41,13 @@ const (
 
 // newScheduler builds the one scheduler over the runtime.
 func (r *Runtime) newScheduler() *schedule.Scheduler {
+	runs := r.cfg.Runs
+	if runs == nil {
+		// Runs start on the host's work board (board_automation.go).
+		runs = boardRuns{r}
+	}
 	return schedule.New(schedule.Config{
-		Home: r.home, Deliver: schedDeliverer{r}, Team: schedTeam{r}, Runs: r.cfg.Runs,
+		Home: r.home, Deliver: schedDeliverer{r}, Team: schedTeam{r}, Runs: runs,
 		Now: r.cfg.Now, NewID: r.cfg.NewID, Warn: r.warn, GitHubAPI: r.cfg.GitHubAPI,
 		AutomationListen: r.cfg.AutomationListen, CommitGate: r.cfg.CommitGate,
 	})
