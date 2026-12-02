@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { inspectArchive } from '../../test/e2e/artifacts.mjs'
+import { buildGoHost, goHostDriver } from '../../test/e2e/go-host.mjs'
 import { createHost, installedVersions, openBrowser, until } from '../../test/e2e/host.mjs'
 
 const sampleCount = 30
@@ -102,22 +103,25 @@ async function measureHost(host) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { artifact: { type: 'string' }, output: { type: 'string' } } })
-  if (!values.artifact || !values.output) throw new Error('Usage: benchmark-js-host.mjs --artifact PACKAGE.tgz --output REPORT.json')
-  const artifact = await inspectArchive(values.artifact)
+  const { values } = parseArgs({ options: { host: { type: 'string', default: 'js' }, artifact: { type: 'string' }, output: { type: 'string' } } })
+  const goHost = values.host === 'go'
+  if (!values.output || !['js', 'go'].includes(values.host) || goHost === Boolean(values.artifact)) {
+    throw new Error('Usage: benchmark-js-host.mjs [--host go | --artifact PACKAGE.tgz] --output REPORT.json')
+  }
   const scratch = await mkdtemp(join(tmpdir(), 'godbot-host-perf-'))
   let browser
   let host
   try {
+    const artifact = goHost ? await buildGoHost(scratch) : await inspectArchive(values.artifact)
     const launch = await openBrowser()
     browser = launch.browser
-    host = await createHost({ scratch, browser, reportDir: scratch, note() {} })
+    host = await createHost({ scratch, browser, reportDir: scratch, note() {} }, {}, goHost ? goHostDriver : undefined)
     await host.install(artifact)
     const metrics = await measureHost(host)
     const report = {
       recordedAt: new Date().toISOString(), platform: process.platform + '/' + process.arch,
       osRelease: release(), cpuModel: cpus()[0].model, browser: browser.version(), versions: installedVersions(),
-      version: artifact.version, archiveSha256: artifact.sha256, buildId: artifact.buildId,
+      version: artifact.version, [goHost ? 'binarySha256' : 'archiveSha256']: artifact.sha256, buildId: artifact.buildId,
       clientSha256: artifact.clientSha256, ...metrics,
     }
     await writeFile(values.output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
