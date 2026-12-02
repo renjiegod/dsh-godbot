@@ -197,7 +197,13 @@ func newWordEditNode(ns, name string, attrs ...xml.Attr) *wordEditNode {
 		appendXMLAttribute(&open, attr.Name.Space+":"+attr.Name.Local, attr.Value)
 	}
 	open.WriteByte('>')
-	return &wordEditNode{name: xml.Name{Space: ns, Local: name}, head: open.String(), tail: "</w:" + name + ">"}
+	parsed := make([]xml.Attr, 0, len(attrs)+1)
+	parsed = append(parsed, xml.Attr{Name: xml.Name{Space: "xmlns", Local: "w"}, Value: ns})
+	for _, attr := range attrs {
+		attr.Name.Space = ns
+		parsed = append(parsed, attr)
+	}
+	return &wordEditNode{name: xml.Name{Space: ns, Local: name}, attrs: parsed, head: open.String(), tail: "</w:" + name + ">"}
 }
 
 const wordXMLNamespace = "http://www.w3.org/XML/1998/namespace"

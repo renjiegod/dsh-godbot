@@ -82,6 +82,58 @@ func TestWordEditInvalidLastOperationDoesNotCommit(t *testing.T) {
 	}
 }
 
+func TestWordEditAddsCommentRangesAndPackageParts(t *testing.T) {
+	fixture := editableWordFixture()
+	fixture[wordMain] = `<w:document xmlns:w="` + wordNamespace + `"><w:body>` +
+		`<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:hyperlink><w:r><w:rPr><w:b/></w:rPr><w:t>prefix 中文</w:t></w:r>` +
+		`<w:r><w:rPr><w:i/></w:rPr><w:t>短语 suffix</w:t></w:r></w:hyperlink></w:p></w:body></w:document>`
+	input := zipFixture(t, fixture)
+	output := filepath.Join(t.TempDir(), "commented.docx")
+	ops := `[{"comment":{"paragraph":"p1","anchor":"中文短语","text":"First comment"}},
+{"comment":{"paragraph":"p1","text":"Whole paragraph","author":"Tester","initials":"T"}}]`
+	checkCLI(t, []string{"docx", "edit", input, "-o", output, "--ops", ops, "--json"}, 0,
+		`{"ok":true,"data":{"file":`+strconv.Quote(output)+`,"changed":["word/document.xml"],"count":2}}`)
+	pkg, closer, err := openDocument(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	main, err := readOfficeXMLPart(pkg.parts[wordMain])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(main)
+	for _, pair := range [][2]string{{"</w:pPr>", "commentRangeStart"}, {"prefix ", `w:id="1"`},
+		{`w:id="1"`, "中文"}, {"中文", "短语"}, {"短语", "commentRangeEnd"}, {"commentRangeEnd", " suffix"}} {
+		before := strings.Index(s, pair[0])
+		if before < 0 || !strings.Contains(s[before+len(pair[0]):], pair[1]) {
+			t.Fatalf("missing order %q before %q in %s", pair[0], pair[1], s)
+		}
+	}
+	for part, fragment := range map[string]string{wordComments: "Whole paragraph", wordTypesPart: "wordprocessingml.comments+xml",
+		wordRelsPart: `Target="comments.xml"`} {
+		if pkg.parts[part] == nil {
+			t.Fatalf("missing package part %s", part)
+		}
+		data, err := readOfficeXMLPart(pkg.parts[part])
+		if err != nil || !strings.Contains(string(data), fragment) {
+			t.Fatalf("missing %q in %s: %v", fragment, part, err)
+		}
+	}
+	state, err := docxRead(pkg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Comments) != 2 || *state.Comments[0].ID != "1" || *state.Comments[1].ID != "2" ||
+		state.Comments[0].AnchorsTo != "p1" || state.Comments[1].AnchorsTo != "p1" ||
+		*state.Comments[0].Author != "Bot" || *state.Comments[1].Author != "Tester" {
+		t.Fatalf("comment IDs/anchors read back as %+v", state.Comments)
+	}
+	checkCLI(t, []string{"docx", "edit", output, "--in-place", "--ops",
+		`[{"comment":{"paragraph":"p1","anchor":"中文版","text":"Must not commit"}}]`, "--json"}, 2,
+		`{"ok":false,"error":{"code":"ops","message":"op 0 (comment): anchor \"中文版\" not found in p1"}}`)
+}
+
 func TestWordEditResolvesRevisionWrappersMarksAndProperties(t *testing.T) {
 	fixture := editableWordFixture()
 	fixture[wordMain] = `<w:document xmlns:w="` + wordNamespace + `"><w:body>` +

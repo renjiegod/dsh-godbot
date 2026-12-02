@@ -20,12 +20,13 @@ type wordEditReport struct {
 }
 
 type wordEdit struct {
-	pkg     *documentPackage
-	docs    map[string]wordEditXML
-	changed []string
-	dirty   map[string]bool
-	blocks  map[string]*wordEditNode
-	body    *wordEditNode
+	pkg      *documentPackage
+	docs     map[string]wordEditXML
+	changed  []string
+	dirty    map[string]bool
+	metadata map[string]bool
+	blocks   map[string]*wordEditNode
+	body     *wordEditNode
 }
 
 func editWordDocument(pkg *documentPackage, opts options, source string) (wordEditReport, error) {
@@ -44,7 +45,7 @@ func editWordDocument(pkg *documentPackage, opts options, source string) (wordEd
 		return wordEditReport{}, err
 	}
 	edit := &wordEdit{
-		pkg: pkg, docs: map[string]wordEditXML{}, dirty: map[string]bool{},
+		pkg: withOfficeEdits(pkg, nil), docs: map[string]wordEditXML{}, dirty: map[string]bool{}, metadata: map[string]bool{},
 		blocks: map[string]*wordEditNode{}, changed: []string{},
 	}
 	main, err := edit.document(wordMain)
@@ -73,7 +74,10 @@ func editWordDocument(pkg *documentPackage, opts options, source string) (wordEd
 		}
 	}
 	edits := make(map[string][]byte, len(edit.changed))
-	for _, name := range edit.changed {
+	for _, name := range edit.pkg.partNames {
+		if !edit.dirty[name] && !edit.metadata[name] {
+			continue
+		}
 		data, err := edit.docs[name].render()
 		if err != nil {
 			return wordEditReport{}, err
@@ -83,7 +87,7 @@ func editWordDocument(pkg *documentPackage, opts options, source string) (wordEd
 		}
 		edits[name] = data
 	}
-	if err := writeOfficeReplacement(target, withOfficeEdits(pkg, edits)); err != nil {
+	if err := writeOfficeReplacement(target, withOfficeEdits(edit.pkg, edits)); err != nil {
 		return wordEditReport{}, err
 	}
 	return wordEditReport{File: target, Changed: edit.changed, Count: len(ops)}, nil
@@ -217,7 +221,7 @@ func (edit *wordEdit) apply(kind string, settings json.RawMessage) error {
 		}
 		return edit.resolveChanges(kind == "accept_changes")
 	case "comment":
-		return fmt.Errorf("operation %s is unavailable in this build", kind)
+		return edit.addComment(settings)
 	default:
 		return fmt.Errorf("unknown op {%q:%s}", kind, settings)
 	}
