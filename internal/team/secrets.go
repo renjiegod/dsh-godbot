@@ -1,34 +1,49 @@
 package team
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"encoding/base64"
+	"crypto/sha256"
+	"errors"
 	"sort"
 	"sync"
 	"unicode/utf16"
 
-	"golang.org/x/crypto/scrypt"
+	"github.com/renjiegod/godbot/internal/secrets"
+	"github.com/renjiegod/godbot/internal/store"
 )
 
 type secretMemory struct {
-	mu    sync.Mutex
-	names []object
+	mu       sync.Mutex
+	names    []object
+	envelope [32]byte
+}
+
+// UnlockedSecretStore provides public metadata for an exact envelope after the
+// writable runtime has unlocked it. It must not read the database or expose values.
+type UnlockedSecretStore interface {
+	UnlockedSecrets(envelope [32]byte) ([]map[string]any, bool)
+}
+
+func (v *readView) secretsBytes() []byte {
+	if v.tx != nil && v.err == nil {
+		data, err := v.tx.Settings("secrets")
+		if !errors.Is(err, store.ErrNotFound) {
+			v.err = err
+			return data
+		}
+	}
+	data, _ := v.file("secrets.json", 4<<20)
+	return data
 }
 
 func (v *readView) secretsDocument() object {
-	stored := v.setting("secrets")
-	if stored != nil {
-		return stored
-	}
-	data, err := v.file("secrets.json", 4<<20)
-	if err == nil {
-		_ = decodeStored(string(data), &stored)
-	}
+	var stored object
+	_ = decodeStored(string(v.secretsBytes()), &stored)
 	return stored
 }
 
-func isEncrypted(doc object) bool { return number(doc["version"]) == 2 && yes(doc["encrypted"]) }
+func isEncrypted(doc object) bool {
+	return number(doc["version"]) == secrets.TeamSecretsEncryptedVersion && yes(doc["encrypted"])
+}
 
 func (s *Service) secretStatus(v *readView) object {
 	status, _ := s.secretViews(v)
@@ -36,13 +51,25 @@ func (s *Service) secretStatus(v *readView) object {
 }
 
 func (s *Service) secretViews(v *readView) (object, []object) {
-	doc := v.secretsDocument()
-	if !isEncrypted(doc) {
+	raw := v.secretsBytes()
+	if !secrets.IsEncryptedTeamFile(raw) {
+		var doc object
+		_ = decodeStored(string(raw), &doc)
 		return object{"mode": "plaintext", "locked": false, "source": nil}, publicSecrets(doc)
+	}
+	id := sha256.Sum256(raw)
+	if provider, ok := s.config.Writer.(UnlockedSecretStore); ok {
+		if rows, unlocked := provider.UnlockedSecrets(id); unlocked {
+			names := make([]object, len(rows))
+			for i, row := range rows {
+				names[i] = object(row)
+			}
+			return object{"mode": "encrypted", "locked": false, "source": "user"}, names
+		}
 	}
 	s.secrets.mu.Lock()
 	defer s.secrets.mu.Unlock()
-	if s.secrets.names != nil {
+	if s.secrets.names != nil && s.secrets.envelope == id {
 		return object{"mode": "encrypted", "locked": false, "source": "user"}, s.secrets.names
 	}
 	return object{"mode": "encrypted", "locked": true, "reason": "missing-passphrase", "source": nil}, []object{}
@@ -64,60 +91,28 @@ func (s *Service) unlock(v *readView, passphrase string) Reply {
 	if length < 8 || length > 1024 {
 		return Failure("bot/refused", "A passphrase must have 8 to 1024 characters.")
 	}
-	doc := v.secretsDocument()
-	if !isEncrypted(doc) {
+	raw := v.secretsBytes()
+	if !secrets.IsEncryptedTeamFile(raw) {
 		return Success(s.secretStatus(v))
 	}
 	// Serialize expensive derivations and discard decrypted secrets after deriving
 	// the read-only metadata. The process doesn't need to retain credential values.
 	s.secrets.mu.Lock()
-	names, ok := decryptSecretNames(doc, passphrase)
-	if ok {
-		s.secrets.names = names
+	payload, err := secrets.DecryptTeamFile(raw, passphrase)
+	if err == nil {
+		names := []object{}
+		for _, entry := range payload.Secrets {
+			if entry.Name != "" {
+				names = append(names, object(entry.Metadata()))
+			}
+		}
+		sort.SliceStable(names, func(i, j int) bool { return str(names[i]["name"]) < str(names[j]["name"]) })
+		s.secrets.names, s.secrets.envelope = names, sha256.Sum256(raw)
 	}
 	s.secrets.mu.Unlock()
-	if !ok {
+	if err != nil {
 		return Failure("bot/refused", "The passphrase did not unlock the secrets file, or the file is damaged.")
 	}
 	s.publishLive()
 	return Success(object{"mode": "encrypted", "locked": false, "source": "user"})
-}
-
-func decryptSecretNames(doc object, passphrase string) ([]object, bool) {
-	kdf := obj(doc["kdf"])
-	n := number(kdf["N"])
-	if str(kdf["name"]) != "scrypt" || number(kdf["r"]) != 8 || number(kdf["p"]) != 1 ||
-		n < 1<<14 || n > 1<<17 || n&(n-1) != 0 {
-		return nil, false
-	}
-	salt, sErr := base64.StdEncoding.DecodeString(str(doc["salt"]))
-	iv, iErr := base64.StdEncoding.DecodeString(str(doc["iv"]))
-	tag, tErr := base64.StdEncoding.DecodeString(str(doc["tag"]))
-	ciphertext, cErr := base64.StdEncoding.DecodeString(str(doc["ciphertext"]))
-	if sErr != nil || iErr != nil || tErr != nil || cErr != nil || len(salt) != 16 || len(iv) != 12 || len(tag) != 16 {
-		return nil, false
-	}
-	key, err := scrypt.Key([]byte(passphrase), salt, int(n), 8, 1, 32)
-	if err != nil {
-		return nil, false
-	}
-	defer clear(key)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, false
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, false
-	}
-	plain, err := gcm.Open(nil, iv, append(ciphertext, tag...), []byte("ds-bot secrets v2"))
-	if err != nil {
-		return nil, false
-	}
-	defer clear(plain)
-	var data object
-	if err := decodeStored(string(plain), &data); err != nil || array(data["secrets"]) == nil {
-		return nil, false
-	}
-	return publicSecrets(data), true
 }

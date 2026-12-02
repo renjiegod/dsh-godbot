@@ -98,6 +98,16 @@ func (e Entry) CanUse(botID string) bool {
 	return false
 }
 
+// Metadata is the public secret row and omits both values and vault item IDs.
+func (e Entry) Metadata() map[string]any {
+	view := map[string]any{"name": e.Name, "purpose": e.Purpose, "scope": e.Scope, "requestedBy": e.RequestedBy,
+		"createdAt": e.CreatedAt, "updatedAt": e.UpdatedAt}
+	if e.LastUsedAt != nil {
+		view["lastUsedAt"] = *e.LastUsedAt
+	}
+	return view
+}
+
 // TeamPayload is the plain secrets.json body: {version: 1, secrets: [...]}.
 type TeamPayload struct {
 	Version int     `json:"version"`
@@ -177,6 +187,7 @@ func DecryptTeamFile(raw []byte, passphrase string) (TeamPayload, error) {
 	if err != nil {
 		return TeamPayload{}, ErrFormat
 	}
+	defer clear(key)
 	plaintext, err := openGCM(key, envelope.IV, envelope.Tag, envelope.Ciphertext, teamAAD)
 	if errors.Is(err, ErrDamaged) {
 		return TeamPayload{}, ErrFormat
@@ -184,6 +195,7 @@ func DecryptTeamFile(raw []byte, passphrase string) (TeamPayload, error) {
 	if err != nil {
 		return TeamPayload{}, ErrPassphrase
 	}
+	defer clear(plaintext)
 	var payload TeamPayload
 	if json.Unmarshal(plaintext, &payload) != nil || payload.Secrets == nil {
 		return TeamPayload{}, ErrFormat
@@ -204,10 +216,12 @@ func EncryptTeamFile(payload TeamPayload, passphrase string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer clear(key)
 	plaintext, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
+	defer clear(plaintext)
 	iv, tag, ciphertext, err := sealGCM(key, plaintext, teamAAD)
 	if err != nil {
 		return nil, err

@@ -228,6 +228,8 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	}
 	if !caller.IsOwner() {
 		switch request.Endpoint {
+		case "secret-unlock":
+			return Failure("bot/refused", "Secret settings require the profile owner.")
 		case "bot-goal-get":
 			return Failure("bot/refused", "A profile owner must read the Bot goal.")
 		case "bot-skills":

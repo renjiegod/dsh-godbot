@@ -1,12 +1,15 @@
 package host
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/renjiegod/godbot/internal/connectors"
 	"github.com/renjiegod/godbot/internal/secrets"
@@ -16,9 +19,9 @@ import (
 
 // The connectors keep their credentials as team secrets, as core/connectors did
 // through core/secrets.js secret-set: an entry in the secrets document
-// (settings.secrets, the import's form of secrets.json) whose value is in the
-// home's vault under godbot-secret:<NAME>, never in the database. A new entry no
-// Bot may use (scope []); the secrets panel lists it with its purpose.
+// (settings.secrets, the import's form of secrets.json). Values go in the
+// home's v3 vault, or stay inside an imported v2 envelope after unlock.
+// The secrets panel lists entries and their purpose without their values.
 //
 // The values are read once and kept in memory, as the JS host kept its loaded
 // secrets: a vault read derives its key (a keyring call or scrypt), and every
@@ -38,6 +41,27 @@ type secretCache struct {
 	raw     object
 	entries []secrets.Entry
 	values  map[string]string
+
+	legacyPassphrase string
+	unlocked         atomic.Pointer[unlockedSecrets]
+}
+
+type unlockedSecrets struct {
+	envelope [32]byte
+	rows     []object
+}
+
+func (r *Runtime) secretSettings(ctx context.Context) ([]byte, error) {
+	var raw []byte
+	err := r.home.Read(ctx, func(tx *store.ReadTx) error {
+		data, err := tx.Settings("secrets")
+		raw = data
+		return err
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	return raw, err
 }
 
 // load reads the document and every value (under c.mu).
@@ -45,13 +69,8 @@ func (c *secretCache) load(ctx context.Context, r *Runtime) error {
 	if c.loaded {
 		return nil
 	}
-	var raw []byte
-	err := r.home.Read(ctx, func(tx *store.ReadTx) error {
-		data, err := tx.Settings("secrets")
-		raw = data
-		return err
-	})
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	raw, err := r.secretSettings(ctx)
+	if err != nil {
 		return err
 	}
 	c.raw, c.entries, c.values, c.locked = object{"version": json.Number("1"), "secrets": []any{}}, nil, map[string]string{}, false
@@ -60,7 +79,14 @@ func (c *secretCache) load(ctx context.Context, r *Runtime) error {
 			return err
 		}
 		if yes(c.raw["encrypted"]) {
-			c.locked, c.loaded = true, true
+			payload, err := secrets.DecryptTeamFile(raw, c.legacyPassphrase)
+			if err != nil {
+				c.legacyPassphrase = ""
+				c.unlocked.Store(nil)
+				c.locked, c.loaded = true, true
+				return nil
+			}
+			c.loadLegacy(raw, payload)
 			return nil
 		}
 		var typed struct {
@@ -71,6 +97,8 @@ func (c *secretCache) load(ctx context.Context, r *Runtime) error {
 		}
 		c.entries = typed.Secrets
 	}
+	c.legacyPassphrase = ""
+	c.unlocked.Store(nil)
 	var items []string
 	for _, entry := range c.entries {
 		if entry.Value != "" {
@@ -92,6 +120,76 @@ func (c *secretCache) load(ctx context.Context, r *Runtime) error {
 	}
 	c.loaded = true
 	return nil
+}
+
+func (c *secretCache) loadLegacy(raw []byte, payload secrets.TeamPayload) {
+	c.entries, c.values = nil, make(map[string]string, len(payload.Secrets))
+	positions := make(map[string]int, len(payload.Secrets))
+	for _, entry := range payload.Secrets {
+		if !secrets.NamePattern.MatchString(entry.Name) || entry.Value == "" {
+			continue
+		}
+		entry.VaultItem = ""
+		if i, exists := positions[entry.Name]; exists {
+			c.entries[i] = entry
+		} else {
+			positions[entry.Name] = len(c.entries)
+			c.entries = append(c.entries, entry)
+		}
+		c.values[entry.Name] = entry.Value
+	}
+	c.locked, c.loaded = false, true
+	c.publishLegacy(raw)
+}
+
+func (c *secretCache) publishLegacy(raw []byte) {
+	if c.legacyPassphrase == "" {
+		return
+	}
+	rows := make([]object, 0, len(c.entries))
+	for _, entry := range c.entries {
+		if entry.Name != "" {
+			rows = append(rows, entry.Metadata())
+		}
+	}
+	slices.SortStableFunc(rows, func(a, b object) int { return cmp.Compare(str(a["name"]), str(b["name"])) })
+	c.unlocked.Store(&unlockedSecrets{envelope: sha256.Sum256(raw), rows: rows})
+}
+
+// UnlockedSecrets returns an immutable projection for this exact encrypted document.
+func (r *Runtime) UnlockedSecrets(envelope [32]byte) ([]map[string]any, bool) {
+	if view := r.secretStore.unlocked.Load(); view != nil && view.envelope == envelope {
+		return view.rows, true
+	}
+	return nil, false
+}
+
+func (r *Runtime) unlockSecrets(ctx context.Context, caller team.Caller, passphrase string) (team.Reply, bool) {
+	if caller != team.BrowserOwner && (caller != team.PhoneOwner || team.PhoneDevice(ctx) == "") {
+		return team.Failure("bot/refused", "Secret settings require the profile owner."), true
+	}
+	if err := secrets.CheckPassphrase(passphrase); err != nil {
+		return team.Failure("bot/refused", "A passphrase must have 8 to 1024 characters."), true
+	}
+	c := &r.secretStore
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	raw, err := r.secretSettings(ctx)
+	if err != nil {
+		return reply(nil, err), true
+	}
+	if !secrets.IsEncryptedTeamFile(raw) {
+		// The team adapter may still open a legacy file for a read-only view.
+		return team.Reply{}, false
+	}
+	payload, err := secrets.DecryptTeamFile(raw, passphrase)
+	if err != nil {
+		return team.Failure("bot/refused", "The passphrase did not unlock the secrets file, or the file is damaged."), true
+	}
+	c.legacyPassphrase = passphrase
+	c.loadLegacy(raw, payload)
+	r.liveChanged()
+	return team.Success(object{"mode": "encrypted", "locked": false, "source": "user"}), true
 }
 
 // errorKind names a vault failure without its details.
@@ -149,9 +247,6 @@ func (r *Runtime) setSecret(ctx context.Context, name, value, purpose string) er
 }
 
 func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *string, scope *secrets.Scope, edit, defaultAll bool) (object, error) {
-	if r.cfg.Vault == nil {
-		return nil, errors.New("this Godbot home has no secret vault")
-	}
 	c := &r.secretStore
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -172,11 +267,18 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 		entry = c.entries[at]
 	}
 	if !edit {
-		item := firstString(entry.VaultItem, secretVaultItem(name))
-		if err := r.cfg.Vault.Put(item, value); err != nil {
-			return nil, err
+		if c.legacyPassphrase != "" {
+			entry.Value, entry.VaultItem = value, ""
+		} else {
+			if r.cfg.Vault == nil {
+				return nil, errors.New("this Godbot home has no secret vault")
+			}
+			item := firstString(entry.VaultItem, secretVaultItem(name))
+			if err := r.cfg.Vault.Put(item, value); err != nil {
+				return nil, err
+			}
+			entry.Value, entry.VaultItem = "", item
 		}
-		entry.Value, entry.VaultItem = "", item
 		c.values[name] = value
 	}
 	if scope != nil {
@@ -196,16 +298,7 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 	if err := r.saveSecretsLocked(ctx); err != nil {
 		return nil, err
 	}
-	return secretMetadata(entry), nil
-}
-
-func secretMetadata(entry secrets.Entry) object {
-	view := object{"name": entry.Name, "purpose": entry.Purpose, "scope": entry.Scope, "requestedBy": entry.RequestedBy,
-		"createdAt": entry.CreatedAt, "updatedAt": entry.UpdatedAt}
-	if entry.LastUsedAt != nil {
-		view["lastUsedAt"] = *entry.LastUsedAt
-	}
-	return view
+	return entry.Metadata(), nil
 }
 
 func (r *Runtime) secretEndpoint(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
@@ -279,7 +372,7 @@ func (r *Runtime) deleteSecret(ctx context.Context, name string) error {
 	if err := r.saveSecretsLocked(ctx); err != nil {
 		return err
 	}
-	if item != "" && r.cfg.Vault != nil {
+	if c.legacyPassphrase == "" && item != "" && r.cfg.Vault != nil {
 		_ = r.cfg.Vault.Delete(item)
 	}
 	return nil
@@ -288,15 +381,7 @@ func (r *Runtime) deleteSecret(ctx context.Context, name string) error {
 // saveSecretsLocked writes the document (under r.secretStore.mu).
 func (r *Runtime) saveSecretsLocked(ctx context.Context) error {
 	c := &r.secretStore
-	entries := c.entries
-	if entries == nil {
-		entries = []secrets.Entry{}
-	}
-	c.raw["secrets"] = entries
-	if c.raw["version"] == nil {
-		c.raw["version"] = 1
-	}
-	raw, err := json.Marshal(c.raw)
+	raw, err := c.encode(c.entries)
 	if err != nil {
 		c.loaded = false
 		return err
@@ -305,8 +390,24 @@ func (r *Runtime) saveSecretsLocked(ctx context.Context) error {
 		c.loaded = false
 		return err
 	}
+	c.publishLegacy(raw)
 	r.liveChanged()
 	return nil
+}
+
+func (c *secretCache) encode(entries []secrets.Entry) ([]byte, error) {
+	if entries == nil {
+		entries = []secrets.Entry{}
+	}
+	if c.legacyPassphrase != "" {
+		return secrets.EncryptTeamFile(secrets.TeamPayload{Version: 1, Secrets: entries}, c.legacyPassphrase)
+	}
+	doc := cloneObject(c.raw)
+	doc["secrets"] = entries
+	if doc["version"] == nil {
+		doc["version"] = 1
+	}
+	return json.Marshal(doc)
 }
 
 // hostSecrets are the stored secrets as the tools see them (tools.Secrets): the

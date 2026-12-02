@@ -105,7 +105,7 @@ func (r *Runtime) allowSecretRequest(ctx context.Context, id string) (object, er
 	for _, note := range notes {
 		r.deliverSecretNote(note)
 	}
-	return secretMetadata(entry), nil
+	return entry.Metadata(), nil
 }
 
 // grantSecretRequest keeps the settled card and the expanded secret scope in one
@@ -125,7 +125,6 @@ func (r *Runtime) grantSecretRequest(ctx context.Context, id string) (secrets.En
 	var entry secrets.Entry
 	var notes []secretCardNote
 	var next []secrets.Entry
-	var document object
 	var raw json.RawMessage
 	err := r.change(ctx, func(st *teamState) error {
 		cards := secretCards(st.fields["secretRequests"])
@@ -149,9 +148,7 @@ func (r *Runtime) grantSecretRequest(ctx context.Context, id string) (secrets.En
 		entry.UpdatedAt = now
 		next = slices.Clone(vault.entries)
 		next[at] = entry
-		document = cloneObject(vault.raw)
-		document["secrets"] = next
-		raw, err = json.Marshal(document)
+		raw, err = vault.encode(next)
 		if err != nil {
 			return err
 		}
@@ -179,6 +176,7 @@ func (r *Runtime) grantSecretRequest(ctx context.Context, id string) (secrets.En
 	if err != nil {
 		return secrets.Entry{}, nil, err
 	}
-	vault.entries, vault.raw = next, document
+	vault.entries = next
+	vault.publishLegacy(raw)
 	return entry, notes, nil
 }

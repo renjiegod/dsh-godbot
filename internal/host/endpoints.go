@@ -100,6 +100,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(bot, err), true
 	case "secret-set", "secret-update", "secret-delete":
 		return r.secretEndpoint(ctx, caller, endpoint, body), true
+	case "secret-unlock":
+		return r.unlockSecrets(ctx, caller, str(body["passphrase"]))
 	case "secret-cancel":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Secret settings require the profile owner."), true
