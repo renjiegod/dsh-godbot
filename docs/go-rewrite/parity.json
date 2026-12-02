@@ -353,6 +353,13 @@
       "behavior": "Go verifies snapshot-bound readouts and shares the runtime vault on opt-in migration.",
       "dataFormat": "Snapshots keep private readouts and vault references separate.",
       "goTask": "P7 migration verification."
+    },
+    {
+      "delta": "dfdc25cad82b6076880f15da549cdcdf91f82b835e979af49437fdcc2bbc087a",
+      "contract": "Android owner automation endpoints use the same scheduler as Web.",
+      "behavior": "E14 closes the board after checking the matching task.",
+      "dataFormat": "Schedule ownership and persisted request shape are shared.",
+      "goTask": "P4 scheduling and P5 Android verification."
     }
   ]
 }

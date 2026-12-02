@@ -166,6 +166,13 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "schedules", "schedule-create", "schedule-delete":
 		value, err := r.scheduleEndpoint(ctx, endpoint, body)
 		return reply(value, err), true
+	case "automation-view", "automation-create", "automation-change", "automation-history":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Automation is available to the profile owner."), true
+		}
+		body["action"] = "automation.setup." + strings.TrimPrefix(endpoint, "automation-")
+		value, _, err := r.automationDispatch(ctx, body)
+		return reply(value, err), true
 	case "bot-goal-get":
 		return team.Success(r.goals.read(str(body["botId"]), str(body["sessionId"]))), true
 	case "bot-goal-control":

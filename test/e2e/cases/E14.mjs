@@ -71,6 +71,7 @@ export default async function E14({ makeHost, candidate, note }) {
   assert.match(work.id, /^GB-\d+$/)
   await detail.getByRole('button', { name: new RegExp(`${work.id}$`, 'u') }).waitFor()
   await until(() => host.model.calls.some(c => JSON.stringify(c.body.messages).includes(criteria)), 'scheduled Bot assignment reaching fixture model')
+  await page.getByRole('button', { name: /^(关闭工作看板|Close work board)$/u }).click()
   await openRoutines()
   if (await card.locator('.gb-auto-row').getAttribute('aria-expanded') !== 'true') await card.locator('.gb-auto-row').click()
   await card.getByRole('button', { name: '恢复', exact: true }).click()
