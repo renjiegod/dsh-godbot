@@ -647,6 +647,13 @@
       "behavior": "Wait for DocumentsUI navigation and confirmation states before checking the attachment.",
       "dataFormat": "No stored data changes.",
       "goTask": "GB-190 make the Android discussion attachment test deterministic."
+    },
+    {
+      "delta": "a2156e05c9531f4fe254e0a42cbe8927a9712493e2c6ac4fd6abe2e64faa0f3b",
+      "contract": "Sandbox setup can show prerequisite issues and the state of registered Lima VMs.",
+      "behavior": "Render specific prerequisite or configuration issues and use the existing controls only when the host offers management actions.",
+      "dataFormat": "Read-only setup status gains issue details without changing account or VM records.",
+      "goTask": "GB-190 Lima preflight and registered VM status."
     }
   ]
 }

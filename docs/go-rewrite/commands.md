@@ -127,6 +127,8 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 若同机的 Web 进程设置 `GODBOT_COMPUTER_HOME=DIR`，所有者可在 Web 远程电脑面板查看目标状态并复制配对链接。终端宿主由独立进程管理。
 
+macOS 可以用 `godbot computer install --home DIR --relay URL` 启用单独的终端用户服务。使用同一目录执行 `godbot computer uninstall --home DIR` 时，正在请求审批、已批准或仍在运行的终端会阻止卸载。服务保留原身份、配对和授权。
+
 ## 7. 还没做
 
 - `godbot sandbox list|login`（P6 沙箱账号）。
