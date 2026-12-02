@@ -759,6 +759,13 @@
       "behavior": "Reuse the existing file preview text in the workspace review dialog.",
       "dataFormat": "The change response is unchanged.",
       "goTask": "GB-190 reuse the file preview translation in group review."
+    },
+    {
+      "delta": "2f42a6055b04c1aad6cf031f1f772bb97addab8169bbbbcff1a68fe01cf6d71f",
+      "contract": "The test model keeps a fixture connection available at the scheduled E17 trigger.",
+      "behavior": "Use a longer idle timeout on the local test provider.",
+      "dataFormat": "Fixture model responses are unchanged.",
+      "goTask": "GB-190 keep E17 focused on the scheduled workflow."
     }
   ]
 }
