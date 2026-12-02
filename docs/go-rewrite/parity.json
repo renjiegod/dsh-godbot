@@ -563,6 +563,13 @@
       "behavior": "Record completed local and Docker browser coverage in the Go fixture registry.",
       "dataFormat": "No data format changes.",
       "goTask": "GB-186 G6 E10 evidence."
+    },
+    {
+      "delta": "322b036192f153660e1dbcd50f29117b76f9482eb896871f98135ee4ef560542",
+      "contract": "Avatar import keeps its per-photo result schema and fits the Go team endpoint request limit.",
+      "behavior": "Send at most 12 photos per request so full-size client avatars fit in the 2 MiB request.",
+      "dataFormat": "The existing avatar library index and content-addressed image paths are preserved.",
+      "goTask": "GB-190 frozen avatar import, selection and deletion."
     }
   ]
 }
