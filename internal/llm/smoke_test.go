@@ -3,6 +3,7 @@ package llm_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -45,36 +46,51 @@ func TestRealProviderSmoke(t *testing.T) {
 			}
 			client, err := llm.New(provider.protocol, llm.Config{BaseURL: env("URL", provider.url), APIKey: key, AuthScheme: provider.auth, OmitSessionHeader: true})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatal("invalid provider configuration")
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			stream, err := client.Stream(ctx, llm.Request{Model: env("MODEL", provider.model), MaxTokens: 64,
 				Messages: []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text("Reply with the single word: ready")}}}})
 			if err != nil {
-				t.Fatal(err)
+				requireProviderSmokeError(t, err)
 			}
 			defer stream.Close()
-			var text string
+			var gotText, finished bool
 			for {
 				chunk, err := stream.Recv()
-				if err != nil {
-					var failure *llm.Failure
-					if errors.As(err, &failure) {
-						t.Fatalf("%s (status %d)", failure.Code, failure.Status)
-					}
+				if errors.Is(err, io.EOF) {
 					break
 				}
-				if chunk.Type == llm.ChunkTextDelta {
-					text += chunk.Text
+				if err != nil {
+					requireProviderSmokeError(t, err)
 				}
-				if chunk.Type == llm.ChunkFinish && chunk.Finish.Kind != llm.FinishStop {
-					t.Fatalf("finished with %s", chunk.Finish.Kind)
+				if chunk.Type == llm.ChunkTextDelta && strings.TrimSpace(chunk.Text) != "" {
+					gotText = true
+				}
+				if chunk.Type == llm.ChunkFinish {
+					if chunk.Finish.Kind != llm.FinishStop {
+						t.Fatalf("finished with %s", chunk.Finish.Kind)
+					}
+					finished = true
 				}
 			}
-			if strings.TrimSpace(text) == "" {
+			if !gotText {
 				t.Fatal("the provider returned no text")
+			}
+			if !finished {
+				t.Fatal("the provider closed the stream before a normal finish")
 			}
 		})
 	}
+}
+
+func requireProviderSmokeError(t *testing.T, err error) {
+	t.Helper()
+	var failure *llm.Failure
+	if errors.As(err, &failure) {
+		t.Fatalf("%s (status %d)", failure.Code, failure.Status)
+	}
+	// A transport error can carry a configured URL containing a secret.
+	t.Fatalf("provider request failed (%T)", err)
 }

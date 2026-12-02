@@ -16,6 +16,11 @@ listed, separated by commas, to rotate keys. A build without a key refuses every
 release key belongs on the release machine next to the macOS signing identity, never in the
 repository.
 
+On the macOS release machine, set `GODBOT_MACOS_SIGN_IDENTITY` to the pinned Godbot
+code-signing identity before packaging. The packager signs both macOS executables and
+verifies their certificate before creating the archives, so the publisher signs the final
+bytes. Without this setting the packager can still produce isolated test candidates.
+
 ### Package verification
 
 Run `node scripts/go-rewrite/host-artifact.mjs create --dir DIST --version VERSION --publisher-key PUBLIC_KEY_FILE`
@@ -25,6 +30,8 @@ publisher fingerprint, and the size and SHA-256 of the seven package assets and 
 `node scripts/go-rewrite/host-artifact.mjs verify --dir DIST --publisher-key PUBLIC_KEY_FILE` to recheck
 all archives against the signed sums and check the four executable headers. Keep the resulting manifest
 digest with the build record to attest the exact installer and manifest in later steps.
+For a release on macOS pass `--require-macos-signature` to also check the code signature,
+program identifier and pinned certificate of both Darwin archives.
 
 Pass `--host go --artifact DIST/candidate.json --go-publisher-key PUBLIC_KEY_FILE` to `scripts/e2e.mjs`
 in the candidate commit. The runner verifies the four archives and starts the packaged executable for

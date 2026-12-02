@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { constants } from 'node:fs'
-import { open, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
@@ -70,11 +71,26 @@ function checkArchitecture(data, platform) {
   if (!valid) throw new Error('Archive executable architecture does not match ' + platform)
 }
 
-async function readCandidate({ directory, version, commit, clientSha256, publisherKey, platform }) {
+async function checkMacSignature(contents, platform) {
+  const dir = await mkdtemp(join(tmpdir(), 'godbot-check-codesign-'))
+  const binary = join(dir, 'godbot')
+  try {
+    await writeFile(binary, contents, { flag: 'wx', mode: 0o700 })
+    execFileSync('sh', [join(repository, 'scripts/go-rewrite/verify-macos-signature.sh'), binary],
+      { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 })
+  } catch {
+    throw new Error('The macOS archive does not carry the pinned Godbot signing certificate: ' + platform)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+async function readCandidate({ directory, version, commit, clientSha256, publisherKey, platform, requireMacSignature }) {
   if (!releaseVersion.test(version ?? '') || !revision.test(commit ?? '') || !hexDigest.test(clientSha256 ?? '')) {
     throw new Error('Expected a release version, full commit and embedded Web SHA-256')
   }
   if (platform && !platforms.includes(platform)) throw new Error('Unsupported Go artifact platform ' + platform)
+  if (requireMacSignature && process.platform !== 'darwin') throw new Error('Checking macOS code signatures needs macOS')
   const pub = decodeBase64(publisherKey, 32)
   const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub]), format: 'der', type: 'spki' })
   const sums = await readRegular(join(directory, checksum), 65536)
@@ -99,6 +115,7 @@ async function readCandidate({ directory, version, commit, clientSha256, publish
     assets.push(archive)
     const contents = archivedBinary(bytes, name)
     checkArchitecture(contents, target)
+    if (requireMacSignature && target.startsWith('darwin-')) await checkMacSignature(contents, target)
     builds.push({ platform: target, archive: name, binary: { bytes: contents.length, sha256: sha256(contents) } })
     if (target === platform) binary = contents
   }
@@ -115,14 +132,14 @@ export async function createHostManifest(options) {
 }
 
 /** Check every signed archive before returning or staging a platform's executable. */
-export async function verifyHostManifest(manifestPath, publisherKey, { destination, platform } = {}) {
+export async function verifyHostManifest(manifestPath, publisherKey, { destination, platform, requireMacSignature } = {}) {
   if (Boolean(destination) !== Boolean(platform)) throw new Error('Staging needs both a Go platform and a destination')
   const data = await readRegular(manifestPath, 65536)
   const manifestSha256 = sha256(data)
   const saved = JSON.parse(data)
   if (saved?.schema !== schema) throw new Error('Unsupported Go host candidate manifest')
   const { manifest, binary } = await readCandidate({ directory: dirname(manifestPath), version: saved.version, commit: saved.commit,
-    clientSha256: saved.clientSha256, publisherKey, platform })
+    clientSha256: saved.clientSha256, publisherKey, platform, requireMacSignature })
   if (!isDeepStrictEqual(saved, manifest)) throw new Error('Candidate manifest does not match the verified assets')
   let artifact
   if (destination) {
@@ -157,22 +174,24 @@ export async function embeddedClientSha256(root) {
 
 async function main() {
   const [action, ...args] = process.argv.slice(2)
-  const { values } = parseArgs({ args, options: { dir: { type: 'string' }, version: { type: 'string' }, 'publisher-key': { type: 'string' } } })
+  const { values } = parseArgs({ args, options: { dir: { type: 'string' }, version: { type: 'string' },
+    'publisher-key': { type: 'string' }, 'require-macos-signature': { type: 'boolean' } } })
   if (!['create', 'verify'].includes(action) || !values.dir || !values['publisher-key'] || (action === 'create') !== Boolean(values.version)) {
-    throw new Error('Usage: host-artifact.mjs create --dir DIR --version VERSION --publisher-key PUB | verify --dir DIR --publisher-key PUB')
+    throw new Error('Usage: host-artifact.mjs create --dir DIR --version VERSION --publisher-key PUB | verify --dir DIR --publisher-key PUB [--require-macos-signature]')
   }
   const directory = resolve(values.dir)
   const manifestPath = join(directory, 'candidate.json')
   const publisherKey = await readFile(values['publisher-key'], 'utf8')
+  const requireMacSignature = values['require-macos-signature']
   if (action === 'verify') {
-    const { manifest, manifestSha256 } = await verifyHostManifest(manifestPath, publisherKey)
+    const { manifest, manifestSha256 } = await verifyHostManifest(manifestPath, publisherKey, { requireMacSignature })
     console.log(JSON.stringify({ manifestSha256, ...manifest }, null, 2))
     return
   }
   const git = args => execFileSync('git', args, { encoding: 'utf8', cwd: repository }).trim()
   if (git(['status', '--porcelain', '--', 'cmd', 'internal', 'go.mod', 'go.sum'])) throw new Error('Host candidate needs a clean build checkout')
   const manifest = await createHostManifest({ directory, version: values.version, commit: git(['rev-parse', 'HEAD']),
-    clientSha256: await embeddedClientSha256(join(repository, 'internal', 'httpapi', 'web')), publisherKey })
+    clientSha256: await embeddedClientSha256(join(repository, 'internal', 'httpapi', 'web')), publisherKey, requireMacSignature })
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
   console.log(manifestPath)
 }
