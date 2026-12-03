@@ -962,6 +962,13 @@
       "behavior": "Pairing, shared board, worker receipts and artifact download remain available in the separately bundled Go interface.",
       "dataFormat": "The platform adapter merge changes generated client assets without changing the new cluster schema or the pairing frame format.",
       "goTask": "GB-231 rebuild both clients and retest the combined release candidate with three isolated hosts."
+    },
+    {
+      "delta": "cb3b04c87f7ac2be4437f8fc5c922a261bbd433898b01b424a998f2cdf708eb5",
+      "contract": "No endpoint, RPC method, link constant or stored format changes: the details panel keeps the conversation's ID and its copy button, and the host's bot-open-part and bot-new-part calls are unchanged.",
+      "behavior": "The Bot details panel no longer lists the Bot's sessions and starts no session; the chat's top bar keeps the session menu beside New session, and the e2e case drives the sessions through it.",
+      "dataFormat": "Nothing stored changes: the panel only stopped drawing the session list the host already reports.",
+      "goTask": "GB-218 verify the standalone details panel shows no Sessions section and that the chat's session menu still opens, switches and copies a session ID."
     }
   ]
 }

@@ -19561,8 +19561,8 @@ div:has(> nav [class*="_marks"]){display:none!important}
 .bt-utime{margin-top:-4px;font-size:11px;line-height:14px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .bt-earlier .bt-event{margin:4px 0}
 /* New session (new-session.js). In the chat's top bar it is the one tool with a label,
-   tinted with the accent; on the session list it is a full row above the sessions. A
-   session nobody has talked in yet, or one on its way, leaves it quiet. */
+   tinted with the accent. A session nobody has talked in yet, or one on its way, leaves
+   it quiet. */
 .bt-new-session{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;box-sizing:border-box;margin:0;border:0;font:inherit;white-space:nowrap;cursor:pointer;pointer-events:auto}
 .bt-new-session svg{flex:none}
 .bt-new-session[aria-disabled=true]{cursor:default}
@@ -19573,33 +19573,8 @@ div:has(> nav [class*="_marks"]){display:none!important}
 .bt-new-session-bar[data-state=empty]{background:transparent;color:var(--bt-ink-3)}
 .bt-new-session-bar[data-state=opening]{background:var(--bt-hover);color:var(--bt-ink-2)}
 @container (max-width: 560px){.bt-new-session-bar{width:32px;padding:0}.bt-new-session-bar .bt-new-session-label{display:none}}
-.bt-new-session-panel{width:100%;height:36px;margin:0 0 8px;border:1px dashed var(--bt-line-2);border-radius:10px;background:transparent;color:var(--bt-ink);font-size:13px;font-weight:500}
-.bt-new-session-panel svg{width:15px;height:15px}
-.bt-new-session-panel:hover:not([aria-disabled=true]){border-style:solid;border-color:var(--bt-accent);background:color-mix(in srgb,var(--bt-accent) 7%,transparent);color:var(--bt-accent)}
-.bt-new-session-panel[aria-disabled=true]{color:var(--bt-ink-3)}
 .bt-new-session-spin{flex:none;box-sizing:border-box;width:13px;height:13px;border:1.6px solid currentColor;border-right-color:transparent;border-radius:50%;animation:bt-new-session-spin .8s linear infinite}
 @keyframes bt-new-session-spin{to{transform:rotate(360deg)}}
-.bt-agent-sessions{display:flex;flex-direction:column;border:1px solid var(--bt-line-2);border-radius:10px;overflow:hidden}
-.bt-agent-sessions-warn{display:flex;align-items:flex-start;gap:8px;margin:0 0 8px;padding:8px 10px;border:.5px solid color-mix(in srgb,var(--bt-warn) 40%,transparent);border-left:3px solid var(--bt-warn);border-radius:10px;background:color-mix(in srgb,var(--bt-warn) 13%,var(--bt-card));color:var(--bt-warn);font-size:13px;line-height:17px;font-weight:500}
-.bt-agent-sessions-warn svg{flex:none;width:15px;height:15px;margin-top:1px}
-.bt-agent-session{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 12px;border:0;border-top:1px solid var(--bt-line-2);background:none;text-align:left;font-size:13px;color:var(--bt-ink-1,inherit);cursor:pointer}
-.bt-agent-session:first-child{border-top:0}
-.bt-agent-session:hover:not(:disabled){background:var(--bt-hover)}
-.bt-agent-session.is-current{background:var(--bt-hover);cursor:default;font-weight:600}
-.bt-agent-session-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.bt-agent-session-row{display:flex;align-items:center;border-top:1px solid var(--bt-line-2)}
-.bt-agent-session-row:first-child{border-top:0}
-.bt-agent-session-row:hover,.bt-agent-session-row.is-current{background:var(--bt-hover)}
-.bt-agent-session-row>.bt-agent-session{flex:1;min-width:0;border-top:0}
-.bt-agent-session-row>.bt-agent-session:hover:not(:disabled),.bt-agent-session-row>.bt-agent-session.is-current{background:none}
-.bt-agent-session-row>.bt-copy-id{margin-inline-end:8px}
-.bt-agent-session-row>.bt-copy-id:hover{background:var(--bt-active)}
-.bt-agent-session-meta{flex:0 0 auto;font-size:12px;font-weight:400;color:var(--bt-ink-3,var(--bt-ink-2))}
-.bt-agent-session-meta[data-tone=wait]{color:var(--bt-warn)}
-.bt-agent-session-run{display:inline-flex;align-items:center;gap:5px;color:var(--bt-ink-2)}
-.bt-session-pulse{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bt-green);animation:bt-session-pulse 1.4s ease-in-out infinite}
-@keyframes bt-session-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.bt-session-pulse{animation:none}}
 .bt-part-line{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font-size:11.5px;line-height:14px;font-weight:500;color:var(--bt-ink-2)}
 .bt-part-line::before,.bt-part-line::after{content:"";flex:1;height:1px;background:var(--bt-line)}
 .bt-part-line[data-fresh]{color:var(--bt-accent)}
@@ -51317,7 +51292,7 @@ function useNewSession(bot, roster, actions, sessionId) {
   };
   return { state: shown, start };
 }
-function NewSessionButton({ bot, roster, actions, sessionId, variant = "bar" }) {
+function NewSessionButton({ bot, roster, actions, sessionId }) {
   const { state, start } = useNewSession(bot, roster, actions, sessionId);
   if (state === null) return null;
   const opening = state === "opening";
@@ -51326,7 +51301,7 @@ function NewSessionButton({ bot, roster, actions, sessionId, variant = "bar" }) 
     "button",
     {
       type: "button",
-      className: `bt-new-session bt-new-session-${variant}`,
+      className: "bt-new-session bt-new-session-bar",
       "data-state": state,
       "aria-disabled": state === "ready" ? void 0 : true,
       "aria-label": opening ? t("Starting a new session…") : t("New session"),
@@ -51408,8 +51383,7 @@ var COPY_ID_CSS = `
 .gb-chat-title>.gb-chat-title-text+.bt-copy-id{margin-inline:-6px 4px}
 .bt-drawer-sid{justify-content:center;margin-top:8px}
 @media (hover:hover){
-  .bt-smenu-row:not(:hover):not(:focus-within)>.bt-copy-id:not([data-copied]),
-  .bt-agent-session-row:not(:hover):not(:focus-within)>.bt-copy-id:not([data-copied]){opacity:0}
+  .bt-smenu-row:not(:hover):not(:focus-within)>.bt-copy-id:not([data-copied]){opacity:0}
 }
 `;
 
@@ -57002,49 +56976,6 @@ function GroupOverview({ room: room2, roster, actions, usage, useWork, openSetti
     ) : null
   ];
 }
-function BotSessions({ bot, part, run: run2, useSessions, actions, roster }) {
-  const entries2 = useBotSessionRows(bot, roster, useSessions);
-  const backgroundRunning2 = entries2.some((entry) => !entry.current && entry.running);
-  return (0, import_react82.createElement)(
-    "div",
-    { className: "bt-drawer-model" },
-    (0, import_react82.createElement)("div", { className: "bt-section-title" }, t("Sessions")),
-    (0, import_react82.createElement)(NewSessionButton, { bot, roster, actions, sessionId: part, variant: "panel" }),
-    backgroundRunning2 ? (0, import_react82.createElement)(
-      "div",
-      { className: "bt-agent-sessions-warn", role: "status" },
-      (0, import_react82.createElement)(AlertIcon),
-      (0, import_react82.createElement)("span", null, t("A running session keeps using model calls in the background."))
-    ) : null,
-    (0, import_react82.createElement)("div", { className: "bt-agent-sessions" }, entries2.map((entry) => {
-      const label2 = sessionLabel(entry, { bot, roster, rowTitle: entry.rowTitle });
-      const meta = entry.current && !entry.running && !entry.waiting ? { text: t("Current") } : sessionMeta(entry, entry.at);
-      const hint = entry.current ? t("Current session") : entry.running ? t("Open this running session") : entry.background ? t("Open this session") : t("Open this earlier session");
-      return (0, import_react82.createElement)(
-        "div",
-        { key: entry.id, className: `bt-agent-session-row${entry.current ? " is-current" : ""}` },
-        (0, import_react82.createElement)(
-          "button",
-          {
-            type: "button",
-            disabled: entry.current,
-            "aria-current": entry.current || void 0,
-            className: `bt-agent-session${entry.current ? " is-current" : ""}${entry.running ? " is-running" : ""}`,
-            title: [label2, sessionTime(entry.at), hint].filter(Boolean).join("\n"),
-            onClick: entry.current ? void 0 : () => run2(actions.openPart(bot.id, entry.head))
-          },
-          (0, import_react82.createElement)("span", { className: "bt-agent-session-name" }, label2),
-          (0, import_react82.createElement)(
-            "span",
-            { className: "bt-agent-session-meta", "data-tone": meta.tone },
-            meta.tone === "run" ? (0, import_react82.createElement)("span", { className: "bt-agent-session-run", role: "status" }, (0, import_react82.createElement)("i", { className: "bt-session-pulse", "aria-hidden": true }), meta.text) : meta.text
-          )
-        ),
-        (0, import_react82.createElement)(CopyIdButton, { id: entry.id })
-      );
-    }))
-  );
-}
 function DetailsDrawer(props) {
   const { sessionId, startTab, roster, actions } = props;
   const close = () => actions.closeOverlay();
@@ -57198,7 +57129,6 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
           !roster.readOnly && !model ? (0, import_react82.createElement)("div", { className: "bt-note" }, t("Pick a model and {name} can start.", { name: bot.name })) : null,
           model && !model.served && roster.models?.length > 0 ? (0, import_react82.createElement)("div", { className: "bt-note" }, t("This model is not available now. Pick another one.")) : null
         ),
-        (0, import_react82.createElement)(BotSessions, { key: "sessions", bot, part, run: run2, useSessions, actions, roster }),
         (0, import_react82.createElement)(PermissionRow, { key: "permission", bot, roster, actions, run: run2 }),
         (0, import_react82.createElement)(BotConnectors, { key: "connectors", bot, roster, actions, run: run2 }),
         actions.godbot.connectorTools(bot),
