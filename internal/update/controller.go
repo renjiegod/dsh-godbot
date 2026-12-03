@@ -31,13 +31,15 @@ type RestartStatus struct {
 }
 
 type scheduledRestart struct {
-	id    string
-	after time.Time
+	id        string
+	after     time.Time
+	immediate bool
+	interrupt bool
 }
 
-// IdleGate samples work and, when an action is supplied, runs it only after
-// the idle interval. The host serializes the final decision with work admission.
-type IdleGate func(delay time.Duration, action func() error) ([]Waiting, bool, error)
+// ActivationGate serializes activation with work admission. A confirmed
+// interruption may activate while work is still running.
+type ActivationGate func(delay time.Duration, interrupt bool, action func() error) ([]Waiting, bool, error)
 
 // Controller keeps a release staged while this process still serves the old
 // binary. Only the host's explicit activation gate may replace its executable.
@@ -46,7 +48,7 @@ type Controller struct {
 	enabled  bool
 	managed  bool
 	delay    time.Duration
-	gate     IdleGate
+	gate     ActivationGate
 	saveMode func(context.Context, string) error
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -61,6 +63,7 @@ type Controller struct {
 	candidate    *Candidate
 	staged       stagedRelease
 	checking     bool
+	cancelCheck  context.CancelFunc
 	failed       bool
 	fresh        bool
 	requested    bool
@@ -73,7 +76,7 @@ type Controller struct {
 
 // NewController loads the persisted mode. A build without a trusted key can
 // still save a setting, while network checks and installation stay disabled.
-func NewController(ctx context.Context, cfg Config, enabled, managed bool, mode string, delay time.Duration, gate IdleGate, saveMode func(context.Context, string) error) *Controller {
+func NewController(ctx context.Context, cfg Config, enabled, managed bool, mode string, delay time.Duration, gate ActivationGate, saveMode func(context.Context, string) error) *Controller {
 	if !ValidMode(mode) {
 		mode = "auto"
 	}
@@ -109,7 +112,7 @@ func (c *Controller) signal() {
 func (c *Controller) Check(fresh bool) map[string]any {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if fresh && c.enabled && !c.checking && c.installed == "" {
+	if fresh && c.enabled && !c.checking && c.installed == "" && !c.restartingLocked() {
 		c.fresh = true
 		c.signal()
 	}
@@ -129,7 +132,7 @@ func (c *Controller) SetMode(ctx context.Context, mode string) (map[string]any, 
 			}
 		}
 		c.mode = mode
-		if c.mode == "auto" && c.installed == "" {
+		if c.mode == "auto" && c.installed == "" && !c.restartingLocked() {
 			c.restart = nil
 			c.restartError = ""
 		}
@@ -149,16 +152,20 @@ func (c *Controller) Install() (map[string]any, bool) {
 	return c.viewLocked(), true
 }
 
-// RestartStatus reads the explicit scheduling capability and state together.
+// RestartStatus reads the browser restart capability and state together.
 func (c *Controller) RestartStatus() (bool, RestartStatus) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.canScheduleLocked(), c.restartStatusLocked()
+	return c.canRestartLocked(), c.restartStatusLocked()
 }
 
-func (c *Controller) canScheduleLocked() bool {
-	return c.enabled && c.managed && c.gate != nil && c.mode != "auto" && !c.requested &&
+func (c *Controller) canRestartLocked() bool {
+	return c.enabled && c.managed && c.gate != nil &&
 		c.phase == "ready" && c.candidate != nil && !c.blocked && c.installed == ""
+}
+
+func (c *Controller) restartingLocked() bool {
+	return c.restart != nil && (c.restart.immediate || c.installed != "")
 }
 
 func (c *Controller) restartStatusLocked() RestartStatus {
@@ -166,25 +173,41 @@ func (c *Controller) restartStatusLocked() RestartStatus {
 	if c.restart != nil {
 		view.ID = c.restart.id
 		view.Phase = "waiting"
-		if c.installed != "" {
+		if c.restartingLocked() {
 			view.Phase = "restarting"
 		}
 	}
 	return view
 }
 
-// ScheduleRestart queues activation of a verified staged release. A managed
-// process uses the same serialized activation and restart as update-install.
-func (c *Controller) ScheduleRestart() (RestartStatus, error) {
+// RequestRestart queues activation of a verified staged release. An immediate
+// request can advance a pending schedule and skips the idle interval.
+func (c *Controller) RequestRestart(immediate, interrupt bool) (RestartStatus, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.restart != nil {
+	if c.restart != nil && (!immediate || c.restartingLocked()) {
 		return c.restartStatusLocked(), nil
 	}
-	if !c.canScheduleLocked() {
-		return RestartStatus{}, errors.New("no verified update is ready for a scheduled restart")
+	if !c.canRestartLocked() {
+		return RestartStatus{}, errors.New("no verified update is ready to restart")
 	}
-	c.restart = &scheduledRestart{id: uuid.NewString(), after: time.Now().Add(restartReplyGrace)}
+	if !immediate && c.mode == "auto" {
+		return RestartStatus{}, errors.New("automatic updates already restart when work finishes")
+	}
+	if c.restart == nil {
+		c.restart = &scheduledRestart{id: uuid.NewString()}
+	}
+	c.restart.after = time.Now().Add(restartReplyGrace)
+	c.restart.immediate = immediate
+	c.restart.interrupt = immediate && interrupt
+	if immediate {
+		if c.cancelCheck != nil {
+			c.cancelCheck()
+		}
+		c.fresh = false
+	} else {
+		c.requested = false
+	}
 	c.restartError = ""
 	c.signal()
 	return c.restartStatusLocked(), nil
@@ -196,7 +219,7 @@ func (c *Controller) CancelRestart() (RestartStatus, error) {
 	if !c.enabled || !c.managed {
 		return RestartStatus{}, errors.New("this host does not support a scheduled restart")
 	}
-	if c.restart != nil && c.installed != "" {
+	if c.restartingLocked() {
 		return RestartStatus{}, errors.New("the host is already restarting")
 	}
 	if c.restart != nil {
@@ -257,16 +280,17 @@ func (c *Controller) run() {
 
 func (c *Controller) step() {
 	c.mu.Lock()
-	check := c.installed == "" && (c.fresh || c.mode != "off" && time.Since(c.checkedAt) >= checkInterval)
-	if check {
+	if c.installed == "" && !c.restartingLocked() && (c.fresh || c.mode != "off" && time.Since(c.checkedAt) >= checkInterval) {
+		ctx, cancel := context.WithCancel(c.ctx)
+		c.cancelCheck = cancel
 		c.fresh = false
 		c.checking = true
+		c.mu.Unlock()
+		c.fetch(ctx)
+		cancel()
+		c.mu.Lock()
+		c.cancelCheck = nil
 	}
-	c.mu.Unlock()
-	if check {
-		c.fetch()
-	}
-	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.phase != "ready" || c.candidate == nil || c.gate == nil || c.ctx.Err() != nil {
 		return
@@ -275,15 +299,24 @@ func (c *Controller) step() {
 		c.waiting = nil
 		return
 	}
-	if c.restart != nil && time.Now().Before(c.restart.after) {
-		return
+	delay, interrupt := c.delay, false
+	if c.restart != nil {
+		if time.Now().Before(c.restart.after) {
+			return
+		}
+		if c.restart.immediate {
+			delay, interrupt = 0, c.restart.interrupt
+		}
 	}
 	var receipt State
-	waiting, ran, err := c.gate(c.delay, func() (err error) {
+	waiting, ran, err := c.gate(delay, interrupt, func() (err error) {
 		receipt, err = c.cfg.activateStaged(c.staged, true)
 		return err
 	})
 	c.waiting = waiting
+	if !ran && c.restartingLocked() && !interrupt && len(waiting) > 0 && waiting[0].Kind != "requests" {
+		c.restart, c.restartError = nil, "Work is in progress. Confirm the interruption to restart now."
+	}
 	if !ran || errors.Is(err, errUpdateBusy) {
 		return
 	}
@@ -297,9 +330,14 @@ func (c *Controller) step() {
 	c.phase, c.installed, c.waiting = "installed", receipt.Current, nil
 }
 
-func (c *Controller) fetch() {
-	candidate, err := c.cfg.Find(c.ctx, "")
+func (c *Controller) fetch(ctx context.Context) {
+	candidate, err := c.cfg.Find(ctx, "")
 	c.mu.Lock()
+	if ctx.Err() != nil {
+		c.checking = false
+		c.mu.Unlock()
+		return
+	}
 	c.checkedAt, c.checking, c.failed = time.Now(), false, err != nil
 	if err != nil {
 		c.mu.Unlock()
@@ -324,7 +362,7 @@ func (c *Controller) fetch() {
 	}
 	c.candidate, c.phase, c.note, c.blocked = candidate, "downloading", "", false
 	c.mu.Unlock()
-	staged, err := c.cfg.stage(c.ctx, *candidate)
+	staged, err := c.cfg.stage(ctx, *candidate)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if errors.Is(err, errUpdateBusy) {

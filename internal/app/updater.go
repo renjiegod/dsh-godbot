@@ -50,10 +50,12 @@ func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, v
 			delay = time.Duration(ms) * time.Millisecond
 		}
 	}
-	gate := runtime.UpdateGate
+	gate := func(delay time.Duration, _ bool, activate func() error) ([]update.Waiting, bool, error) {
+		return runtime.UpdateGate(delay, activate)
+	}
 	if restart != nil {
-		gate = func(delay time.Duration, activate func() error) ([]update.Waiting, bool, error) {
-			waiting, ran, err := runtime.ManagedUpdateGate(delay, activate)
+		gate = func(delay time.Duration, interrupt bool, activate func() error) ([]update.Waiting, bool, error) {
+			waiting, ran, err := runtime.ManagedUpdateGate(delay, interrupt, activate)
 			if ran && err == nil {
 				restart()
 			}

@@ -934,6 +934,20 @@
       "behavior": "The contract test fixture includes the shared modules and both browser bundles are rebuilt from the combined sources.",
       "dataFormat": "The move preserves the existing settings, contracts and file formats.",
       "goTask": "GB-220 verify the merged Web bundle, contract fixture and legacy package."
+    },
+    {
+      "delta": "fd1005d8fd49caa5b0ef9884020bad032f09fed6a62f22338333a77aa9bdeb93",
+      "contract": "An authenticated owner browser can immediately restart a managed Go host with a verified update.",
+      "behavior": "The idle restart skips the idle interval. Active work requires confirmation to interrupt, and the owner can still schedule or cancel a restart.",
+      "dataFormat": "The existing update-restart endpoint accepts mode now and an explicit interruption flag. The supervisor uses the existing boot and rollback receipts.",
+      "goTask": "GB-225 verify immediate activation, active-turn recovery, browser reload and scheduled restart in the strict Go UPDATE case."
+    },
+    {
+      "delta": "adb18117c506c43e91c7405aa440f26c43ad7cec5f3962cdce3324db00dac72d",
+      "contract": "The standalone workbench offers immediate restart for verified Go updates.",
+      "behavior": "Both browser bundles use the v1.1.12 restart controls, including confirmation before interrupting active work.",
+      "dataFormat": "The update-restart request preserves the mode and explicit interruption flag.",
+      "goTask": "GB-220 verify both browser builds and the immediate restart controls on the v1.1.12 baseline."
     }
   ]
 }

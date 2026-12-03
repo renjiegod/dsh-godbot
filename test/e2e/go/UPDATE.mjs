@@ -27,7 +27,7 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
       const check = await host.bot('update-check')
       return check.phase === 'ready' && check.canRestartDsh && check
     }, 'a verified staged update exposes browser-only scheduling')
-    assert.equal(ready.canInterruptRestart, false)
+    assert.equal(ready.canInterruptRestart, true)
     assert.equal(ready.latest, next.version)
     assert.ok(ready.restart.boot)
     const check = host.page.getByRole('button', { name: /^(检查更新|Check for updates)$/u })
@@ -46,14 +46,14 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
 
     const denied = await host.fetch(host.url + '/api/godbot/team', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: host.url },
-      body: JSON.stringify({ endpoint: 'update-restart', payload: {} }),
+      body: JSON.stringify({ endpoint: 'update-restart', payload: { mode: 'now', interrupt: true } }),
     })
     assert.equal(denied.status, 401)
-    await assert.rejects(host.bot('update-restart', { mode: 'now' }), /after active work finishes/u)
+    await assert.rejects(host.bot('update-restart', { mode: 'later' }), /Choose when Godbot should restart/u)
 
     const banner = host.page.locator('.bt-update-banner')
     const notice = banner.locator('.bt-update-notice[data-phase="ready"]')
-    const restartName = /^(Restart to update|重启更新)$/u
+    const restartName = /^(Restart now to update|立即重启更新)$/u
     await banner.getByRole('button', { name: restartName }).waitFor()
     assert.equal(await notice.getAttribute('aria-expanded'), 'false')
     const desktop = host.page.viewportSize()
@@ -81,14 +81,24 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
       await until(() => active, 'the browser restart fixture turn is active')
     }
     await blockTurn()
+    await host.bot('update-restart', { mode: 'now' })
+    await until(async () => /Confirm the interruption/u.test((await host.bot('update-check')).restart.error),
+      'a direct restart cannot interrupt new work without consent')
+    assert.equal((await host.bot('update-check')).restart.boot, ready.restart.boot)
+    assert.equal(sha256(await readFile(fixed)), candidate.sha256)
     await schedule.click()
     await cancel.waitFor()
     assert.equal(await notice.getAttribute('aria-expanded'), 'false')
-    assert.equal(await host.page.getByRole('button', { name: /Interrupt work and restart now|立即中断并重启/u }).count(), 0)
     const pending = await host.bot('update-check')
     assert.equal(pending.restart.phase, 'waiting')
     assert.ok(pending.restart.work.some(item => item.kind === 'turns'))
     assert.equal((await host.bot('update-restart')).id, pending.restart.id, 'duplicate schedule reuses its receipt')
+    const prompt = host.page.waitForEvent('dialog')
+    const click = banner.getByRole('button', { name: /^(Interrupt work and restart now|立即中断并重启)$/u }).click()
+    assert.equal((await prompt).type(), 'confirm')
+    await (await prompt).dismiss()
+    await click
+    assert.equal((await host.bot('update-check')).restart.id, pending.restart.id)
     await cancel.click()
     await until(async () => !(await host.bot('update-check')).restart.phase, 'the browser cancelled its queued restart')
     release()
@@ -136,12 +146,76 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     })
     assert.equal(oldSession.status, 401)
     note('browser-managed-update-restart', { directSidebarRestart: true, compactRestartAvailable: true,
-      cancelledBeforeIdle: true, deniedAnonymous: true, refusedForce: true,
+      cancelledBeforeIdle: true, deniedAnonymous: true, refusedUnconfirmedInterruption: true, dismissedConfirmation: true,
       activatedAfterIdle: true, changedBoot: true, preservedCompletedTurns: true, originalPageReloaded: true,
       manualCheckWithStagedRelease: true, manualCheckAfterUpgrade: true,
       previouslyAuthenticatedCookieDeniedAfterSupervisorRestart: true })
   } finally {
     release?.()
+  }
+}
+
+async function verifyImmediateBrowserRestart(host, next, fixed, busy, offer, pauseNextCheck, note) {
+  const main = await openFullTeam(host)
+  const text = 'Keep this conversation after restarting to update.'
+  const reply = 'The conversation is still here.'
+  let release
+  let started = false
+  const held = new Promise(resolve => { release = resolve })
+  host.model.reply = async body => {
+    if (busy && !started && JSON.stringify(body.messages.at(-1)?.content ?? '').includes(text)) {
+      started = true
+      await held
+    }
+    return reply
+  }
+  try {
+    await host.bot('update-settings', { mode: busy ? 'notify' : 'auto' })
+    await host.bot('send', { sessionId: main, text })
+    if (busy) await until(() => started, 'the turn is active until the user restarts')
+    else await until(async () => (await host.bot('chat', { botId: main })).items.some(item => item.text === reply)
+      && !(await host.bot('state')).partsRunning?.[main], 'the host has only just gone idle')
+    offer()
+    await host.bot('update-check', { fresh: true })
+    const ready = await until(async () => {
+      const check = await host.bot('update-check')
+      return check.phase === 'ready' && check.canInterruptRestart && check
+    }, 'the verified release exposes a restart for this managed host')
+    const banner = host.page.locator('.bt-update-banner')
+    let restart
+    if (busy) {
+      await banner.getByRole('button', { name: /^(Restart when work finishes|任务结束后重启)$/u }).click()
+      await until(async () => (await host.bot('update-check')).restart.phase === 'waiting', 'the restart is scheduled')
+      restart = banner.getByRole('button', { name: /^(Interrupt work and restart now|立即中断并重启)$/u })
+      host.page.once('dialog', dialog => dialog.accept())
+    } else {
+      await openSettingsPage(host, /^(关于 Godbot|About Godbot)$/u)
+      restart = host.page.locator('.bt-settings-layer').getByRole('button', { name: /^(Restart now to update|立即重启更新)$/u })
+      const checking = pauseNextCheck()
+      await host.bot('update-check', { fresh: true })
+      await until(checking, 'the update check is waiting for the release feed')
+    }
+    const reloaded = host.page.waitForEvent('framenavigated', {
+      predicate: frame => frame === host.page.mainFrame(), timeout: 30_000,
+    })
+    await restart.click()
+    const [upgraded] = await Promise.all([host.nextManagedBoot(next, { keepBrowser: true }), reloaded])
+    assert.equal(upgraded.version, next.version)
+    assert.equal(sha256(await readFile(fixed)), next.sha256)
+    assert.notEqual((await host.bot('update-check')).restart.boot, ready.restart.boot)
+    const history = await until(async () => {
+      const items = (await host.bot('chat', { botId: main, turnStatuses: true })).items
+      return items.some(item => item.text === reply) && items
+    }, 'the same conversation is available after the update')
+    assert.equal(history.filter(item => item.text === text).length, 1)
+    if (busy) assert.ok(history.some(item => item.kind === 'turn-status' && item.status === 'interrupted'))
+    note(busy ? 'browser-interrupt-and-restart' : 'browser-restart-now', {
+      advancedPendingRestart: busy, interruptedTurn: busy, restartedDuringReleaseCheck: !busy,
+      originalPageReloaded: true, savedConversation: true,
+      installed: next.version,
+    })
+  } finally {
+    release()
   }
 }
 
@@ -172,6 +246,12 @@ printf '%s\n' 'failed-before-http' >> "$GODBOT_HOME/failed-update-starts.txt"
 exit 27
 `)
   let published = false, signed = false, checked = 0, offered = passing
+  let pauseCheck
+  const pauseNextCheck = () => {
+    let paused = false
+    pauseCheck = () => { paused = true }
+    return () => paused
+  }
   const feed = createServer((req, res) => {
     const send = (body, contentType = 'application/octet-stream') => {
       res.writeHead(200, { 'content-type': contentType })
@@ -179,6 +259,11 @@ exit 27
     }
     if (req.url?.split('?')[0] === updateAPI) {
       checked += 1
+      if (pauseCheck) {
+        pauseCheck()
+        pauseCheck = undefined
+        return
+      }
       const assets = [
         { name: offered.name, size: offered.archive.length, digest: 'sha256:' + offered.digest },
         { name: 'SHA256SUMS' }, { name: 'SHA256SUMS.sig' },
@@ -311,6 +396,18 @@ exit 27
     await browserManaged.start()
     await verifyBrowserRestart(browserManaged, candidate, next, browserBin, idleMs, () => { published = true }, note)
     await browserManaged.stop()
+
+    for (const busy of [false, true]) {
+      published = false
+      const immediate = await makeHost({ managed: true, env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: origin,
+        GODBOT_TEST_UPDATE_IDLE_MS: '120000', GODBOT_TEST_RESUME_DELAY_MS: '300' } })
+      const fixed = join(immediate.bin, 'godbot-restart-now-fixture')
+      await copyFile(candidate.path, fixed)
+      await immediate.install({ ...candidate, path: fixed })
+      await immediate.start()
+      await verifyImmediateBrowserRestart(immediate, next, fixed, busy, () => { published = true }, pauseNextCheck, note)
+      await immediate.stop()
+    }
 
     published = false
     const managed = await makeHost({ managed: true, env: { GODBOT_UPDATE_CHECK: '1', GODBOT_UPDATE_API: origin,

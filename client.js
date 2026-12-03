@@ -14715,9 +14715,13 @@ var ZH = {
   "Turn {turn} in progress": "第 {turn} 轮进行中",
   "Cancel scheduled restart": "取消计划重启",
   "Interrupt work and restart now": "立即中断并重启",
+  "Restart now to update": "立即重启更新",
+  "Restarting will interrupt active work and close open native terminals. Restart now?": "重启会中断正在运行的任务，并关闭已打开的原生终端。立即重启吗？",
+  "Work is in progress. Confirm the interruption to restart now.": "有任务正在运行。确认中断后即可立即重启。",
   "No installed update is ready for a restart.": "没有需要重启生效的更新。",
   "Restart DSH from the terminal to apply the update.": "请在终端重启 DSH 以应用更新。",
   "DSH did not reconnect. Restart it from the terminal, then reload this page.": "DSH 未能重新连接。请在终端重启 DSH，然后刷新此页面。",
+  "Godbot did not reconnect. Restart its service, then reload this page.": "Godbot 未能重新连接。请重启 Godbot 服务，然后刷新此页面。",
   "Restart DSH to start using Godbot {version}.": "重启 DSH 后开始使用 Godbot {version}。",
   "You have {version}.": "当前版本 {version}。",
   "The update did not finish: {reason}": "更新没有完成：{reason}",
@@ -42811,15 +42815,20 @@ function RestartDshButton({ update, actions, className }) {
   const waiting2 = phase === "waiting";
   const work = (update.restart?.work ?? []).filter((item) => item.kind !== "idle");
   const standalone = update.source === "archive";
+  const canRestartNow = standalone && update.canInterruptRestart === true;
   const restarting = t(standalone ? "Updating Godbot…" : "Restarting DSH…");
-  const restart = t(standalone ? "Restart to update" : "Restart DSH");
+  const restart = t(canRestartNow ? "Restart now to update" : standalone ? "Restart to update" : "Restart DSH");
+  const restartNow = () => {
+    if (canRestartNow && work.length && !window.confirm(t("Restarting will interrupt active work and close open native terminals. Restart now?"))) return;
+    void actions.restartDsh("now", canRestartNow && work.length > 0);
+  };
   if (!update.canRestartDsh && !pending && !waiting2) return null;
   if (pending || !waiting2 && !work.length) return (0, import_react42.createElement)("button", {
     type: "button",
     className,
     disabled: pending || update.restartSubmitting,
     "aria-live": "polite",
-    onClick: () => actions.restartDsh()
+    onClick: canRestartNow ? restartNow : () => actions.restartDsh()
   }, pending ? restarting : restart);
   return (0, import_react42.createElement)(
     "div",
@@ -42844,17 +42853,17 @@ function RestartDshButton({ update, actions, className }) {
         className: "bt-soft bt-soft-sm",
         disabled: update.restartSubmitting,
         onClick: actions.cancelDshRestart
-      }, t("Cancel scheduled restart")) : (0, import_react42.createElement)(
+      }, t("Cancel scheduled restart")) : canRestartNow && update.mode === "auto" ? null : (0, import_react42.createElement)(
         "button",
         { type: "button", className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
         t("Restart when work finishes")
       ),
-      work.length && update.canInterruptRestart !== false ? (0, import_react42.createElement)("button", {
+      canRestartNow || work.length && update.canInterruptRestart !== false ? (0, import_react42.createElement)("button", {
         type: "button",
         className: "bt-soft bt-soft-sm bt-restart-interrupt",
         disabled: update.restartSubmitting,
-        onClick: () => actions.restartDsh("now")
-      }, t("Interrupt work and restart now")) : null
+        onClick: restartNow
+      }, work.length ? t("Interrupt work and restart now") : restart) : null
     )
   );
 }
@@ -67349,7 +67358,10 @@ function apply(ctx, godbot) {
           } else if (update.getSnapshot().restart?.phase === "restarting") {
             reconnectBy ||= Date.now() + 6e4;
             if (Date.now() > reconnectBy && !update.getSnapshot().restartError) {
-              update.set((current2) => ({ ...current2, restartError: t("DSH did not reconnect. Restart it from the terminal, then reload this page.") }));
+              update.set((current2) => ({
+                ...current2,
+                restartError: t(current2.source === "archive" ? "Godbot did not reconnect. Restart its service, then reload this page." : "DSH did not reconnect. Restart it from the terminal, then reload this page.")
+              }));
             }
           }
         }
@@ -68048,7 +68060,7 @@ function apply(ctx, godbot) {
       wakeUpdate();
     }
   };
-  actions.restartDsh = (mode = "when-idle") => changeRestart("update-restart", { mode });
+  actions.restartDsh = (mode = "when-idle", interrupt = false) => changeRestart("update-restart", interrupt ? { mode, interrupt } : { mode });
   actions.cancelDshRestart = () => changeRestart("update-restart-cancel");
   actions.openAppUpdates = async (verified) => {
     const app = await appUpdates?.status?.();

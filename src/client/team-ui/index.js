@@ -365,7 +365,12 @@ export function apply(ctx, godbot) {
           } else if (update.getSnapshot().restart?.phase === 'restarting') {
             reconnectBy ||= Date.now() + 60_000
             if (Date.now() > reconnectBy && !update.getSnapshot().restartError) {
-              update.set(current => ({ ...current, restartError: t('DSH did not reconnect. Restart it from the terminal, then reload this page.') }))
+              update.set(current => ({
+                ...current,
+                restartError: t(current.source === 'archive'
+                  ? 'Godbot did not reconnect. Restart its service, then reload this page.'
+                  : 'DSH did not reconnect. Restart it from the terminal, then reload this page.'),
+              }))
             }
           }
         }
@@ -1076,7 +1081,7 @@ export function apply(ctx, godbot) {
       wakeUpdate()
     }
   }
-  actions.restartDsh = (mode = 'when-idle') => changeRestart('update-restart', { mode })
+  actions.restartDsh = (mode = 'when-idle', interrupt = false) => changeRestart('update-restart', interrupt ? { mode, interrupt } : { mode })
   actions.cancelDshRestart = () => changeRestart('update-restart-cancel')
   // The app's panel installs whatever its updater found by now, so it opens only
   // while that is still the verified version.
