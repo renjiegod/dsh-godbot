@@ -703,8 +703,8 @@ function EarlierParts({ sessionId, roster, actions }) {
 
 // Where a New session of a Bot's own chat begins. Sessions show apart, as DSH shows
 // its own: nothing of an earlier session is drawn above this line or carried into it.
-// Every one of them stays in the session lists, which open it again: the top bar's
-// (session-menu.js) and the details panel's (details-drawer.js BotSessions).
+// Every one of them stays in the session list, which opens it again: the top bar's
+// (session-menu.js).
 export function PartStart({ sessionId, source, time, roster, bot = roster.byId[sessionId] }) {
   const opening = source.opening === true
   // A New session nobody has talked in yet says what it is under its line.

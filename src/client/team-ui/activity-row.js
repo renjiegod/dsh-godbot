@@ -128,7 +128,7 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
   const pendingInput = useSession(snapshot => freshInputAt(snapshot?.pendingSubmissions, steeredAt))
   const bot = roster.byId[sessionId]
   const room = roster.roomsById[sessionId]
-  // No turn runs, but the part works in the background, as the session lists and the
+  // No turn runs, but the part works in the background, as the session list and the
   // sidebar say (bot-sessions.js). DSH's own status covers a running turn; this is what
   // only the host knows.
   const background = useWork?.(work => !running && worksInBackground(roster, work.turns, sessionId)) === true

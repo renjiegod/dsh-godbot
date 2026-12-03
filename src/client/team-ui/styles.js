@@ -1485,8 +1485,8 @@ div:has(> nav [class*="_marks"]){display:none!important}
 .bt-utime{margin-top:-4px;font-size:11px;line-height:14px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .bt-earlier .bt-event{margin:4px 0}
 /* New session (new-session.js). In the chat's top bar it is the one tool with a label,
-   tinted with the accent; on the session list it is a full row above the sessions. A
-   session nobody has talked in yet, or one on its way, leaves it quiet. */
+   tinted with the accent. A session nobody has talked in yet, or one on its way, leaves
+   it quiet. */
 .bt-new-session{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;box-sizing:border-box;margin:0;border:0;font:inherit;white-space:nowrap;cursor:pointer;pointer-events:auto}
 .bt-new-session svg{flex:none}
 .bt-new-session[aria-disabled=true]{cursor:default}
@@ -1497,33 +1497,8 @@ div:has(> nav [class*="_marks"]){display:none!important}
 .bt-new-session-bar[data-state=empty]{background:transparent;color:var(--bt-ink-3)}
 .bt-new-session-bar[data-state=opening]{background:var(--bt-hover);color:var(--bt-ink-2)}
 @container (max-width: 560px){.bt-new-session-bar{width:32px;padding:0}.bt-new-session-bar .bt-new-session-label{display:none}}
-.bt-new-session-panel{width:100%;height:36px;margin:0 0 8px;border:1px dashed var(--bt-line-2);border-radius:10px;background:transparent;color:var(--bt-ink);font-size:13px;font-weight:500}
-.bt-new-session-panel svg{width:15px;height:15px}
-.bt-new-session-panel:hover:not([aria-disabled=true]){border-style:solid;border-color:var(--bt-accent);background:color-mix(in srgb,var(--bt-accent) 7%,transparent);color:var(--bt-accent)}
-.bt-new-session-panel[aria-disabled=true]{color:var(--bt-ink-3)}
 .bt-new-session-spin{flex:none;box-sizing:border-box;width:13px;height:13px;border:1.6px solid currentColor;border-right-color:transparent;border-radius:50%;animation:bt-new-session-spin .8s linear infinite}
 @keyframes bt-new-session-spin{to{transform:rotate(360deg)}}
-.bt-agent-sessions{display:flex;flex-direction:column;border:1px solid var(--bt-line-2);border-radius:10px;overflow:hidden}
-.bt-agent-sessions-warn{display:flex;align-items:flex-start;gap:8px;margin:0 0 8px;padding:8px 10px;border:.5px solid color-mix(in srgb,var(--bt-warn) 40%,transparent);border-left:3px solid var(--bt-warn);border-radius:10px;background:color-mix(in srgb,var(--bt-warn) 13%,var(--bt-card));color:var(--bt-warn);font-size:13px;line-height:17px;font-weight:500}
-.bt-agent-sessions-warn svg{flex:none;width:15px;height:15px;margin-top:1px}
-.bt-agent-session{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 12px;border:0;border-top:1px solid var(--bt-line-2);background:none;text-align:left;font-size:13px;color:var(--bt-ink-1,inherit);cursor:pointer}
-.bt-agent-session:first-child{border-top:0}
-.bt-agent-session:hover:not(:disabled){background:var(--bt-hover)}
-.bt-agent-session.is-current{background:var(--bt-hover);cursor:default;font-weight:600}
-.bt-agent-session-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.bt-agent-session-row{display:flex;align-items:center;border-top:1px solid var(--bt-line-2)}
-.bt-agent-session-row:first-child{border-top:0}
-.bt-agent-session-row:hover,.bt-agent-session-row.is-current{background:var(--bt-hover)}
-.bt-agent-session-row>.bt-agent-session{flex:1;min-width:0;border-top:0}
-.bt-agent-session-row>.bt-agent-session:hover:not(:disabled),.bt-agent-session-row>.bt-agent-session.is-current{background:none}
-.bt-agent-session-row>.bt-copy-id{margin-inline-end:8px}
-.bt-agent-session-row>.bt-copy-id:hover{background:var(--bt-active)}
-.bt-agent-session-meta{flex:0 0 auto;font-size:12px;font-weight:400;color:var(--bt-ink-3,var(--bt-ink-2))}
-.bt-agent-session-meta[data-tone=wait]{color:var(--bt-warn)}
-.bt-agent-session-run{display:inline-flex;align-items:center;gap:5px;color:var(--bt-ink-2)}
-.bt-session-pulse{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bt-green);animation:bt-session-pulse 1.4s ease-in-out infinite}
-@keyframes bt-session-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.bt-session-pulse{animation:none}}
 .bt-part-line{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font-size:11.5px;line-height:14px;font-weight:500;color:var(--bt-ink-2)}
 .bt-part-line::before,.bt-part-line::after{content:"";flex:1;height:1px;background:var(--bt-line)}
 .bt-part-line[data-fresh]{color:var(--bt-accent)}
