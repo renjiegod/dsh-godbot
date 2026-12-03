@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/tools"
 )
 
 var protocols = []string{"openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"}
@@ -194,7 +195,7 @@ func permissionView(v *readView) any {
 		}
 		items = append(items, object{"name": firstString(obj(presets[key])["name"], key), "value": key})
 	}
-	return object{"defaultPreset": firstString(config["defaultPreset"], "workspace-write"), "options": items}
+	return object{"defaultPreset": tools.ProfileDefaultPreset(str(config["defaultPreset"])), "options": items}
 }
 
 func providerKey(id string, config object) string {

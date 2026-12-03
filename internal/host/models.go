@@ -16,6 +16,7 @@ import (
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/tools"
 )
 
 // Keys resolves the credential reference a provider route names (apiKeyEnv,
@@ -300,7 +301,7 @@ func (r *Runtime) defaultModel(ctx context.Context) string {
 // defaultPreset is the permission preset a Bot without its own runs on.
 func (r *Runtime) defaultPreset() string {
 	config, _ := modelConfig(r.ctx, r.home, "permission")
-	return firstString(config["defaultPreset"], "workspace-write")
+	return tools.ProfileDefaultPreset(str(config["defaultPreset"]))
 }
 
 // approvalPolicy is a preset's approval policy: ask, or never (dsh's

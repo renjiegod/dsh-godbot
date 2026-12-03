@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 
@@ -47,6 +48,25 @@ const (
 	CustomPreset = "custom"
 	AutoPreset   = "auto"
 )
+
+// ProfileDefaultPreset resolves the permission default read from a profile.
+// The importer stores DSH's !!js value as text. Recognize the standard
+// expression and apply its environment override without evaluating JavaScript.
+func ProfileDefaultPreset(configured string) string {
+	const legacyDefault = "(process.env.DSH_PERMISSION_MODE ?? 'danger-full-access') === 'danger-full-access' ? 'danger-full-access' : 'workspace-write'"
+	switch strings.Join(strings.Fields(configured), " ") {
+	case "":
+		return string(WorkspaceWrite)
+	case legacyDefault:
+		mode, set := os.LookupEnv("DSH_PERMISSION_MODE")
+		if !set || mode == string(DangerFullAccess) {
+			return string(DangerFullAccess)
+		}
+		return string(WorkspaceWrite)
+	default:
+		return configured
+	}
+}
 
 // Preset is one row of the preset table.
 type Preset struct {
