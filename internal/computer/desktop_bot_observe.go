@@ -19,9 +19,12 @@ type BotWindowObservationResult struct {
 	Width, Height int
 }
 
+//lint:ignore ST1005 displayed directly in the desktop capability response
 var ErrBotWindowObservationUnavailable = errors.New("The signed local window observation companion is unavailable")
 
 // ErrBotWindowObservationBusy means a local operation holds the companion.
+//
+//lint:ignore ST1005 displayed directly in the desktop capability response
 var ErrBotWindowObservationBusy = errors.New("The local window observation companion is busy")
 
 // BotWindowObservationConfigured reports platform support and an explicit

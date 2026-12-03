@@ -124,7 +124,7 @@ func address(chat chatWire, user userWire) (Chat, Sender) {
 	return Chat{Key: decimalID(chat.ID), Kind: kind, Title: title}, Sender{ID: decimalID(user.ID), Name: name}
 }
 
-var groupCommand = regexp.MustCompile("^/\\w+@")
+var groupCommand = regexp.MustCompile(`^/\w+@`)
 
 func mapMessage(w *messageWire, account Account) *Message {
 	chat, from := address(w.Chat, w.From)

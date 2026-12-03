@@ -21,6 +21,7 @@ const (
 	wordMaxTextUnits     = maxXMLBytes / 2
 )
 
+//lint:ignore ST1005 Word is the product name shown in the tool error
 var errWordRegexBudget = errors.New("Word text matching exceeded the edit batch limit")
 
 type wordRegexBudget struct {

@@ -25,8 +25,7 @@ const fixtureResult = `{"permissions":{"accessibility":true,"screenRecording":fa
 func TestProbeCapabilitiesChecksExactWireAndTrustedPeer(t *testing.T) {
 	var verified atomic.Bool
 	var approvals int
-	var conn net.Conn
-	conn = probeFixture(t, func(peer net.Conn) {
+	conn := probeFixture(t, func(peer net.Conn) {
 		in := bufio.NewReader(peer)
 		hello := fixtureRead(t, in)
 		if !verified.Load() {

@@ -298,8 +298,8 @@ func (i *Inbox) stage(ctx context.Context, offset int64, batch Batch, direct boo
 }
 
 var (
-	controlCommand = regexp.MustCompile("^/(?:start|stop)(?:@\\S+)?$")
-	replyNumber    = regexp.MustCompile("^\\d+$")
+	controlCommand = regexp.MustCompile(`^/(?:start|stop)(?:@\S+)?$`)
+	replyNumber    = regexp.MustCompile(`^\d+$`)
 )
 
 func validAddress(chat Chat, sender Sender) bool {

@@ -286,6 +286,7 @@ func (h *telegramWorkers) retryLocked(ctx context.Context, id string) error {
 	return nil
 }
 
+//lint:ignore ST1005 displayed directly in the Telegram connection status
 var errTelegramCredential = errors.New("The Telegram Bot credential is unavailable.")
 
 func (h *telegramWorkers) connection(id string) (*telegram.Client, *telegram.Inbox, string, error) {

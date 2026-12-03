@@ -224,7 +224,7 @@ func TestWeixinOwnerPrivateRepliesAndContextVault(t *testing.T) {
 		return receipt
 	}
 	insert(takePoll(""), "first", "reply-first", firstToken, "fixture-route-first "+firstToken)
-	poll := takePoll("first")
+	takePoll("first")
 	part1 := takeSend(firstToken, strings.Repeat("😀", 900), `{"ret":0}`)
 	part2 := takeSend(firstToken, "visible continuation", "{}")
 	if part1 == part2 {
@@ -241,7 +241,7 @@ func TestWeixinOwnerPrivateRepliesAndContextVault(t *testing.T) {
 	r.Close()
 	r, post = open()
 	takePoll("first").answer <- `{"ret":0,"get_updates_buf":"first"}`
-	poll = takePoll("first")
+	poll := takePoll("first")
 	waitFor("unknown result after reopen", func() bool { return obj(state()["weixinReply"])["state"] == "unknown" })
 	call("im-retry", object{"id": id})
 	noSend()
@@ -291,7 +291,7 @@ func TestWeixinOwnerPrivateRepliesAndContextVault(t *testing.T) {
 	noSend()
 
 	insert(poll, "fourth", "reply-fourth", disabledToken, "fixture-route-disabled")
-	poll = takePoll("fourth")
+	takePoll("fourth")
 	select {
 	case <-pauses["fixture-route-disabled"].started:
 	case <-time.After(7 * time.Second):

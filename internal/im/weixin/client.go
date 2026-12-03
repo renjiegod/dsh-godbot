@@ -25,12 +25,17 @@ const PollTimeout = 50 * time.Second
 const maxQRBytes = 2331
 
 var (
+	//lint:ignore ST1005 displayed directly in the WeChat connection status
 	ErrResponse = errors.New("WeChat returned an invalid response.")
-	ErrNetwork  = errors.New("WeChat could not be reached.")
-	ErrExpired  = errors.New("WeChat session expired; scan the QR code again.")
-	ErrToken    = errors.New("WeChat refused the Bot token.")
-	ErrLimited  = errors.New("WeChat rate limited the request.")
-	identity    = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,256}$`)
+	//lint:ignore ST1005 displayed directly in the WeChat connection status
+	ErrNetwork = errors.New("WeChat could not be reached.")
+	//lint:ignore ST1005 displayed directly in the WeChat connection status
+	ErrExpired = errors.New("WeChat session expired; scan the QR code again.")
+	//lint:ignore ST1005 displayed directly in the WeChat connection status
+	ErrToken = errors.New("WeChat refused the Bot token.")
+	//lint:ignore ST1005 displayed directly in the WeChat connection status
+	ErrLimited = errors.New("WeChat rate limited the request.")
+	identity   = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,256}$`)
 )
 
 func ValidID(value string) bool { return identity.MatchString(value) }

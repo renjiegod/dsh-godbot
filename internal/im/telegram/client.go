@@ -95,7 +95,7 @@ func (e *APIError) Error() string {
 
 func (e *APIError) Unwrap() error { return e.cause }
 
-var transportFailure = errors.New("telegram transport failed")
+var errTransportFailure = errors.New("telegram transport failed")
 
 func waitContext(ctx context.Context, duration time.Duration) error {
 	timer := time.NewTimer(duration)
@@ -117,7 +117,7 @@ func (c *Client) read(ctx context.Context, method string, input any, timeout tim
 		var fault *APIError
 		if ctx.Err() != nil || !errors.As(err, &fault) ||
 			(fault.Status != http.StatusTooManyRequests && fault.Status < 500 &&
-				!errors.Is(fault, transportFailure) && !errors.Is(fault, context.DeadlineExceeded)) {
+				!errors.Is(fault, errTransportFailure) && !errors.Is(fault, context.DeadlineExceeded)) {
 			return err
 		}
 		wait := 250 * time.Millisecond << attempt
@@ -157,7 +157,7 @@ func (c *Client) call(ctx context.Context, method string, input any, timeout tim
 			return ctx.Err()
 		}
 		if cause == nil {
-			cause = transportFailure
+			cause = errTransportFailure
 		}
 		return &APIError{Method: method, Unknown: effect, cause: cause}
 	}
@@ -169,7 +169,7 @@ func (c *Client) call(ctx context.Context, method string, input any, timeout tim
 		}
 		cause := attempt.Err()
 		if cause == nil {
-			cause = transportFailure
+			cause = errTransportFailure
 		}
 		return &APIError{Method: method, Status: reply.StatusCode, Unknown: effect, cause: cause}
 	}

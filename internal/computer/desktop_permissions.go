@@ -22,6 +22,7 @@ func (p DesktopPermission) valid() bool {
 	return p == DesktopAccessibility || p == DesktopScreenRecording
 }
 
+//lint:ignore ST1005 displayed directly in the desktop permissions UI
 var errDesktopPermissionsUnavailable = errors.New("System permissions are not available here")
 
 type desktopPermissionAccess struct {
@@ -147,6 +148,7 @@ func (a *desktopPermissionAccess) change(ctx context.Context, action string, per
 		return false, errDesktopPermissionsUnavailable
 	}
 	if !a.prompt.TryLock() {
+		//lint:ignore ST1005 displayed directly in the desktop permissions UI
 		return false, errors.New("Confirm or close the pending permission request on the Mac first.")
 	}
 	defer a.prompt.Unlock()

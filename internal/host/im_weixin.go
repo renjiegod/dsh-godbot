@@ -19,6 +19,7 @@ import (
 
 const weixinCursors = "weixin-cursors"
 
+//lint:ignore ST1005 displayed directly in the WeChat connection status
 var errWeixinConfiguration = errors.New("The WeChat Bot credential is unavailable.")
 
 func managedWeixin(connection object) bool {
