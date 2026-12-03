@@ -51,13 +51,22 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     assert.equal(denied.status, 401)
     await assert.rejects(host.bot('update-restart', { mode: 'now' }), /after active work finishes/u)
 
-    const notice = host.page.locator('.bt-update-notice[data-phase="ready"]')
-    const openNotice = async () => {
-      await notice.waitFor()
-      if (await notice.getAttribute('aria-expanded') !== 'true') await notice.click()
-    }
-    const schedule = host.page.getByRole('button', { name: /^(?:Restart when work finishes|任务结束后重启)$/u })
-    const cancel = host.page.getByRole('button', { name: /^(?:Cancel scheduled restart|取消计划重启)$/u })
+    const banner = host.page.locator('.bt-update-banner')
+    const notice = banner.locator('.bt-update-notice[data-phase="ready"]')
+    const restartName = /^(Restart to update|重启更新)$/u
+    await banner.getByRole('button', { name: restartName }).waitFor()
+    assert.equal(await notice.getAttribute('aria-expanded'), 'false')
+    const desktop = host.page.viewportSize()
+    await host.page.setViewportSize({ width: 390, height: 844 })
+    await host.page.locator('.bt-rail-top .bt-update[data-phase="ready"]').click()
+    const details = host.page.getByRole('dialog', { name: /^(Godbot update|Godbot 更新)$/u })
+    await details.getByRole('button', { name: restartName }).waitFor()
+    await host.page.keyboard.press('Escape')
+    await details.waitFor({ state: 'hidden' })
+    await host.page.setViewportSize(desktop)
+
+    const schedule = banner.getByRole('button', { name: /^(?:Restart when work finishes|任务结束后重启)$/u })
+    const cancel = banner.getByRole('button', { name: /^(?:Cancel scheduled restart|取消计划重启)$/u })
     const blockTurn = async () => {
       let active = false
       const untilReleased = new Promise(resolve => { release = resolve })
@@ -72,9 +81,9 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
       await until(() => active, 'the browser restart fixture turn is active')
     }
     await blockTurn()
-    await openNotice()
     await schedule.click()
     await cancel.waitFor()
+    assert.equal(await notice.getAttribute('aria-expanded'), 'false')
     assert.equal(await host.page.getByRole('button', { name: /Interrupt work and restart now|立即中断并重启/u }).count(), 0)
     const pending = await host.bot('update-check')
     assert.equal(pending.restart.phase, 'waiting')
@@ -90,7 +99,6 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     assert.equal((await host.snapshot()).buildId, candidate.buildId)
 
     await blockTurn()
-    await openNotice()
     await schedule.click()
     await cancel.waitFor()
     assert.equal(sha256(await readFile(fixed)), candidate.sha256)
@@ -102,6 +110,8 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     assert.equal(upgraded.version, next.version)
     assert.equal(sha256(await readFile(fixed)), next.sha256)
     assert.notEqual((await host.bot('update-check')).restart.boot, ready.restart.boot)
+    await banner.locator('.bt-update-notice[data-phase="updated"]').waitFor()
+    assert.equal(await banner.getByRole('button', { name: restartName }).count(), 0)
     const history = (await host.bot('chat', { botId: main })).items
     assert.equal(history.filter(item => item.text === text).length, 2)
     assert.equal(history.filter(item => item.text === reply).length, 2)
@@ -125,7 +135,8 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
       headers: { cookie: session.name + '=' + session.value },
     })
     assert.equal(oldSession.status, 401)
-    note('browser-managed-update-restart', { cancelledBeforeIdle: true, deniedAnonymous: true, refusedForce: true,
+    note('browser-managed-update-restart', { directSidebarRestart: true, compactRestartAvailable: true,
+      cancelledBeforeIdle: true, deniedAnonymous: true, refusedForce: true,
       activatedAfterIdle: true, changedBoot: true, preservedCompletedTurns: true, originalPageReloaded: true,
       manualCheckWithStagedRelease: true, manualCheckAfterUpgrade: true,
       previouslyAuthenticatedCookieDeniedAfterSupervisorRestart: true })
