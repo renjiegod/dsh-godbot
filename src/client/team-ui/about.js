@@ -109,11 +109,18 @@ export function RestartDshButton({ update, actions, className }) {
   const waiting = phase === 'waiting'
   const work = (update.restart?.work ?? []).filter(item => item.kind !== 'idle')
   const standalone = update.source === 'archive'
+  const canRestartNow = standalone && update.canInterruptRestart === true
   const restarting = t(standalone ? 'Updating Godbot…' : 'Restarting DSH…')
-  const restart = t(standalone ? 'Restart to update' : 'Restart DSH')
+  const restart = t(canRestartNow ? 'Restart now to update' : standalone ? 'Restart to update' : 'Restart DSH')
+  const restartNow = () => {
+    if (canRestartNow && work.length &&
+      !window.confirm(t('Restarting will interrupt active work and close open native terminals. Restart now?'))) return
+    void actions.restartDsh('now', canRestartNow && work.length > 0)
+  }
   if (!update.canRestartDsh && !pending && !waiting) return null
   if (pending || (!waiting && !work.length)) return h('button', {
-    type: 'button', className, disabled: pending || update.restartSubmitting, 'aria-live': 'polite', onClick: () => actions.restartDsh(),
+    type: 'button', className, disabled: pending || update.restartSubmitting, 'aria-live': 'polite',
+    onClick: canRestartNow ? restartNow : () => actions.restartDsh(),
   }, pending ? restarting : restart)
   return h('div', { className: 'bt-restart-options' },
     waiting ? h('span', { role: 'status' }, t('Waiting for work to finish before restarting.')) : null,
@@ -126,10 +133,13 @@ export function RestartDshButton({ update, actions, className }) {
     h('div', { className: 'bt-restart-buttons' },
       waiting ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: update.restartSubmitting,
         onClick: actions.cancelDshRestart }, t('Cancel scheduled restart'))
-        : h('button', { type: 'button', className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
+        : canRestartNow && update.mode === 'auto' ? null
+          : h('button', { type: 'button', className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
           t('Restart when work finishes')),
-      work.length && update.canInterruptRestart !== false ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-restart-interrupt',
-        disabled: update.restartSubmitting, onClick: () => actions.restartDsh('now') }, t('Interrupt work and restart now')) : null))
+      canRestartNow || (work.length && update.canInterruptRestart !== false) ? h('button', {
+        type: 'button', className: 'bt-soft bt-soft-sm bt-restart-interrupt',
+        disabled: update.restartSubmitting, onClick: restartNow,
+      }, work.length ? t('Interrupt work and restart now') : restart) : null))
 }
 
 export function AboutPage({ useUpdate, actions, run, Section, Row }) {
