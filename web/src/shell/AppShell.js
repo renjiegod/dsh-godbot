@@ -1,4 +1,5 @@
 import { createElement as h, Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { executionStyle } from '../../../src/client/execution-history.js'
 import { createClient } from '../../../src/client/model.js'
 import { mountTeamSurface } from '../../../src/client/team-surface.js'
 import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
@@ -256,7 +257,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
   // The workspace controls and dialogs (the workbench inbox among them), which the
   // DSH plugin entry installs (src/client/index.js).
   useEffect(() => {
-    const style = installStyles(controlsCss + modalCss + inboxCss + runtimeCss, 'workspace-controls')
+    const style = installStyles(controlsCss + executionStyle + modalCss + inboxCss + runtimeCss, 'workspace-controls')
     return () => style.remove()
   }, [])
 

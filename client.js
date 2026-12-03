@@ -71431,7 +71431,7 @@ function toolRuns(flow, members) {
       }
       const member = members.get(child);
       if (member) {
-        if (run2.length && run2[0].turn !== member.turn) finish();
+        if (run2.length && run2[0].turnKey !== member.turnKey) finish();
         run2.push(member);
       } else if (child.hasAttribute("data-step-process")) {
         const body = child.querySelector(":scope > [data-step-process-body]");
@@ -71497,8 +71497,8 @@ function createLayout(flow) {
     attributeFilter: ["data-gb-tool-count", "data-gb-tool-running"]
   });
   return {
-    add(element, turn, update) {
-      const member = { element, turn, publish: update, grouped: false };
+    add(element, turnKey, update) {
+      const member = { element, turnKey, publish: update, grouped: false };
       members.set(element, member);
       schedule();
       return {
@@ -71519,7 +71519,7 @@ function createLayout(flow) {
     }
   };
 }
-function observeToolGroups(element, turn, publish) {
+function observeToolGroups(element, turnKey, publish) {
   const flow = element.closest('[data-slot="conversation.chat.flow"]');
   if (!flow) return;
   let layout = layouts.get(flow);
@@ -71527,7 +71527,7 @@ function observeToolGroups(element, turn, publish) {
     layout = createLayout(flow);
     layouts.set(flow, layout);
   }
-  return layout.add(element, turn, publish);
+  return layout.add(element, turnKey, publish);
 }
 
 // src/client/execution-tools.js
@@ -72139,15 +72139,15 @@ function InlineExecution({ running, events, ...target }) {
   return processSegments(events).map((segment) => segment.type === "tools" ? (0, import_react115.createElement)(InlineToolRun, { key: segment.key, target, running, events: segment.events }) : (0, import_react115.createElement)(Rows, { key: segment.key, target, running, events: [segment.event] }));
 }
 function InlineToolRun({ target, running, events }) {
-  const { sessionId, turn } = target;
+  const { botId, sessionId, turn } = target;
   const root = (0, import_react115.useRef)(null);
   const disclosure = (0, import_react115.useRef)(null);
   const [group, setGroup] = (0, import_react115.useState)(null);
   (0, import_react115.useLayoutEffect)(() => {
-    const binding = observeToolGroups(root.current, turn, setGroup);
+    const binding = observeToolGroups(root.current, JSON.stringify([botId, sessionId, turn]), setGroup);
     disclosure.current = binding;
     return () => binding?.dispose();
-  }, [sessionId, turn]);
+  }, [botId, sessionId, turn]);
   const inProgress = running ? events.filter((event) => event.status === "running" || event.status === "pending").length : 0;
   const visible = !group || group.open === true;
   return (0, import_react115.createElement)(

@@ -184,16 +184,25 @@ func main() {
 	hub := newSSEHub()
 	var liveMu sync.Mutex
 	extraMainMsgs := []map[string]any{}
+	liveToolStatus := ""
 
 	statePayload := func() map[string]any {
 		emptyObjs := map[string]any{}
+		partsRunning, turns := map[string]any{}, map[string]any{}
+		liveMu.Lock()
+		if liveToolStatus == "running" {
+			partsRunning["part-main-2"] = true
+			turns["part-main-2"] = map[string]any{"turn": 3}
+		}
+		liveKey := "e2e:" + liveToolStatus
+		liveMu.Unlock()
 		return map[string]any{
 			"revision":            7,
 			"workspaceId":         "ws-e2e",
 			"mainBotId":           "bot-main",
 			"mainBotIds":          []string{"bot-main"},
 			"readOnly":            "Read-only Go host preview (P1.6 E2E)",
-			"liveKey":             "e2e:1",
+			"liveKey":             liveKey,
 			"modelsKey":           "openai/gpt-5",
 			"defaultModel":        "openai/gpt-5",
 			"profileDefaultModel": "openai/gpt-5",
@@ -216,29 +225,29 @@ func main() {
 				"skills":   false,
 				"agentsMd": false,
 			},
-			"botGoals":      map[string]any{},
-			"im":            map[string]any{"connections": []any{}, "platforms": []string{"telegram", "weixin", "feishu"}},
-			"computer":      map[string]any{"enabled": false},
-			"phone":         map[string]any{"on": false, "pairing": nil, "phones": []any{}, "status": "off"},
-			"exchangeTurns": map[string]any{},
-			"questions":     map[string]any{},
-			"views":         map[string]any{},
-			"closedCards":   map[string]any{},
-			"secretRequests":    map[string]any{},
-			"connectorRequests": map[string]any{},
-			"mailRequests":      map[string]any{},
-			"activity":          map[string]any{},
-			"partsRunning":      map[string]any{},
-			"nativeTerminals":   map[string]any{},
-			"newSessions":       map[string]any{},
-			"emptyParts":        map[string]any{},
-			"partTitles":        map[string]any{},
-			"partActivity":      map[string]any{},
-			"memoryNews":        map[string]any{},
-			"memoryReviews":     map[string]any{},
-			"learning":          map[string]any{},
-			"learningSettled":   map[string]any{},
-			"connectors":        map[string]any{},
+			"botGoals":           map[string]any{},
+			"im":                 map[string]any{"connections": []any{}, "platforms": []string{"telegram", "weixin", "feishu"}},
+			"computer":           map[string]any{"enabled": false},
+			"phone":              map[string]any{"on": false, "pairing": nil, "phones": []any{}, "status": "off"},
+			"exchangeTurns":      map[string]any{},
+			"questions":          map[string]any{},
+			"views":              map[string]any{},
+			"closedCards":        map[string]any{},
+			"secretRequests":     map[string]any{},
+			"connectorRequests":  map[string]any{},
+			"mailRequests":       map[string]any{},
+			"activity":           map[string]any{},
+			"partsRunning":       partsRunning,
+			"nativeTerminals":    map[string]any{},
+			"newSessions":        map[string]any{},
+			"emptyParts":         map[string]any{},
+			"partTitles":         map[string]any{},
+			"partActivity":       map[string]any{},
+			"memoryNews":         map[string]any{},
+			"memoryReviews":      map[string]any{},
+			"learning":           map[string]any{},
+			"learningSettled":    map[string]any{},
+			"connectors":         map[string]any{},
 			"capabilityStatuses": emptyObjs,
 			"botGoalWaits":       map[string]any{},
 			"imStatus":           map[string]any{},
@@ -254,7 +263,7 @@ func main() {
 				"delegated":  map[string]any{},
 				"rooms":      map[string]any{},
 				"steered":    map[string]any{},
-				"turns":      map[string]any{},
+				"turns":      turns,
 				"waiting":    map[string]any{},
 			},
 			"bots": []map[string]any{
@@ -336,22 +345,67 @@ func main() {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
+	mux.HandleFunc("POST /api/godbot/snapshot", withSession(func(w http.ResponseWriter, _ *http.Request) {
+		replyOK(w, map[string]any{
+			"version":          *version,
+			"buildId":          *buildID,
+			"clientSha256":     clientSHA,
+			"workspaceRuntime": map[string]any{"mode": "standalone"},
+		})
+	}))
+
+	mux.HandleFunc("POST /api/godbot/dispatch", withSession(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Args struct {
+				Request struct {
+					Action    string `json:"action"`
+					OnlyTools bool   `json:"onlyTools"`
+					SessionID string `json:"sessionId"`
+					Turn      int    `json:"turn"`
+					Turns     []int  `json:"turns"`
+				} `json:"request"`
+			} `json:"args"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Invalid JSON")
+			return
+		}
+		req := body.Args.Request
+		if req.Action != "execution.history" || !req.OnlyTools {
+			replyErr(w, http.StatusOK, "bot/read-only", "Read-only Go host preview")
+			return
+		}
+		liveMu.Lock()
+		status := liveToolStatus
+		liveMu.Unlock()
+		forTurn := func(turn int) map[string]any {
+			events := []map[string]any{}
+			if turn == 3 && req.SessionID == "part-main-2" && status != "" {
+				events = append(events,
+					map[string]any{"type": "tool", "id": "tool-live-1", "status": status},
+					map[string]any{"type": "tool", "id": "tool-live-2", "status": "completed"},
+				)
+			}
+			return map[string]any{"events": events, "running": len(events) > 0 && status == "running"}
+		}
+		if len(req.Turns) == 0 {
+			replyOK(w, forTurn(req.Turn))
+			return
+		}
+		byTurn := map[int]any{}
+		for _, turn := range req.Turns {
+			byTurn[turn] = forTurn(turn)
+		}
+		replyOK(w, map[string]any{"byTurn": byTurn})
+	}))
+
 	mux.HandleFunc("POST /api/godbot/rpc/{method...}", withSession(func(w http.ResponseWriter, r *http.Request) {
 		method := r.PathValue("method")
 		switch method {
-		case "godbot/snapshot":
-			replyOK(w, map[string]any{
-				"version":          *version,
-				"buildId":          *buildID,
-				"clientSha256":     clientSHA,
-				"workspaceRuntime": map[string]any{"mode": "standalone"},
-			})
 		case "godbot/slashCommands":
 			replyOK(w, []any{})
 		case "godbot/connect", "godbot/panel":
 			replyOK(w, map[string]any{"connected": true})
-		case "godbot/dispatch":
-			replyErr(w, http.StatusOK, "bot/read-only", "Read-only Go host preview")
 		default:
 			replyErr(w, http.StatusOK, "bot/read-only", "Read-only Go host preview")
 		}
@@ -410,6 +464,7 @@ func main() {
 			}
 			liveMu.Lock()
 			appended := append([]map[string]any{}, extraMainMsgs...)
+			status := liveToolStatus
 			liveMu.Unlock()
 			items := []map[string]any{
 				{"kind": "user", "timelineId": "m-u10", "seq": 10, "turn": 2, "text": "Step 1: Verify cookie session security", "time": 1733001600000},
@@ -420,12 +475,20 @@ func main() {
 				{"kind": "bot", "timelineId": "m-b12", "seq": 15, "turn": 2, "text": "```go\npackage httpapi\n// go:embed web\n```", "time": 1733001850000},
 				{"kind": "user", "timelineId": "m-u13", "seq": 16, "turn": 2, "text": "Step 4: Confirm SSE feed subscription & reconnection", "time": 1733001900000},
 				{"kind": "bot", "timelineId": "m-b13", "seq": 17, "turn": 2, "text": "SSE stream stays open on `/api/godbot/team/feed` with `withCredentials: true`.", "time": 1733001950000},
+				{"kind": "tool", "timelineId": "m-list-1", "seq": 18, "turn": 2, "toolId": "tool-list-1", "name": "ListFiles", "text": "internal/httpapi", "status": "completed"},
+				{"kind": "tool", "timelineId": "m-list-2", "seq": 19, "turn": 2, "toolId": "tool-list-2", "name": "ListFiles", "text": "web/src", "status": "completed"},
 				{"kind": "user", "timelineId": "m-1", "seq": 20, "turn": 2, "text": "Inspect the Go host contract", "time": 1733002000000},
 				{"kind": "tool", "timelineId": "m-t1", "seq": 21, "turn": 2, "toolId": "tool-read-1", "name": "ReadFile", "text": "internal/httpapi/server.go", "status": "completed"},
 				{"kind": "bot", "timelineId": "m-2", "seq": 22, "turn": 2, "text": "# Summary\n\nVerified [safe link](https://example.com) and inline `go:embed`.\n\n[bad](javascript:alert(1))", "time": 1733002100000},
-				{"kind": "turn-status", "timelineId": "m-ts1", "seq": 23, "turn": 2, "status": "stopped", "time": 1733002150000},
+				{"kind": "turn-status", "timelineId": "m-ts1", "seq": 23, "turn": 2, "status": "interrupted", "code": "LOCAL_AGENT_INTERRUPTED", "time": 1733002150000},
 			}
 			items = append(items, appended...)
+			if status != "" {
+				items = append(items,
+					map[string]any{"kind": "tool", "timelineId": "m-live-tool-1", "seq": 25, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-1", "name": "ReadFile", "text": "web/src/main.js", "status": status},
+					map[string]any{"kind": "tool", "timelineId": "m-live-tool-2", "seq": 26, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-2", "name": "ListFiles", "text": "web/src", "status": "completed"},
+				)
+			}
 			replyOK(w, map[string]any{
 				"sessionId": "part-main-2",
 				"items":     items,
@@ -452,7 +515,7 @@ func main() {
 			replyOK(w, map[string]any{
 				"running": false,
 				"events": []map[string]any{
-					{"kind": "tool", "toolId": "tool-read-1", "name": "ReadFile", "target": "internal/httpapi/server.go", "state": "ok", "output": "package httpapi"},
+					{"type": "tool", "toolId": "tool-read-1", "name": "ReadFile", "target": "internal/httpapi/server.go", "status": "completed", "output": "package httpapi"},
 				},
 			})
 		case "chat-tool":
@@ -527,6 +590,21 @@ func main() {
 		})
 		replyOK(w, true)
 	})
+
+	mux.HandleFunc("POST /__test/live-tools", withSession(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Status string `json:"status"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || (body.Status != "running" && body.Status != "completed") {
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Expected a running or completed fixture status")
+			return
+		}
+		liveMu.Lock()
+		liveToolStatus = body.Status
+		liveMu.Unlock()
+		hub.broadcast("chat-timeline", map[string]any{"sessionId": "part-main-2"})
+		replyOK(w, true)
+	}))
 
 	webFS := os.DirFS(absWebDir)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

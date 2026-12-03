@@ -864,6 +864,20 @@
       "behavior": "The standalone session keeps an activity mount after the message rows. The shared indicator uses that mount as new rows arrive.",
       "dataFormat": "The mount is a DOM element. The transcript uses its existing timeline records.",
       "goTask": "The standalone browser regression inserts a tool row during an active turn and checks where the indicator renders."
+    },
+    {
+      "delta": "63599fade72e0895a495c7cd5f70cf034f128c7b9f4daa4052f5ab446df230fc",
+      "contract": "Inline tool calls group within the same Bot, session and turn.",
+      "behavior": "The standalone Go Web app uses the shared compact tool summary and details. It preserves live counts, work links, delegation details and interrupted runs.",
+      "dataFormat": "The grouping key is transient browser state derived from the existing Bot ID, session ID and turn.",
+      "goTask": "GB-203 align Go Web tool-call rendering and verify it through the isolated browser."
+    },
+    {
+      "delta": "81086f4724bcef31ed59cf518539ffdca717a054ac6eea80028a89a5f1213326",
+      "contract": "The current chat shows inline tool groups and keeps the live activity indicator below the transcript.",
+      "behavior": "Rebuild the shared client with both the activity placement and tool-call rendering changes.",
+      "dataFormat": "The rebuilt client still renders the existing chat timeline records.",
+      "goTask": "Verify the activity placement and tool grouping together on the Go host."
     }
   ]
 }

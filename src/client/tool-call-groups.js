@@ -20,7 +20,7 @@ function toolRuns(flow, members) {
       }
       const member = members.get(child)
       if (member) {
-        if (run.length && run[0].turn !== member.turn) finish()
+        if (run.length && run[0].turnKey !== member.turnKey) finish()
         run.push(member)
       } else if (child.hasAttribute('data-step-process')) {
         const body = child.querySelector(':scope > [data-step-process-body]')
@@ -95,8 +95,8 @@ function createLayout(flow) {
   })
 
   return {
-    add(element, turn, update) {
-      const member = { element, turn, publish: update, grouped: false }
+    add(element, turnKey, update) {
+      const member = { element, turnKey, publish: update, grouped: false }
       members.set(element, member)
       schedule()
       return {
@@ -118,7 +118,7 @@ function createLayout(flow) {
   }
 }
 
-export function observeToolGroups(element, turn, publish) {
+export function observeToolGroups(element, turnKey, publish) {
   const flow = element.closest('[data-slot="conversation.chat.flow"]')
   if (!flow) return
   let layout = layouts.get(flow)
@@ -126,5 +126,5 @@ export function observeToolGroups(element, turn, publish) {
     layout = createLayout(flow)
     layouts.set(flow, layout)
   }
-  return layout.add(element, turn, publish)
+  return layout.add(element, turnKey, publish)
 }
