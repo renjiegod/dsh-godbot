@@ -525,22 +525,22 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
   const tokenStyles = new Map()
   const theme = {
     overrideTokens(id, tokens) {
-      const root = document.documentElement
-      const prev = tokenStyles.get(id) ?? []
-      for (const name of prev) root.style.removeProperty(name)
-      const applied = []
-      const dark = document.body?.hasAttribute('data-ds-dark-theme')
-      for (const [name, pair] of Object.entries(tokens ?? {})) {
-        const val = typeof pair === 'string' ? pair : (dark ? pair?.dark : pair?.light)
-        if (typeof val === 'string') {
-          root.style.setProperty(name, val)
-          applied.push(name)
-        }
-      }
-      tokenStyles.set(id, applied)
+      const declarations = mode => Object.entries(tokens ?? {}).map(([name, pair]) => {
+        const value = typeof pair === 'string' ? pair : pair?.[mode]
+        return typeof value === 'string' ? `${name}:${value};` : ''
+      }).join('')
+      // Body defines its own dark tokens, so apply the palette at both levels.
+      const style = document.createElement('style')
+      style.textContent = `
+        :root, :root > body { ${declarations('light')} }
+        :root:has(> body[data-ds-dark-theme]), :root > body[data-ds-dark-theme] { ${declarations('dark')} }
+      `
+      tokenStyles.get(id)?.remove()
+      document.head.append(style)
+      tokenStyles.set(id, style)
       return () => {
-        for (const name of tokenStyles.get(id) ?? []) root.style.removeProperty(name)
-        tokenStyles.delete(id)
+        style.remove()
+        if (tokenStyles.get(id) === style) tokenStyles.delete(id)
       }
     },
   }
