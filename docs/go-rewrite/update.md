@@ -6,8 +6,9 @@
 `godbot-<version>-<os>-<arch>.tar.gz` (darwin and linux, arm64 and amd64). Each archive holds
 `godbot`, `LICENSE` and `THIRD_PARTY_NOTICES`. The script writes `SHA256SUMS` over the archives
 and `SHA256SUMS.sig`, an ed25519 signature of that file, and copies `install.sh`. The standalone
-host and the legacy JS plugin read `renjiegod/godbot` and select releases with their own
-package assets. The repository's latest stable release is the Go host.
+host and the legacy JS plugin read `renjiegod/godbot`. The Go installer and updater select
+the platform's Go archive from the release list. GitHub's repository-wide latest release
+continues to serve the legacy DSH plugin, including installs from a GitHub version tag.
 
 Earlier Go hosts can update through the final signed release in `renjiegod/godbot-host-releases`.
 That update moves them to the new feed. The previous channel also holds the earlier Go downloads.
@@ -54,8 +55,10 @@ on its attempt. Apple code-signing and user-service checks are separate release 
 
 ## Install
 
-`install.sh` detects the platform, reads the latest stable release (or the tag selected by
-`GODBOT_VERSION`) from `renjiegod/godbot`, and checks the archive against `SHA256SUMS`.
+`scripts/go-rewrite/install.sh` on the source repository's `main` branch is the public
+installation entry point. It detects the platform, reads the latest stable Go release (or
+the tag selected by `GODBOT_VERSION`) from `renjiegod/godbot`, and checks the archive against
+`SHA256SUMS`.
 For a version selected with `GODBOT_VERSION`, the installer also looks in the previous
 release repository if the tag cannot be fetched from the new one.
 It checks the binary's `--version` and installs it to `~/.local/bin/godbot` (or

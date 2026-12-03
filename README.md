@@ -28,7 +28,7 @@
 在 macOS 或支持 systemd 用户服务的 Linux 会话里安装独立 Go 版。
 
 ```sh
-curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
 安装器将 `godbot` 放入 `~/.local/bin`。打开新终端即可加载 PATH 设置。

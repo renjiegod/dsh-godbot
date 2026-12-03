@@ -28,7 +28,7 @@
 Install the standalone Go release on macOS or in a Linux session with systemd user services.
 
 ```sh
-curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
 The installer puts `godbot` in `~/.local/bin`. Open a new terminal to pick up any PATH change.

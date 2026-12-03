@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install the standalone Godbot host for this user.
 #
-#   curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 #
 # Variables: GODBOT_VERSION (a version instead of the latest release), GODBOT_BIN_DIR
 # (default ~/.local/bin), GODBOT_UPDATE_API (another server answering like the GitHub
@@ -103,15 +103,24 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 if [ -n "${GODBOT_VERSION:-}" ]; then
-  tag_path="releases/tags/v${GODBOT_VERSION#v}"
-  if ! fetch "$api/repos/$repo/$tag_path" "$tmp/release.json" 2>/dev/null; then
-    fetch "$api/repos/$legacy_repo/$tag_path" "$tmp/release.json"
+  selected_tag="v${GODBOT_VERSION#v}"
+  if ! fetch "$api/repos/$repo/releases/tags/$selected_tag" "$tmp/release.json" 2>/dev/null; then
+    fetch "$api/repos/$legacy_repo/releases/tags/$selected_tag" "$tmp/release.json"
   fi
 else
-  fetch "$api/repos/$repo/releases/latest" "$tmp/release.json"
+  # GitHub's repository-wide Latest is used by the legacy DSH plugin. Choose the
+  # highest stable version with a Go archive for this platform from the same feed.
+  fetch "$api/repos/$repo/releases?per_page=30" "$tmp/releases.json"
+  stable_version='[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*'
+  latest=$(tr ',' '\n' < "$tmp/releases.json" |
+    sed -n "s/.*\"name\"[[:space:]]*:[[:space:]]*\"godbot-\($stable_version\)-$os-$arch\.tar\.gz\".*/\1/p" |
+    sort -t . -k1,1nr -k2,2nr -k3,3nr | head -n 1)
+  [ -n "$latest" ] || fail "the release feed has no stable Godbot archive for $os/$arch"
+  selected_tag="v$latest"
+  fetch "$api/repos/$repo/releases/tags/$selected_tag" "$tmp/release.json"
 fi
 tag=$(tr ',' '\n' < "$tmp/release.json" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-[ -n "$tag" ] || fail "the release feed named no version"
+[ "$tag" = "$selected_tag" ] || fail "the release feed did not return $selected_tag"
 version=${tag#v}
 archive="godbot-$version-$os-$arch.tar.gz"
 
