@@ -31,12 +31,13 @@ export default async function chatActivityPosition({ makeHost, candidate }) {
 
     // The indicator already exists when the tool row enters the transcript.
     showTool.resolve()
-    const tool = page.locator('[data-chat-flow] .gb-sv-toolcluster')
+    const toolSelector = '[data-gb-tool-count="1"]'
+    const tool = page.locator(`[data-chat-flow] ${toolSelector}`)
     await tool.waitFor()
-    assert.ok(await activity.evaluate(row => {
-      const toolRow = document.querySelector('[data-chat-flow] .gb-sv-toolcluster')
-      return Boolean(toolRow.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)
-    }), 'the running indicator follows live tool rows')
+    assert.ok(await activity.evaluate((row, selector) => {
+      const toolRow = row.closest('[data-chat-flow]')?.querySelector(selector)
+      return Boolean(toolRow && toolRow.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }, toolSelector), 'the running indicator follows live tool rows')
 
     finish.resolve()
     await page.getByText(reply, { exact: true }).waitFor()
