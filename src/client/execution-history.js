@@ -1,4 +1,4 @@
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MarkdownText } from '#godbot-client-primitives'
 import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from './chat-ui.js'
 import { GodbotModal } from './modal.js'
@@ -7,7 +7,7 @@ import { t } from './team-ui/i18n.js'
 import { observeToolGroups } from './tool-call-groups.js'
 import { emptyToolStore, executionTools, toolPollDelay } from './execution-tools.js'
 import { processSegments, runningCalls } from './execution-segments.js'
-import { skillNameFromPath, toolKind } from '../host/team-runtime/shared/tool-kind.js'
+import { skillNameFromPath, toolKind } from '../shared/tool-kind.js'
 import { ProcessIcon, processLabel } from './team-ui/process-activity.js'
 
 const labels = {

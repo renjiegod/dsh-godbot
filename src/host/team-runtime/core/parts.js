@@ -1,4 +1,4 @@
-import { readComponentReceipt } from '../shared/component-receipt.js'
+import { readComponentReceipt } from '../../../shared/component-receipt.js'
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 // Parts: making room in a long conversation (a checkpoint in place, or a switch to a
 // fresh Session), the handoff note and package, and earlier pages for the chat view.
@@ -22,14 +22,14 @@ import { openTurnAt } from './btw.js'
 import { BACKGROUND_ROLE, BOT_GOAL_ROLE, HANDOFF_ACK, HISTORY_TIMEOUT_MS, REPLY_KIND, SOURCE_KIND } from './constants.js'
 import { delegatedOpenings, privateChatOwner } from '../delegated-tools.js'
 import { assembleLlmStream } from './models.js'
-import { parseReplies, relayRange, stackReplies } from '../shared/group-replies.js'
+import { parseReplies, relayRange, stackReplies } from '../../../shared/group-replies.js'
 import { CHECKPOINT_PROMPT, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, linesFor, readDecision, stewardRequest } from './steward.js'
 import { RESUME_DELAY_MS } from './resume.js'
 import { clip, createClock, escapeRegExp, estimateTokens, reminderPrompts, splitRef, stripLongNote, textOf } from './text.js'
 import { pageThinkingMs } from './thinking.js'
 import { mobileToolRows, openChatPage, withInterruptedAttempts, withLiveAttempt } from '../mobile-tool-timeline.js'
-import { canBeUpdateRestart, turnOutcome } from '../shared/turn-outcome.js'
-import { viaOf } from '../shared/im-platforms.js'
+import { canBeUpdateRestart, turnOutcome } from '../../../shared/turn-outcome.js'
+import { viaOf } from '../../../shared/im-platforms.js'
 import { addBackgroundConversation, conversationHead, currentConversationParts, focusOpenPart, isOpenPart, openArchivedConversation, ownChatSessions, pushThreadPart, reopenBackgroundConversation, sessionFloor, startOpenPart, successorOfMovedPart, threadCurrent, threadCurrentOfPart, threadOf, threadOfPart, threadStart } from './threads.js'
 import { firstPrompt, partTitle, requestTitle } from './part-titles.js'
 import { checkShownView, normalizeView, readViewReply, viewCardText, viewReply, viewReplyText } from 'deep-view/core'

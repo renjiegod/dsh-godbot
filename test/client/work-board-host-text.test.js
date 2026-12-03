@@ -86,7 +86,7 @@ before(async () => {
       }
     },
   })
-  vocabulary = await import('../../src/host/team-runtime/shared/work-board.js')
+  vocabulary = await import('../../src/shared/work-board.js')
   uninstall = installLocale({
     register() {},
     getLocale: () => ({ active }),

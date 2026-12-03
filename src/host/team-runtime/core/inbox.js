@@ -10,8 +10,8 @@ import { conversationHead, ownConversations } from './threads.js'
 import { headOf } from './text.js'
 import { cleanText } from './diagnostics.js'
 import { turnFailure } from './turns.js'
-import { INBOX_DELIVERY } from '../shared/inbox-delivery.js'
-import { legacyNativeClose, restartInterrupted, turnOutcome } from '../shared/turn-outcome.js'
+import { INBOX_DELIVERY } from '../../../shared/inbox-delivery.js'
+import { legacyNativeClose, restartInterrupted, turnOutcome } from '../../../shared/turn-outcome.js'
 
 const filteredRequest = Symbol('godbot filtered inbox input')
 const retryMin = 1000

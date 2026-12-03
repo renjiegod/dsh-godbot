@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { accessOf, cardId } from './work-board-index.js'
-import { turnOutcome, restartInterrupted } from './team-runtime/shared/turn-outcome.js'
+import { turnOutcome, restartInterrupted } from '../shared/turn-outcome.js'
 import { SOURCE_KIND, REPLY_KIND, BACKGROUND_ROLE, HANDOFF_ACK } from './team-runtime/core/constants.js'
 import { headOf, textOf } from './team-runtime/core/text.js'
 import { reminderText } from './team-runtime/core/schedules.js'

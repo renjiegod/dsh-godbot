@@ -675,7 +675,7 @@ export const AREAS = ['team-channel', 'feed-events', 'rpc', 'mobile-api', 'link'
 export function extract(root, { app } = {}) {
   const src = createSource(root)
   const scans = {
-    web: corpus([join(root, 'src/client'), join(root, 'src/team'), join(root, 'src/host/team-runtime/shared')], ['.js']),
+    web: corpus([join(root, 'src/client'), join(root, 'src/team'), join(root, 'src/shared')], ['.js']),
     e2e: corpus([join(root, 'test/e2e')], ['.js', '.mjs'], { exclude: E2E_OBSERVER }),
     // The App's own code, and the shared modules it copies from this repository.
     app: app ? corpus([join(app, 'src'), join(app, 'App.tsx')], ['.ts', '.tsx', '.js']) : undefined,

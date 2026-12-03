@@ -12,7 +12,6 @@ import { repository, sha256 } from './artifacts.mjs'
 import { startModel } from './model.mjs'
 import { EnvironmentError, redact, stopGroup, until } from './js-host.mjs'
 import { fetchObserved, openFeed, postJson, tapBrowser } from './trace-http.mjs'
-import { workspaceHome } from '../../src/host/workspace-home.js'
 import { embeddedClientSha256 } from '../../scripts/go-rewrite/host-artifact.mjs'
 
 // The Go host as a HostDriver (test/e2e/host.mjs): `godbot serve --writable` on a
@@ -177,7 +176,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   // host kept its team in, so Bots work in the same <home>/godbot/web/team-workspace/workspace
   // and paths in tool results read the same in both traces.
   const home = join(root, 'dsh')
-  const godbotHome = workspaceHome(join(home, 'godbot', 'web'))
+  const godbotHome = join(home, 'godbot', 'web', 'team-workspace')
   const account = join(root, 'account')
   const bin = join(root, 'bin')
   const workspace = join(root, 'work')

@@ -71,7 +71,7 @@ The public contract drifted. If the change is intended, record it in the parity 
 
 ### 调用方是怎么判定的
 
-- `web`：`src/client`、`src/team` 和前端打包进去的 `src/host/team-runtime/shared` 里，把端点名作为调用参数传出去
+- `web`：`src/client`、`src/team` 和前端打包进去的 `src/shared` 里，把端点名作为调用参数传出去
   的地方——函数的第一或第二个参数（排除 `h`、`t`、`openSettings`、`includes` 等已知不是端点的辅助函数）、
   `endpoint:` 属性、`const endpoint = … ? 'a' : 'b'`，或作为参数的三元表达式的分支。只出现在翻译表、样式类名、
   菜单 ID 里的不算。

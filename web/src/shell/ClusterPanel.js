@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
-import { writeClipboard } from '../../../src/client/team-ui/dsh-primitives.js'
+import { writeClipboard } from '../primitives.js'
 import { GodbotModal } from '../../../src/client/modal.js'
 import { language } from '../../../src/client/team-ui/i18n.js'
 

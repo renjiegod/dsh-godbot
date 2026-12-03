@@ -1,5 +1,5 @@
 import { createElement as h, useId, useSyncExternalStore } from 'react'
-import { webIconUrl } from '../host/web-icon.js'
+import { webIconUrl } from '#godbot-client-platform'
 
 // DSH mounts this outside every Godbot workspace: .gb-theme brings the Godbot
 // palette and the card reuses the Godbot dialog (see workspace-runtime.css).

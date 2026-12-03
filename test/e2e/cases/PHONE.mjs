@@ -13,7 +13,7 @@ import { tracePhone } from '../trace-phone.mjs'
 import {
   PUSH_KEY_METHOD, RelayTransport, RpcClient, SecureTransport,
   decryptPush, deviceIdFor, generateKeyPair, generatePushKey, parsePairingUri, randomToken,
-} from '../../../src/host/team-runtime/mobile-link.js'
+} from '../../../src/link/index.ts'
 
 const FCM_TOKEN = 'e2e-fcm-registration-token'
 

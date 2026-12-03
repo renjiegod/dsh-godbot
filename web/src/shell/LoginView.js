@@ -1,5 +1,5 @@
 import { createElement as h, useState } from 'react'
-import { webIconUrl } from '../shims/web-icon.js'
+import { webIconUrl } from '../platform.js'
 import { redeemLoginToken } from '../transport/http-client.js'
 
 export function LoginView({ onAuthenticated, initialError = '', readOnly = true }) {

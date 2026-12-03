@@ -1,4 +1,4 @@
-import { readToolActivity } from '../../host/team-runtime/shared/tool-timeline.js'
+import { readToolActivity } from '../../shared/tool-timeline.js'
 
 // Settled and live reasoning of every loaded step in a Turn, shown once on the last
 // step that has reasoning: only steps with reasoning get a reasoning part to render

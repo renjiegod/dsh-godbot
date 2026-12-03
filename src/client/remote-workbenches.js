@@ -1,7 +1,7 @@
 import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
 import { GodbotModal } from './modal.js'
 import { call as localTeam } from './team-ui/api.js'
-import { writeClipboard } from './team-ui/dsh-primitives.js'
+import { writeClipboard } from '#godbot-client-primitives'
 import { t } from './team-ui/i18n.js'
 import style from './remote-workbenches.css'
 

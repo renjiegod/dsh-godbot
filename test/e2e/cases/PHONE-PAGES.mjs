@@ -8,7 +8,7 @@ import { until } from '../host.mjs'
 import { checkPages } from '../phone-pages.mjs'
 import { startRelay } from '../phone-relay.mjs'
 import { tracePhone } from '../trace-phone.mjs'
-import { RelayTransport, RpcClient, SecureTransport, deviceIdFor, generateKeyPair, parsePairingUri, randomToken } from '../../../src/host/team-runtime/mobile-link.js'
+import { RelayTransport, RpcClient, SecureTransport, deviceIdFor, generateKeyPair, parsePairingUri, randomToken } from '../../../src/link/index.ts'
 
 async function channel(host, endpoint, payload = null) {
   const res = await host.post('/api/godbot/team', { endpoint, payload }, { timeout: 30_000 })

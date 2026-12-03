@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MarkdownText } from '#godbot-client-primitives'
 import { parseClaudeUsage } from './claude-usage.js'
 import { ClaudeUsageView } from './claude-usage-view.js'
 import { claudeReportName, isNativeReportCommand } from './report-command.js'

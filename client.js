@@ -19778,9 +19778,164 @@ body{--bt-return-fill:rgba(127,127,127,.08);--bt-return-fill-hover:rgba(127,127,
 // src/client/team-ui/mark.js
 var import_react2 = require("react");
 
-// src/host/web-icon.js
+// package.json
+var package_default = {
+  name: "dsh-godbot",
+  version: "0.2.71",
+  description: "Control native agent sessions and collaborate in a local dsh team.",
+  license: "MIT",
+  repository: {
+    type: "git",
+    url: "git+https://github.com/renjiegod/godbot.git"
+  },
+  homepage: "https://github.com/renjiegod/godbot#readme",
+  type: "module",
+  imports: {
+    "#godbot-client-primitives": {
+      "godbot-standalone": "./web/src/primitives.js",
+      default: "@deepseek-ai/dsh-client-ui-primitives"
+    },
+    "#godbot-client-platform": {
+      "godbot-standalone": "./web/src/platform.js",
+      default: "./src/client/dsh-platform.js"
+    }
+  },
+  exports: {
+    ".": "./src/host/plugin.js",
+    "./client": "./client.js",
+    "./assets/godbot-icon-*.png": "./src/client/assets/godbot-icon-*.png",
+    "./assets/godbot-icon-*.svg": "./src/client/assets/godbot-icon-*.svg",
+    "./web-search": "./src/host/workspace-search.js",
+    "./package.json": "./package.json"
+  },
+  files: [
+    "bin",
+    "computer-host",
+    "!computer-host/bundled-encoder/ffmpeg-8.0.1.tar.xz",
+    "!computer-host/bundled-encoder/libvpx-v1.17.0.tar.gz",
+    "scripts/stage-bundled-host.mjs",
+    "src/host",
+    "src/client/assets",
+    "src/drivers",
+    "src/team",
+    "src/shared",
+    "client.js",
+    "cordis.patch.yml",
+    "THIRD_PARTY_NOTICES",
+    "licenses",
+    "FEATURE_PARITY.md",
+    "README.md"
+  ],
+  dsh: {
+    manifestVersion: 1,
+    bundle: {
+      patch: "./cordis.patch.yml"
+    },
+    client: {
+      platform: "web"
+    }
+  },
+  engines: {
+    node: ">=24.9",
+    dsh: ">=0.2.2-rc.2 <0.2.3-0"
+  },
+  godbot: {
+    verifiedDsh: "0.2.2-rc.5"
+  },
+  scripts: {
+    build: "node scripts/build-link.mjs && node scripts/build-client.mjs",
+    prepack: "node scripts/stage-bundled-host.mjs",
+    test: "node --test test/**/*.test.js",
+    "test:e2e": "node scripts/e2e.mjs",
+    typecheck: "tsc -p src/link",
+    "contracts:check": "node scripts/contracts/check.mjs",
+    "contracts:write": "node scripts/contracts/check.mjs --write"
+  },
+  devDependencies: {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-app-boot": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-subprocess-local": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.5",
+    "@lukeburns/clatterjs": "1.0.0",
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "@types/node": "24.19.2",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    esbuild: "0.28.2",
+    typescript: "6.0.3"
+  },
+  peerDependencies: {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-app-boot": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.5"
+  },
+  peerDependenciesMeta: {
+    "@deepseek-ai/cordis": {
+      optional: true
+    },
+    "@deepseek-ai/dsh-app-boot": {
+      optional: true
+    },
+    "@deepseek-ai/dsh-llm": {
+      optional: true
+    },
+    "@deepseek-ai/dsh-scope": {
+      optional: true
+    },
+    "@deepseek-ai/dsh-tools": {
+      optional: true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      optional: true
+    },
+    "@deepseek-ai/dsh-web": {
+      optional: true
+    }
+  },
+  dependencies: {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@xmldom/xmldom": "0.9.12",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/headless": "6.0.0",
+    "deep-view": "0.1.2",
+    imapflow: "2.9.1",
+    "jpeg-js": "0.4.4",
+    "js-yaml": "4.3.2",
+    mailparser: "3.12.4",
+    marked: "18.1.1",
+    nodemailer: "10.2.1",
+    "openid-client": "6.9.1",
+    "playwright-core": "1.64.1",
+    pngjs: "7.0.0",
+    "qrcode-generator": "2.0.4",
+    semver: "7.8.6",
+    undici: "8.13.1",
+    ws: "8.23.0"
+  },
+  bin: {
+    godbot: "bin/godbot.mjs",
+    "godbot-computer": "computer-host/cli.mjs"
+  }
+};
+
+// src/client/assets/icons.js
 var webIconFile = "godbot-icon-936d999aa57c.svg";
+
+// src/host/web-icon.js
 var webIconUrl = "./plugins/dsh-godbot/assets/" + webIconFile;
+
+// src/client/dsh-platform.js
+var hostVersion = package_default.version;
 
 // src/client/team-ui/mark.js
 var STATES = ["idle", "thinking", "searching", "working", "sending", "orbit", "waiting", "alert", "done"];
@@ -20472,7 +20627,7 @@ function AgentBadge({ engine, size = 15 }) {
 var import_react39 = require("react");
 var import_react_dom4 = require("react-dom");
 
-// src/host/team-runtime/shared/component-receipt.js
+// src/shared/component-receipt.js
 var COMPONENT_RECEIPT = "godbot-component-v1";
 function readComponentReceipt(text2) {
   if (typeof text2 !== "string" || text2.length > 16384 || !text2.startsWith("{")) return void 0;
@@ -20487,9 +20642,7 @@ function readComponentReceipt(text2) {
 // src/client/team-ui/cells.js
 var import_react38 = require("react");
 var import_react_dom3 = require("react-dom");
-
-// src/client/team-ui/dsh-primitives.js
-var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_godbot_client_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/team-ui/changes-card.js
 var import_react6 = require("react");
@@ -21554,6 +21707,7 @@ function AnsweredCell({ node }) {
 
 // src/client/team-ui/widget-cell.js
 var import_react19 = require("react");
+var import_godbot_client_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/team-ui/handoff-card.js
 var import_react12 = require("react");
@@ -24462,7 +24616,7 @@ var DEEP_VIEW_CSS = THEME_CSS + QUESTION_CSS + WIDGET_CSS;
 
 // src/client/team-ui/widget-cell.js
 var viewT = (key, params) => key === "Send" ? t("Send to Bot") : t(key, params);
-var VIEW_UI = { t: viewT, Markdown: import_dsh_client_ui_primitives.MarkdownText };
+var VIEW_UI = { t: viewT, Markdown: import_godbot_client_primitives.MarkdownText };
 var Card = (props) => (0, import_react19.createElement)(ViewUi.Provider, { value: VIEW_UI }, (0, import_react19.createElement)(WidgetCard, props));
 var ViewCard = Card;
 var withUi = (Component2) => (props) => (0, import_react19.createElement)(ViewUi.Provider, { value: VIEW_UI }, (0, import_react19.createElement)(Component2, props));
@@ -36636,7 +36790,7 @@ function LoginTerminal({ call: call3, loginId, size, onStatus, label: label2 }) 
   return (0, import_react24.createElement)("div", { ref: view, className: "bt-signin-term", role: "group", "aria-label": label2 });
 }
 
-// src/host/team-runtime/core/local-agents/engines.js
+// src/shared/local-agent-engines.js
 var ROUTE_PREFIX = "local-";
 var CLIS = {
   "devin-cli": { name: "Devin CLI", kind: "acp", command: "devin", args: ["acp"], version: ["--version"], signIn: "devin auth login", signedIn: { args: ["auth", "status"] } },
@@ -36970,9 +37124,9 @@ var LOCAL_SIGN_IN_CSS = `
 function useLocalAgents(wanted, actions) {
   return actions.godbot.useProviderChoices(wanted, call);
 }
-var shortVersion = (version2) => {
-  if (!version2) return "";
-  return String(version2).replace(/\s*\([^)]*\)\s*$/u, "").replace(/^[a-z][\w-]*\s+(?=v?\d)/iu, "").trim();
+var shortVersion = (version) => {
+  if (!version) return "";
+  return String(version).replace(/\s*\([^)]*\)\s*$/u, "").replace(/^[a-z][\w-]*\s+(?=v?\d)/iu, "").trim();
 };
 function AgentLogo({ route, name = "", size = 28, className = "bt-cli-logo" }) {
   const logo = agentAvatar(route)?.image;
@@ -39209,7 +39363,7 @@ function withoutEmptyParts(items, { complete = false } = {}) {
   return complete && kept[0]?.kind === "divider" ? kept.slice(1) : kept;
 }
 
-// src/host/team-runtime/shared/tool-timeline.js
+// src/shared/tool-timeline.js
 var activityPrefix = "▸ ";
 var referencePrefix = "	tool=";
 var activityStatuses = /* @__PURE__ */ new Map([
@@ -39357,7 +39511,7 @@ function stepProcess(step, visibleText2) {
 }
 var stepActivity = (step, visibleText2) => stepProcess(step, visibleText2).filter((entry) => entry.activity);
 
-// src/host/team-runtime/shared/group-replies.js
+// src/shared/group-replies.js
 function relayRange(text2) {
   try {
     const value = JSON.parse(text2);
@@ -39759,6 +39913,7 @@ function ReplyGuide({ box, active: active2 }) {
 
 // src/client/team-ui/btw.js
 var import_react35 = require("react");
+var import_godbot_client_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/team-ui/btw-model.js
 function seqNum(value) {
@@ -40041,7 +40196,7 @@ function BtwCardView({ card, compact: compact3 = false, sessionId, actions, onDe
       "div",
       { className: "bt-btw-body" },
       card.status === "failed" ? (0, import_react35.createElement)("p", { className: "bt-btw-fail" }, failureText(card)) : null,
-      answer !== "" ? (0, import_react35.createElement)("div", { className: "bt-btw-answer" }, (0, import_react35.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: answer, labels: mdLabels(), variant: "compact" })) : null
+      answer !== "" ? (0, import_react35.createElement)("div", { className: "bt-btw-answer" }, (0, import_react35.createElement)(import_godbot_client_primitives2.MarkdownText, { text: answer, labels: mdLabels(), variant: "compact" })) : null
     ) : null
   );
 }
@@ -40084,7 +40239,7 @@ function BtwTurnTail({ turn, sessionId, useRoster, actions }) {
 var import_react36 = require("react");
 var ui2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 
-// src/host/team-runtime/shared/im-platforms.js
+// src/shared/im-platforms.js
 var IM_PLATFORMS = [
   {
     id: "telegram",
@@ -40436,7 +40591,7 @@ function revealConversationProcess() {
   };
 }
 
-// src/host/team-runtime/shared/tool-kind.js
+// src/shared/tool-kind.js
 var names = {
   command: ["bash", "shell", "pwsh", "powershell", "execcommand", "runcommand", "writestdin", "commandexecution", "terminalexec"],
   code: ["runcode", "cuaruncode"],
@@ -40461,7 +40616,7 @@ function toolKind(name, path2, reportedKind) {
   return kind === "read" && skillNameFromPath(path2) ? "skill" : kind;
 }
 
-// src/host/team-runtime/tool-activity.js
+// src/shared/tool-activity.js
 function commandLabel(value) {
   if (typeof value !== "string") return;
   const command = value.trim();
@@ -40469,7 +40624,7 @@ function commandLabel(value) {
   return task?.[0] ?? /^(?:[\w./\\:-]*[/\\])?([\w.-]+)(?=\s|$)/u.exec(command)?.[1];
 }
 
-// src/host/team-runtime/shared/turn-outcome.js
+// src/shared/turn-outcome.js
 var NATIVE_INTERRUPTED = "LOCAL_AGENT_INTERRUPTED";
 var RUNTIME_INTERRUPTED = "INTERRUPTED";
 var restartInterrupted = (reason) => reason?.kind === "interrupted" || reason?.kind === "aborted" && reason.reason?.kind === "disposed" || reason?.kind === "error" && reason.error?.code === RUNTIME_INTERRUPTED;
@@ -40500,7 +40655,7 @@ function turnOutcome(reason) {
   }
 }
 
-// src/host/team-runtime/shared/inbox-delivery.js
+// src/shared/inbox-delivery.js
 var boardCommentRunPrefix = "board-comment/";
 var isBoardCommentRun = (id) => typeof id === "string" && id.startsWith(boardCommentRunPrefix);
 var hasPrivateRequestTools = (source) => source?.kind === "bot" && source.role === "request" && !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== "user" && (isBoardCommentRun(source.exchangeId) || typeof source.senderSessionId === "string" && source.senderSessionId !== "");
@@ -40555,7 +40710,7 @@ function FoldCodeCopy({ code, actions }) {
         await navigator.clipboard.write([new ClipboardItem({ "text/plain": text2 })]);
       } else {
         const text2 = typeof code === "function" ? await code() : code;
-        if (!await (0, import_dsh_client_ui_primitives.writeClipboard)(text2)) throw new Error("Could not copy the code block");
+        if (!await (0, import_godbot_client_primitives3.writeClipboard)(text2)) throw new Error("Could not copy the code block");
       }
       setCopied(true);
       setTimeout(() => setCopied(false), 1e3);
@@ -40575,7 +40730,7 @@ var foldArea = (body, code, codeHead, actions) => code === void 0 ? body : (0, i
 function Bubble({ nativeReport, text: text2, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
   const { shown, folded, control, code, codeHead } = useFold(text2, { limit: fold, whole, live });
   const key = msgKey ? `${msgKey}:${index}` : void 0;
-  const body = nativeReport ? actions.godbot.renderReport(nativeReport, text2, roster.byId[selfId], sessionId) : shown === "" ? null : (0, import_react38.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: linkMentions(shown, roster.bots, selfId), streaming: live, labels: mdLabels(), variant, fileMentions: mentions });
+  const body = nativeReport ? actions.godbot.renderReport(nativeReport, text2, roster.byId[selfId], sessionId) : shown === "" ? null : (0, import_react38.createElement)(import_godbot_client_primitives3.MarkdownText, { text: linkMentions(shown, roster.bots, selfId), streaming: live, labels: mdLabels(), variant, fileMentions: mentions });
   const row2 = (0, import_react38.useRef)(null);
   const [toolsOpen, setToolsOpen] = (0, import_react38.useState)(false);
   useDismiss(toolsOpen, () => setToolsOpen(false), [row2]);
@@ -41106,7 +41261,7 @@ var scrollParent = (node) => {
 };
 function EarlierUser({ row: row2, actions }) {
   const { shown, folded, control, code, codeHead } = useFold(row2.text ?? "");
-  const body = row2.text && shown !== "" ? (0, import_react38.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: shown, labels: mdLabels(), variant: "compact" }) : null;
+  const body = row2.text && shown !== "" ? (0, import_react38.createElement)(import_godbot_client_primitives3.MarkdownText, { text: shown, labels: mdLabels(), variant: "compact" }) : null;
   const area2 = foldArea(body, code, codeHead, actions);
   return (0, import_react38.createElement)(
     "div",
@@ -41852,7 +42007,7 @@ function GroupReplies({ sessionId, callId, done, content, roster, actions, useUi
         return (0, import_react38.createElement)(
           "div",
           { key: `user-${index}`, className: "bt-urow" },
-          (0, import_react38.createElement)("div", { className: "bt-ububble", "data-text-interaction-source": "" }, (0, import_react38.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: reply.text, labels: mdLabels(), variant: "compact" })),
+          (0, import_react38.createElement)("div", { className: "bt-ububble", "data-text-interaction-source": "" }, (0, import_react38.createElement)(import_godbot_client_primitives3.MarkdownText, { text: reply.text, labels: mdLabels(), variant: "compact" })),
           reply.via !== void 0 || Number.isFinite(time) ? (0, import_react38.createElement)("div", { className: "bt-utime", title: clockLabel(time) }, ...reply.via !== void 0 ? [(0, import_react38.createElement)(ViaTag, { key: "via", via: reply.via })] : [], Number.isFinite(time) ? messageClock(time) : null) : null
         );
       }
@@ -42338,9 +42493,6 @@ function showsDshRow(dsh, app) {
   return dsh.kind === "app" && APP_OFFER.has(app?.phase) && sameVersion(app.version, dsh.verified);
 }
 
-// package.json
-var version = "0.2.71";
-
 // src/client/team-ui/about.js
 var import_react42 = require("react");
 
@@ -42657,18 +42809,18 @@ function modeHint(mode) {
 }
 function ownAppRow(ownApp) {
   if (ownApp === null || typeof ownApp !== "object") return null;
-  const version2 = typeof ownApp.version === "string" ? ownApp.version : "";
+  const version = typeof ownApp.version === "string" ? ownApp.version : "";
   switch (ownApp.phase) {
     case "checking":
       return { hint: t("Checking for updates…"), button: null };
     case "current":
       return { hint: t("Up to date"), button: "check" };
     case "downloading":
-      return { hint: t("Downloading {version}…", { version: version2 }), button: null };
+      return { hint: t("Downloading {version}…", { version }), button: null };
     case "downloaded":
-      return { hint: t("{version} is ready; it installs when you restart", { version: version2 }), button: "restart" };
+      return { hint: t("{version} is ready; it installs when you restart", { version }), button: "restart" };
     case "available":
-      return { hint: t("{version} is available", { version: version2 }), button: "open" };
+      return { hint: t("{version} is available", { version }), button: "open" };
     case "failed":
       return { hint: t("Could not check for updates."), button: "check" };
     default:
@@ -42805,7 +42957,7 @@ function AboutPage({ useUpdate, actions, run: run2, Section: Section3, Row: Row4
         "div",
         { className: "bt-about-copy" },
         (0, import_react42.createElement)("span", { className: "bt-about-name" }, "Godbot"),
-        (0, import_react42.createElement)("span", { className: "bt-about-version" }, t("Version {version}", { version }))
+        (0, import_react42.createElement)("span", { className: "bt-about-version" }, t("Version {version}", { version: hostVersion }))
       )
     ),
     (0, import_react42.createElement)(
@@ -42819,7 +42971,7 @@ function AboutPage({ useUpdate, actions, run: run2, Section: Section3, Row: Row4
         update.available && update.notesUrl ? (0, import_react42.createElement)("a", linkProps(update.notesUrl), t("What's new")) : null
       ),
       modeControl,
-      version.startsWith("0.3.") && actions.migrationPreviewStatus ? (0, import_react42.createElement)(MigrationPreviewRow, { actions, Row: Row4, run: run2 }) : null,
+      hostVersion.startsWith("0.3.") && actions.migrationPreviewStatus ? (0, import_react42.createElement)(MigrationPreviewRow, { actions, Row: Row4, run: run2 }) : null,
       dsh?.current ? (0, import_react42.createElement)(Row4, { label: "DeepSeek Harness", hint: dshHint(dsh, dshShown) }, dshControl) : null,
       update.restartError || update.restart?.error ? (0, import_react42.createElement)("div", { className: "bt-error", role: "alert" }, update.restartError ?? hostText(update.restart.error)) : null
     ),
@@ -43540,10 +43692,10 @@ function TeamSidebar(props) {
       return null;
     }
   });
-  const dismissUpdate = (version2) => {
-    setDismissedUpdate(version2);
+  const dismissUpdate = (version) => {
+    setDismissedUpdate(version);
     try {
-      localStorage.setItem(STORAGE.dismissedUpdate, version2);
+      localStorage.setItem(STORAGE.dismissedUpdate, version);
     } catch {
     }
   };
@@ -44364,11 +44516,11 @@ var SIDEBAR_CSS = `
 // src/client/team-ui/settings-shell.js
 var import_react60 = require("react");
 var import_react_dom8 = require("react-dom");
-var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_godbot_client_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/team-ui/settings.js
 var import_react57 = require("react");
-var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_godbot_client_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/team-ui/group-settings.js
 var import_react47 = require("react");
@@ -49667,11 +49819,11 @@ var LAST_PAGES = /* @__PURE__ */ new Set(["feedback", "about"]);
 var MERGED_SECTIONS = /* @__PURE__ */ new Set(["general", "models"]);
 var LOOK_ITEMS = ["appearance", "font-size"];
 var COLOR_SCHEME_ITEM = "color-scheme";
-var DSH_ICONS = { account: import_dsh_client_ui_primitives2.IconUserOutlineMedium, "agent-presets": import_dsh_client_ui_primitives2.IconAgentPresetOutlineMedium, plugins: import_dsh_client_ui_primitives2.IconPersonalizationOutlineMedium, "archived-sessions": import_dsh_client_ui_primitives2.IconArchiveOutlineMedium };
+var DSH_ICONS = { account: import_godbot_client_primitives4.IconUserOutlineMedium, "agent-presets": import_godbot_client_primitives4.IconAgentPresetOutlineMedium, plugins: import_godbot_client_primitives4.IconPersonalizationOutlineMedium, "archived-sessions": import_godbot_client_primitives4.IconArchiveOutlineMedium };
 var dshPages = (dsh) => (dsh?.sections ?? []).filter((row2) => row2.id !== "" && !MERGED_SECTIONS.has(row2.id));
 var hasSection = (dsh, id) => (dsh?.sections ?? []).some((row2) => row2.id === id);
 var dshItem = (dsh, id) => (0, import_react57.createElement)("div", { key: id, className: "bt-dsh-item", "data-item": id }, dsh.renderSlot("settings.general.item", {}, { only: id }));
-var PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, "bot-models": import_dsh_client_ui_primitives2.IconPersonalizationOutlineMedium, "local-agents": TerminalIcon, sandboxes: import_dsh_client_ui_primitives2.IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, tasks: QueueIcon, automation: ClockIcon, "remote-agents": TerminalIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon };
+var PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, "bot-models": import_godbot_client_primitives4.IconPersonalizationOutlineMedium, "local-agents": TerminalIcon, sandboxes: import_godbot_client_primitives4.IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, tasks: QueueIcon, automation: ClockIcon, "remote-agents": TerminalIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon };
 var MEMORY_SIZES = [
   { scope: "group", label: "Group memory size", size: 12e3 },
   { scope: "bot", label: "Bot memory size", size: 8e3 },
@@ -50115,7 +50267,7 @@ function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false,
           onClick: () => actions.openSettings("dsh", row2.id)
         }, (0, import_react57.createElement)("span", { className: "bt-settings-icon", "aria-hidden": true }, dsh.renderSlot("settings.section.icon", { size: 16, active: section?.id === row2.id }, {
           only: row2.id,
-          fallback: (0, import_react57.createElement)(DSH_ICONS[row2.id] ?? import_dsh_client_ui_primitives2.IconSettingsOutlineMedium, { size: 16 })
+          fallback: (0, import_react57.createElement)(DSH_ICONS[row2.id] ?? import_godbot_client_primitives4.IconSettingsOutlineMedium, { size: 16 })
         })), row2.label)),
         (0, import_react57.createElement)("span", { className: "bt-settings-rule", "aria-hidden": true }),
         pages.filter(([key]) => LAST_PAGES.has(key)).map(([key, text2]) => pageButton(key, text2))
@@ -50516,15 +50668,15 @@ function snapshotStore(initial2) {
 }
 var labelOf = (label2) => (typeof label2 === "function" ? label2() : label2) ?? "";
 function ledgerSource(slots, localeOf, name, project) {
-  let version2 = -1;
+  let version = -1;
   let revision = -1;
   let rows2 = [];
   return {
     getSnapshot: () => {
       const nextVersion = slots.getVersion(name);
       const nextRevision = localeOf()?.getSnapshot?.()?.revision ?? 0;
-      if (nextVersion !== version2 || nextRevision !== revision) {
-        version2 = nextVersion;
+      if (nextVersion !== version || nextRevision !== revision) {
+        version = nextVersion;
         revision = nextRevision;
         rows2 = project(slots.entries(name));
       }
@@ -50664,7 +50816,7 @@ function DesktopUpdatePill({ view, hidden, onOpen }) {
   const error = view.failed || view.presentation?.phase === "error";
   const busy = view.opening || BUSY_PHASES.has(view.presentation?.phase);
   return (0, import_react60.createElement)(
-    import_dsh_client_ui_primitives3.Tooltip,
+    import_godbot_client_primitives5.Tooltip,
     { label: copy2.detail, side: "top" },
     (0, import_react60.createElement)(
       "button",
@@ -50674,7 +50826,7 @@ function DesktopUpdatePill({ view, hidden, onOpen }) {
       (0, import_react60.createElement)(
         "span",
         { className: "bt-dsh-update-icon", "aria-hidden": true },
-        error ? (0, import_react60.createElement)("span", { className: "bt-dsh-update-dot" }) : busy ? (0, import_react60.createElement)(import_dsh_client_ui_primitives3.IconLoadingOutlineRegular, { size: 14, className: "bt-spin" }) : (0, import_react60.createElement)(import_dsh_client_ui_primitives3.IconDownloadOutlineRegular, { size: 14 })
+        error ? (0, import_react60.createElement)("span", { className: "bt-dsh-update-dot" }) : busy ? (0, import_react60.createElement)(import_godbot_client_primitives5.IconLoadingOutlineRegular, { size: 14, className: "bt-spin" }) : (0, import_react60.createElement)(import_godbot_client_primitives5.IconDownloadOutlineRegular, { size: 14 })
       ),
       (0, import_react60.createElement)("span", null, copy2.label)
     )
@@ -50685,7 +50837,7 @@ function DesktopUpdateBadge({ useDesktopUpdate, useConnectionState }) {
   const connection = useConnectionState((value) => value);
   if ((connection === "disconnected" || connection === "connecting") && view.presentation?.phase !== "installing" || !updateShown(view)) return null;
   const copy2 = updateCopy(view);
-  return (0, import_react60.createElement)(import_dsh_client_ui_primitives3.Tooltip, { label: copy2.detail, side: "right" }, (0, import_react60.createElement)("span", { role: "img", "aria-label": copy2.label, className: "bt-dsh-update-badge" }));
+  return (0, import_react60.createElement)(import_godbot_client_primitives5.Tooltip, { label: copy2.detail, side: "right" }, (0, import_react60.createElement)("span", { role: "img", "aria-label": copy2.label, className: "bt-dsh-update-badge" }));
 }
 function TriggerContent({ wide }) {
   return (0, import_react60.createElement)(import_react60.Fragment, null, (0, import_react60.createElement)(GearIcon), wide ? (0, import_react60.createElement)("span", { className: "bt-settings-trigger-label" }, t("Settings")) : null);
@@ -50759,7 +50911,7 @@ function SettingsShell(props) {
         ...shortcut?.keys?.length ? { settingsShortcut: { keys: shortcut.keys, aria: shortcut.aria } } : {}
       }, {
         fallback: (0, import_react60.createElement)(
-          import_dsh_client_ui_primitives3.Tooltip,
+          import_godbot_client_primitives5.Tooltip,
           { disabled: open, label: t("Settings"), shortcutKeys: shortcut?.keys },
           (0, import_react60.createElement)("button", {
             type: "button",
@@ -50772,7 +50924,7 @@ function SettingsShell(props) {
           }, renderSlot("settings.trigger", { wide }))
         )
       }),
-      (0, import_react60.createElement)(import_dsh_client_ui_primitives3.ConnectionIndicator, {
+      (0, import_react60.createElement)(import_godbot_client_primitives5.ConnectionIndicator, {
         state: wide && !installing ? indicator : void 0,
         disconnectedLabel: t("Connection lost. Refresh to retry"),
         connectingLabel: t("Reconnecting"),
@@ -52635,6 +52787,7 @@ function atSources({ roster, sessions, launched, iconFor }) {
 
 // src/client/team-ui/side-chat.js
 var import_react67 = require("react");
+var import_godbot_client_primitives6 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/team-ui/side-model.js
 var SIDE_SOURCE = "godbot-side";
@@ -52800,7 +52953,7 @@ function SideEntry({ chatId, entry, actions }) {
       { className: "bt-side-a" },
       entry.status === "cancelled" ? (0, import_react67.createElement)("p", { className: "bt-side-status" }, t("Cancelled")) : null,
       entry.status === "failed" ? (0, import_react67.createElement)("p", { className: "bt-side-fail" }, failureText(entry)) : null,
-      answer !== "" ? (0, import_react67.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: answer, labels: mdLabels(), variant: "compact" }) : null
+      answer !== "" ? (0, import_react67.createElement)(import_godbot_client_primitives6.MarkdownText, { text: answer, labels: mdLabels(), variant: "compact" }) : null
     )
   );
 }
@@ -53136,22 +53289,22 @@ function installHeaderNavigation(slots, face, component, priority) {
 // src/client/team-ui/file-save.js
 var import_react68 = require("react");
 
-// src/host/team-runtime/shared/file-chunks.js
+// src/shared/file-chunks.js
 async function* fileChunks(call3, target) {
   let offset = 0;
-  let version2;
+  let version;
   for (; ; ) {
-    const part = await call3("file-download", { ...target, offset, ...version2 === void 0 ? {} : { version: version2 } });
+    const part = await call3("file-download", { ...target, offset, ...version === void 0 ? {} : { version } });
     const bytes = Uint8Array.from(atob(part.bytes), (char) => char.charCodeAt(0));
     if (part.nextOffset === void 0) {
       yield { ...part, data: bytes };
       return;
     }
-    if (part.nextOffset !== offset + bytes.length || part.done !== true && bytes.length === 0 || version2 !== void 0 && version2 !== part.version) throw new Error("This file is no longer available");
+    if (part.nextOffset !== offset + bytes.length || part.done !== true && bytes.length === 0 || version !== void 0 && version !== part.version) throw new Error("This file is no longer available");
     yield { ...part, data: bytes };
     if (part.done === true) return;
     offset = part.nextOffset;
-    version2 = part.version;
+    version = part.version;
   }
 }
 
@@ -58489,8 +58642,9 @@ var OPENING_CSS = `
 
 // src/client/work-board.js
 var import_react97 = require("react");
+var import_godbot_client_primitives10 = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// src/host/team-runtime/shared/work-board.js
+// src/shared/work-board.js
 var import_react87 = require("react");
 var phaseNames = {
   todo: "To do",
@@ -58978,6 +59132,7 @@ function BoardAnchor({ anchor, actions, back: back2 }) {
 
 // src/client/work-board-management.js
 var import_react90 = require("react");
+var import_godbot_client_primitives7 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/team/work-board-planning.js
 var priorities = {
@@ -59567,7 +59722,7 @@ function useBoardControls({
       ) : null,
       current2?.visibility === "shared" ? button(t("Copy view link"), async () => {
         try {
-          await (0, import_dsh_client_ui_primitives.writeClipboard)(new URL(filterLink(current2.id), location.href).href);
+          await (0, import_godbot_client_primitives7.writeClipboard)(new URL(filterLink(current2.id), location.href).href);
           setPanel("");
         } catch (cause) {
           setError(cause.message);
@@ -59727,7 +59882,7 @@ function useBoardControls({
           button(item.name + (item.archived ? " · " + t("Archived") : ""), () => setEntry2(item), { disabled: readOnly, className: "wb-btn wb-btn-soft" }),
           item.kind === "view" && item.visibility === "shared" ? button(t("Copy view link"), async () => {
             try {
-              await (0, import_dsh_client_ui_primitives.writeClipboard)(new URL(filterLink(item.id), location.href).href);
+              await (0, import_godbot_client_primitives7.writeClipboard)(new URL(filterLink(item.id), location.href).href);
             } catch (cause) {
               setError(cause.message);
             }
@@ -60388,6 +60543,7 @@ function BoardLists({ columns: columns2, layout, collapsed, toggle, renderCard, 
 
 // src/client/work-board-drawer.js
 var import_react96 = require("react");
+var import_godbot_client_primitives9 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // node_modules/marked/lib/marked.esm.js
 function B2() {
@@ -61836,8 +61992,9 @@ function quoteRanges(text2, quote) {
 
 // src/client/work-board-discussion.js
 var import_react94 = require("react");
+var import_godbot_client_primitives8 = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// src/host/team-runtime/shared/work-board-discussion.js
+// src/shared/work-board-discussion.js
 var import_react93 = require("react");
 function useWorkBoardDiscussion({ call: call3, subscribe: subscribe2, id, active: active2, online, focus, requestId: requestId2 }) {
   const [roots, setRoots] = (0, import_react93.useState)(null);
@@ -62174,7 +62331,7 @@ function WorkBoardDiscussionPanel({
           const text2 = selected.toString().trim();
           if (text2 && quoteRanges(entry.body, text2).length) startAnnotation(entry, text2);
         } },
-        (0, import_react94.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: commentText(entry, hostText), labels: mdLabels(), variant: "compact" })
+        (0, import_react94.createElement)(import_godbot_client_primitives8.MarkdownText, { text: commentText(entry, hostText), labels: mdLabels(), variant: "compact" })
       ) : null,
       ...(entry.annotations ?? []).map((note, i) => (0, import_react94.createElement)(
         "blockquote",
@@ -62217,7 +62374,7 @@ function WorkBoardDiscussionPanel({
           try {
             const link = new URL(location.href);
             link.hash = commentLink(id, entry.id);
-            await (0, import_dsh_client_ui_primitives.writeClipboard)(link.href);
+            await (0, import_godbot_client_primitives8.writeClipboard)(link.href);
             setCopied(entry.id);
           } catch (cause) {
             setError(cause.message);
@@ -62600,11 +62757,11 @@ function BoardArtifactsPanel({ id, subscribe: subscribe2, openComment }) {
   const [filter, setFilter] = (0, import_react95.useState)("");
   const [error, setError] = (0, import_react95.useState)("");
   const [preview, setPreview] = (0, import_react95.useState)(null);
-  async function download3(version2, show2) {
+  async function download3(version, show2) {
     try {
       setError("");
-      if (!show2) return await downloadBoardFile(id, version2.id, version2.commentId);
-      const file = await call("board-comment-file", { id, fileId: version2.id, commentId: version2.commentId });
+      if (!show2) return await downloadBoardFile(id, version.id, version.commentId);
+      const file = await call("board-comment-file", { id, fileId: version.id, commentId: version.commentId });
       if (!/^image\/(png|jpeg|webp|gif)$/.test(file.mime)) return;
       setPreview({ name: file.name, src: "data:" + file.mime + ";base64," + file.bytes });
     } catch (cause) {
@@ -62630,14 +62787,14 @@ function BoardArtifactsPanel({ id, subscribe: subscribe2, openComment }) {
       "section",
       { key: item.id, className: "wb-artifact" },
       (0, import_react95.createElement)("strong", null, item.name, " · v", item.versions.at(-1).version),
-      ...[...item.versions].reverse().map((version2) => (0, import_react95.createElement)(
+      ...[...item.versions].reverse().map((version) => (0, import_react95.createElement)(
         "div",
-        { key: version2.id, className: "wb-tools" },
-        (0, import_react95.createElement)("span", { className: "wb-card-id" }, "v", version2.version),
-        (0, import_react95.createElement)("small", { className: "wb-subtext" }, stamp2(version2.at), " · ", Math.ceil(version2.size / 1024), " KB"),
-        /^image\/(png|jpeg|webp|gif)$/.test(item.mime) ? button3(t("Preview"), () => void download3(version2, true), { className: "wb-btn" }) : null,
-        button3(t("Download attachment"), () => void download3(version2), { className: "wb-btn" }),
-        button3(t("Go to source comment"), () => openComment(id, version2.commentId), { className: "wb-btn" })
+        { key: version.id, className: "wb-tools" },
+        (0, import_react95.createElement)("span", { className: "wb-card-id" }, "v", version.version),
+        (0, import_react95.createElement)("small", { className: "wb-subtext" }, stamp2(version.at), " · ", Math.ceil(version.size / 1024), " KB"),
+        /^image\/(png|jpeg|webp|gif)$/.test(item.mime) ? button3(t("Preview"), () => void download3(version, true), { className: "wb-btn" }) : null,
+        button3(t("Download attachment"), () => void download3(version), { className: "wb-btn" }),
+        button3(t("Go to source comment"), () => openComment(id, version.commentId), { className: "wb-btn" })
       ))
     ))
   );
@@ -63310,7 +63467,7 @@ function WorkItemDetail({
           editLabel: t("Edit task description"),
           extra: !readOnly && fields.description ? button4(t("Add description annotation"), () => annotate({ text: fields.description }), { className: "wb-link-btn" }) : null,
           editor: (done) => (0, import_react96.createElement)(TextEditor, { value: fields.description, busy, done, label: t("Task description"), onSave: (description) => edit({ description }) })
-        }, fields.description ? (0, import_react96.createElement)("div", { className: "wb-markdown", onMouseUp: selectQuote }, (0, import_react96.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: fields.description, labels: mdLabels() })) : (0, import_react96.createElement)("span", { className: "wb-subtext" }, t("No description"))),
+        }, fields.description ? (0, import_react96.createElement)("div", { className: "wb-markdown", onMouseUp: selectQuote }, (0, import_react96.createElement)(import_godbot_client_primitives9.MarkdownText, { text: fields.description, labels: mdLabels() })) : (0, import_react96.createElement)("span", { className: "wb-subtext" }, t("No description"))),
         (0, import_react96.createElement)(EditableSection, {
           title: t("Acceptance criteria"),
           canEdit: canEdit && item.source !== "room" && item.source !== "run",
@@ -63328,7 +63485,7 @@ function WorkItemDetail({
         item.evidence ? (0, import_react96.createElement)(
           Section2,
           { title: t("Evidence"), actions: item.evidenceRevision ? (0, import_react96.createElement)("span", { className: "wb-card-id" }, "v" + item.evidenceRevision) : null },
-          (0, import_react96.createElement)("div", { className: "wb-markdown" }, (0, import_react96.createElement)(import_dsh_client_ui_primitives.MarkdownText, { text: item.evidence, labels: mdLabels() })),
+          (0, import_react96.createElement)("div", { className: "wb-markdown" }, (0, import_react96.createElement)(import_godbot_client_primitives9.MarkdownText, { text: item.evidence, labels: mdLabels() })),
           item.evidenceRefs?.length ? (0, import_react96.createElement)("ul", { className: "wb-evidence-refs" }, ...item.evidenceRefs.map((ref) => (0, import_react96.createElement)("li", { key: ref }, ref))) : null
         ) : null,
         item.children?.length ? (0, import_react96.createElement)(
@@ -63895,7 +64052,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
   async function copy2(kind) {
     if (!item) return;
     try {
-      await (0, import_dsh_client_ui_primitives.writeClipboard)(kind === "id" ? item.id : new URL("#/godbot/work/" + item.id, location.href).href);
+      await (0, import_godbot_client_primitives10.writeClipboard)(kind === "id" ? item.id : new URL("#/godbot/work/" + item.id, location.href).href);
       setNotice(t(kind === "id" ? "Copied {id}" : "Link copied", { id: item.id }));
     } catch (cause) {
       setNotice(cause.message);
@@ -63968,7 +64125,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
     refresh,
     readOnly,
     selection: viewId,
-    selectedItems: Array.from(checked, ([id, version2]) => ({ id, version: version2 })),
+    selectedItems: Array.from(checked, ([id, version]) => ({ id, version })),
     enabled: selecting,
     setEnabled: setSelecting,
     clearSelection: (ids) => setChecked((old) => {
@@ -68563,7 +68720,7 @@ function reportSessionUsage(entries2, seq, messageId) {
 
 // src/client/native-command-report.js
 var import_react104 = require("react");
-var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_godbot_client_primitives11 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/claude-usage.js
 var percentage = String.raw`\d+(?:\.\d+)?`;
@@ -69147,7 +69304,7 @@ function NativeCommandReport({ agent, command, text: text2, loadStats, sessionUs
     },
     (0, import_react104.createElement)("style", null, reportStyle),
     (0, import_react104.createElement)("header", null, "Claude Code /" + name),
-    markdown ? (0, import_react104.createElement)(import_dsh_client_ui_primitives4.MarkdownText, { text: text2, labels: labels2, variant: "compact" }) : (0, import_react104.createElement)("pre", null, text2),
+    markdown ? (0, import_react104.createElement)(import_godbot_client_primitives11.MarkdownText, { text: text2, labels: labels2, variant: "compact" }) : (0, import_react104.createElement)("pre", null, text2),
     markdown && (0, import_react104.createElement)("details", null, (0, import_react104.createElement)("summary", null, "查看原始输出"), (0, import_react104.createElement)("pre", null, text2))
   );
 }
@@ -69160,7 +69317,7 @@ var terminal_panel_default = '.gb-terminal-panel {\n  --gb-term-line: #353841;\n
 
 // src/client/native-conversation-panel.js
 var import_react105 = require("react");
-var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_godbot_client_primitives12 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/native-conversation-screen.js
 function readNativeScreen(terminal) {
@@ -69249,7 +69406,7 @@ function BoundHistory({ client, terminalId, active: active2 }) {
       "article",
       { className: "gb-native-message", "data-role": message2.role, key: message2.id },
       (0, import_react105.createElement)("small", null, message2.role === "user" ? "你" : "Agent"),
-      message2.role === "user" ? (0, import_react105.createElement)("p", null, message2.text) : (0, import_react105.createElement)(import_dsh_client_ui_primitives5.MarkdownText, { text: message2.text, labels: markdownLabels, variant: "compact" })
+      message2.role === "user" ? (0, import_react105.createElement)("p", null, message2.text) : (0, import_react105.createElement)(import_godbot_client_primitives12.MarkdownText, { text: message2.text, labels: markdownLabels, variant: "compact" })
     )))
   );
 }
@@ -71110,7 +71267,7 @@ function ProviderList({ rows: rows2, AgentLogo: AgentLogo2, select: select3, foc
     const preferred = accounts?.defaultAvailable !== false && accounts?.accounts.find((a3) => a3.id === accounts.defaultAccountId);
     const subtitle = preferred?.id ? "首选 · " + preferred.name : preferred?.identity?.email || row2.path || (row2.custom ? row2.command : "本机未检测到 CLI");
     const state = typeof row2.signedIn === "boolean" ? row2.signedIn ? "本机已登录" : "本机未登录" : "";
-    const version2 = String(row2.version ?? "").replace(/\s*\([^)]*\)\s*$/u, "").trim();
+    const version = String(row2.version ?? "").replace(/\s*\([^)]*\)\s*$/u, "").trim();
     return (0, import_react111.createElement)("li", { key: row2.route }, (0, import_react111.createElement)(
       "button",
       {
@@ -71130,7 +71287,7 @@ function ProviderList({ rows: rows2, AgentLogo: AgentLogo2, select: select3, foc
         "span",
         { className: "gb-pr-name" },
         row2.name,
-        version2 && (0, import_react111.createElement)("small", { className: "gb-pr-version" }, version2)
+        version && (0, import_react111.createElement)("small", { className: "gb-pr-version" }, version)
       ), (0, import_react111.createElement)("small", { className: "gb-pr-subtitle", title: subtitle }, subtitle)),
       (0, import_react111.createElement)(
         "span",
@@ -71481,7 +71638,7 @@ function connectorRow(row2) {
 }
 
 // src/client/execution-history.js
-var import_dsh_client_ui_primitives6 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_godbot_client_primitives13 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_react115 = require("react");
 
 // src/client/tool-call-groups.js
@@ -72194,7 +72351,7 @@ function Rows({ events, target, running, transcript = false, visible = true, ini
     if (event.type === "text") return (0, import_react115.createElement)(
       "div",
       { key, className: "gb-execution-text" },
-      (0, import_react115.createElement)(import_dsh_client_ui_primitives6.MarkdownText, { text: event.text, labels: markdownLabels2, variant: "compact" }),
+      (0, import_react115.createElement)(import_godbot_client_primitives13.MarkdownText, { text: event.text, labels: markdownLabels2, variant: "compact" }),
       event.truncatedFields?.includes("text") && (0, import_react115.createElement)("p", { className: "gb-execution-note" }, "记录超过保留上限，已截断。")
     );
     if (event.type === "input") return (0, import_react115.createElement)(
@@ -73638,6 +73795,7 @@ function MachineConfirmation({ text: text2, cancel, confirm: confirm2 }) {
 
 // src/client/remote-workbenches.js
 var import_react119 = require("react");
+var import_godbot_client_primitives14 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/remote-workbenches.css
 var remote_workbenches_default = '.gb-workbenches { padding: clamp(12px, 3vw, 28px); overflow: auto; max-height: 74dvh; color: var(--bt-ink); }\n.gb-workbenches h3 { margin: 20px 0 8px; }\n.gb-workbenches h3:first-child { margin-top: 0; }\n.gb-workbenches button, .gb-workbenches input, .gb-workbenches select, .gb-workbenches textarea {\n  color: inherit; background: var(--bt-card); border: 1px solid var(--bt-line-2); border-radius: 6px;\n  padding: 7px 10px; font: inherit; min-height: 36px; box-sizing: border-box;\n}\n.gb-workbenches label { display: grid; gap: 5px; margin: 9px 0; }\n.gb-workbenches button { cursor: pointer; }\n.gb-workbenches button:disabled { opacity: .55; cursor: default; }\n.gb-workbenches button[aria-pressed="true"] { border-color: var(--bt-accent); font-weight: 650; }\n.gb-wb-nav, .gb-wb-cards li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; }\n.gb-wb-cards { padding: 0; list-style: none; }\n.gb-wb-messages { list-style: none; padding: 0; max-height: 36vh; overflow: auto; }\n.gb-wb-messages li { padding: 6px 0; border-top: 1px solid var(--bt-line); }\n.gb-wb-messages p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }\n.gb-wb-form { margin-block: 10px; }\n.gb-wb-form textarea { min-height: 64px; resize: vertical; }\n';
@@ -73966,7 +74124,7 @@ function Pairing({ open }) {
       })),
       (0, import_react119.createElement)("code", null, invitation.fingerprint),
       button7(copied ? t("Copied") : t("Copy"), () => run2(async () => {
-        if (!await (0, import_dsh_client_ui_primitives.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
+        if (!await (0, import_godbot_client_primitives14.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
         setCopied(true);
       }), { disabled: busy })
     ),
@@ -74155,13 +74313,13 @@ function LocalMachineHost({ client, heading: heading2 }) {
   async function request2(action2, props = {}) {
     if (waiting2.current) return;
     waiting2.current = true;
-    const version2 = ++task.current;
+    const version = ++task.current;
     setPending(action2);
     setError("");
     if (action2 === "pair" || action2 === "disable") clearOffer();
     try {
       const { offer, ...status } = await client.machineHost({ action: action2, ...props });
-      if (!active2.current || version2 !== task.current) return;
+      if (!active2.current || version !== task.current) return;
       setHost(status);
       if (!edited.current || status.enabled || status.running) {
         setRelay(status.relay || "");
@@ -74175,9 +74333,9 @@ function LocalMachineHost({ client, heading: heading2 }) {
         setExpires(offer.expiresAt);
       }
     } catch (cause) {
-      if (active2.current && version2 === task.current) setError(hostIssue(cause, errors2[action2]));
+      if (active2.current && version === task.current) setError(hostIssue(cause, errors2[action2]));
     } finally {
-      if (active2.current && version2 === task.current) {
+      if (active2.current && version === task.current) {
         waiting2.current = false;
         setPending("");
       }
@@ -75888,21 +76046,21 @@ function TeamTemplates({ client, rooms }) {
 var title = "工作台收件箱";
 function Inbox({ client, close, onWork }) {
   const mounted = (0, import_react126.useRef)(false);
-  const version2 = (0, import_react126.useRef)(0);
+  const version = (0, import_react126.useRef)(0);
   const [state, setState] = (0, import_react126.useState)(null);
   const [error, setError] = (0, import_react126.useState)("");
   const [loadError, setLoadError] = (0, import_react126.useState)("");
   const [busy, setBusy] = (0, import_react126.useState)(false);
   const reload = (0, import_react126.useCallback)(async () => {
-    const id = ++version2.current;
+    const id = ++version.current;
     try {
       const data = await client.dispatch({ action: "team-workspace.inbox" });
-      if (mounted.current && version2.current === id) {
+      if (mounted.current && version.current === id) {
         setState(data);
         setLoadError("");
       }
     } catch (e) {
-      if (mounted.current && version2.current === id) setLoadError(e.message);
+      if (mounted.current && version.current === id) setLoadError(e.message);
     }
   }, [client]);
   (0, import_react126.useEffect)(() => {
@@ -76747,15 +76905,15 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
   (0, import_react131.useEffect)(() => {
     let live = true, timer;
     async function load() {
-      const version2 = listVersion.current;
+      const version = listVersion.current;
       try {
         const value = await client.dispatch({ action: "workflow.list", teamId });
-        if (!live || version2 !== listVersion.current) return;
+        if (!live || version !== listVersion.current) return;
         setData(value);
         setDraft((before) => before ?? value.workflows.find((w2) => w2.id === focusWorkflowId) ?? value.workflows[0] ?? null);
         setLoadError("");
       } catch (cause) {
-        if (live && version2 === listVersion.current) setLoadError(cause.message || String(cause));
+        if (live && version === listVersion.current) setLoadError(cause.message || String(cause));
       } finally {
         if (live) timer = setTimeout(load, document.hidden ? 3e4 : 3500);
       }
@@ -78449,7 +78607,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
         if (filter !== "all" && fields.target.kind !== filter) setFilter(fields.target.kind);
         if (targetFilter && targetFilter !== fields.target.id) setTargetFilter(fields.target.id);
       }
-      if (operation === "run") setRunVersion((version2) => version2 + 1);
+      if (operation === "run") setRunVersion((version) => version + 1);
       if (operation === "create" || operation === "update") setEditor(null);
       setNotice(t(notices[operation]));
     } catch (cause) {

@@ -201,7 +201,7 @@ Checks:
 
 ```sh
 go test -race ./pkg/linkproto ./internal/link      # protocol.md §3 vectors, TypeScript transcripts, fake relay
-node scripts/go-rewrite/link-vectors.mjs --check    # the vectors still match src/host/team-runtime/mobile-link.js
+node scripts/go-rewrite/link-vectors.mjs --check    # check the vectors against the canonical src/link sources
 # godbot-server: "Go host vs TS phone" over the real relay binary
 cd ../godbot-server/test/interop && GODBOT_GO_SRC=/path/to/godbot npm test
 # A phone paired with the JS host reaches the migrated Go host (isolated copy, local relay)

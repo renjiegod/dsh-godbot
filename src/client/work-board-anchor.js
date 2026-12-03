@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useState } from 'react'
 import { call } from './team-ui/api.js'
-import { anchoredItems } from '../host/team-runtime/shared/work-board.js'
+import { anchoredItems } from '../shared/work-board.js'
 import { hostText, t } from './team-ui/i18n.js'
 
 // A link into an old part must not follow the owner's currently selected chat.

@@ -2,7 +2,7 @@ import { createElement as h } from 'react'
 import { t } from './team-ui/i18n.js'
 import { BotMark, RoomAvatar } from './team-ui/mark.js'
 import { CalendarIcon, PeopleIcon } from './team-ui/icons.js'
-import { markNames, phaseNames } from '../host/team-runtime/shared/work-board.js'
+import { markNames, phaseNames } from '../shared/work-board.js'
 import { labelHue, labelParts, priorities } from '../team/work-board-planning.js'
 
 /**

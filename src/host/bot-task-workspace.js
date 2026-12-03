@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { TeamActions, teamMember } from './team.js'
 import { listWorkflows, saveWorkflow, startWorkflow } from './workflows.js'
 import { taskBudgetReceipt } from './bot-budget.js'
-import { restartInterrupted } from './team-runtime/shared/turn-outcome.js'
+import { restartInterrupted } from '../shared/turn-outcome.js'
 
 export const botWorkspaceId = 'godbot-workspace'
 const ownedStates = new Set(['sending', 'sent'])

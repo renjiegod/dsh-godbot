@@ -2,7 +2,7 @@ import { runOrigin } from './run-origin.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { AutomationError } from './automation-runs.js'
 import { activeTeam, record, required } from './team.js'
-import { restartInterrupted } from './team-runtime/shared/turn-outcome.js'
+import { restartInterrupted } from '../shared/turn-outcome.js'
 
 const tasks = 'fullTeamTasks'
 const works = 'fullTeamWork'

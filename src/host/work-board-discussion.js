@@ -3,8 +3,8 @@ import { commentLength, commentPlan, commentReactions } from '../team/work-board
 import { runOrigin } from './run-origin.js'
 import { commentBody, BoardCommentStore, absentComment, changedComment, installCommentStore } from './work-board-comment-store.js'
 import { conversationHead } from './team-runtime/core/threads.js'
-import { restartInterrupted } from './team-runtime/shared/turn-outcome.js'
-import { boardCommentRunPrefix, isBoardCommentRun } from './team-runtime/shared/inbox-delivery.js'
+import { restartInterrupted } from '../shared/turn-outcome.js'
+import { boardCommentRunPrefix, isBoardCommentRun } from '../shared/inbox-delivery.js'
 import { boardConversation, runningBoardWork } from './work-board-runs.js'
 import { accessOf, cardId } from './work-board-index.js'
 

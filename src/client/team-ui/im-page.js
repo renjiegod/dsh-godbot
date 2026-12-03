@@ -6,7 +6,7 @@
 import { createElement as h, Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import qrcode from 'qrcode-generator'
-import { IM_PLATFORMS } from '../../host/team-runtime/shared/im-platforms.js'
+import { IM_PLATFORMS } from '../../shared/im-platforms.js'
 import { MARKS } from './connector-marks.js'
 import { MaskedInput } from './secret-card.js'
 import { Switch } from './bot-settings.js'

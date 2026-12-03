@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { assembleAssistantStream } from '@deepseek-ai/dsh-llm'
-import { bindToolSlots, readToolActivity, toolSlots, workToolItemId } from './shared/tool-timeline.js'
-import { turnOutcome } from './shared/turn-outcome.js'
+import { bindToolSlots, readToolActivity, toolSlots, workToolItemId } from '../../shared/tool-timeline.js'
+import { turnOutcome } from '../../shared/turn-outcome.js'
 import { readDelegatedTools } from './delegated-tools.js'
-import { toolKind } from './shared/tool-kind.js'
+import { toolKind } from '../../shared/tool-kind.js'
 
 // A follow opening is a consistent cut of the saved events and the current
 // assistant attempt. Returning from the loop also releases the subscription.

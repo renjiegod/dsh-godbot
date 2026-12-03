@@ -2,7 +2,7 @@ import { createElement as h, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
 import { commentRunLabels } from '../team/work-board-discussion-format.js'
-import { useBoardRead } from '../host/team-runtime/shared/work-board.js'
+import { useBoardRead } from '../shared/work-board.js'
 
 const button = (label, onClick, props = {}) => h('button', { type: 'button', onClick, ...props }, label)
 const stamp = value => value ? new Date(value).toLocaleString(dateLocale()) : ''

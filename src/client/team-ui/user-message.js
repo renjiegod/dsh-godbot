@@ -1,8 +1,8 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
-import * as ui from '@deepseek-ai/dsh-client-ui-primitives'
-import { imPlatform } from '../../host/team-runtime/shared/im-platforms.js'
-import { mentionSpans } from '../../host/team-runtime/shared/mentions.js'
+import * as ui from '#godbot-client-primitives'
+import { imPlatform } from '../../shared/im-platforms.js'
+import { mentionSpans } from '../../team/mentions.js'
 import { BotMark } from './mark.js'
 import { CheckIcon, CopyIcon } from './icons.js'
 import { dateLocale, t } from './i18n.js'

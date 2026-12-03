@@ -1,5 +1,5 @@
 import { HISTORY_TIMEOUT_MS, REPLY_KIND, SOURCE_KIND } from './core/constants.js'
-import { hasPrivateRequestTools } from './shared/inbox-delivery.js'
+import { hasPrivateRequestTools } from '../../shared/inbox-delivery.js'
 
 export function privateChatOwner(rt, sessionId) {
   if (rt.roomOwners?.has(sessionId) || rt.groupOwners?.has(sessionId)) return undefined

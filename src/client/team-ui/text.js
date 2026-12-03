@@ -2,7 +2,7 @@
 // -------------------------------------------------------------------------
 // Text helpers
 import { dateLocale, t } from './i18n.js'
-import { mentionSpans } from '../../host/team-runtime/shared/mentions.js'
+import { mentionSpans } from '../../team/mentions.js'
 
 export const MENTION_ORIGIN = 'https://bots.local/'
 

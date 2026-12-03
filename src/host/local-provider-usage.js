@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { sandboxRouteInfo } from './team-runtime/sandbox-agents.js'
-import { quotaKind } from './team-runtime/core/local-agents/engines.js'
+import { quotaKind } from '../shared/local-agent-engines.js'
 
 const dayMs = 86_400_000
 const counters = ['input', 'cacheRead', 'cacheWrite', 'output']

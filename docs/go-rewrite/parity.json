@@ -915,6 +915,27 @@
       "goTask": "GB-215 verify forced Light on a dark system, reload persistence, System changes and login colors in the Go browser suite."
     },
     {
+      "delta": "df6d7399369de65a19a473b00029c89b9e9dda889ced043a308103b63f1b3818",
+      "contract": "Web, Android and the legacy plugin consume the same client and sandbox helpers.",
+      "behavior": "Shared modules have a standalone source path; Go link verification loads the TypeScript implementation directly.",
+      "dataFormat": "The shared helper bytes and phone wire format carry over.",
+      "goTask": "GB-220 verify shared clients, the legacy package and the Go phone link after removing the plugin dependency."
+    },
+    {
+      "delta": "1218f1a703697b13da4f07280fcbc2ff93cdedf291b16779723f8250a5e52c21",
+      "contract": "The Web workbench and the legacy plugin select their own browser platform and share the same UI.",
+      "behavior": "The standalone Web build resolves its own modules and checks that legacy host inputs stay out of its bundle.",
+      "dataFormat": "The module split preserves browser asset URLs and the existing team channel.",
+      "goTask": "GB-220 build both Web variants and exercise the standalone client."
+    },
+    {
+      "delta": "d092f516355bc90e2334d95f2eb00b13645f866a1210b392fbfb31c38083a38b",
+      "contract": "Godbot keeps the v1.1.11 appearance settings when building the standalone client.",
+      "behavior": "The contract test fixture includes the shared modules and both browser bundles are rebuilt from the combined sources.",
+      "dataFormat": "The move preserves the existing settings, contracts and file formats.",
+      "goTask": "GB-220 verify the merged Web bundle, contract fixture and legacy package."
+    },
+    {
       "delta": "fd1005d8fd49caa5b0ef9884020bad032f09fed6a62f22338333a77aa9bdeb93",
       "contract": "An authenticated owner browser can immediately restart a managed Go host with a verified update.",
       "behavior": "The idle restart skips the idle interval. Active work requires confirmation to interrupt, and the owner can still schedule or cancel a restart.",
@@ -922,11 +943,25 @@
       "goTask": "GB-225 verify immediate activation, active-turn recovery, browser reload and scheduled restart in the strict Go UPDATE case."
     },
     {
+      "delta": "adb18117c506c43e91c7405aa440f26c43ad7cec5f3962cdce3324db00dac72d",
+      "contract": "The standalone workbench offers immediate restart for verified Go updates.",
+      "behavior": "Both browser bundles use the v1.1.12 restart controls, including confirmation before interrupting active work.",
+      "dataFormat": "The update-restart request preserves the mode and explicit interruption flag.",
+      "goTask": "GB-220 verify both browser builds and the immediate restart controls on the v1.1.12 baseline."
+    },
+    {
       "delta": "a9d100f6c9679939d7f6bf7e7e761ecf36bb551aa642e15ec3c6e30068377ab6",
       "contract": "Go workbench and cluster invitations use separate link v1 identities and grants. Existing phone and computer pairing are preserved.",
       "behavior": "The browser owner can operate a paired peer team and queue shared-board work on enrolled workers. Worker-side action profiles and durable receipts constrain execution and recovery.",
       "dataFormat": "The Go host stores workbench grants on paired identities and cluster attempts, evidence and artifacts in workspace SQLite. Local worker receipts are isolated by coordinator and attempt.",
       "goTask": "GB-231 verify reciprocal workbench messaging, isolated state, parallel board jobs, relay loss, replay, artifact integrity and revocation."
+    },
+    {
+      "delta": "020b2be622372b0b956393784fd87fa6d8ca5ce7b6abaf23859f109c9a4b4207",
+      "contract": "Use the Go v1.1.13 standalone platform adapter for the remote workbench and cluster controls.",
+      "behavior": "Pairing, shared board, worker receipts and artifact download remain available in the separately bundled Go interface.",
+      "dataFormat": "The platform adapter merge changes generated client assets without changing the new cluster schema or the pairing frame format.",
+      "goTask": "GB-231 rebuild both clients and retest the combined release candidate with three isolated hosts."
     }
   ]
 }

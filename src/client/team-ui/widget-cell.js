@@ -1,6 +1,6 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, useEffect, useRef, useState } from 'react'
-import { MarkdownText } from './dsh-primitives.js'
+import { MarkdownText } from '#godbot-client-primitives'
 import { CellEmpty } from './cell-empty.js'
 import { ChevronDownIcon } from './icons.js'
 import { t } from './i18n.js'

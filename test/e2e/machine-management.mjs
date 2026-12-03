@@ -13,7 +13,7 @@ import {
   RelayTransport,
   RpcClient,
   SecureTransport,
-} from '../../src/host/team-runtime/mobile-link.js'
+} from '../../src/link/index.ts'
 import { startRelay } from './phone-relay.mjs'
 import { openBrowser, until } from './host.mjs'
 

@@ -16,7 +16,7 @@ const accountName = /^[a-z][a-z0-9-]{0,62}$/
 const starts = new Map()
 let guestProgram
 let guestMcp
-const identityProgram = new URL('./provider-accounts-probe.py', import.meta.url)
+const identityProgram = new URL('../shared/sandbox/provider-accounts-probe.py', import.meta.url)
 
 const fault = message => new Error('Sandbox account: ' + message)
 const childEnv = () => ({
@@ -128,7 +128,7 @@ export function sandboxProviderBinding(accountId, kind) {
 async function readProvider(accountId, kind, action, sources) {
   const account = readSandboxAccount(accountId)
   const { spec } = workspaceFor(account, kind, account.workspaces[0].hostPath)
-  guestProgram ??= readFileSync(new URL('../drivers/external/sandbox-guest.py', import.meta.url), 'utf8')
+  guestProgram ??= readFileSync(new URL('../shared/sandbox/sandbox-guest.py', import.meta.url), 'utf8')
   const release = claimSandboxUse(account)
   try {
     await start(account)
@@ -199,7 +199,7 @@ function start(account) {
 }
 
 function guestArgs(action, spec, args = []) {
-  guestProgram ??= readFileSync(new URL('../drivers/external/sandbox-guest.py', import.meta.url), 'utf8')
+  guestProgram ??= readFileSync(new URL('../shared/sandbox/sandbox-guest.py', import.meta.url), 'utf8')
   return ['/usr/bin/python3', '-I', '-c', guestProgram, action, JSON.stringify(spec), ...args]
 }
 
@@ -218,7 +218,7 @@ function bridge(mcp) {
   const url = new URL(mcp.url)
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/mcp' ||
       url.search || url.hash || url.username || url.password || !mcp.token) throw fault('expected the private session MCP endpoint')
-  guestMcp ??= readFileSync(new URL('../drivers/external/sandbox-mcp.py', import.meta.url), 'utf8')
+  guestMcp ??= readFileSync(new URL('../shared/sandbox/sandbox-mcp.py', import.meta.url), 'utf8')
   return { forward: '127.0.0.1:' + url.port + ':127.0.0.1:' + url.port,
     server: { ...mcp, sandboxStdio: { name: mcp.name ?? 'godbot', command: '/usr/bin/python3', args: ['-I', '-c', guestMcp],
       env: [{ name: 'GODBOT_MCP_URL', value: url.href }, { name: 'GODBOT_MCP_TOKEN', value: mcp.token }] } } }

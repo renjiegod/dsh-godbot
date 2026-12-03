@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/host/assets/godbot-icon-936d999aa57c.svg" width="96" alt="">
+<img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="96" alt="">
 
 <h1>Godbot</h1>
 
