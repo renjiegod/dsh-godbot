@@ -136,6 +136,9 @@ check. A build with no embedded publisher key can save a preference and reports 
 The host counts active turns, background work and native terminal claims. Turn activity and
 terminal handback start a new idle interval. The final decision holds the same locks used to
 admit turns and open terminals. Downloading and signature verification occur before activation.
+Once a verified update is ready, the owner can restart a managed host from the sidebar or About
+Godbot. Restarting immediately skips the idle interval. During active work, the owner can
+schedule a restart or confirm an interruption, which also closes any open native terminals.
 A managed activation atomically closes turn, terminal, scheduler and request admission. The
 worker then releases its listeners and home lock before returning a restart request to the
 supervisor. The new worker confirms readiness by answering its loopback HTTP session probe and
@@ -147,7 +150,8 @@ For an unmanaged writable host, the served build remains unchanged until an expl
 `node scripts/e2e.mjs --host go --case UPDATE --strict` exercises the unmanaged and managed paths
 using a temporary Ed25519 publisher and a loopback feed. It verifies persisted modes, signature
 rejection, the idle interval, exact activated bytes, explicit restart and manual rollback,
-managed HTTP-confirmed restart, and automatic rollback after two failed starts. The browser
+managed HTTP-confirmed restart, immediate restart with active-turn recovery, and automatic
+rollback after two failed starts. The browser
 reads the same saved conversation after upgrade and rollback.
 
 ## Smoke test

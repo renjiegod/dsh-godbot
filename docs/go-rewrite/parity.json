@@ -913,6 +913,13 @@
       "behavior": "The standalone shell synchronizes shell and workspace colors when the browser switches between Light, Dark and System.",
       "dataFormat": "The browser keeps the existing color scheme preference and the host keeps the shared team theme.",
       "goTask": "GB-215 verify forced Light on a dark system, reload persistence, System changes and login colors in the Go browser suite."
+    },
+    {
+      "delta": "fd1005d8fd49caa5b0ef9884020bad032f09fed6a62f22338333a77aa9bdeb93",
+      "contract": "An authenticated owner browser can immediately restart a managed Go host with a verified update.",
+      "behavior": "The idle restart skips the idle interval. Active work requires confirmation to interrupt, and the owner can still schedule or cancel a restart.",
+      "dataFormat": "The existing update-restart endpoint accepts mode now and an explicit interruption flag. The supervisor uses the existing boot and rollback receipts.",
+      "goTask": "GB-225 verify immediate activation, active-turn recovery, browser reload and scheduled restart in the strict Go UPDATE case."
     }
   ]
 }
