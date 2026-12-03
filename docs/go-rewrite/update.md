@@ -21,14 +21,14 @@ code-signing identity before packaging. The packager signs both macOS executable
 verifies their certificate before creating the archives, so the publisher signs the final
 bytes. Without this setting the packager can still produce isolated test candidates.
 
-For file-based CLI signing, set `GODBOT_MACOS_SIGN_P12` to the encrypted PKCS#12 bundle
-and `GODBOT_MACOS_SIGN_P12_PASSWORD_FILE` to a private release secret file containing
-its password. The packager supplies these files to macOS, grants `codesign` access to
-the imported key for the build, and deletes the temporary keychain on exit. The release
-machine must trust the pinned certificate for code signing.
-
-For an existing CLI keychain, set `GODBOT_MACOS_SIGN_KEYCHAIN` to its absolute path.
-File-based signing takes precedence when both are configured.
+Install [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0)
+on the release machine and verify its archive against the published SHA-256. The packager
+finds `rcodesign` on `PATH` or at `GODBOT_MACOS_RCODESIGN`. Set `GODBOT_MACOS_SIGN_P12`
+to the encrypted CLI signing bundle and `GODBOT_MACOS_SIGN_P12_PASSWORD_FILE` to a private
+release secret file containing its password. `rcodesign` reads both files directly.
+Apple's `codesign` verifies the resulting binaries and extracts the public certificates
+for the fingerprint checks. The [Computer Host companion](./macos-computer-bundle.md)
+uses separate signing files for its Apple identity.
 
 ### Package verification
 

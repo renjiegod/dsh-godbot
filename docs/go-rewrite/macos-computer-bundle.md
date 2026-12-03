@@ -25,7 +25,7 @@
 
 ## 候选图形归档
 
-在有两份正式 Apple 签名身份的 macOS 发布机上，给 `package-host.sh` 同时传入 `GODBOT_MACOS_SIGN_IDENTITY`、`GODBOT_MACOS_GRAPHICAL_SIGN_IDENTITY`、`GODBOT_MACOS_ENCODER_DIR` 和 `GODBOT_MACOS_ENCODER_SOURCES`。后两项指向绝对路径。脚本用同一份 Darwin ARM64 原生构建生成分别签名的 CLI 和应用包。CLI 的 Mach-O 最低系统版本维持 macOS 12.0，应用包需要 macOS 14.2。脚本从验签成功的四个平台归档生成 `candidate.json`。图形归档内带同候选验证记录、原签名应用、编码器和对应源码，文件名为 `godbot-computer-VERSION-darwin-arm64.tar.gz`，由独立的 `COMPUTER-SHA256SUMS` 和 `.sig` 验证。标准安装和更新继续读取各平台 CLI 归档及其校验表。
+在已配置 [CLI 签名](./update.md#release-assets)的 macOS 发布机上，给 `package-host.sh` 提供 `GODBOT_MACOS_GRAPHICAL_SIGN_P12` 和 `GODBOT_MACOS_GRAPHICAL_SIGN_P12_PASSWORD_FILE`，分别指向包含固定 Apple 签名身份的加密 PKCS#12 文件和私有密码文件。同时设置 `GODBOT_MACOS_ENCODER_DIR` 和 `GODBOT_MACOS_ENCODER_SOURCES` 为已审计的编码器及源码目录绝对路径。脚本用 `rcodesign` 从同一份 Darwin ARM64 原生构建生成分别签名的 CLI 和应用包。CLI 的 Mach-O 最低系统版本维持 macOS 12.0，应用包需要 macOS 14.2。脚本从验签成功的四个平台归档生成 `candidate.json`。图形归档内带同候选验证记录、原签名应用、编码器和对应源码，文件名为 `godbot-computer-VERSION-darwin-arm64.tar.gz`，由独立的 `COMPUTER-SHA256SUMS` 和 `.sig` 验证。标准安装和更新继续读取各平台 CLI 归档及其校验表。
 
 可在离线 macOS 运行以下命令核对已打包归档。准备命令另外将验过的内容写入指定的新私有目录，供 `godbot computer install --prepared-desktop DIR --check` 核对。
 

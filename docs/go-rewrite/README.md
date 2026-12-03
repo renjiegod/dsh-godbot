@@ -67,7 +67,7 @@ node scripts/go-rewrite/benchmark-js-host.mjs --artifact "$CANDIDATE" --output "
 
 ## macOS 签名身份
 
-独立宿主的程序标识是 `io.github.renjiegod.godbot`。发版机使用固定的自签名身份，可从加密的 PKCS#12 文件为本次构建准备临时钥匙串。配置见[安装与更新](./update.md#release-assets)。仓库的 `macos-signer.sha256` 固定签名证书 DER 的 SHA-256。用以下命令检验候选程序的代码签名、程序标识和证书指纹。
+独立宿主的程序标识是 `io.github.renjiegod.godbot`。发版机用 `rcodesign` 从加密的 PKCS#12 文件读取固定的签名身份。配置见[安装与更新](./update.md#release-assets)。仓库的 `macos-signer.sha256` 固定签名证书 DER 的 SHA-256。用以下命令检验候选程序的代码签名、程序标识和证书指纹。
 
 ```sh
 sh scripts/go-rewrite/verify-macos-signature.sh /path/to/godbot
