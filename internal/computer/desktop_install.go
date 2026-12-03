@@ -30,7 +30,7 @@ const (
 	desktopBundleIdentity = "io.github.renjiegod.godbot.computerhost"
 	desktopCLIIdentity    = "io.github.renjiegod.godbot"
 	desktopBundleSigner   = "61fd8daa05b0d145167c413e5d73201ebb94ae5cf073fcf1da909c62cbd8edbe"
-	desktopCLISigner      = "fe81dec71a948462dfc7576753a15d886646ed6ca331d9d429f1b2c3a7f06836"
+	desktopCLISigner      = "2c0146d76f9859b293ca67d8901ed475a887d9b77a1189358269e4749a24fe04"
 	preparedDesktopBinary = "Contents/MacOS/godbot"
 )
 
