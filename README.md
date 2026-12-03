@@ -28,7 +28,7 @@
 在 macOS 或支持 systemd 用户服务的 Linux 会话里运行安装命令。
 
 ```sh
-curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
 打开新终端，运行 `godbot start`。工作台默认监听 [127.0.0.1:3090](http://127.0.0.1:3090/)，首次登录使用服务日志中的一次性链接。

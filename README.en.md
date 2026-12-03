@@ -28,7 +28,7 @@
 Run the installer on macOS or in a Linux session with systemd user services.
 
 ```sh
-curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
 Open a new terminal and run `godbot start`. The workbench listens at [127.0.0.1:3090](http://127.0.0.1:3090/) by default. For your first sign-in, open the one-time link in the service log.
