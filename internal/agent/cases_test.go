@@ -17,6 +17,57 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
+type countingHistory struct {
+	Log
+	fullReads atomic.Int64
+	rows      atomic.Int64
+	end       atomic.Int64
+}
+
+func (log *countingHistory) Read(ctx context.Context, id string, from int64) ([]session.Event, error) {
+	events, err := log.Log.Read(ctx, id, from)
+	if from == 0 {
+		log.fullReads.Add(1)
+	}
+	log.rows.Add(int64(len(events)))
+	if len(events) > 0 {
+		log.end.Store(events[len(events)-1].Seq + 1)
+	}
+	return events, err
+}
+
+func TestModelStepReadsHistoricalPrefixOnce(t *testing.T) {
+	var log countingHistory
+	h := newHarness(t, withConfig(func(cfg *Config) {
+		log.Log = cfg.Log
+		cfg.Log = &log
+	}))
+	id := h.bot("worker")
+	drafts := make([]session.Draft, 1000)
+	for i := range drafts {
+		drafts[i] = session.Draft{Type: session.TypeUserMessage, SurfaceOp: session.Append,
+			Data: llm.Message{ID: fmt.Sprintf("prior-%d", i), Role: llm.RoleUser, Content: []llm.Block{llm.Text("prior")}}}
+	}
+	if _, err := h.db.Append(t.Context(), id, drafts...); err != nil {
+		t.Fatal(err)
+	}
+	sampled := make(chan [3]int64, 1)
+	h.model.say(reply{text: "ok", before: func() {
+		sampled <- [3]int64{log.fullReads.Load(), log.rows.Load(), log.end.Load()}
+	}})
+	h.prompt(id, "next")
+	h.settle()
+	select {
+	case counts := <-sampled:
+		if counts[0] != 1 || counts[1] < int64(len(drafts)) || counts[1] != counts[2] {
+			t.Fatalf("before the model call: %d full reads, %d rows read for a log of %d events", counts[0], counts[1], counts[2])
+		}
+		t.Logf("before the model call: %d full read, %d event rows", counts[0], counts[1])
+	default:
+		t.Fatal("model did not receive the next step")
+	}
+}
+
 // TestSemanticCases runs the internal/agent cases of contracts/semantics/test-cases.md.
 func TestSemanticCases(t *testing.T) {
 	semspec.Run(t, "internal/agent", map[string]func(*testing.T){

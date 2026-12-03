@@ -64,11 +64,11 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 	retries := map[string]*retryState{}
 	first := true
 	for {
-		log, err := x.read(ctx, sid)
+		history, err := step.History(ctx, x.cfg.Log.Read)
 		if err != nil {
 			return 0, err
 		}
-		surface, err := session.Surface(log)
+		surface, err := history.Surface()
 		if err != nil {
 			return 0, err
 		}
@@ -93,10 +93,10 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		if err := ctx.Err(); err != nil {
 			return 0, context.Cause(ctx)
 		}
-		if log, err = x.read(ctx, sid); err != nil {
+		if history, err = step.History(ctx, x.cfg.Log.Read); err != nil {
 			return 0, err
 		}
-		view, err := session.ModelView(log)
+		view, err := history.ModelView()
 		if err != nil {
 			return 0, err
 		}
@@ -357,11 +357,12 @@ func (x *Executor) logHeader(ctx context.Context, step *turns.Step, route Route,
 	if len(tools) > 0 {
 		header.Tools = tools
 	}
-	log, err := x.read(ctx, step.SessionID)
+	history, err := step.History(ctx, x.cfg.Log.Read)
 	if err != nil {
 		return err
 	}
 	var baseline *requestHeader
+	log := history.Events()
 	for i := len(log) - 1; i >= 0; i-- {
 		if log[i].Type == session.TypeRequestHeader {
 			var data struct {
@@ -555,10 +556,11 @@ func (x *Executor) offloadImages(ctx context.Context, step *turns.Step, count in
 // Godbot's checkpoint, which never fails the switch; any other through dsh's
 // summarizer, whose failure keeps the step from running.
 func (x *Executor) switchModel(ctx context.Context, step *turns.Step, route Route) error {
-	log, err := x.read(ctx, step.SessionID)
+	history, err := step.History(ctx, x.cfg.Log.Read)
 	if err != nil {
 		return err
 	}
+	log := history.Events()
 	provider, model, _, _, tools, ok := lastRoute(log)
 	if !ok || (provider == route.Provider && model == route.Model) {
 		return nil
@@ -567,7 +569,7 @@ func (x *Executor) switchModel(ctx context.Context, step *turns.Step, route Rout
 	if !ok {
 		return nil
 	}
-	surface, err := session.Surface(log)
+	surface, err := history.Surface()
 	if err != nil {
 		return err
 	}

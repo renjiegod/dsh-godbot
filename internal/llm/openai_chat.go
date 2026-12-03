@@ -587,6 +587,7 @@ func classifyOpenAIText(status int, detail string) string {
 
 type chatBlock struct {
 	block     piBlock
+	text      strings.Builder
 	arguments strings.Builder
 	index     int
 }
@@ -794,7 +795,7 @@ func (s *chatStream) step() error {
 			s.thinking = s.open("thinking")
 			s.thinking.block.thinkingSignature = field.name
 		}
-		s.thinking.block.text += *field.value
+		s.thinking.text.WriteString(*field.value)
 		s.pending = append(s.pending, Chunk{Type: ChunkReasoningDelta, Index: s.thinking.index, Text: *field.value})
 		break
 	}
@@ -815,7 +816,7 @@ func (s *chatStream) step() error {
 		if s.text == nil {
 			s.text = s.open("text")
 		}
-		s.text.block.text += *delta.Content
+		s.text.text.WriteString(*delta.Content)
 		s.pending = append(s.pending, Chunk{Type: ChunkTextDelta, Index: s.text.index, Text: *delta.Content})
 	}
 	for _, call := range delta.ToolCalls {
@@ -896,6 +897,7 @@ func (s *chatStream) settle() error {
 	var blocks []piBlock
 	var argumentsError string
 	for _, block := range s.blocks {
+		block.block.text = block.text.String()
 		switch block.block.kind {
 		case "text":
 			settled := Block{Type: BlockText, Text: block.block.text}

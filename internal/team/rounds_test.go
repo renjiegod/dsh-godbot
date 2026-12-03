@@ -148,10 +148,12 @@ func (s *roomStore) Seen(roomID, botID string) (int64, bool) {
 	return seq, ok
 }
 
-func (s *roomStore) SetSeen(roomID, botID string, seq int64) {
+func (s *roomStore) SetSeen(roomID, botID, sessionID string, seq int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.seen[roomID+"/"+botID] = seq
+	if s.owners[sessionID] == [2]string{botID, roomID} {
+		s.seen[roomID+"/"+botID] = seq
+	}
 }
 
 func (s *roomStore) Owner(id string) (string, string) {

@@ -124,13 +124,7 @@ func (s roomStore) MemberSession(ctx context.Context, roomID, botID string) (str
 		return known, "", r.ensureSession(ctx, known)
 	}
 	id := "session-" + r.cfg.NewID()
-	place := agent.Place{BotID: botID, RoomID: roomID}
-	dir := r.workDir(place)
-	_ = os.MkdirAll(dir, 0o700)
-	if err := r.db.Create(ctx, session.Header{ID: id, Cwd: dir, CreatedAt: r.now()}); err != nil {
-		return "", "", err
-	}
-	kept := ""
+	var kept, dir string
 	err := r.registerPart(ctx, id, func(st *teamState) error {
 		room := st.room(roomID)
 		if room == nil || !slices.Contains(strs(room["members"]), botID) || st.bot(botID) == nil {
@@ -145,6 +139,10 @@ func (s roomStore) MemberSession(ctx context.Context, roomID, botID string) (str
 			kept = existing
 			return nil
 		}
+		dir = r.placeFolder(st, agent.Place{BotID: botID, RoomID: roomID})
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
 		sessions[botID] = id
 		if seen := obj(room["seen"]); seen != nil {
 			delete(seen, botID)
@@ -152,6 +150,11 @@ func (s roomStore) MemberSession(ctx context.Context, roomID, botID string) (str
 		st.touchEntity("rooms", roomID)
 		kept = id
 		return nil
+	}, func(tx *store.WriteTx) error {
+		if kept != id {
+			return nil
+		}
+		return r.db.CreateInTeamWrite(ctx, tx, session.Header{ID: id, Cwd: dir, CreatedAt: r.now()})
 	})
 	if err != nil {
 		return "", "", err
@@ -286,13 +289,19 @@ func (s roomStore) Seen(roomID, botID string) (int64, bool) {
 	return seq, ok
 }
 
-func (s roomStore) SetSeen(roomID, botID string, seq int64) {
+func (s roomStore) SetSeen(roomID, botID, sessionID string, seq int64) {
 	_ = s.r.change(s.r.ctx, func(st *teamState) error {
 		room := st.room(roomID)
-		if room == nil {
+		// A folder change may move the session to an earlier part before
+		// delivery returns. Removing the member detaches every such part.
+		owner, known := st.idx.owners[sessionID]
+		if !known || room == nil || owner.RoomID != roomID || owner.BotID != botID {
 			return nil
 		}
 		seen := obj(room["seen"])
+		if current, ok := integer(seen[botID]); ok && current >= seq {
+			return nil
+		}
 		if seen == nil {
 			seen = object{}
 			room["seen"] = seen
@@ -500,10 +509,32 @@ func cloneObject(value object) object {
 	return out
 }
 
-// updateRoom changes a group's name, notice, mode, admin, members or permissions.
+// detachRoomMember removes the old membership's routing and read position. Its
+// transcripts remain in the session store as archived history.
+func detachRoomMember(st *teamState, room object, member string) []string {
+	parts := segmentIDs(obj(room["segments"])[member])
+	if id := str(obj(room["sessions"])[member]); id != "" {
+		parts = append(parts, id)
+	}
+	for _, field := range []string{"sessions", "segments", "seen", "memberDirs"} {
+		delete(obj(room[field]), member)
+	}
+	switching := obj(st.fields["switching"])
+	for _, id := range parts {
+		if _, ok := switching[id]; ok {
+			delete(switching, id)
+			st.touch("switching")
+		}
+	}
+	return parts
+}
+
+// updateRoom changes the group's settings and membership in one team write.
 func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 	id := str(body["id"])
 	var changes []string
+	var retired []string
+	var movedRoom string
 	var permissionWrites map[string]string
 	var permission, fallback string
 	rawPermission, changesPermission := body["permission"]
@@ -526,6 +557,27 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 		if room == nil {
 			return refusal{"bot/not-found", "Unknown group chat"}
 		}
+		if value, moving := body["workDir"]; moving {
+			input, ok := value.(string)
+			if !ok && value != nil {
+				return invalid("The working directory must be a folder path.")
+			}
+			dir, err := r.cleanWorkFolder(st, input, "")
+			if err != nil {
+				return err
+			}
+			if dir != str(room["workDir"]) {
+				if dir == "" {
+					delete(room, "workDir")
+				} else {
+					room["workDir"] = dir
+				}
+				delete(room, "memberDirs")
+				delete(room, "folderNotice")
+				changes = append(changes, "workDir")
+				movedRoom = roomPart(room)
+			}
+		}
 		members := strs(room["members"])
 		if list, ok := body["members"].([]any); ok {
 			members = nil
@@ -543,9 +595,17 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 		for _, remove := range strs(body["remove"]) {
 			members = slices.DeleteFunc(members, func(m string) bool { return m == remove })
 		}
-		if !slices.Equal(members, strs(room["members"])) {
+		previous := strs(room["members"])
+		if !slices.Equal(members, previous) {
 			if err := r.checkMembers(st, members); err != nil {
 				return err
+			}
+			// A member added to a pre-upgrade room can still have an old
+			// session binding from its previous membership.
+			for _, member := range slices.Concat(previous, members) {
+				if slices.Contains(previous, member) != slices.Contains(members, member) {
+					retired = append(retired, detachRoomMember(st, room, member)...)
+				}
 			}
 			room["members"] = anyList(members)
 			changes = append(changes, "members")
@@ -617,6 +677,11 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 		st.touchEntity("rooms", id)
 		return nil
 	}, func(tx *store.WriteTx) error {
+		for _, part := range retired {
+			if _, err := tx.Exec("UPDATE sessions SET archived = 1 WHERE id = ?", part); err != nil {
+				return err
+			}
+		}
 		for part, preset := range permissionWrites {
 			if err := r.applySessionPreset(ctx, tx, part, preset); err != nil {
 				return err
@@ -626,6 +691,14 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, part := range retired {
+		if err := r.stopRemovedSession(context.WithoutCancel(ctx), part); err != nil {
+			r.warn("could not finish stopping archived group session %s: %v", part, err)
+		}
+	}
+	if movedRoom != "" {
+		r.loop.FollowFolder(r.ctx, movedRoom)
 	}
 	var out object
 	r.read(func(st *teamState) { out = cloneObject(st.room(id)) })

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,59 @@ func chatText(text string) string {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+func TestChatStreamAcceptsInitialByteOrderMark(t *testing.T) {
+	stream := "\uFEFF" + dataSSE(
+		`{"choices":[{"delta":{"content":"你"}}]}`,
+		`{"choices":[{"delta":{"content":"\uFEFF好"}}]}`,
+		`{"choices":[{"delta":{},"finish_reason":"stop"}]}`, "[DONE]")
+	server, _ := serve(t, 200, stream, nil)
+	client := newTestClient(t, OpenAIChat, server.URL, Config{Provider: "p"})
+	chunks, err := collect(t, client, Request{Model: "m", Messages: []Message{user("hello")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var live, final string
+	for _, c := range chunks {
+		switch c.Type {
+		case ChunkTextDelta:
+			live += c.Text
+		case ChunkBlockEnd:
+			final = c.Block.Text
+		}
+	}
+	if live != "你\uFEFF好" || final != live {
+		t.Fatalf("streamed %q, final %q", live, final)
+	}
+}
+
+func BenchmarkChatStreamTextDeltas(b *testing.B) {
+	const pieces = 4096
+	const text = "abcdefgh"
+	frame := dataSSE(fmt.Sprintf(`{"choices":[{"index":0,"delta":{"content":%q}}]}`, text))
+	wire := strings.Repeat(frame, pieces) + dataSSE(`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, "[DONE]")
+	b.ReportAllocs()
+	for b.Loop() {
+		body := io.NopCloser(strings.NewReader(wire))
+		stream := chatStream{body: body, call: newCall(b.Context(), 0), sse: newSSEReader(body, nil)}
+		size := 0
+		for {
+			chunk, err := stream.Recv()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				b.Fatal(err)
+			}
+			if chunk.Type == ChunkBlockEnd {
+				size = len(chunk.Block.Text)
+			}
+		}
+		if size != pieces*len(text) {
+			b.Fatalf("received %d bytes", size)
+		}
+	}
+}
 
 func TestChatRequestShape(t *testing.T) {
 	server, seen := serve(t, 200, chatText("ok"), nil)

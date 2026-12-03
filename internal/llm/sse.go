@@ -21,8 +21,9 @@ type sseFrame struct {
 // `data` lines join with LF; comments and unknown fields are skipped; a frame
 // without data is not dispatched.
 type sseReader struct {
-	scanner  *bufio.Scanner
-	activity func()
+	scanner   *bufio.Scanner
+	activity  func()
+	firstLine bool
 }
 
 const maxSSELine = 16 << 20
@@ -31,7 +32,7 @@ func newSSEReader(body io.Reader, activity func()) *sseReader {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxSSELine)
 	scanner.Split(scanSSELines)
-	return &sseReader{scanner: scanner, activity: activity}
+	return &sseReader{scanner: scanner, activity: activity, firstLine: true}
 }
 
 // next returns the next frame, or io.EOF at the end of the body. A frame still
@@ -42,6 +43,10 @@ func (r *sseReader) next() (sseFrame, error) {
 	hasData := false
 	for r.scanner.Scan() {
 		line := r.scanner.Text()
+		if r.firstLine {
+			r.firstLine = false
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
 		if line == "" {
 			if hasData {
 				frame.data = data.String()

@@ -397,53 +397,81 @@ func (r *Routines) future(schedule map[string]any, now, anchor int64) (int64, er
 	return next, nil
 }
 
+type routineRequest struct{ id, fingerprint string }
+
+var errRoutineReplay = errors.New("routine request already committed")
+
+const routineReceiptPrefix = "bot-tasks/"
+
+// HasReceipt checks whether a request from an older host can be replayed.
+// Owner verifies the request fingerprint when it returns the recorded result.
+func (r *Routines) HasReceipt(ctx context.Context, requestID string) (bool, error) {
+	_, found, err := r.s.cfg.Home.ReadRecord(ctx, "receipts", routineReceiptPrefix+requestID)
+	return found, err
+}
+
+func (request routineRequest) replay(ctx context.Context, home *store.Home) (any, bool, error) {
+	if request.id == "" {
+		return nil, false, nil
+	}
+	raw, found, err := home.ReadRecord(ctx, "receipts", request.id)
+	if !found || err != nil {
+		return nil, found, err
+	}
+	var receipt struct {
+		Fingerprint string `json:"fingerprint"`
+		Result      any    `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &receipt); err != nil {
+		return nil, true, err
+	}
+	if receipt.Fingerprint != request.fingerprint {
+		return nil, true, refuse("相同请求 ID 已用于其他操作。")
+	}
+	return receipt.Result, true, nil
+}
+
+func (request routineRequest) save(w *store.WriteTx, result any) error {
+	if request.id == "" {
+		return nil
+	}
+	// Another writer may have committed between the first lookup and this
+	// transaction. Roll back this writer's effects and replay the winner.
+	if _, found, err := w.Record("receipts", request.id); err != nil {
+		return err
+	} else if found {
+		return errRoutineReplay
+	}
+	raw, err := json.Marshal(map[string]any{"id": request.id, "fingerprint": request.fingerprint, "result": result})
+	if err != nil {
+		return err
+	}
+	return w.PutRecord("receipts", request.id, raw)
+}
+
 // Owner serves the automation.routine.* actions. Mutations with a request id
 // are idempotent (bot-task-workspace.js mutate).
 func (r *Routines) Owner(ctx context.Context, req map[string]any) (any, error) {
 	action := strings.TrimPrefix(str(req["action"]), "automation.routine.")
 	if action == "list" || action == "history" {
-		return r.apply(ctx, action, req)
+		return r.apply(ctx, action, req, routineRequest{})
 	}
 	var out any
 	err := r.s.serialize(ctx, func(ctx context.Context) error {
-		operation := ""
+		var request routineRequest
 		if id := str(req["requestId"]); id != "" {
-			operation = "bot-tasks/" + id
+			request = routineRequest{id: routineReceiptPrefix + id, fingerprint: digest(req)}
 		}
-		fingerprint := digest(req)
-		if operation != "" {
-			raw, ok, err := r.s.cfg.Home.ReadRecord(ctx, "receipts", operation)
-			if err != nil {
-				return err
-			}
-			if ok {
-				var previous struct {
-					Fingerprint string          `json:"fingerprint"`
-					Result      json.RawMessage `json:"result"`
-				}
-				_ = json.Unmarshal(raw, &previous)
-				if previous.Fingerprint != fingerprint {
-					return refuse("相同请求 ID 已用于其他操作。")
-				}
-				var result any
-				_ = json.Unmarshal(previous.Result, &result)
-				out = result
-				return nil
-			}
-		}
-		result, err := r.apply(ctx, action, req)
-		if err != nil {
+		result, found, err := request.replay(ctx, r.s.cfg.Home)
+		if found || err != nil {
+			out = result
 			return err
 		}
-		out = result
-		if operation == "" {
-			return nil
+		out, err = r.apply(ctx, action, req, request)
+		if errors.Is(err, errRoutineReplay) {
+			out, _, err = request.replay(ctx, r.s.cfg.Home)
 		}
-		data, err := json.Marshal(map[string]any{"id": operation, "fingerprint": fingerprint, "result": result})
-		if err != nil {
-			return err
-		}
-		return r.s.cfg.Home.Write(ctx, func(w *store.WriteTx) error { return w.PutRecord("receipts", operation, data) })
+		return err
 	})
 	if err == nil && action != "history" {
 		r.s.requestDrive()
@@ -451,7 +479,7 @@ func (r *Routines) Owner(ctx context.Context, req map[string]any) (any, error) {
 	return out, err
 }
 
-func (r *Routines) apply(ctx context.Context, action string, req map[string]any) (any, error) {
+func (r *Routines) apply(ctx context.Context, action string, req map[string]any, request routineRequest) (any, error) {
 	if action == "list" {
 		rows, err := r.all(ctx)
 		if err != nil {
@@ -483,11 +511,7 @@ func (r *Routines) apply(ctx context.Context, action string, req map[string]any)
 			"lastAt": nil, "lastError": nil, "history": []any{}} {
 			row[key] = value
 		}
-		if err := r.s.cfg.Home.Write(ctx, func(w *store.WriteTx) error { return putRoutine(w, row) }); err != nil {
-			return nil, err
-		}
-		r.s.changed()
-		return publicRoutine(row), nil
+		return r.saveMutation(ctx, row, false, request)
 	}
 	row, err := r.get(ctx, str(req["id"]))
 	if err != nil {
@@ -502,7 +526,7 @@ func (r *Routines) apply(ctx context.Context, action string, req map[string]any)
 			return nil, refuse("手动执行需要有效的请求 ID。")
 		}
 		entry := map[string]any{"id": str(req["requestId"]), "trigger": "manual", "dueAt": now, "at": now}
-		result, err := r.dispatch(ctx, row, entry, nil)
+		result, err := r.dispatch(ctx, row, entry, nil, request)
 		if err != nil {
 			return nil, err
 		}
@@ -555,13 +579,7 @@ func (r *Routines) apply(ctx context.Context, action string, req map[string]any)
 		}
 		patch["status"], patch["nextAt"] = "active", next
 	case "delete":
-		if err := r.s.cfg.Home.Write(ctx, func(w *store.WriteTx) error { return w.DeleteRecord(routineCollection, str(row["id"])) }); err != nil {
-			return nil, err
-		}
-		r.s.changed()
-		deleted := publicRoutine(row)
-		deleted["status"], deleted["nextAt"] = "deleted", nil
-		return deleted, nil
+		return r.saveMutation(ctx, row, true, request)
 	default:
 		return nil, refuse("未知的自动化操作。")
 	}
@@ -570,11 +588,28 @@ func (r *Routines) apply(ctx context.Context, action string, req map[string]any)
 	for key, value := range patch {
 		row[key] = value
 	}
-	if err := r.s.cfg.Home.Write(ctx, func(w *store.WriteTx) error { return putRoutine(w, row) }); err != nil {
+	return r.saveMutation(ctx, row, false, request)
+}
+
+func (r *Routines) saveMutation(ctx context.Context, row routine, deleted bool, request routineRequest) (any, error) {
+	result := publicRoutine(row)
+	if deleted {
+		result["status"], result["nextAt"] = "deleted", nil
+	}
+	err := r.s.cfg.Home.Write(ctx, func(w *store.WriteTx) error {
+		if err := request.save(w, result); err != nil {
+			return err
+		}
+		if deleted {
+			return w.DeleteRecord(routineCollection, str(row["id"]))
+		}
+		return putRoutine(w, row)
+	})
+	if err != nil {
 		return nil, err
 	}
 	r.s.changed()
-	return publicRoutine(row), nil
+	return result, nil
 }
 
 // history reads a routine's occurrences with each run's state.
@@ -620,9 +655,14 @@ func (r *Routines) history(ctx context.Context, row routine) []any {
 
 // dispatch starts one occurrence's run and records it in the same transaction;
 // patch also applies there (the next occurrence of a scheduled one).
-func (r *Routines) dispatch(ctx context.Context, row routine, entry map[string]any, patch map[string]any) (RunResult, error) {
+func (r *Routines) dispatch(ctx context.Context, row routine, entry map[string]any, patch map[string]any, request routineRequest) (RunResult, error) {
 	origin := RunOrigin("schedule", str(row["id"]), row["checkOnly"] == true)
+	snapshot := obj(row["workflowSnapshot"])
+	revision, _ := wholeNumber(snapshot["revision"])
 	receipt := func(w *store.WriteTx, runID string) error {
+		if err := request.save(w, RunResult{RunID: runID, TeamID: TeamID, WorkflowID: str(snapshot["id"]), WorkflowRevision: int(revision)}); err != nil {
+			return err
+		}
 		recorded := map[string]any{}
 		for key, value := range entry {
 			recorded[key] = value
@@ -633,11 +673,9 @@ func (r *Routines) dispatch(ctx context.Context, row routine, entry map[string]a
 	var result RunResult
 	var err error
 	if str(row["target"]) == "workflow" {
-		result, err = r.s.cfg.Runs.StartWorkflow(ctx, WorkflowStart{Snapshot: obj(row["workflowSnapshot"]),
+		result, err = r.s.cfg.Runs.StartWorkflow(ctx, WorkflowStart{Snapshot: snapshot,
 			PrincipalID: str(row["id"]), Origin: origin, Receipt: receipt})
 		if err == nil {
-			snapshot := obj(row["workflowSnapshot"])
-			revision, _ := wholeNumber(snapshot["revision"])
 			result.WorkflowID, result.WorkflowRevision = str(snapshot["id"]), int(revision)
 		}
 	} else {
@@ -708,7 +746,7 @@ func (r *Routines) due(ctx context.Context) (int64, bool) {
 			patch["nextAt"], patch["status"], patch["revision"] = nil, "finished", revision+1
 		}
 		entry := map[string]any{"id": "scheduled/" + jsNumber(dueAt), "trigger": "scheduled", "dueAt": dueAt, "at": now}
-		if _, err := r.dispatch(ctx, row, entry, patch); err != nil {
+		if _, err := r.dispatch(ctx, row, entry, patch, routineRequest{}); err != nil {
 			entry["state"], entry["reason"] = "failed", err.Error()
 			saved := withOccurrence(row, entry, patch)
 			if werr := r.s.cfg.Home.Write(ctx, func(w *store.WriteTx) error { return putRoutine(w, saved) }); werr != nil {

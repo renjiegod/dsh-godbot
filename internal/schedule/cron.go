@@ -67,7 +67,8 @@ func parseCronStep(text string, f cronField) (int, error) {
 	if err != nil || n < 1 {
 		return 0, cronErr("cron.expression %s field step must be a positive integer.", f.name)
 	}
-	return n, nil
+	// Any larger step also selects only the first value of this field.
+	return min(n, f.max-f.min+1), nil
 }
 
 // cronValues expands one comma-separated field: *, a value, a-b, */n or a-b/n.
@@ -192,10 +193,11 @@ func runText(a, b int) string {
 func starWalk(f cronField, step int) []int {
 	seen := map[int]bool{}
 	for v := f.min; v <= f.max; v += step {
+		value := v
 		if f.canonicalMax != f.max && v == f.max {
-			v = f.min
+			value = f.min
 		}
-		seen[v] = true
+		seen[value] = true
 	}
 	out := make([]int, 0, len(seen))
 	for v := range seen {

@@ -494,15 +494,20 @@ func (r *Runtime) replaceTeamFieldLocked(ctx context.Context, field string, valu
 func (r *Runtime) change(ctx context.Context, f func(st *teamState) error, effects ...func(*store.WriteTx) error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	err := f(r.st)
 	if err == nil {
 		err = r.saveLocked(ctx, effects...)
 	}
 	if err != nil {
 		// A refused change leaves nothing half-applied in memory.
-		if reloaded, loadErr := loadState(ctx, r.home); loadErr == nil {
-			r.st = reloaded
+		reloaded, loadErr := loadState(context.WithoutCancel(ctx), r.home)
+		if loadErr != nil {
+			return errors.Join(err, fmt.Errorf("reload team after failed change: %w", loadErr))
 		}
+		r.st = reloaded
 	}
 	return err
 }
@@ -601,12 +606,15 @@ func (r *Runtime) applySessionPreset(ctx context.Context, tx *store.WriteTx, id,
 
 // registerPart makes a new live part inherit the latest roster preset, even if
 // the user's permission changed between preparing the session and publishing it.
-func (r *Runtime) registerPart(ctx context.Context, id string, register func(st *teamState) error) error {
+func (r *Runtime) registerPart(ctx context.Context, id string, register func(st *teamState) error, effects ...func(*store.WriteTx) error) error {
 	if r.set == nil {
-		return r.change(ctx, register)
+		return r.change(ctx, register, effects...)
 	}
 	fallback := r.defaultPreset()
 	var preset string
+	effects = append(effects, func(tx *store.WriteTx) error {
+		return r.applySessionPreset(ctx, tx, id, preset)
+	})
 	return r.change(ctx, func(st *teamState) error {
 		if err := register(st); err != nil {
 			return err
@@ -620,12 +628,7 @@ func (r *Runtime) registerPart(ctx context.Context, id string, register func(st 
 			}
 		}
 		return nil
-	}, func(tx *store.WriteTx) error {
-		if preset == "" {
-			return nil
-		}
-		return r.applySessionPreset(ctx, tx, id, preset)
-	})
+	}, effects...)
 }
 
 // cwdFor is the folder a team session works in.
@@ -649,16 +652,19 @@ func (r *Runtime) cwdFor(id string) string {
 // workDir is the folder a place works in.
 func (r *Runtime) workDir(place agent.Place) string {
 	var dir string
-	r.read(func(st *teamState) {
-		if place.RoomID != "" {
-			dir = str(st.room(place.RoomID)["workDir"])
-		}
-		if dir == "" && place.BotID != "" {
-			dir = str(st.bot(place.BotID)["workDir"])
-		}
-		if dir == "" {
-			dir = r.workspaceFolder(st)
-		}
-	})
+	r.read(func(st *teamState) { dir = r.placeFolder(st, place) })
 	return dir
+}
+
+func (r *Runtime) placeFolder(st *teamState, place agent.Place) string {
+	if place.RoomID != "" {
+		room := st.room(place.RoomID)
+		if dir := str(room["workDir"]); dir != "" {
+			return dir
+		}
+		if picked, ok := obj(room["memberDirs"])[place.BotID]; place.BotID != "" && ok {
+			return firstString(picked, r.workspaceFolder(st))
+		}
+	}
+	return firstString(st.bot(place.BotID)["workDir"], r.workspaceFolder(st))
 }

@@ -601,6 +601,12 @@ func (e *Engine) Deliver(ctx context.Context, d Delivery) (string, error) {
 // reply to a part is moved to the conversation it resolves to; a delivery whose Bot
 // is gone is dropped.
 func (e *Engine) deliverLocked(ctx context.Context, d Delivery) (string, error) {
+	if d.Role == "room" && d.RoundStart > 0 {
+		owner := e.owner(d.SessionID)
+		if owner.RoomID != d.RoomID || owner.BotID != d.To {
+			return "", errors.New("the member's group session changed before delivery")
+		}
+	}
 	if d.ExchangeID == "" {
 		d.ExchangeID = e.cfg.NewID()
 	}

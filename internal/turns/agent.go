@@ -553,8 +553,23 @@ type Step struct {
 	// Messages are the input claimed for this step, next-step input first.
 	Messages []Message
 
-	e     *Engine
-	input bool
+	e       *Engine
+	input   bool
+	history session.Projection
+}
+
+// History refreshes the projection used by the serial PreStep and Step hooks.
+// Read the committed tail even after our own appends: other writers can add
+// events between the input, request header and model call.
+func (s *Step) History(ctx context.Context, read func(context.Context, string, int64) ([]session.Event, error)) (*session.Projection, error) {
+	tail, err := read(ctx, s.SessionID, int64(len(s.history.Events())))
+	if err != nil {
+		return nil, err
+	}
+	if err := s.history.Extend(tail); err != nil {
+		return nil, err
+	}
+	return &s.history, nil
 }
 
 // Append appends events to the step's session through the engine's pipeline. It

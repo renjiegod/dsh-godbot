@@ -328,20 +328,25 @@ func (c *custodian) size(ctx context.Context, id string) (tokens int, lines Line
 	if err != nil {
 		return 0, Lines{}, nil, false
 	}
+	tokens, lines, ok = c.measureHistory(ctx, id, log, func() ([]session.Node, error) { return session.Surface(log) })
+	return tokens, lines, log, ok
+}
+
+func (c *custodian) measureHistory(ctx context.Context, id string, log []session.Event, surfaceOf func() ([]session.Node, error)) (int, Lines, bool) {
 	if local := c.x.cfg.LocalContext; local != nil {
 		if state, ok := local(id); ok && state.Used > 0 {
-			return state.Used, LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), log, true
+			return state.Used, LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), true
 		}
 	}
-	surface, err := session.Surface(log)
+	surface, err := surfaceOf()
 	if err != nil {
-		return 0, Lines{}, log, false
+		return 0, Lines{}, false
 	}
 	route, _, routed := c.x.sessionRoute(ctx, log)
 	if !routed {
-		return measure(log, surface), Lines{}, log, false
+		return measure(log, surface), Lines{}, false
 	}
-	return measure(log, surface), LinesFor(route.Info.ContextWindow, route.reserve(), c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), log, true
+	return measure(log, surface), LinesFor(route.Info.ContextWindow, route.reserve(), c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), true
 }
 
 func (c *custodian) grown(id string, tokens int, lines Lines) bool {
@@ -385,6 +390,13 @@ func (c *custodian) engines() (Engines, bool) {
 // offEngine: the part's last request, or the step it is about to take, goes to
 // something other than what its Bot runs on now (parts.js offEngine).
 func (c *custodian) offEngine(ctx context.Context, id string, place Place, next *Route) bool {
+	return c.differentEngine(place, next, func() []session.Event {
+		log, _ := c.x.read(ctx, id)
+		return log
+	})
+}
+
+func (c *custodian) differentEngine(place Place, next *Route, events func() []session.Event) bool {
 	engines, ok := c.engines()
 	if !ok || place.BotID == "" {
 		return false
@@ -394,10 +406,8 @@ func (c *custodian) offEngine(ctx context.Context, id string, place Place, next 
 		return false
 	}
 	var routes [][2]string
-	if log, err := c.x.read(ctx, id); err == nil {
-		if provider, model, _, _, _, ok := lastRoute(log); ok {
-			routes = append(routes, [2]string{provider, model})
-		}
+	if provider, model, _, _, _, ok := lastRoute(events()); ok {
+		routes = append(routes, [2]string{provider, model})
 	}
 	if next != nil {
 		routes = append(routes, [2]string{next.Provider, next.Model})
@@ -410,11 +420,11 @@ func (c *custodian) offEngine(ctx context.Context, id string, place Place, next 
 	return false
 }
 
-func (c *custodian) engineMoved(ctx context.Context, id string, place Place, next *Route) bool {
+func (c *custodian) engineSwitchReady(id string) bool {
 	c.mu.Lock()
 	until := c.engineAt[id]
 	c.mu.Unlock()
-	return c.now() >= until && c.offEngine(ctx, id, place, next)
+	return c.now() >= until
 }
 
 // folderMove is the folder a part should move to, "" for none.
@@ -463,7 +473,7 @@ func (x *Executor) FollowEngine(ctx context.Context, sessions ...string) {
 		if !ok || c.switching(id) || x.engine.Running(id) {
 			continue
 		}
-		if c.engineMoved(ctx, id, place, nil) {
+		if c.engineSwitchReady(id) && c.offEngine(ctx, id, place, nil) {
 			c.startSwitch(ctx, id, &job{engine: true})
 		}
 	}
@@ -532,7 +542,11 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 	if fresh, ok := c.fresh[id]; ok {
 		delete(c.fresh, id)
 		c.mu.Unlock()
-		tokens, _, _, _ := c.size(ctx, id)
+		history, err := step.History(ctx, c.x.cfg.Log.Read)
+		if err != nil {
+			return turns.PreStepDecision{}, err
+		}
+		tokens, _, _ := c.measureHistory(ctx, id, history.Events(), history.Surface)
 		c.setBase(id, tokens+fresh)
 	} else {
 		c.mu.Unlock()
@@ -548,13 +562,17 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 	if err == nil {
 		selection = &next
 	}
-	if c.engineMoved(ctx, id, place, selection) {
-		return c.switchBeforeStep(ctx, step, &job{engine: true}), nil
+	history, err := step.History(ctx, c.x.cfg.Log.Read)
+	if err != nil {
+		return turns.PreStepDecision{}, err
 	}
-	if c.offEngine(ctx, id, place, selection) {
+	if c.differentEngine(place, selection, history.Events) {
+		if c.engineSwitchReady(id) {
+			return c.switchBeforeStep(ctx, step, &job{engine: true}), nil
+		}
 		return c.holdStep(ctx, step), nil
 	}
-	tokens, lines, _, ok := c.size(ctx, id)
+	tokens, lines, ok := c.measureHistory(ctx, id, history.Events(), history.Surface)
 	if !ok || tokens < lines.Hard || !c.grown(id, tokens, lines) {
 		return turns.PreStepDecision{}, nil
 	}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -492,12 +493,34 @@ func testModelView(t *testing.T) {
 		Data: llm.Message{ID: "u", Role: llm.RoleUser, Content: []llm.Block{llm.Text("look"), image, image}}})
 	offload := session.Draft{Type: session.TypeImageOffload, Data: map[string]any{"targets": []any{map[string]any{"seq": 0, "imageIndexes": []int{1}}}}}
 	mustAppend(t, db, "img", offload)
-	view, err = session.ModelView(mustRead(t, db, "img"))
+	imageLog := mustRead(t, db, "img")
+	view, err = session.ModelView(imageLog)
 	if err != nil || len(view) != 1 || view[0].Content[1].Offloaded || !view[0].Content[2].Offloaded {
 		t.Fatalf("offload view %+v %v", view, err)
 	}
 	if _, err := db.Append(t.Context(), "img", offload); !errors.Is(err, session.ErrInvalid) {
 		t.Fatalf("offloading twice: %v", err)
+	}
+	for _, events := range [][]session.Event{log, imageLog} {
+		var incremental session.Projection
+		for i, event := range events {
+			if err := incremental.Extend([]session.Event{event}); err != nil {
+				t.Fatal(err)
+			}
+			want, err := session.ModelView(events[:i+1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := incremental.ModelView()
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("incremental model view at seq %d differs from replay: %v", event.Seq, err)
+			}
+			surface, err := incremental.Surface()
+			wantSurface, replayErr := session.Surface(events[:i+1])
+			if err != nil || replayErr != nil || !reflect.DeepEqual(surface, wantSurface) {
+				t.Fatalf("incremental surface at seq %d differs from replay: %v, %v", event.Seq, err, replayErr)
+			}
+		}
 	}
 }
 

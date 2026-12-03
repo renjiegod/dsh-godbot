@@ -93,7 +93,8 @@ type RoomStore interface {
 	Log(roomID string) []Line
 	// Seen is where a member read the group up to; ok false when it never did.
 	Seen(roomID, botID string) (int64, bool)
-	SetSeen(roomID, botID string, seq int64)
+	// SetSeen advances only the session that actually received the delivery.
+	SetSeen(roomID, botID, sessionID string, seq int64)
 	// Owner is the member and group of a member session.
 	Owner(sessionID string) (botID, roomID string)
 }
@@ -1095,7 +1096,7 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 		r.finish(exchangeID, reply{failure: &turns.Failure{Code: "SESSION", Message: headOf(err.Error(), 300)}})
 		r.mu.Unlock()
 	} else {
-		r.cfg.Store.SetSeen(room.ID, member.ID, seenAt)
+		r.cfg.Store.SetSeen(room.ID, member.ID, sessionID, seenAt)
 		r.mu.Lock()
 		switch {
 		case r.cfg.Engine.WaitsForApproval(sessionID):

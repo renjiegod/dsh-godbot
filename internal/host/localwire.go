@@ -61,17 +61,12 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 	if err := x.r.terminals.waitForChat(ctx, step.SessionID); err != nil {
 		return turns.PreStepDecision{}, err
 	}
-	if x.r.roomOf(step.SessionID) != "" {
-		if held {
-			return turns.PreStepDecision{Messages: step.Messages}, nil
-		}
-		return turns.PreStepDecision{}, nil
-	}
+	group := x.r.roomOf(step.SessionID) != ""
 	decision, err := x.r.loop.PreStep(ctx, step)
 	if held && decision.Messages == nil && !decision.Reject {
 		decision.Messages = step.Messages
 	}
-	if err != nil || ctx.Err() != nil {
+	if group || err != nil || ctx.Err() != nil {
 		return decision, err
 	}
 	if decision.Reject {

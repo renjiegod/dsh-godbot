@@ -259,6 +259,14 @@ func resolvedFolder(path string) string {
 }
 
 func (r *Runtime) cleanBotFolder(input, botID string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cleanWorkFolder(r.st, input, botID)
+}
+
+// cleanWorkFolder resolves a Bot or group folder against the same roster that
+// owns the private folders. An empty input restores the inherited directory.
+func (r *Runtime) cleanWorkFolder(st *teamState, input, botID string) (string, error) {
 	input = strings.TrimSpace(input)
 	if len(input) >= 2 && (input[0] == '\'' || input[0] == '"') && input[0] == input[len(input)-1] {
 		input = input[1 : len(input)-1]
@@ -277,21 +285,17 @@ func (r *Runtime) cleanBotFolder(input, botID string) (string, error) {
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return "", refused("The working directory must be a folder.")
 	}
-	var teamFolder, blockedBy string
-	r.read(func(st *teamState) {
-		teamFolder = resolvedFolder(r.workspaceFolder(st))
-		blockedBy = privateFolderConflict(st, path, botID)
-	})
+	teamFolder := resolvedFolder(r.workspaceFolder(st))
 	for _, data := range r.folderDataRoots() {
 		inTeamWorkspace := teamFolder != data && folderWithin(teamFolder, data) && folderWithin(path, teamFolder)
 		if folderWithin(data, path) || (folderWithin(path, data) && !inTeamWorkspace) {
 			return "", refused("Bots cannot work in a directory that contains host data.")
 		}
 	}
-	if blockedBy != "" {
+	if blockedBy := privateFolderConflict(st, path, botID); blockedBy != "" {
 		return "", refused("That path overlaps the working folder of private Bot " + blockedBy)
 	}
-	if path == teamFolder {
+	if botID != "" && path == teamFolder {
 		return "", nil
 	}
 	return path, nil

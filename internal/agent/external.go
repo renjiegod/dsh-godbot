@@ -58,11 +58,11 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	if err := ctx.Err(); err != nil {
 		return 0, context.Cause(ctx)
 	}
-	log, err := x.read(ctx, sid)
+	history, err := step.History(ctx, x.cfg.Log.Read)
 	if err != nil {
 		return 0, err
 	}
-	view, err := session.ModelView(log)
+	view, err := history.ModelView()
 	if err != nil {
 		return 0, err
 	}

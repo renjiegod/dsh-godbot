@@ -218,6 +218,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		room, err := r.createRoom(ctx, body)
 		return reply(room, err), true
 	case "update-room":
+		if _, moving := body["workDir"]; moving && !caller.IsOwner() {
+			return team.Failure("bot/refused", "Working folders require the profile owner."), true
+		}
 		if _, changesPermission := body["permission"]; changesPermission && !caller.IsOwner() {
 			return team.Failure("bot/refused", "Only the user can set a group's permissions."), true
 		}
@@ -775,9 +778,7 @@ func (r *Runtime) setPrefs(ctx context.Context, body map[string]any) (object, er
 		}
 		model = resolved
 	}
-	var prefs object
-	err := r.change(ctx, func(st *teamState) error {
-		prefs = st.objectField("prefs")
+	return r.editPreferences(ctx, func(prefs object) error {
 		set := func(key string, value any) { prefs[key] = value }
 		drop := func(key string) { delete(prefs, key) }
 		if value, ok := body["theme"]; ok {
@@ -896,10 +897,28 @@ func (r *Runtime) setPrefs(ctx context.Context, body map[string]any) (object, er
 				set("memoryLimits", limits)
 			}
 		}
-		st.touch("prefs")
 		return nil
 	})
-	return prefs, err
+}
+
+// editPreferences publishes a private copy only after its transaction commits.
+func (r *Runtime) editPreferences(ctx context.Context, edit func(object) error) (object, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	prefs := cloneObject(obj(r.st.fields["prefs"]))
+	if prefs == nil {
+		prefs = object{}
+	}
+	if err := edit(prefs); err != nil {
+		return nil, err
+	}
+	if err := r.replaceTeamFieldLocked(ctx, "prefs", prefs); err != nil {
+		return nil, err
+	}
+	return cloneObject(prefs), nil
 }
 
 // resolveModel is core/models.js resolveModel: an exact ref, else a model id or

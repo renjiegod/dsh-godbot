@@ -3,13 +3,51 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
+
+func TestCanceledChangesDoNotCommitWithNextSave(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	if _, err := r.setPrefs(ctx, object{"theme": "dark"}); err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	// Cancel after mutating live state, immediately before the write.
+	err := r.change(canceled, func(st *teamState) error {
+		st.objectField("prefs")["theme"] = "light"
+		st.touch("prefs")
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled change: %v", err)
+	}
+	failed, _ := r.Write(canceled, team.BrowserOwner, "set-prefs", object{"theme": "light"})
+	if failed.OK {
+		t.Fatal("canceled preference save succeeded")
+	}
+	rejected, _ := r.Write(ctx, team.BrowserOwner, "set-prefs", object{"theme": "light", "width": 1})
+	if rejected.OK {
+		t.Fatal("invalid combined edit succeeded")
+	}
+	saved, _ := r.Write(ctx, team.PhoneOwner, "set-prefs", object{"accent": "#4488ff"})
+	state, err := loadState(ctx, r.home)
+	if !saved.OK || err != nil {
+		t.Fatalf("save and reload: %+v, %v", saved.Error, err)
+	}
+	prefs := obj(state.fields["prefs"])
+	if prefs["theme"] != "dark" || prefs["accent"] != "#4488ff" {
+		t.Fatalf("stored prefs: %v", prefs)
+	}
+}
 
 // questionReply's text is what the model reads; it must be JSON.stringify's,
 // byte for byte (reference: core/parts.js questionReply under Node).

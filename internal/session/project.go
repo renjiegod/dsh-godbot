@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/renjiegod/godbot/internal/llm"
 )
@@ -12,26 +13,11 @@ import (
 // deriveEventMessage). log must be a complete log from seq 0. Replaced events stay
 // in the log; only the view changes.
 func ModelView(log []Event) ([]llm.Message, error) {
-	f, read, err := foldLog(log)
+	f, _, err := foldLog(log)
 	if err != nil {
 		return nil, err
 	}
-	messages := make([]llm.Message, 0, len(f.nodes))
-	for _, seq := range f.nodes {
-		if message, ok := f.projected[seq]; ok {
-			messages = append(messages, message)
-			continue
-		}
-		event, _, _ := read(seq)
-		message, err := deriveMessage(event)
-		if err != nil {
-			return nil, err
-		}
-		if message != nil {
-			messages = append(messages, *message)
-		}
-	}
-	return messages, nil
+	return (&Projection{events: log, state: f}).ModelView()
 }
 
 // Node is one surface node: the event that holds it and the message it projects.
@@ -44,33 +30,117 @@ type Node struct {
 	Visible bool
 }
 
+// Projection is the model-visible surface of an append-only session log.
+// A step owns one projection so its pre-checks, prompt and retries can share
+// the same prefix. The zero value starts before sequence zero.
+type Projection struct {
+	events  []Event
+	state   *fold
+	derived map[int64]Node
+}
+
+// Events returns the validated prefix in log order. Callers must not edit it.
+func (p *Projection) Events() []Event { return p.events }
+
+// Extend validates the next committed events using the same rules as full
+// replay. On error the projection ends immediately before the invalid event.
+func (p *Projection) Extend(tail []Event) error {
+	if p.state == nil {
+		p.state = newFold()
+		p.derived = make(map[int64]Node)
+	}
+	read := func(seq int64) (Event, bool, error) {
+		if seq < 0 || seq >= int64(len(p.events)) {
+			return Event{}, false, nil
+		}
+		return p.events[seq], true, nil
+	}
+	p.events = slices.Grow(p.events, len(tail))
+	for _, event := range tail {
+		plan, err := p.state.plan(event, read, false)
+		if err != nil {
+			return err
+		}
+		if plan.kind == planReplace {
+			for _, seq := range p.state.nodes[plan.startIdx : plan.endIdx+1] {
+				delete(p.derived, seq)
+			}
+		}
+		for seq := range plan.messages {
+			delete(p.derived, seq)
+		}
+		p.state.apply(plan)
+		p.events = append(p.events, event)
+	}
+	return nil
+}
+
+func (f *fold) node(event Event) (Node, error) {
+	node := Node{Seq: event.Seq, Type: event.Type}
+	if message, ok := f.projected[event.Seq]; ok {
+		node.Message, node.Visible = message, true
+		return node, nil
+	}
+	message, err := deriveMessage(event)
+	if message != nil {
+		node.Message, node.Visible = *message, true
+	}
+	return node, err
+}
+
+func (p *Projection) node(seq int64) (Node, error) {
+	if node, ok := p.derived[seq]; ok {
+		return node, nil
+	}
+	node, err := p.state.node(p.events[seq])
+	if err == nil && p.derived != nil {
+		p.derived[seq] = node
+	}
+	return node, err
+}
+
+func (p *Projection) Surface() ([]Node, error) {
+	if p.state == nil {
+		return []Node{}, nil
+	}
+	nodes := make([]Node, 0, len(p.state.nodes))
+	for _, seq := range p.state.nodes {
+		node, err := p.node(seq)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, node)
+	}
+	return nodes, nil
+}
+
+func (p *Projection) ModelView() ([]llm.Message, error) {
+	if p.state == nil {
+		return []llm.Message{}, nil
+	}
+	messages := make([]llm.Message, 0, len(p.state.nodes))
+	for _, seq := range p.state.nodes {
+		node, err := p.node(seq)
+		if err != nil {
+			return nil, err
+		}
+		if node.Visible {
+			messages = append(messages, node.Message)
+		}
+	}
+	return messages, nil
+}
+
 // Surface lists the surface nodes in model-visible order, the order ModelView
 // projects them in, with the seq that holds each. The agent loop reads it to place
 // system prompt updates and to pick compaction regions. log must be a complete log
 // from seq 0.
 func Surface(log []Event) ([]Node, error) {
-	f, read, err := foldLog(log)
+	f, _, err := foldLog(log)
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]Node, 0, len(f.nodes))
-	for _, seq := range f.nodes {
-		event, _, _ := read(seq)
-		node := Node{Seq: seq, Type: event.Type}
-		if message, ok := f.projected[seq]; ok {
-			node.Message, node.Visible = message, true
-		} else {
-			message, err := deriveMessage(event)
-			if err != nil {
-				return nil, err
-			}
-			if message != nil {
-				node.Message, node.Visible = *message, true
-			}
-		}
-		nodes = append(nodes, node)
-	}
-	return nodes, nil
+	return (&Projection{events: log, state: f}).Surface()
 }
 
 // Transcript returns the events people see: append-origin surface events and the

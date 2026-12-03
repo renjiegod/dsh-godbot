@@ -1097,9 +1097,10 @@ type setupCreates struct {
 }
 
 type setupCreate struct {
-	done   chan struct{}
-	result object
-	err    error
+	fingerprint string
+	done        chan struct{}
+	result      object
+	err         error
 }
 
 // createOnce makes one automation per request id: a repeat answers the first
@@ -1114,6 +1115,7 @@ func (r *Runtime) createOnce(ctx context.Context, req object) (any, error) {
 		return nil, err
 	}
 	id := schedule.TeamID + "/" + requestID
+	routine := str(plan["action"]) == "automation.routine.create"
 	sum := sha256.Sum256([]byte(canonical(plan)))
 	fingerprint := hex.EncodeToString(sum[:])
 	r.creates.mu.Lock()
@@ -1122,8 +1124,15 @@ func (r *Runtime) createOnce(ctx context.Context, req object) (any, error) {
 	}
 	if running, ok := r.creates.work[id]; ok {
 		r.creates.mu.Unlock()
-		<-running.done
-		return running.result, running.err
+		if running.fingerprint != fingerprint {
+			return nil, refused("此请求 ID 已用于另一项自动化")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-running.done:
+			return running.result, running.err
+		}
 	}
 	raw, found, err := r.home.ReadRecord(ctx, setupCollection, id)
 	if err != nil {
@@ -1131,22 +1140,38 @@ func (r *Runtime) createOnce(ctx context.Context, req object) (any, error) {
 		return nil, err
 	}
 	if found {
-		r.creates.mu.Unlock()
 		var same struct {
-			Fingerprint string `json:"fingerprint"`
-			Result      object `json:"result"`
+			Fingerprint   string `json:"fingerprint"`
+			Result        object `json:"result"`
+			AtomicRoutine bool   `json:"atomicRoutine"`
 		}
 		_ = json.Unmarshal(raw, &same)
 		if same.Fingerprint != fingerprint {
+			r.creates.mu.Unlock()
 			return nil, refused("此请求 ID 已用于另一项自动化")
 		}
-		if same.Result == nil {
+		if same.Result != nil {
+			r.creates.mu.Unlock()
+			same.Result["replayed"] = true
+			return same.Result, nil
+		}
+		// New routines store their own receipt with the task. Re-entering
+		// the scheduler safely completes either side of an interrupted create.
+		// Older reservations can be resumed if the scheduler wrote a receipt.
+		canRetry := same.AtomicRoutine
+		if !canRetry && routine {
+			canRetry, err = r.sched.Routines.HasReceipt(ctx, requestID)
+			if err != nil {
+				r.creates.mu.Unlock()
+				return nil, err
+			}
+		}
+		if !canRetry {
+			r.creates.mu.Unlock()
 			return nil, refused("上次创建的结果待核对，请查看自动化列表")
 		}
-		same.Result["replayed"] = true
-		return same.Result, nil
 	}
-	work := &setupCreate{done: make(chan struct{})}
+	work := &setupCreate{fingerprint: fingerprint, done: make(chan struct{})}
 	r.creates.work[id] = work
 	r.creates.mu.Unlock()
 	defer func() {
@@ -1162,14 +1187,20 @@ func (r *Runtime) createOnce(ctx context.Context, req object) (any, error) {
 		}
 		return r.home.Write(ctx, func(w *store.WriteTx) error { return w.PutRecord(setupCollection, id, data) })
 	}
-	if err := put(object{"id": id, "fingerprint": fingerprint}); err != nil {
-		work.err = err
-		return nil, err
+	if !found {
+		reservation := object{"id": id, "fingerprint": fingerprint}
+		if routine {
+			reservation["atomicRoutine"] = true
+		}
+		if err := put(reservation); err != nil {
+			work.err = err
+			return nil, err
+		}
 	}
 	result, err := r.createPlanned(ctx, plan, requestID)
 	if err != nil {
 		var mayExist errMayExist
-		if !errors.As(err, &mayExist) {
+		if !found && !errors.As(err, &mayExist) {
 			_ = r.home.Write(context.WithoutCancel(ctx), func(w *store.WriteTx) error { return w.DeleteRecord(setupCollection, id) })
 		}
 		work.err = err

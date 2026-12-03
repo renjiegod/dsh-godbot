@@ -371,15 +371,20 @@ func (r *Runtime) deleteBot(ctx context.Context, id string) error {
 func (r *Runtime) archiveRemovedSessions(ctx context.Context, sessions []string) error {
 	var errs []error
 	for _, id := range sessions {
-		_ = r.engine.Cancel(ctx, id, turns.Cause{Kind: turns.CauseUser}, false)
-		r.changes.forget(id)
-		r.terminals.closeSession(id)
-		r.local.exec.Runner().Close(ctx, id, "conversation deleted")
-		errs = append(errs, r.sched.Tasks.StopSession(ctx, id))
+		errs = append(errs, r.stopRemovedSession(ctx, id))
 		_, err := r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", id)
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func (r *Runtime) stopRemovedSession(ctx context.Context, id string) error {
+	r.toolApprovals.Cancel(id)
+	_ = r.engine.Cancel(ctx, id, turns.Cause{Kind: turns.CauseUser}, false)
+	r.changes.forget(id)
+	r.terminals.closeSession(id)
+	r.local.exec.Runner().Close(ctx, id, "conversation deleted")
+	return r.sched.Tasks.StopSession(ctx, id)
 }
 
 func anys(list []string) []any {
