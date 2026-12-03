@@ -9,6 +9,7 @@
 # GODBOT_MACOS_SIGN_IDENTITY on the release machine to sign both macOS binaries
 # with the repository's pinned certificate before generating the archive hashes.
 # GODBOT_MACOS_SIGN_KEYCHAIN optionally locates the CLI identity in a dedicated keychain.
+# GODBOT_MACOS_SIGN_P12 and GODBOT_MACOS_SIGN_P12_PASSWORD_FILE prepare a keychain for this build.
 # Set GODBOT_MACOS_GRAPHICAL_SIGN_IDENTITY, GODBOT_MACOS_ENCODER_DIR and
 # GODBOT_MACOS_ENCODER_SOURCES together to add the separately signed arm64
 # Computer Host companion from the same build. See macos-computer-bundle.md.
@@ -18,6 +19,12 @@ version=$1 out=$2 key=$3
 cd "$(git rev-parse --show-toplevel)"
 macos_identity=${GODBOT_MACOS_SIGN_IDENTITY:-}
 macos_keychain=${GODBOT_MACOS_SIGN_KEYCHAIN:-}
+macos_p12=
+macos_p12_password_file=
+if [ -n "$macos_identity" ]; then
+  macos_p12=${GODBOT_MACOS_SIGN_P12:-}
+  macos_p12_password_file=${GODBOT_MACOS_SIGN_P12_PASSWORD_FILE:-}
+fi
 graphical_identity=${GODBOT_MACOS_GRAPHICAL_SIGN_IDENTITY:-}
 encoder_dir=${GODBOT_MACOS_ENCODER_DIR:-}
 encoder_sources=${GODBOT_MACOS_ENCODER_SOURCES:-}
@@ -25,7 +32,12 @@ if [ -n "$macos_identity" ] && [ "$(uname -s)" != Darwin ]; then
   echo 'Signing the macOS releases needs a macOS build machine.' >&2
   exit 1
 fi
-if [ -n "$macos_keychain" ]; then
+if [ -n "$macos_p12$macos_p12_password_file" ]; then
+  if [ ! -f "$macos_p12" ] || [ ! -r "$macos_p12_password_file" ]; then
+    echo 'File-based Mac signing requires both GODBOT_MACOS_SIGN_P12 and GODBOT_MACOS_SIGN_P12_PASSWORD_FILE.' >&2
+    exit 1
+  fi
+elif [ -n "$macos_keychain" ]; then
   case "$macos_keychain" in
     /*) ;;
     *) echo 'GODBOT_MACOS_SIGN_KEYCHAIN must be an absolute path.' >&2; exit 1 ;;
@@ -44,7 +56,21 @@ fi
 pub=$(go run ./internal/update/signtool public "$key")
 rev=$(git rev-parse HEAD)
 scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+temporary_keychain=
+cleanup() {
+  if [ -n "$temporary_keychain" ] && [ -f "$temporary_keychain" ]; then
+    /usr/bin/security delete-keychain "$temporary_keychain" >/dev/null 2>&1 || :
+  fi
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [ -n "$macos_p12" ]; then
+  temporary_keychain="$scratch/godbot-cli-signing.keychain-db"
+  node scripts/go-rewrite/macos-signing-keychain.mjs "$macos_p12" "$macos_p12_password_file" "$temporary_keychain"
+  macos_keychain=$temporary_keychain
+fi
 assets="$scratch/assets"
 mkdir -p "$assets"
 for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
