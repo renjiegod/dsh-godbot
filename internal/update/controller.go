@@ -11,7 +11,7 @@ import (
 
 const (
 	IdleDelay         = 2 * time.Minute
-	checkInterval     = 30 * time.Minute
+	checkInterval     = time.Minute
 	restartReplyGrace = 500 * time.Millisecond
 )
 
