@@ -1,7 +1,9 @@
 package computer
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -99,6 +101,63 @@ func TestPreparedDesktopRejectsUntrustedAppleIdentity(t *testing.T) {
 	}
 	if err := verifyDesktopInstallSignature(t.Context(), artifact, desktopBundleIdentity, desktopBundleSigner, scratch); err == nil || !strings.Contains(err.Error(), "approved Apple signing certificate does not match") {
 		t.Fatalf("standalone test signature was not refused by the production pin: %v", err)
+	}
+}
+
+func TestPreparedDesktopCLISignerRotation(t *testing.T) {
+	currentLeaf, previousLeaf := "synthetic current leaf", "synthetic previous leaf"
+	current, previous := desktopSHA([]byte(currentLeaf)), desktopSHA([]byte(previousLeaf))
+	for _, tc := range []struct {
+		name, leaf, identity string
+		earlier              []string
+		badSignature         bool
+		wantError            string
+	}{
+		{name: "fresh current CLI", leaf: currentLeaf, identity: desktopCLIIdentity},
+		{name: "fresh previous CLI", leaf: previousLeaf, identity: desktopCLIIdentity, wantError: "certificate does not match"},
+		{name: "managed previous CLI", leaf: previousLeaf, identity: desktopCLIIdentity, earlier: []string{previous}},
+		{name: "managed current CLI", leaf: currentLeaf, identity: desktopCLIIdentity, earlier: []string{previous}},
+		{name: "managed unknown CLI", leaf: "third leaf", identity: desktopCLIIdentity, earlier: []string{previous}, wantError: "certificate does not match"},
+		{name: "invalid earlier signature", leaf: previousLeaf, identity: desktopCLIIdentity, earlier: []string{previous}, badSignature: true, wantError: "could not verify"},
+		{name: "old CLI leaf cannot sign graphical app", leaf: previousLeaf, identity: desktopBundleIdentity, wantError: "certificate does not match"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scratch := t.TempDir()
+			path := filepath.Join(scratch, "fixture")
+			extracted := false
+			run := func(_ context.Context, executable string, args ...string) ([]byte, error) {
+				if executable != "/usr/bin/codesign" {
+					t.Fatalf("unexpected verifier %q", executable)
+				}
+				switch args[0] {
+				case "--verify":
+					want := []string{"--verify", "--strict", "--all-architectures", `-R=identifier "` + tc.identity + `"`, "--", path}
+					if !reflect.DeepEqual(args, want) {
+						t.Fatalf("verification arguments: %v, want %v", args, want)
+					}
+					if tc.badSignature {
+						return nil, errors.New("invalid simulated signature")
+					}
+				case "--display":
+					prefix := filepath.Join(scratch, tc.identity+".")
+					if want := []string{"--display", "--extract-certificates=" + prefix, "--", path}; !reflect.DeepEqual(args, want) {
+						t.Fatalf("leaf extraction arguments: %v, want %v", args, want)
+					}
+					extracted = true
+					return nil, os.WriteFile(prefix+"0", []byte(tc.leaf), 0600)
+				default:
+					t.Fatalf("unexpected codesign arguments %v", args)
+				}
+				return nil, nil
+			}
+			err := verifyDesktopInstallSigners(t.Context(), path, tc.identity, scratch, run, current, tc.earlier...)
+			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("verification returned %v, want %q", err, tc.wantError)
+			}
+			if extracted == tc.badSignature {
+				t.Fatal("leaf trust was checked before verifying the code signature")
+			}
+		})
 	}
 }
 

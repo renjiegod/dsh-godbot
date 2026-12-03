@@ -319,16 +319,22 @@ func readPreparedDesktopFiles(root string, digests map[string]string) (map[strin
 }
 
 func verifyDesktopInstallSignature(ctx context.Context, path, identity, expected, scratch string) error {
+	return verifyDesktopInstallSigners(ctx, path, identity, scratch, desktopProbeCommand, expected)
+}
+
+func verifyDesktopInstallSigners(ctx context.Context, path, identity, scratch string,
+	run func(context.Context, string, ...string) ([]byte, error), expected string, previous ...string) error {
 	prefix := filepath.Join(scratch, identity+".")
-	if _, err := desktopProbeCommand(ctx, "/usr/bin/codesign", "--verify", "--strict", "--all-architectures",
+	if _, err := run(ctx, "/usr/bin/codesign", "--verify", "--strict", "--all-architectures",
 		`-R=identifier "`+identity+`"`, "--", path); err != nil {
 		return errors.New("could not verify the approved Apple signature for " + identity)
 	}
-	if _, err := desktopProbeCommand(ctx, "/usr/bin/codesign", "--display", "--extract-certificates="+prefix, "--", path); err != nil {
+	if _, err := run(ctx, "/usr/bin/codesign", "--display", "--extract-certificates="+prefix, "--", path); err != nil {
 		return errors.New("could not read the signing certificate for " + identity)
 	}
 	leaf, err := readDesktopInstallFile(prefix+"0", 128<<10, false, false)
-	if err != nil || desktopSHA(leaf) != expected {
+	digest := desktopSHA(leaf)
+	if err != nil || (digest != expected && !slices.Contains(previous, digest)) {
 		return errors.New("the approved Apple signing certificate does not match " + identity)
 	}
 	return nil

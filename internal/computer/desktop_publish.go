@@ -317,13 +317,18 @@ func readCompanionOwner(root string) (companionOwner, []byte, error) {
 	return owner, raw, nil
 }
 
+// previousDesktopCLISigner is only valid for the installed tree whose owner,
+// launcher and manifests have already been verified by the upgrade path.
+const previousDesktopCLISigner = "fe81dec71a948462dfc7576753a15d886646ed6ca331d9d429f1b2c3a7f06836"
+
 func verifyPreviousCompanionSignatures(ctx context.Context, cli string, previous BundledTerminalInstall) error {
 	scratch, err := os.MkdirTemp("", "godbot-computer-previous-signatures-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(scratch)
-	if err := verifyDesktopInstallSignature(ctx, cli, desktopCLIIdentity, desktopCLISigner, scratch); err != nil {
+	if err := verifyDesktopInstallSigners(ctx, cli, desktopCLIIdentity, scratch, desktopProbeCommand,
+		desktopCLISigner, previousDesktopCLISigner); err != nil {
 		return err
 	}
 	return verifyDesktopInstallSignature(ctx, previous.Application, desktopBundleIdentity, desktopBundleSigner, scratch)
