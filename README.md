@@ -8,7 +8,7 @@
 
 <p>在同一个工作台使用 Claude Code、Codex、Antigravity 和 Godbot 内置 Agent。用私聊或群聊沟通，在工作看板派工，验收时从卡片打开 Bot 的执行会话和交付证据。</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot-host-releases/releases">发布版本</a> · <a href="README.en.md">English</a></p>
+<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
 
 <p><sub>macOS 和 Linux 宿主 · Web 与 Android 客户端</sub></p>
 
@@ -28,7 +28,7 @@
 在 macOS 或支持 systemd 用户服务的 Linux 会话里安装独立 Go 版。
 
 ```sh
-curl -fsSL https://github.com/renjiegod/godbot-host-releases/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
 安装器将 `godbot` 放入 `~/.local/bin`。打开新终端即可加载 PATH 设置。

@@ -6,8 +6,12 @@
 `godbot-<version>-<os>-<arch>.tar.gz` (darwin and linux, arm64 and amd64). Each archive holds
 `godbot`, `LICENSE` and `THIRD_PARTY_NOTICES`. The script writes `SHA256SUMS` over the archives
 and `SHA256SUMS.sig`, an ed25519 signature of that file, and copies `install.sh`. The standalone
-host reads releases from `renjiegod/godbot-host-releases`. The JS plugin continues to read
-`renjiegod/godbot`.
+host and the legacy JS plugin read `renjiegod/godbot`. The Go installer and updater select
+the platform's Go archive from the release list. GitHub's repository-wide latest release
+continues to serve the legacy DSH plugin, including installs from a GitHub version tag.
+
+Earlier Go hosts can update through the final signed release in `renjiegod/godbot-host-releases`.
+That update moves them to the new feed. The previous channel also holds the earlier Go downloads.
 
 The publisher key is a base64 ed25519 seed made by `go run ./internal/update/signtool keygen FILE`.
 The script builds its public key into each binary as
@@ -51,8 +55,12 @@ on its attempt. Apple code-signing and user-service checks are separate release 
 
 ## Install
 
-`install.sh` detects the platform, reads the latest stable release (or the tag selected by
-`GODBOT_VERSION`) from the standalone channel, and checks the archive against `SHA256SUMS`.
+`scripts/go-rewrite/install.sh` on the source repository's `main` branch is the public
+installation entry point. It detects the platform, reads the latest stable Go release (or
+the tag selected by `GODBOT_VERSION`) from `renjiegod/godbot`, and checks the archive against
+`SHA256SUMS`.
+For a version selected with `GODBOT_VERSION`, the installer also looks in the previous
+release repository if the tag cannot be fetched from the new one.
 It checks the binary's `--version` and installs it to `~/.local/bin/godbot` (or
 `GODBOT_BIN_DIR`) with one rename. For the default location, the installer adds it to
 the user's shell startup files when needed. Open a new terminal to pick up the change.
@@ -97,7 +105,7 @@ current channel. The command restarts the service if it is running. Set
 
 `godbot update check|apply [--version V]|rollback|status [--bin PATH] [--prerelease]`:
 
-1. The updater reads `<API>/repos/renjiegod/godbot-host-releases/releases?per_page=30`. It skips drafts and
+1. The updater reads `<API>/repos/renjiegod/godbot/releases?per_page=30`. It skips drafts and
    releases without this platform's archive, `SHA256SUMS` and `SHA256SUMS.sig`. Prereleases count
    only when the running version is one, or with `--prerelease`, as in the JS updater.
 2. `SHA256SUMS` must carry a valid signature from a built-in key. The archive must match the

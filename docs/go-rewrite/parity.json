@@ -899,6 +899,13 @@
       "behavior": "The card shows the existing restart, waiting, cancellation and error controls. The compact rail exposes them in its update popover.",
       "dataFormat": "The card uses the existing update-check restart capability and status fields.",
       "goTask": "GB-211 verify direct restart, cancellation, compact access, idle activation and browser reload in the strict Go UPDATE case."
+    },
+    {
+      "delta": "898df4b000186231e3e3a4910b77bdc991368f4ce7353688987d189e085bc3c7",
+      "contract": "Go updates use the source repository release list while DSH retains its GitHub Latest download.",
+      "behavior": "The strict Go update fixture offers a DSH release and checks that the updater selects the signed platform archive.",
+      "dataFormat": "The test uses GitHub release metadata with separate names for the DSH plugin package and Go platform archive.",
+      "goTask": "GB-214 run the strict Go UPDATE case and verify the two public upgrade hops with signed release assets."
     }
   ]
 }
