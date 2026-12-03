@@ -26,6 +26,7 @@
     "src/host",
     "src/drivers",
     "src/team",
+    "src/shared",
     "client.js",
     "cordis.patch.yml",
     "THIRD_PARTY_NOTICES",

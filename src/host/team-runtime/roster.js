@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { MAX_AVATAR_IMAGE, ROOM_MAX_MEMBERS, ROOM_MODES, ROOM_NAME_MAX, ROOM_NOTICE_MAX, ROOM_TODO_MAX, ROOM_TODO_TEXT_MAX, SECTION_COLORS, SECTION_DESCRIPTION_MAX, SECTION_NAME_MAX } from './core/constants.js'
 import { currentColor, isColor, normalize, splitRef, unquote } from './core/text.js'
-import { nameProblem } from './shared/mentions.js'
+import { nameProblem } from '../../team/mentions.js'
 
 const BROWSER_GRANT_KINDS = new Set(['post', 'upload', 'download', 'delete', '*'])
 const LEGACY_MAIN = { name: 'Chief', role: 'Chief of Staff' }

@@ -11,9 +11,9 @@ import { absoluteLinks } from './links.js'
 import { NAME_MAX } from './requests.js'
 import { unquote } from './text.js'
 import { conversationHead, isOpenPart, ownChatSessions } from './threads.js'
-import { mentionSpans } from '../shared/mentions.js'
+import { mentionSpans } from '../../../team/mentions.js'
 import { plainToolSchema } from './tool-schema.js'
-import { COMPONENT_RECEIPT } from '../shared/component-receipt.js'
+import { COMPONENT_RECEIPT } from '../../../shared/component-receipt.js'
 import { checkShownView, showViewDescription, showViewParameters } from 'deep-view/core'
 
 export const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] }

@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { hostText, t } from './team-ui/i18n.js'
 import { PlusIcon } from './team-ui/icons.js'
-import { phaseIcons, phaseNames } from '../host/team-runtime/shared/work-board.js'
+import { phaseIcons, phaseNames } from '../shared/work-board.js'
 import { DateChip, LabelPill, MiniIcon, OwnerMark, PriorityBadge, StatusPill, statusLabel } from './work-board-ui.js'
 
 // Lists that accept a new work item typed straight into them, like an issue board list.

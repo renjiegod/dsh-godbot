@@ -200,7 +200,7 @@ test('refresh cannot publish another VM identity or restore a removed account',a
 
 test('AGY waits for native identity and reports timeout and sign-out separately',async t=>{
   const f=await fixture(t), fake=join(f.root,'agy')
-  const probe=fileURLToPath(new URL('../../src/host/provider-accounts-probe.py',import.meta.url))
+  const probe=fileURLToPath(new URL('../../src/shared/sandbox/provider-accounts-probe.py',import.meta.url))
   const check="import runpy,json,sys; print(json.dumps(runpy.run_path(sys.argv[1])['antigravity'](sys.argv[2], timeout=0.7)))"
   const native=async (word,phase)=>{
     const fixture=`#!/usr/bin/env python3
@@ -219,7 +219,7 @@ time.sleep(3)`
 })
 
 test('PTY cleanup confirms the child exits even when signalling its macOS process group returns EPERM',async()=>{
-  const file=fileURLToPath(new URL('../../src/host/provider-accounts-probe.py',import.meta.url))
+  const file=fileURLToPath(new URL('../../src/shared/sandbox/provider-accounts-probe.py',import.meta.url))
   await promisify(execFile)('python3',['-I','-B','-c',`
 import os,runpy,subprocess,sys,time
 from unittest.mock import patch

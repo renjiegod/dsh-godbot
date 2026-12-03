@@ -6,7 +6,7 @@ import test from 'node:test'
 import { ExecutionHistory } from '../../src/host/team-runtime/execution-history.js'
 import { roomItems } from '../../src/host/team-runtime/core/mobile.js'
 import { mobileToolDetail, mobileTurnProcess } from '../../src/host/team-runtime/mobile-tool-timeline.js'
-import { stackReplies } from '../../src/host/team-runtime/shared/group-replies.js'
+import { stackReplies } from '../../src/shared/group-replies.js'
 
 // A group member's work panel reads the process of the member's group Session.
 test('a member\'s group Session keeps its process for that member only', async (t) => {

@@ -10,11 +10,11 @@ import { cleanText } from './diagnostics.js'
 import { absoluteLinks } from './links.js'
 import { splitRef, textOf } from './text.js'
 import { threadCurrentOfPart } from './threads.js'
-import { viaOf } from '../shared/im-platforms.js'
+import { viaOf } from '../../../shared/im-platforms.js'
 import { reminderText } from './schedules.js'
 import { usageChunk } from './usage.js'
-import { restartInterrupted, turnOutcome } from '../shared/turn-outcome.js'
-import { hasPrivateRequestTools } from '../shared/inbox-delivery.js'
+import { restartInterrupted, turnOutcome } from '../../../shared/turn-outcome.js'
+import { hasPrivateRequestTools } from '../../../shared/inbox-delivery.js'
 
 // Failures only the user can fix: a key, a sign-in, a balance. They block the Bot
 // until it is fixed (`bot.blocked`, for the repair card).

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { spawnAgent } from '../../src/drivers/external/discover.js'
-import { ENGINES } from '../../src/host/team-runtime/core/local-agents/engines.js'
+import { ENGINES } from '../../src/shared/local-agent-engines.js'
 import { callbackPortOf, commandOf, createLocalSignIn, readLoginOutput, redactLine, stripAnsi } from '../../src/host/team-runtime/core/local-agents/sign-in.js'
 
 const fixture = name => fileURLToPath(new URL(`../external/fixtures/${name}`, import.meta.url))

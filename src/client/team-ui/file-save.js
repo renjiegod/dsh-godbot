@@ -4,7 +4,7 @@
 // exact file back as bytes, and the browser hands them to the device through a
 // download — the same path a phone browser uses for any download.
 import { createElement as h, useState } from 'react'
-import { fileChunks } from '../../host/team-runtime/shared/file-chunks.js'
+import { fileChunks } from '../../shared/file-chunks.js'
 import { call } from './api.js'
 import { t } from './i18n.js'
 import { presentedFileTarget } from './file-target.js'

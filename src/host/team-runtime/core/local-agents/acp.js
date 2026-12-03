@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JsonRpcPeer, wireProcess, EventQueue } from './jsonrpc.js'
 import { cleanEnv, findEngineExecutable, spawnAgent, terminateChild } from '../../../../drivers/external/discover.js'
-import { acpMode } from './engines.js'
+import { acpMode } from '../../../../shared/local-agent-engines.js'
 import { acpConfigId, acpOptions } from './model-options.js'
 
 const CLIENT = { name: 'godbot', version: '1' }

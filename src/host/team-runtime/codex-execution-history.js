@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 
-import { inboxMarker } from './shared/inbox-delivery.js'
+import { inboxMarker } from '../../shared/inbox-delivery.js'
 
 const turnPageSize = 16
 const maxPages = 3

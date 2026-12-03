@@ -1,6 +1,6 @@
 // What the local agent sign-in panel (local-sign-in.js) shows, apart from React:
 // which routes it can sign in, and the step a sign-in view from the host is at.
-import { ENGINES } from '../../host/team-runtime/core/local-agents/engines.js'
+import { ENGINES } from '../../shared/local-agent-engines.js'
 import { t } from './i18n.js'
 
 export const ACTIVE = new Set(['starting', 'waiting', 'verifying', 'exited'])

@@ -2,24 +2,24 @@ package godbot
 
 import _ "embed"
 
-// Use the same guest protocol and credential probe as the Node host.
+// Sandbox launchers and probes are shared by both host implementations.
 //
-//go:embed src/drivers/external/sandbox-guest.py
+//go:embed src/shared/sandbox/sandbox-guest.py
 var SandboxGuestProgram string
 
-//go:embed src/host/sandbox-ssh.sh
+//go:embed src/shared/sandbox/sandbox-ssh.sh
 var SandboxSSHLauncher string
 
-//go:embed src/host/provider-accounts-probe.py
+//go:embed src/shared/sandbox/provider-accounts-probe.py
 var SandboxAccountProbe string
 
-//go:embed src/drivers/external/sandbox-mcp.py
+//go:embed src/shared/sandbox/sandbox-mcp.py
 var SandboxMCPProgram string
 
-//go:embed src/host/provider-usage-probe.py
+//go:embed src/shared/sandbox/provider-usage-probe.py
 var SandboxUsageProbe string
 
-//go:embed src/host/provider-usage-claude.py
+//go:embed src/shared/sandbox/provider-usage-claude.py
 var SandboxClaudeUsageProbe string
 
 // ProviderUsageSources picks the packaged provider quota probe and its helpers.

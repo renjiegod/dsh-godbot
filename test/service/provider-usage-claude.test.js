@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
-const helper=fileURLToPath(new URL('../../src/host/provider-usage-claude.py',import.meta.url))
+const helper=fileURLToPath(new URL('../../src/shared/sandbox/provider-usage-claude.py',import.meta.url))
 function fixture(t,mode) {
   const root=mkdtempSync(join(tmpdir(),'claude-quota-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))

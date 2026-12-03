@@ -17,7 +17,7 @@ import { names, ticketInput } from '../../test/e2e/fixtures/ticket-client.mjs'
 import {
   RelayTransport, RpcClient, SecureTransport, decryptPush, deviceIdFor,
   generateKeyPair, generatePushKey, parsePairingUri, randomToken,
-} from '../../src/host/team-runtime/mobile-link.js'
+} from '../../src/link/index.ts'
 import { verifyHostManifest } from './host-artifact.mjs'
 
 const route = 'deepseek-official/deepseek-flash'

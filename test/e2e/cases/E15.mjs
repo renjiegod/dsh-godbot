@@ -7,7 +7,7 @@ import { until } from '../host.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
 import { openProviderSettingsFromTeam } from '../provider-settings.mjs'
 import { prepareProviderAccounts } from '../fixtures/provider-account-setup.mjs'
-import { ENGINES } from '../../../src/host/team-runtime/core/local-agents/engines.js'
+import { ENGINES } from '../../../src/shared/local-agent-engines.js'
 
 const number = n => new Intl.NumberFormat('zh-CN').format(n)
 const select = (field,value) => '['+field+'="'+value+'"]'

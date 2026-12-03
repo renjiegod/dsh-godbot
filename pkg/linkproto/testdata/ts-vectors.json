@@ -1,5 +1,5 @@
 {
-  "source": "src/link via src/host/team-runtime/mobile-link.js",
+  "source": "src/link (scripts/build-link.mjs)",
   "bundleSha256": "3381659f7a5ff25c3ce1b1a94eed9d1a6e96ad86d96db0cf5acdaa2e7292c990",
   "protocol": {
     "aliceDeviceId": "d-MAyclgO5Kks57TlYv5JAEQ",

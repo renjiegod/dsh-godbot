@@ -19,7 +19,7 @@ import { replaceFile } from './files.js'
 import { answerSender, cutOffText, failureLine, turnFailure } from './turns.js'
 import { textOf } from './text.js'
 import { conversationHead } from './threads.js'
-import { legacyNativeClose, restartInterrupted } from '../shared/turn-outcome.js'
+import { legacyNativeClose, restartInterrupted } from '../../../shared/turn-outcome.js'
 
 // Long enough for DSH to finish opening its workspaces after a start.
 export const RESUME_DELAY_MS = 3000

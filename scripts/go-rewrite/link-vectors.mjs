@@ -1,5 +1,5 @@
 // Writes pkg/linkproto/testdata/ts-vectors.json: byte-exact outputs of the TypeScript
-// phone link (the bundle the JS host ships, src/host/team-runtime/mobile-link.js) for
+// phone link in src/link for
 // fixed inputs. The Go port must reproduce every one of them.
 //
 //   node scripts/go-rewrite/link-vectors.mjs [--bundle PATH] [--check]
@@ -10,13 +10,14 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { bundleLink } from '../build-link.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = process.argv.slice(2)
 const bundleAt = args.indexOf('--bundle')
-const bundle = bundleAt >= 0 ? resolve(args[bundleAt + 1]) : join(root, 'src/host/team-runtime/mobile-link.js')
+const bundle = bundleAt >= 0 ? resolve(args[bundleAt + 1]) : null
 const out = join(root, 'pkg/linkproto/testdata/ts-vectors.json')
-const link = await import(pathToFileURL(bundle).href)
+const link = bundle ? await import(pathToFileURL(bundle).href) : await import('../../src/link/index.ts')
 const { NoiseIkSession, SecureMessageCodec, createNoisePrologue, deviceIdFor, encodeHandshakeHello, generateKeyPair, identityFingerprint, pairingUri, toBase64Url } = link
 
 const hex = bytes => Buffer.from(bytes).toString('hex')
@@ -68,8 +69,8 @@ const pushKey = toBase64Url(stream('push-key')(32))
 const notice = { v: 1, kind: 'approval', title: 'Desk · 审批', body: 'Run `npm test`?', time: 1764600000000, seq: 7, botId: 'b1', sessionId: 's1' }
 
 const vectors = {
-  source: 'src/link via src/host/team-runtime/mobile-link.js',
-  bundleSha256: sha(readFileSync(bundle)),
+  source: 'src/link (scripts/build-link.mjs)',
+  bundleSha256: sha(bundle ? readFileSync(bundle) : await bundleLink()),
   protocol: {
     aliceDeviceId: deviceIdFor('hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo'),
     zeroDeviceId: deviceIdFor(toBase64Url(new Uint8Array(32))),

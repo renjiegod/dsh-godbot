@@ -4,7 +4,7 @@ import { dateLocale, hostText, mdLabels, t } from './team-ui/i18n.js'
 import { ChevronDownIcon } from './team-ui/icons.js'
 import { BotMark } from './team-ui/mark.js'
 import { MarkdownText, writeClipboard } from './team-ui/dsh-primitives.js'
-import { useWorkBoardDiscussion } from '../host/team-runtime/shared/work-board-discussion.js'
+import { useWorkBoardDiscussion } from '../shared/work-board-discussion.js'
 import {
   chooseCommentAddress, commentActivityLabels, commentAddress, commentFileCount, commentFileLimit, commentLength,
   commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, commentText, quoteRanges,

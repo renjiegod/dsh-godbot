@@ -201,7 +201,7 @@ async function provisionSandbox(record, update, signal) {
     update('vm')
     if (!folder) privateDirectory(hostPath)
     writeFileSync(config, JSON.stringify(template(hostPath, kind)), { flag: 'wx', mode: 0o600 })
-    copyFileSync(new URL('./sandbox-ssh.sh', import.meta.url), launcher)
+    copyFileSync(new URL('../shared/sandbox/sandbox-ssh.sh', import.meta.url), launcher)
     await runLima(home, lima, ['start', '--name', id, '--timeout=8m', config], 500_000, signal)
     update('checking')
     const { uid, machineId, home: guestHome, source } = JSON.parse(await guest(

@@ -8,7 +8,7 @@ import { findExecutable } from '../../../src/drivers/external/discover.js'
 import {
   deviceIdFor, generateKeyPair, parsePairingUri, randomToken,
   RelayTransport, RpcClient, SecureTransport,
-} from '../../../src/host/team-runtime/mobile-link.js'
+} from '../../../src/link/index.ts'
 import { EnvironmentError, until } from '../host.mjs'
 import { startRelay } from '../phone-relay.mjs'
 

@@ -3,7 +3,7 @@ import { call } from './team-ui/api.js'
 import { hostText, t } from './team-ui/i18n.js'
 import { ChevronDownIcon, GearIcon, SlidersIcon } from './team-ui/icons.js'
 import { writeClipboard } from './team-ui/dsh-primitives.js'
-import { useBoardLookup } from '../host/team-runtime/shared/work-board.js'
+import { useBoardLookup } from '../shared/work-board.js'
 import {
   boardLayouts, boardPropertyTypes, boardSorts, cardGroups, filterLink, manualStatuses, priorities, timelineBars,
 } from '../team/work-board-planning.js'

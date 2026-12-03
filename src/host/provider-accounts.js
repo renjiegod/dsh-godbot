@@ -13,7 +13,7 @@ const exec = promisify(execFile)
 const nativeCommands = { antigravity: 'agy', claude: 'claude', codex: 'codex' }
 const loginArgs = { antigravity: ['acp', '--login'], claude: ['auth', 'login'], codex: ['login', '--device-auth'] }
 const kinds = Object.keys(nativeCommands)
-const probeFile = fileURLToPath(new URL('./provider-accounts-probe.py', import.meta.url))
+const probeFile = fileURLToPath(new URL('../shared/sandbox/provider-accounts-probe.py', import.meta.url))
 const godbotCli = fileURLToPath(new URL('../../bin/godbot.mjs', import.meta.url))
 const pathFor = stateDir => join(stateDir, 'provider-accounts.json')
 const localKey = '@local'

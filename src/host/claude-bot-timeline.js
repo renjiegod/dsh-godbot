@@ -1,7 +1,7 @@
 import { claudeUsageFrame } from '../drivers/external/claude-usage-data.js'
 import { claudeToolResult } from '../drivers/external/tool-results.js'
-import { commandLabel, toolActivity } from './team-runtime/tool-activity.js'
-import { skillNameFromPath, toolKind } from './team-runtime/shared/tool-kind.js'
+import { commandLabel, toolActivity } from '../shared/tool-activity.js'
+import { skillNameFromPath, toolKind } from '../shared/tool-kind.js'
 
 const diagnosticToken = value => typeof value === 'string' && /^[\w.:-]{1,128}$/u.test(value) ? value : undefined
 const lateCallLimit = 256

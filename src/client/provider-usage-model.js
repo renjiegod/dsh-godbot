@@ -1,6 +1,6 @@
 export const usagePeriods = { today:'今日（UTC）', week:'近 7 天', month:'本月（UTC）' }
 
-export { quotaKind } from '../host/team-runtime/core/local-agents/engines.js'
+export { quotaKind } from '../shared/local-agent-engines.js'
 
 export function accountConsumption(provider, id) {
   const attribution = id === null ? 'host' : 'sandbox'

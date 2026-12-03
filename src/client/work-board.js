@@ -12,7 +12,7 @@ import {
   phaseNames,
   sourceNames,
   useWorkBoard,
-} from '../host/team-runtime/shared/work-board.js'
+} from '../shared/work-board.js'
 import style from './work-board.css'
 import { BoardAnchor } from './work-board-anchor.js'
 import { assigneeChoices, BoardLayouts, PlanningFields, useBoardControls } from './work-board-management.js'

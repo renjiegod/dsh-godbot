@@ -20441,7 +20441,7 @@ function AgentBadge({ engine, size = 15 }) {
 var import_react39 = require("react");
 var import_react_dom4 = require("react-dom");
 
-// src/host/team-runtime/shared/component-receipt.js
+// src/shared/component-receipt.js
 var COMPONENT_RECEIPT = "godbot-component-v1";
 function readComponentReceipt(text2) {
   if (typeof text2 !== "string" || text2.length > 16384 || !text2.startsWith("{")) return void 0;
@@ -36605,7 +36605,7 @@ function LoginTerminal({ call: call3, loginId, size, onStatus, label: label2 }) 
   return (0, import_react24.createElement)("div", { ref: view, className: "bt-signin-term", role: "group", "aria-label": label2 });
 }
 
-// src/host/team-runtime/core/local-agents/engines.js
+// src/shared/local-agent-engines.js
 var ROUTE_PREFIX = "local-";
 var CLIS = {
   "devin-cli": { name: "Devin CLI", kind: "acp", command: "devin", args: ["acp"], version: ["--version"], signIn: "devin auth login", signedIn: { args: ["auth", "status"] } },
@@ -39178,7 +39178,7 @@ function withoutEmptyParts(items, { complete = false } = {}) {
   return complete && kept[0]?.kind === "divider" ? kept.slice(1) : kept;
 }
 
-// src/host/team-runtime/shared/tool-timeline.js
+// src/shared/tool-timeline.js
 var activityPrefix = "▸ ";
 var referencePrefix = "	tool=";
 var activityStatuses = /* @__PURE__ */ new Map([
@@ -39326,7 +39326,7 @@ function stepProcess(step, visibleText2) {
 }
 var stepActivity = (step, visibleText2) => stepProcess(step, visibleText2).filter((entry) => entry.activity);
 
-// src/host/team-runtime/shared/group-replies.js
+// src/shared/group-replies.js
 function relayRange(text2) {
   try {
     const value = JSON.parse(text2);
@@ -40053,7 +40053,7 @@ function BtwTurnTail({ turn, sessionId, useRoster, actions }) {
 var import_react36 = require("react");
 var ui2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 
-// src/host/team-runtime/shared/im-platforms.js
+// src/shared/im-platforms.js
 var IM_PLATFORMS = [
   {
     id: "telegram",
@@ -40405,7 +40405,7 @@ function revealConversationProcess() {
   };
 }
 
-// src/host/team-runtime/shared/tool-kind.js
+// src/shared/tool-kind.js
 var names = {
   command: ["bash", "shell", "pwsh", "powershell", "execcommand", "runcommand", "writestdin", "commandexecution", "terminalexec"],
   code: ["runcode", "cuaruncode"],
@@ -40430,7 +40430,7 @@ function toolKind(name, path2, reportedKind) {
   return kind === "read" && skillNameFromPath(path2) ? "skill" : kind;
 }
 
-// src/host/team-runtime/tool-activity.js
+// src/shared/tool-activity.js
 function commandLabel(value) {
   if (typeof value !== "string") return;
   const command = value.trim();
@@ -40438,7 +40438,7 @@ function commandLabel(value) {
   return task?.[0] ?? /^(?:[\w./\\:-]*[/\\])?([\w.-]+)(?=\s|$)/u.exec(command)?.[1];
 }
 
-// src/host/team-runtime/shared/turn-outcome.js
+// src/shared/turn-outcome.js
 var NATIVE_INTERRUPTED = "LOCAL_AGENT_INTERRUPTED";
 var RUNTIME_INTERRUPTED = "INTERRUPTED";
 var restartInterrupted = (reason) => reason?.kind === "interrupted" || reason?.kind === "aborted" && reason.reason?.kind === "disposed" || reason?.kind === "error" && reason.error?.code === RUNTIME_INTERRUPTED;
@@ -40469,7 +40469,7 @@ function turnOutcome(reason) {
   }
 }
 
-// src/host/team-runtime/shared/inbox-delivery.js
+// src/shared/inbox-delivery.js
 var boardCommentRunPrefix = "board-comment/";
 var isBoardCommentRun = (id) => typeof id === "string" && id.startsWith(boardCommentRunPrefix);
 var hasPrivateRequestTools = (source) => source?.kind === "bot" && source.role === "request" && !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== "user" && (isBoardCommentRun(source.exchangeId) || typeof source.senderSessionId === "string" && source.senderSessionId !== "");
@@ -53098,7 +53098,7 @@ function installHeaderNavigation(slots, face, component, priority) {
 // src/client/team-ui/file-save.js
 var import_react68 = require("react");
 
-// src/host/team-runtime/shared/file-chunks.js
+// src/shared/file-chunks.js
 async function* fileChunks(call3, target) {
   let offset = 0;
   let version2;
@@ -58452,7 +58452,7 @@ var OPENING_CSS = `
 // src/client/work-board.js
 var import_react97 = require("react");
 
-// src/host/team-runtime/shared/work-board.js
+// src/shared/work-board.js
 var import_react87 = require("react");
 var phaseNames = {
   todo: "To do",
@@ -61799,7 +61799,7 @@ function quoteRanges(text2, quote) {
 // src/client/work-board-discussion.js
 var import_react94 = require("react");
 
-// src/host/team-runtime/shared/work-board-discussion.js
+// src/shared/work-board-discussion.js
 var import_react93 = require("react");
 function useWorkBoardDiscussion({ call: call3, subscribe: subscribe2, id, active: active2, online, focus, requestId: requestId2 }) {
   const [roots, setRoots] = (0, import_react93.useState)(null);

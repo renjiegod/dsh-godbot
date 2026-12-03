@@ -906,6 +906,13 @@
       "behavior": "The strict Go update fixture offers a DSH release and checks that the updater selects the signed platform archive.",
       "dataFormat": "The test uses GitHub release metadata with separate names for the DSH plugin package and Go platform archive.",
       "goTask": "GB-214 run the strict Go UPDATE case and verify the two public upgrade hops with signed release assets."
+    },
+    {
+      "delta": "df6d7399369de65a19a473b00029c89b9e9dda889ced043a308103b63f1b3818",
+      "contract": "Web, Android and the legacy plugin consume the same client and sandbox helpers.",
+      "behavior": "Shared modules have a standalone source path; Go link verification loads the TypeScript implementation directly.",
+      "dataFormat": "The shared helper bytes and phone wire format carry over.",
+      "goTask": "GB-220 verify shared clients, the legacy package and the Go phone link after removing the plugin dependency."
     }
   ]
 }

@@ -8,13 +8,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { LlmAdapter, LlmError, offloadedImageText, resolveImageAttachmentAccess, textOnlyImageText } from '@deepseek-ai/dsh-llm'
 import { BACKGROUND_ROLE, SOURCE_KIND } from '../constants.js'
 import { textOf } from '../text.js'
-import { engineOf, cliMode } from './engines.js'
+import { engineOf, cliMode } from '../../../../shared/local-agent-engines.js'
 import { LoopbackMcp } from './mcp.js'
 import { withoutNativeContext } from './native-context.js'
 import { nativeOptions } from './model-options.js'
 import { QUOTA_TEXT, SIGN_IN_TEXT } from '../../../../drivers/external/agent-errors.js'
-import { NATIVE_INTERRUPTED, RUNTIME_INTERRUPTED } from '../../shared/turn-outcome.js'
-import { INBOX_DELIVERY, inboxMarker } from '../../shared/inbox-delivery.js'
+import { NATIVE_INTERRUPTED, RUNTIME_INTERRUPTED } from '../../../../shared/turn-outcome.js'
+import { INBOX_DELIVERY, inboxMarker } from '../../../../shared/inbox-delivery.js'
 
 export const DEFAULT_CONTEXT_WINDOW = 200_000
 // The replay window when a CLI session is new or its resume failed.

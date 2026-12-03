@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { t } from './team-ui/i18n.js'
 import { SearchIcon } from './team-ui/icons.js'
-import { sourceNames } from '../host/team-runtime/shared/work-board.js'
+import { sourceNames } from '../shared/work-board.js'
 import { manualStatuses, priorities } from '../team/work-board-planning.js'
 import { LabelPill, MiniIcon } from './work-board-ui.js'
 

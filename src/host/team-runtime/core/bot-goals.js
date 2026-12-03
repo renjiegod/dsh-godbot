@@ -5,7 +5,7 @@ import { BOT_GOAL_ROLE, SOURCE_KIND, isBotGoalSource } from './constants.js'
 import { ownConversations } from './threads.js'
 import { readDeliveryEvents, turnOf } from './resume.js'
 import { output } from './tools.js'
-import { restartInterrupted, turnOutcome } from '../shared/turn-outcome.js'
+import { restartInterrupted, turnOutcome } from '../../../shared/turn-outcome.js'
 
 const FINISHED = new Set(['completed', 'stopped'])
 const CONTEXT_SOURCES = new Set(['runtime-context', 'skill-catalog', 'time-context', 'godbot-time-context', 'ds-bot-time-context'])

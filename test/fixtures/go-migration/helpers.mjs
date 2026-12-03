@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { constants, zstdCompressSync } from 'node:zlib'
 import { logRelative, sha } from '../../../src/host/backup-files.js'
 import { decryptSecrets } from '../../../src/host/team-runtime/core/secrets-crypto.js'
-import { deviceIdFor, generateKeyPair, toBase64Url } from '../../../src/host/team-runtime/mobile-link.js'
+import { deviceIdFor, generateKeyPair, toBase64Url } from '../../../src/link/index.ts'
 
 export const FIXTURE_PASSPHRASE = 'godbot-fixture-passphrase-v0270'
 

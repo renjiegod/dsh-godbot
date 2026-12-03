@@ -28,7 +28,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, inde
 for (const name of ['binary', 'relay', 'source-dsh', 'phone-json', 'out']) if (!args[name]) throw new Error(`--${name} is required`)
 const out = resolve(args.out)
 const teamDir = args['team-dir'] ?? 'ds-bot'
-const link = await import(pathToFileURL(resolve(args.bundle ?? join(root, 'src/host/team-runtime/mobile-link.js'))).href)
+const link = await import(pathToFileURL(resolve(args.bundle ?? join(root, 'src/link/index.ts'))).href)
 const { DeviceRegistry, HostLink, RelayTransport, RpcClient, SecureTransport, deviceIdFor, generateKeyPair, randomToken } = link
 
 const sha = data => createHash('sha256').update(data).digest('hex')
