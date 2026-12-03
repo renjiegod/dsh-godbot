@@ -91,7 +91,7 @@ async function main() {
       args: ['--no-proxy-server', '--proxy-bypass-list=*'],
     })
 
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', locale: 'zh-CN' })
     page = await context.newPage()
     page.on('pageerror', (err) => pageErrors.push(String(err?.stack || err)))
     page.on('console', (msg) => {
@@ -275,17 +275,45 @@ async function main() {
     await page.locator(`text=${host.buildId}`).waitFor({ state: 'visible', timeout: 5000 })
     await page.locator(`text=${host.clientSha256.slice(0, 12)}`).waitFor({ state: 'visible', timeout: 5000 })
 
-    await page.getByLabel('显示模式').selectOption('dark')
-    await page.waitForTimeout(300)
-    const isDark = await page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))
-    assert.equal(isDark, true, 'Dark theme toggle must set data-ds-dark-theme on body')
+    const schemeSelect = page.locator('[data-standalone-appearance] select')
+    assert.equal(await schemeSelect.getAttribute('aria-label'), '显示模式')
+    assert.equal(await schemeSelect.locator('option[value=light]').textContent(), '浅色')
+    assert.equal(await page.locator('.bt-set-section').first().locator('.bt-set-card select').first().inputValue(), 'system')
+
+    const assertScheme = async (scheme, token, surface) => {
+      await page.waitForFunction(mode => document.body.hasAttribute('data-ds-dark-theme') === (mode === 'dark'), scheme)
+      const actual = await page.evaluate(() => ({
+        scheme: getComputedStyle(document.documentElement).colorScheme,
+        rootToken: getComputedStyle(document.documentElement).getPropertyValue('--dsw-alias-bg-base').trim(),
+        bodyToken: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
+        surface: getComputedStyle(document.querySelector('.gb_centerCol')).backgroundColor,
+      }))
+      assert.deepEqual(actual, { scheme, rootToken: token, bodyToken: token, surface })
+    }
+
+    await schemeSelect.selectOption('dark')
+    await assertScheme('dark', '#101923', 'rgb(16, 25, 35)')
     await page.screenshot({ path: path.join(screenshotDir, 'desktop-dark-settings.png') })
 
     await page.getByLabel('界面语言').selectOption('en')
     await page.getByRole('button', { name: /General/ }).first().waitFor({ state: 'visible', timeout: 5000 })
-    // Switch back to Chinese & Light before mobile check
+    await page.getByLabel('Color scheme').waitFor({ state: 'visible' })
+    assert.equal(await schemeSelect.locator('option[value=light]').textContent(), 'Light')
+
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await schemeSelect.selectOption('light')
+    await assertScheme('light', '#fbfcfd', 'rgb(251, 252, 253)')
     await page.getByLabel('界面语言').selectOption('zh')
-    await page.getByLabel('显示模式').selectOption('light')
+    await page.reload()
+    await page.locator('.gb-sv-root').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: /Settings|设置/ }).first().click()
+    assert.equal(await schemeSelect.inputValue(), 'light')
+    await assertScheme('light', '#fbfcfd', 'rgb(251, 252, 253)')
+
+    await schemeSelect.selectOption('system')
+    await assertScheme('dark', '#101923', 'rgb(16, 25, 35)')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await assertScheme('light', '#fbfcfd', 'rgb(251, 252, 253)')
     await page.keyboard.press('Escape')
 
     // 9. Narrow / Mobile viewport check (390x844) + Login view mobile check
@@ -295,10 +323,17 @@ async function main() {
     assert.ok(overflow <= 2, `Narrow viewport horizontal overflow too large: ${overflow}px`)
     await page.screenshot({ path: path.join(screenshotDir, 'mobile-workspace.png') })
 
-    const mobileGuest = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    const mobileGuest = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' })
     const guestPage = await mobileGuest.newPage()
     await guestPage.goto(host.origin + '/login', { waitUntil: 'domcontentloaded' })
     await guestPage.locator('[data-godbot-login]').waitFor({ state: 'visible', timeout: 8000 })
+    const loginCard = guestPage.locator('.gb-login-card')
+    assert.equal(await loginCard.evaluate(card => getComputedStyle(card).backgroundColor), 'rgb(255, 255, 255)')
+    await guestPage.emulateMedia({ colorScheme: 'dark' })
+    await guestPage.waitForFunction(() => document.body.hasAttribute('data-ds-dark-theme'))
+    assert.equal(await loginCard.evaluate(card => getComputedStyle(card).backgroundColor), 'rgb(31, 31, 31)')
+    await guestPage.emulateMedia({ colorScheme: 'light' })
+    await guestPage.waitForFunction(() => !document.body.hasAttribute('data-ds-dark-theme'))
     await guestPage.screenshot({ path: path.join(screenshotDir, 'mobile-login.png') })
     await mobileGuest.close()
 
