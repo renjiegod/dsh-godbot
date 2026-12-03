@@ -145,31 +145,38 @@ async function main() {
     assert.equal(clientIdentity.clientSha256, host.clientSha256)
     assert.equal(clientIdentity.mode, 'standalone')
 
-    // 3. Read-only state, Markdown sanitization, inline tools & chat-tool + turn-process
+    // 3. Read-only state, Markdown sanitization and tool disclosures.
     await page.locator('.gb-sv-readonly-badge').waitFor({ state: 'visible' })
     const safeLinkCount = await page.locator('a[href="https://example.com"]').count()
     assert.equal(safeLinkCount, 1)
     const unsafeLinks = await page.locator('a[href^="javascript:"]').count()
     assert.equal(unsafeLinks, 0, 'unsafe javascript: links must be sanitized')
 
-    // Expand tool call cluster & individual tool detail (`chat-tool`): a lone call
-    // stands unfolded, a run of calls folds to its count.
-    const clusterBtn = page.locator('.gb-sv-toolcluster .gb-tool-group')
-    if (await clusterBtn.count()) await clusterBtn.click()
-    await page.locator('.gb-execution-tool summary').first().click()
-    await page.locator('text=Full tool output from Go chat-tool endpoint').waitFor({ state: 'visible', timeout: 5000 })
+    const toolGroup = page.locator('.gb-execution-inline .gb-tool-group')
+    await toolGroup.waitFor()
+    assert.equal(await toolGroup.getAttribute('aria-expanded'), 'false')
+    assert.match(await toolGroup.textContent(), /2 (?:次工具调用|tool calls)/u)
+    assert.ok(await toolGroup.evaluate(button => button.offsetWidth < button.parentElement.offsetWidth))
+    const groupedTool = page.locator('[data-gb-execution-tool="tool-list-1"] > summary')
+    const loneTool = page.locator('[data-gb-execution-tool="tool-read-1"] > summary')
+    assert.equal(await groupedTool.isVisible(), false)
+    await loneTool.waitFor()
+    await toolGroup.click()
+    await groupedTool.waitFor()
+    await toolGroup.click()
+    await groupedTool.waitFor({ state: 'hidden' })
+    await loneTool.click()
+    await page.getByText('Full tool output from Go chat-tool endpoint', { exact: true }).waitFor()
+    assert.equal(await page.locator('.gb-sv-process-btn, .gb-sv-turnprocess-toggle').count(), 0)
 
-    // Expand tool call cluster process (`turn-process` bridge)
-    await page.locator('.gb-sv-process-btn').click()
-    await page.locator('.gb-sv-turnprocess').waitFor({ state: 'visible', timeout: 5000 })
+    const attempt = page.locator('.gb-turn-attempt')
+    await attempt.locator(':scope > summary').click()
+    await attempt.locator('.gb-execution-process').waitFor()
 
     // 4. Pagination: current part (chat beforeSeq) -> earlier part (earlier endpoint)
     const loadEarlierBtn = page.getByRole('button', { name: /Load earlier|加载更早/ })
     await loadEarlierBtn.click()
     await page.locator('text=Earlier user prompt in current part').waitFor({ state: 'visible', timeout: 5000 })
-    // Turn 1 has no inline tools, so TurnProcessViewer toggle also renders cleanly.
-    await page.locator('.gb-sv-turnprocess-toggle').first().click()
-    await page.locator('.gb-sv-turnprocess').last().waitFor({ state: 'visible', timeout: 5000 })
     // If top-sentinel IntersectionObserver didn't already trigger cross-part loading, click again.
     if (await loadEarlierBtn.isVisible().catch(() => false)) {
       await loadEarlierBtn.click()
@@ -208,6 +215,29 @@ async function main() {
     })
     assert.equal(sseResp, 200)
     await page.locator('text=Live pushed message via Go SSE').waitFor({ state: 'visible', timeout: 8000 })
+
+    // The first call settles while the same second call remains at the tail.
+    // The grouped disclosure stays open and reflects the live receipt.
+    const setToolStatus = status => page.evaluate(async status => {
+      const res = await fetch('/__test/live-tools', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) throw new Error(`Fixture update failed: ${res.status}`)
+    }, status)
+    await setToolStatus('running')
+    const liveTool = page.locator('[data-gb-execution-tool="tool-live-1"]')
+    const liveRun = page.locator('.gb-execution-inline').filter({ has: liveTool })
+    const liveGroup = liveRun.locator('[data-gb-tool-group]')
+    await liveRun.and(page.locator('[data-gb-tool-running="1"]')).waitFor()
+    assert.match(await liveGroup.textContent(), /1 (?:项进行中|running)/u)
+    await liveGroup.click()
+    await liveTool.and(page.locator('[data-status="running"]')).waitFor()
+    await setToolStatus('completed')
+    await liveTool.and(page.locator('[data-status="completed"]')).waitFor()
+    await liveRun.and(page.locator('[data-gb-tool-running="0"]')).waitFor()
+    assert.equal(await liveGroup.getAttribute('aria-expanded'), 'true')
 
     // Desktop light screenshot
     await page.screenshot({ path: path.join(screenshotDir, 'desktop-light.png') })
@@ -265,10 +295,11 @@ async function main() {
         'one-time-token-redemption-and-replay-rejection',
         'httponly-cookie-and-session-204',
         'readonly-mode-and-markdown-sanitization',
-        'inline-tools-chat-tool-and-turn-process',
+        'compact-inline-tools-and-interrupted-process',
         'pagination-chat-beforeSeq-and-earlier-part',
         'archived-partId-switch-and-return',
         'sse-live-message-push',
+        'sse-live-tool-count-and-settlement',
         'group-room-chat-view',
         'settings-build-identity-theme-and-locale',
         'mobile-390x844-layout',

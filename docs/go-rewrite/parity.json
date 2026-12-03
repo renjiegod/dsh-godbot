@@ -857,6 +857,13 @@
       "behavior": "The Go UPDATE fixture answers on the same repository path that the Go updater requests.",
       "dataFormat": "Go keeps version tags, platform archive names and signed checksum formats. The JS plugin feed remains separate.",
       "goTask": "GB-195 verify standalone Go update behavior on the dedicated channel."
+    },
+    {
+      "delta": "63599fade72e0895a495c7cd5f70cf034f128c7b9f4daa4052f5ab446df230fc",
+      "contract": "Inline tool calls group within the same Bot, session and turn.",
+      "behavior": "The standalone Go Web app uses the shared compact tool summary and details. It preserves live counts, work links, delegation details and interrupted runs.",
+      "dataFormat": "The grouping key is transient browser state derived from the existing Bot ID, session ID and turn.",
+      "goTask": "GB-203 align Go Web tool-call rendering and verify it through the isolated browser."
     }
   ]
 }

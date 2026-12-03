@@ -3,8 +3,7 @@ import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow } from '../../..
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { conversationOfPart } from '../../../src/client/team-ui/bot-sessions.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
-import { ExecutionProcess, ExecutionRows, useExecutionTools } from '../../../src/client/execution-history.js'
-import { ChevronDownIcon, ChevronRightIcon } from '../../../src/client/team-ui/icons.js'
+import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../src/client/execution-history.js'
 import { hostText, mdLabels, t } from '../../../src/client/team-ui/i18n.js'
 import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
 import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
@@ -70,77 +69,32 @@ function loadChatPage(req) {
 
 // A trace row is anchored by the chat timeline. Its lightweight receipt can
 // enrich that row without changing its place among the Bot's messages.
-function InlineTools({ client, items, botId, sessionId, openWork, running, privateTurn, writable, roster, actions }) {
+function InlineTools({ client, items, botId, sessionId, openWork, running, writable, roster, actions }) {
   const turn = items[0]?.turn
   const owner = items[0]?.botId ?? botId
   const part = items[0]?.sessionId ?? sessionId
-  const canProcess = Boolean(owner && part && Number.isSafeInteger(turn))
-  const receipts = useExecutionTools(client, owner, part, turn, canProcess)
+  const receipts = useExecutionTools(client, owner, part, turn, Boolean(owner && part && Number.isSafeInteger(turn)))
   const receiptById = new Map(receipts.map(receipt => [receipt.id, receipt]))
   const target = { client, botId: owner, sessionId: part, turn, openWorkItem: openWork, scope: writable ? 'inline' : undefined }
   const groups = []
   for (const item of items) {
-    const source = { type: 'tool', id: item.toolId, name: item.name, text: item.text, status: item.status, workItemId: item.workItemId }
+    const source = { type: 'tool', id: item.toolId, seq: item.timelineId ?? item.seq, name: item.name, text: item.text, status: item.status, workItemId: item.workItemId }
     const receipt = receiptById.get(item.toolId)
-    const event = receipt ? { ...source, ...receipt } : source
+    const event = receipt ? { ...source, ...receipt, seq: source.seq } : source
     const peer = item.botTarget?.replace(/^@/, '')
     const other = peer && actions?.openExchange && (roster.byId[peer]
       ?? roster.bots.find(bot => bot.name.toLowerCase() === peer.toLowerCase()))
     if (other) {
       groups.push({ message: { kind: 'event', role: event.status === 'failed' ? 'message-failed' : 'messaged', botId: other.id } })
-    } else if (event.workItemId) groups.push({ work: event })
-    else if (groups.at(-1)?.events) groups.at(-1).events.push(event)
+    } else if (groups.at(-1)?.events) groups.at(-1).events.push(event)
     else groups.push({ events: [event] })
   }
   return h(Fragment, null, groups.map((group, index) => group.message
     ? h(ChatRows, { key: `exchange-${index}`, items: [group.message], sessionId: owner, roster, actions })
-    : group.work
-    ? h(ExecutionRows, { key: group.work.id ?? index, events: [group.work], target, running })
-    : h(InlineToolCluster, { key: group.events[0].id ?? index, events: group.events, target, running, canProcess: canProcess && !privateTurn })))
-}
-
-function InlineToolCluster({ events, target, running, canProcess }) {
-  const grouped = events.length > 1
-  const [open, setOpen] = useState(false)
-  const expanded = !grouped || open
-  const [showProcess, setShowProcess] = useState(false)
-  const active = running ? events.filter(event => event.status === 'running' || event.status === 'pending').length : 0
-
-  return h('div', { className: 'gb-execution-inline gb-sv-toolcluster', 'data-gb-tool-count': events.length },
-    grouped ? h('button', {
-      type: 'button',
-      className: 'gb-execution-button gb-tool-group',
-      'data-gb-tool-group': '',
-      'aria-expanded': expanded,
-      onClick: () => setOpen(value => !value),
-    },
-    h(expanded ? ChevronDownIcon : ChevronRightIcon),
-    h('span', null, t('{count} tool calls', { count: events.length })),
-    active > 0 ? h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: active })) : null) : null,
-    h(ExecutionRows, { events, target, running, visible: expanded }),
-    canProcess ? h('button', {
-      type: 'button',
-      className: 'gb-soft gb-soft-sm gb-sv-process-btn',
-      'aria-expanded': showProcess,
-      onClick: () => setShowProcess(value => !value),
-    }, showProcess ? '收起工作过程' : '工作过程') : null,
-    showProcess && canProcess ? h('div', { className: 'gb-sv-turnprocess' }, h(ExecutionProcess, { ...target, running })) : null)
-}
-
-// Inject Connection-less execution client wrapper so Inline/ExecutionProcess reuses
-// our standalone RPC bridge (`godbot/dispatch` action `execution.history` -> `turn-process` / `chat-tool`).
-function TurnProcessViewer({ client, botId, sessionId, turn }) {
-  const [open, setOpen] = useState(false)
-  if (!botId || !sessionId || !Number.isSafeInteger(turn)) return null
-  return h('div', { className: 'gb-sv-turnprocess-wrap' },
-    h('button', {
-      type: 'button',
-      className: 'gb-sv-turnprocess-toggle',
-      'aria-expanded': open,
-      onClick: () => setOpen(v => !v),
-    }, h(open ? ChevronDownIcon : ChevronRightIcon), open ? '收起本轮工作过程' : `查看第 ${turn} 轮工作过程 (turn-process)`),
-    open ? h('div', { className: 'gb-sv-turnprocess' },
-      h(ExecutionProcess, { client, botId, sessionId, turn, running: false })) : null)
+    : h(InlineExecution, {
+      key: group.events[0].id ?? group.events[0].seq ?? index,
+      events: group.events, ...target, running,
+    })))
 }
 
 // Messages this window sent that the chat does not show yet; a queued one sits in the
@@ -471,14 +425,6 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     const state = target ? { [target.sessionId]: turns } : {}
     return selector => selector(state)
   }, [items, target?.sessionId])
-  const lastTurnWithTools = useMemo(() => {
-    const turns = new Set()
-    for (const item of items) {
-      if (item?.kind === 'tool' && Number.isSafeInteger(item.turn)) turns.add(item.turn)
-    }
-    return turns
-  }, [items])
-
   if (!roster?.ready) {
     return h('div', { className: 'gb-sv-empty', role: 'status' }, '正在加载团队状态…')
   }
@@ -530,8 +476,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
               key: `tools-${anchorKey}`,
               client,
               items: seg.items,
-              running: activeTurn === seg.items[0]?.turn,
-              privateTurn: roster.exchangeTurns?.[part]?.includes(seg.items[0]?.turn),
+              running: Number.isSafeInteger(activeTurn) && activeTurn === seg.items[0]?.turn,
               writable,
               roster,
               actions,
@@ -564,7 +509,6 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
             const it = seg.item
             return showReasoning ? h(ThinkingRow, { key: it.timelineId, viewKey: it.timelineId, text: it.text, preview: true, live: it.live }) : null
           }
-          const rowsTurn = target.kind === 'bot' ? [...new Set(seg.items.map(it => it.turn).filter(Number.isSafeInteger))].at(-1) : undefined
           return h(Fragment, { key: `std-${anchorKey}` },
             // A group chat draws its rows as the DSH shell draws its group Session.
             target.kind === 'room' ? h(RoomRows, {
@@ -586,10 +530,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
             // profile owner opens the tool calls it ran (the DSH shell's turn cell).
             target.kind === 'bot' && !roster.readOnly ? seg.items.filter(it => it.kind === 'event' && it.delegatedTools).map(it =>
               h('div', { key: `delegated-${it.delegatedTools.turn}`, className: 'gb-turn-duration' },
-                h(DelegatedToolsButton, { actions, ...it.delegatedTools }))) : null,
-            rowsTurn && target.botId && !lastTurnWithTools.has(rowsTurn) && seg.items.some(it => it.kind === 'bot')
-              ? h(TurnProcessViewer, { client, botId: target.botId, sessionId: target.sessionId, turn: rowsTurn })
-              : null)
+                h(DelegatedToolsButton, { actions, ...it.delegatedTools }))) : null)
         }),
         writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
         streamText ? h('div', { className: 'bt-astack gb-sv-streaming', 'data-streaming': stream?.ended ? 'ended' : 'live' },

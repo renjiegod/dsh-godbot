@@ -19,7 +19,9 @@ export function splitRenderSegments(items) {
   for (const item of items) {
     if (item?.kind === 'tool') {
       flushStandard()
-      if (tools.length > 0 && tools[0].turn !== item.turn) flushTools()
+      if (tools.length > 0 && (
+        tools[0].turn !== item.turn || tools[0].sessionId !== item.sessionId || tools[0].botId !== item.botId
+      )) flushTools()
       tools.push(item)
     } else if (item?.kind === 'turn-status' || item?.kind === 'turn-completion' || item?.kind === 'reasoning') {
       flushTools()
