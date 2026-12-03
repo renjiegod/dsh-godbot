@@ -49630,6 +49630,7 @@ var SETTINGS_PAGES = [["general", "General"], ["models", "Models"], ["local-agen
 var LAST_PAGES = /* @__PURE__ */ new Set(["feedback", "about"]);
 var MERGED_SECTIONS = /* @__PURE__ */ new Set(["general", "models"]);
 var LOOK_ITEMS = ["appearance", "font-size"];
+var COLOR_SCHEME_ITEM = "color-scheme";
 var DSH_ICONS = { account: import_dsh_client_ui_primitives2.IconUserOutlineMedium, "agent-presets": import_dsh_client_ui_primitives2.IconAgentPresetOutlineMedium, plugins: import_dsh_client_ui_primitives2.IconPersonalizationOutlineMedium, "archived-sessions": import_dsh_client_ui_primitives2.IconArchiveOutlineMedium };
 var dshPages = (dsh) => (dsh?.sections ?? []).filter((row2) => row2.id !== "" && !MERGED_SECTIONS.has(row2.id));
 var hasSection = (dsh, id) => (dsh?.sections ?? []).some((row2) => row2.id === id);
@@ -49721,7 +49722,7 @@ function watchScheme(notify) {
 function GeneralPage({ roster, actions, run: run2, dsh }) {
   const items = (dsh?.items ?? []).map((row2) => row2.id).filter((id) => id !== "");
   const look = LOOK_ITEMS.filter((id) => items.includes(id));
-  const more = items.filter((id) => !LOOK_ITEMS.includes(id));
+  const more = items.filter((id) => id !== COLOR_SCHEME_ITEM && !LOOK_ITEMS.includes(id));
   const prefs2 = roster.prefs ?? {};
   const themes = allThemes();
   const current2 = themes[prefs2.theme] ? prefs2.theme : "deepseek";
@@ -49740,6 +49741,7 @@ function GeneralPage({ roster, actions, run: run2, dsh }) {
     (0, import_react57.createElement)(
       SetSection,
       { key: "look", title: t("Appearance") },
+      items.includes(COLOR_SCHEME_ITEM) ? dshItem(dsh, COLOR_SCHEME_ITEM) : null,
       (0, import_react57.createElement)(
         SetRow,
         { label: t("Theme"), hint: t("Colors for the whole team, on every device.") },

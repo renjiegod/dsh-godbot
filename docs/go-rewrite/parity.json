@@ -899,6 +899,13 @@
       "behavior": "The card shows the existing restart, waiting, cancellation and error controls. The compact rail exposes them in its update popover.",
       "dataFormat": "The card uses the existing update-check restart capability and status fields.",
       "goTask": "GB-211 verify direct restart, cancellation, compact access, idle activation and browser reload in the strict Go UPDATE case."
+    },
+    {
+      "delta": "8f18b0ad75e7a82002f4e720ec263b2a2c660e63e8e3bbc4e68527ffb527fe3a",
+      "contract": "General settings can place the standalone color scheme control first under Appearance.",
+      "behavior": "The standalone shell synchronizes shell and workspace colors when the browser switches between Light, Dark and System.",
+      "dataFormat": "The browser keeps the existing color scheme preference and the host keeps the shared team theme.",
+      "goTask": "GB-215 verify forced Light on a dark system, reload persistence, System changes and login colors in the Go browser suite."
     }
   ]
 }
