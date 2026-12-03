@@ -38,6 +38,7 @@ godbot service supervise [--listen 127.0.0.1:3090]
 godbot sandbox login <account-id> <antigravity|claude|codex>
 godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
 godbot computer status|pair|controllers|sessions|history [--home DIR]
+godbot cluster join|run|status|leave [--home DIR]
 godbot office check <file> [--against original]
 godbot office pack <directory> <file> [--against original]
 godbot office unpack <file> <directory>
@@ -75,6 +76,9 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 			return superviseMain(args[2:], version, stdout, stderr)
 		}
 		return service.Main(args[1:], stdout, stderr)
+	}
+	if args[0] == "cluster" {
+		return clusterMain(args[1:], os.Stdin, stdout, stderr)
 	}
 	if args[0] == "computer" {
 		return computerMain(args[1:], stdout, stderr)

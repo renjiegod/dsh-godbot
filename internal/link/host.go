@@ -97,6 +97,7 @@ type HostOptions struct {
 	// OnReadyCount reports how many phones hold a ready tunnel, on each change.
 	OnReadyCount   func(int)
 	OnTunnelClosed func(deviceID, tunnelID string)
+	FeedAllowed    func(deviceID string) bool
 	// Push offers the push extension; OnPushAvailable reports the relay's answer.
 	Push            bool
 	OnPushAvailable func(bool)
@@ -304,6 +305,9 @@ func (h *HostLink) Emit(event string, data json.RawMessage) {
 		return
 	}
 	for _, t := range h.tunnelsWhere(func(t *tunnel) bool { return t.stage == stageReady }) {
+		if h.opts.FeedAllowed != nil && !h.opts.FeedAllowed(t.deviceID) {
+			continue
+		}
 		t.mu.Lock()
 		full := t.emitPending >= maxEmitPending
 		if !full {

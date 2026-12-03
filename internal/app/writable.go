@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/cluster"
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/secrets"
@@ -94,6 +95,13 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 		home.Close()
 		return nil, nil, err
 	}
+	hostname, _ := os.Hostname()
+	coordinator, clusterErr := cluster.NewCoordinator(ctx, cfg.home, hostname, rt.ClusterWorker)
+	if clusterErr != nil {
+		diagnostics.Warn("Cluster configuration could not be opened", "cluster")
+	} else {
+		rt.SetClusterLink(coordinator)
+	}
 	config := teamConfig(ctx, version, diagnostics, publish, phone)
 	config.Writer = rt
 	config.Changes = rt.Changes()
@@ -106,7 +114,14 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	} else {
 		diagnostics.Warn("standalone updater could not read its configuration", "update")
 	}
+	var stopClusterWorker func()
 	closeAll := func() {
+		if stopClusterWorker != nil {
+			stopClusterWorker()
+		}
+		if coordinator != nil {
+			coordinator.Close()
+		}
 		if updater != nil {
 			updater.Close()
 		}
@@ -121,6 +136,13 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	if err := rt.Start(ctx); err != nil {
 		closeAll()
 		return nil, nil, errors.Join(errors.New("start the team"), err)
+	}
+	stopClusterWorker, err = startClusterWorker(ctx, cfg, rt.RunClusterBot, func(message string) {
+		diagnostics.Warn(message, "cluster")
+	})
+	if err != nil {
+		closeAll()
+		return nil, nil, errors.Join(errors.New("start the cluster worker"), err)
 	}
 	cfg.shareHandler = rt.ShareHandler()
 	return service, closeAll, nil

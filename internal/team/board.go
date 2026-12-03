@@ -561,6 +561,9 @@ func (b boardRead) detail(row boardRow, body object) object {
 			}
 		}
 		item["pending"] = pending
+		if str(work["clusterJobId"]) != "" {
+			item["cluster"] = object{"jobId": work["clusterJobId"], "workerId": work["workerId"], "capability": work["capability"]}
+		}
 		execution = obj(work["execution"])
 		item["execution"] = execution
 		item["evidence"], item["evidenceRefs"], item["review"] = str(work["evidence"]), nonNull(work["evidenceRefs"], []string{}), str(work["review"])

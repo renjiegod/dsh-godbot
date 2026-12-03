@@ -121,7 +121,7 @@ func (s *Server) callRPC(w http.ResponseWriter, r *http.Request) {
 // pluginMethods are the godbot plugin's own methods (src/host/dsh-remote.js), which
 // the DSH shell calls at /api/godbot/<method>: the Web shell calls them there too,
 // so the shared client's requests read the same in both shells.
-var pluginMethods = map[string]bool{"snapshot": true, "machine": true, "machineHost": true, "slashCommands": true,
+var pluginMethods = map[string]bool{"snapshot": true, "machine": true, "machineHost": true, "clusterManage": true, "slashCommands": true,
 	"claudeStats": true, "claudeReportSession": true, "terminalStatus": true, "terminalOpen": true, "terminalRead": true,
 	"terminalWrite": true, "terminalResize": true, "terminalClose": true, "dispatch": true}
 

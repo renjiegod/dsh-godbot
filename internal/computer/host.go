@@ -360,7 +360,10 @@ func (h *Host) manage(req controlRequest) (any, error) {
 		h.mu.Unlock()
 		return view, nil
 	case "revoke":
-		removed, _ := h.trust.Revoke(id)
+		removed, revokeErr := h.trust.Revoke(id)
+		if revokeErr != nil {
+			return nil, revokeErr
+		}
 		if !removed {
 			return nil, errors.New("unknown paired controller")
 		}

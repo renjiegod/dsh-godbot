@@ -366,7 +366,7 @@ func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) 
 	case "slashCommands":
 		// Imported sessions have no active DSH process providing session commands.
 		return Success([]any{})
-	case "dispatch", "machine", "machineHost", "terminalStatus", "terminalOpen", "terminalRead",
+	case "dispatch", "clusterManage", "machine", "machineHost", "terminalStatus", "terminalOpen", "terminalRead",
 		"terminalWrite", "terminalResize", "terminalClose", "claudeReportSession", "claudeStats":
 		if s.writable() {
 			return Failure("bot/unavailable", "This Godbot host does not run "+method+" yet.")

@@ -948,6 +948,20 @@
       "behavior": "Both browser bundles use the v1.1.12 restart controls, including confirmation before interrupting active work.",
       "dataFormat": "The update-restart request preserves the mode and explicit interruption flag.",
       "goTask": "GB-220 verify both browser builds and the immediate restart controls on the v1.1.12 baseline."
+    },
+    {
+      "delta": "a9d100f6c9679939d7f6bf7e7e761ecf36bb551aa642e15ec3c6e30068377ab6",
+      "contract": "Go workbench and cluster invitations use separate link v1 identities and grants. Existing phone and computer pairing are preserved.",
+      "behavior": "The browser owner can operate a paired peer team and queue shared-board work on enrolled workers. Worker-side action profiles and durable receipts constrain execution and recovery.",
+      "dataFormat": "The Go host stores workbench grants on paired identities and cluster attempts, evidence and artifacts in workspace SQLite. Local worker receipts are isolated by coordinator and attempt.",
+      "goTask": "GB-231 verify reciprocal workbench messaging, isolated state, parallel board jobs, relay loss, replay, artifact integrity and revocation."
+    },
+    {
+      "delta": "020b2be622372b0b956393784fd87fa6d8ca5ce7b6abaf23859f109c9a4b4207",
+      "contract": "Use the Go v1.1.13 standalone platform adapter for the remote workbench and cluster controls.",
+      "behavior": "Pairing, shared board, worker receipts and artifact download remain available in the separately bundled Go interface.",
+      "dataFormat": "The platform adapter merge changes generated client assets without changing the new cluster schema or the pairing frame format.",
+      "goTask": "GB-231 rebuild both clients and retest the combined release candidate with three isolated hosts."
     }
   ]
 }

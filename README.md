@@ -73,6 +73,8 @@ godbot start
 
 在 Web 的 **设置 → 手机** 输入 Godbot Server 的中继地址并开启手机访问。用 Android App 扫描一次性配对码，即可继续聊天、处理审批和查看同一张工作看板。Bot 继续在 Godbot 宿主上运行。[Android 配对指南](https://github.com/renjiegod/godbot-app#readme)
 
+两台电脑可在 **远程电脑 → 远程工作台** 分别配对，远程操作对方的会话和看板。要让多台电脑共同执行任务，在 **工作看板 → 电脑集群** 邀请工作节点、授权本机操作，并从同一张看板派工和收取结果。[电脑工作台与集群指南](docs/go-rewrite/computer-cluster.md)
+
 要远程打开自己的桌面或终端，在 Apple 芯片 Mac 的 **远程电脑 → 本机** 开启访问，或者在目标 Linux 机器安装 Godbot Computer Host。电脑访问有单独的配对流程。[Godbot Computer Host](computer-host/README.md)
 
 ## 更新

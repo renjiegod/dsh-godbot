@@ -26,6 +26,8 @@ const defaultListen = "127.0.0.1:0"
 const shutdownTimeout = 5 * time.Second
 
 type serveConfig struct {
+	clusterProfiles string
+
 	home             string
 	listen           string
 	automationListen string
@@ -50,6 +52,7 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 	var cfg serveConfig
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	flags.StringVar(&cfg.clusterProfiles, "cluster-worker-profiles", "", "Enable this host as a cluster worker using owner-selected local profiles")
 	flags.StringVar(&cfg.listen, "listen", defaultListen, "loopback address and port")
 	flags.StringVar(&cfg.automationListen, "automation-listen", "", "independent automation loopback address")
 	flags.StringVar(&cfg.shareListen, "share-listen", "", "enable shared workspaces on a dedicated loopback address (writable host)")
@@ -60,6 +63,7 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(stdout, "Usage: godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]")
+			fmt.Fprintln(stdout, "--cluster-worker-profiles FILE enables local command and Bot profiles on a writable, enrolled host.")
 			fmt.Fprintln(stdout, "Optional loopback listeners: --automation-listen IP:PORT --share-listen IP:PORT")
 			fmt.Fprintln(stdout, "--phone-relay ws(s)://HOST[/v1/link] runs the phone link of a read-only host against that relay.")
 			fmt.Fprintln(stdout, "Set GODBOT_HOME to the data directory (default ~/.godbot).")
@@ -78,6 +82,9 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 		cfg.writable = true
 	} else if readOnlySet && cfg.writable {
 		return serveConfig{}, errors.New("choose --read-only or --writable")
+	}
+	if cfg.clusterProfiles != "" && !cfg.writable {
+		return serveConfig{}, errors.New("--cluster-worker-profiles requires a writable host")
 	}
 	address, err := loopbackAddress(cfg.listen)
 	if err != nil {

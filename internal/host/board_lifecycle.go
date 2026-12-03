@@ -1304,6 +1304,11 @@ func (l *lifecycle) detail(t *btx, env *boardEnv, row *cardRow, meta object) obj
 	if slices.Contains([]string{"planned", "waiting", "blocked", "review"}, state) && !settling(work) && len(pending) == 0 && source != "group" {
 		actions = append(actions, "transfer")
 	}
+	if work["clusterJobId"] != nil && str(meta["owner"]) == "" {
+		actions = slices.DeleteFunc(actions, func(action string) bool {
+			return action == "dispatch" || action == "retry" || (action == "transfer" && (state == "waiting" || state == "queued"))
+		})
+	}
 	if pending == nil {
 		pending = []any{}
 	}
@@ -1390,6 +1395,11 @@ func (l *lifecycle) action(t *btx, env *boardEnv, row *cardRow, req object) {
 		if reason == "" {
 			throwRefused("Describe what the Bot should revise.")
 		}
+		if work["clusterJobId"] != nil && str(meta["owner"]) == "" {
+			l.move(t, env, row.number, meta, "wait", object{"kind": "rework", "text": reason, "actor": "user"})
+			l.block(t, env, row.number, meta, "cluster", reason)
+			return
+		}
 		l.queue(t, env, row, meta, reason)
 	case "dispatch", "retry":
 		l.queue(t, env, row, meta, reason)
@@ -1406,6 +1416,9 @@ func (l *lifecycle) action(t *btx, env *boardEnv, row *cardRow, req object) {
 		if settling(work) {
 			throw(errStale)
 		}
+		delete(work, "clusterJobId")
+		delete(work, "workerId")
+		delete(work, "capability")
 		meta["owner"], meta["assignee"] = owner, "bot/"+owner
 		if refs := strs(work["refs"]); !slices.Contains(refs, "bot/"+owner) {
 			work["refs"] = anyStrings(append(refs, "bot/"+owner))
@@ -1424,6 +1437,9 @@ func (l *lifecycle) action(t *btx, env *boardEnv, row *cardRow, req object) {
 			throw(errStale)
 		}
 		if op == "cancel" {
+			if id := str(work["clusterJobId"]); id != "" {
+				t.exec("UPDATE cluster_jobs SET state='cancelled',summary=?,updatedAt=? WHERE id=? AND state IN ('queued','claimed','running')", "The card was cancelled.", l.b.r.now(), id)
+			}
 			t.exec("UPDATE board_work_outbox SET state='cancelled' WHERE number=? AND state='queued'", row.number)
 		} else {
 			work["attempt"] = float64(num(work["attempt"]) + 1)
@@ -1456,6 +1472,17 @@ func (l *lifecycle) requirements(t *btx, env *boardEnv, row *cardRow, before, ne
 		obj(work["waits"])["report"] = object{"type": "report", "reason": "Waiting for evidence against the updated requirements.", "actor": next["owner"]}
 	}
 	l.write(t, env, row.number, next, "requirements", object{"actor": "user", "from": previous, "text": next["criteria"]})
+	if id := str(work["clusterJobId"]); id != "" {
+		if job := t.row("SELECT * FROM cluster_jobs WHERE id=?", id); job != nil && clusterActive(job) {
+			l.b.endClusterAttempt(t, env, job, "superseded", "The requirements changed. Queue a new attempt after checking the worker.")
+			return
+		}
+		if previous == "review" {
+			delete(obj(work["waits"]), "report")
+			l.block(t, env, row.number, next, "cluster", "The requirements changed. Queue a new attempt.")
+			return
+		}
+	}
 	l.refreshParent(t, env, next)
 }
 

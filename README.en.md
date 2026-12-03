@@ -73,6 +73,8 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 In Web, open **Settings → Phone**, enter the Godbot Server relay URL, and enable phone access. Scan the one-time code in the Android app to continue conversations, answer approvals, and open the same work board. Bots keep running on the Godbot host. [Android pairing guide](https://github.com/renjiegod/godbot-app#readme)
 
+Pair two computers under **Remote computers → Remote workbenches** to operate each other’s conversations and boards. To run tasks across computers, invite workers from **Work board → Computer cluster** and assign work there. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
+
 To reach your desktop or terminal remotely, enable **Remote computers → This computer** on an Apple silicon Mac or install Godbot Computer Host on a Linux target. Computer access uses its own pairing flow. [Godbot Computer Host](computer-host/README.md)
 
 ## Updates

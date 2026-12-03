@@ -320,6 +320,7 @@ func (p *Phone) reconcile(ctx context.Context) {
 			return p.registryOf().Authorize(deviceID, key, hello)
 		},
 		Handle:       p.handle,
+		FeedAllowed:  func(id string) bool { scope, ok := p.registryOf().peerScope(id); return ok && scope == "" },
 		Push:         p.data["push"] != false,
 		OnReadyCount: func(int) { p.readyCount(created) },
 		RetryMin:     p.opts.RetryMin, RetryMax: p.opts.RetryMax,
@@ -436,6 +437,23 @@ func (p *Phone) untapLocked() {
 
 // handle runs one call from a phone.
 func (p *Phone) handle(ctx context.Context, method string, params json.RawMessage, request Request) (any, error) {
+	scope, paired := p.registryOf().peerScope(request.DeviceID)
+	if !paired {
+		return nil, &CallError{"DEVICE_REVOKED", "This device is no longer paired"}
+	}
+	if scope != "" {
+		if scope != team.WorkbenchScope || method != "bot" {
+			return nil, &CallError{"METHOD_NOT_FOUND", "This method is unavailable for workbench connections"}
+		}
+		var req team.Request
+		if json.Unmarshal(params, &req) != nil {
+			return team.Failure("bot/invalid", "Invalid workbench request"), nil
+		}
+		p.mu.Lock()
+		host := p.team
+		p.mu.Unlock()
+		return team.ServeWorkbench(ctx, host.Call, req), nil
+	}
 	switch method {
 	case "bot":
 		return p.callBot(team.WithPhoneDevice(ctx, request.DeviceID), params)
@@ -637,6 +655,9 @@ func (p *Phone) viewLocked() map[string]any {
 	for _, device := range p.registry.List() {
 		entry := map[string]any{"id": device.DeviceID, "name": device.Name, "pairedAt": device.PairedAt,
 			"connected": connected[device.DeviceID], "push": keys[device.DeviceID] != nil}
+		if device.Scope != "" {
+			entry["scope"] = device.Scope
+		}
 		if last, ok := p.lastPush[device.DeviceID]; ok {
 			entry["lastPush"] = last
 		}
@@ -715,15 +736,28 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 			}
 			return nil, invalid(reason)
 		}
-		code, expiresAt, err := p.registry.OpenPairing()
+		scope, validScope := body["scope"].(string)
+		if body["scope"] != nil && (!validScope || scope != team.WorkbenchScope) {
+			p.mu.Unlock()
+			return nil, invalid("Unknown pairing scope")
+		}
+		code, expiresAt, err := p.registry.openPairing(scope)
 		if err != nil {
 			p.mu.Unlock()
 			return nil, &team.Fault{Code: "bot/internal", Message: "Could not make a pairing code", Details: map[string]any{}}
 		}
 		identity := p.data["identity"].(map[string]any)
-		p.pairing = &pairingView{URI: linkproto.PairingURI(linkproto.PairingOffer{
+		wire := linkproto.PairingOffer{
 			Server: p.serverURL(), HostDeviceID: str(identity["deviceId"]), HostKey: str(identity["publicKey"]), Code: code, Name: p.opts.Hostname,
-		}), ExpiresAt: expiresAt.UnixMilli()}
+		}
+		if scope == team.WorkbenchScope {
+			p.pairing = nil
+			fingerprint, _ := linkproto.IdentityFingerprint(wire.HostKey)
+			p.mu.Unlock()
+			return map[string]any{"pairing": map[string]any{"uri": linkproto.WorkbenchPairingURI(wire), "expiresAt": expiresAt.UnixMilli(), "fingerprint": fingerprint}}, nil
+		}
+		offer := &pairingView{URI: linkproto.PairingURI(wire), ExpiresAt: expiresAt.UnixMilli()}
+		p.pairing = offer
 		p.mu.Unlock()
 	case "phone-pair-cancel":
 		p.mu.Lock()
@@ -739,6 +773,9 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 		registry, running := p.registry, p.link
 		p.mu.Unlock()
 		removed, saveErr := registry.Revoke(id)
+		if saveErr != nil {
+			return nil, errSave
+		}
 		if !removed {
 			return nil, invalid("This phone is not paired")
 		}
@@ -784,7 +821,7 @@ func devicesOf(value any) []PairedDevice {
 			continue
 		}
 		at, _ := integerOf(entry["pairedAt"])
-		out = append(out, PairedDevice{DeviceID: str(entry["deviceId"]), IdentityKey: str(entry["identityKey"]), Name: str(entry["name"]), PairedAt: at})
+		out = append(out, PairedDevice{DeviceID: str(entry["deviceId"]), IdentityKey: str(entry["identityKey"]), Name: str(entry["name"]), PairedAt: at, Scope: str(entry["scope"])})
 	}
 	return out
 }
@@ -792,7 +829,11 @@ func devicesOf(value any) []PairedDevice {
 func devicesValue(devices []PairedDevice) []any {
 	out := make([]any, 0, len(devices))
 	for _, d := range devices {
-		out = append(out, map[string]any{"deviceId": d.DeviceID, "identityKey": d.IdentityKey, "name": d.Name, "pairedAt": d.PairedAt})
+		entry := map[string]any{"deviceId": d.DeviceID, "identityKey": d.IdentityKey, "name": d.Name, "pairedAt": d.PairedAt}
+		if d.Scope != "" {
+			entry["scope"] = d.Scope
+		}
+		out = append(out, entry)
 	}
 	return out
 }
