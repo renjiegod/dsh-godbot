@@ -10,7 +10,7 @@
 
 <p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
-<p><sub>macOS and Linux hosts · DSH Web and Android clients</sub></p>
+<p><sub>macOS and Linux hosts · Web and Android clients</sub></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workbench-dark.png">
@@ -23,7 +23,19 @@
 
 ## Quick start
 
-### 1. Set up DSH
+### Standalone Go host
+
+Run the installer on macOS or in a Linux session with systemd user services.
+
+```sh
+curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
+```
+
+Open a new terminal and run `godbot start`. The workbench listens at [127.0.0.1:3090](http://127.0.0.1:3090/) by default. For your first sign-in, open the one-time link in the service log.
+
+### Legacy DSH plugin
+
+#### 1. Set up DSH
 
 Use macOS or Linux with Node.js 24.9 or later and npm. Install the verified DSH and pnpm versions below, or skip ahead if you already have compatible versions.
 
@@ -31,9 +43,9 @@ Use macOS or Linux with Node.js 24.9 or later and npm. Install the verified DSH 
 npm install -g @deepseek-ai/dsh@0.2.2-rc.5 pnpm@11.1.2
 ```
 
-### 2. Install Godbot and open the workbench
+#### 2. Install Godbot and open the workbench
 
-Download `dsh-godbot-X.Y.Z.tgz` and its matching `dsh-godbot-X.Y.Z.tgz.sha256` to the same directory. Replace `X.Y.Z` in the commands with the version you downloaded. [Download the latest stable release](https://github.com/renjiegod/godbot/releases/latest)
+Download `dsh-godbot-X.Y.Z.tgz` and its matching `dsh-godbot-X.Y.Z.tgz.sha256` to the same directory. Replace `X.Y.Z` in the commands with the version you downloaded. [Download DSH plugin v0.2.71](https://github.com/renjiegod/godbot/releases/tag/v0.2.71)
 
 Check the archive from the download directory. Run `shasum -a 256 -c dsh-godbot-X.Y.Z.tgz.sha256` on macOS or `sha256sum -c dsh-godbot-X.Y.Z.tgz.sha256` on Linux. Once the checksum passes, install the plugin and start DSH Web.
 
@@ -43,7 +55,7 @@ dsh plugin --profile web add --save-exact "$PWD/dsh-godbot-X.Y.Z.tgz" && dsh web
 
 Open the sign-in link printed by DSH and select **Godbot** in the sidebar. On a headless host, use `dsh web --no-open`. [Installation troubleshooting (中文)](docs/user-guide.zh-CN.md#安装后提示-dsh-依赖有两份)
 
-### 3. Send your first message
+#### 3. Send your first message
 
 Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs DSH. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
 
