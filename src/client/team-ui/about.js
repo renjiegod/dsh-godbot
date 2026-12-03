@@ -45,11 +45,17 @@ export function readyText(update) {
 function botHint(update) {
   if (update.phase === 'installing') return t('Updating Godbot…')
   if (update.phase === 'installed') return t('Restart DSH to start using Godbot {version}.', { version: update.installed ?? update.latest })
-  if (update.phase === 'updated') return t('Godbot {version} is running.', { version: update.current })
+  if (update.phase === 'updated' && (update.source !== 'archive' || !update.checkedAt)) {
+    return t('Godbot {version} is running.', { version: update.current })
+  }
   if (update.phase === 'downloading') return downloadText(update)
   if (update.phase === 'failed') return t('The update did not finish: {reason}', { reason: hostText(update.error ?? '') })
   if (update.blocked) return blockedText(update)
-  if (update.phase === 'ready') return readyText(update)
+  if (update.phase === 'ready') {
+    const hint = readyText(update)
+    return update.source === 'archive' && update.checkFailed && !update.checking
+      ? sentences(hint, t('Could not check for updates.')) : hint
+  }
   if (update.available) return t('Godbot {version} is available', { version: update.latest })
   if (update.source === 'app') return t('Updates are managed by the desktop host that installed this workspace.')
   if (update.enabled === false) return t('Update checks are off.')
@@ -128,10 +134,12 @@ export function RestartDshButton({ update, actions, className }) {
 
 export function AboutPage({ useUpdate, actions, run, Section, Row }) {
   const update = useUpdate(value => value) ?? {}
-  const [checking, setChecking] = useState(false)
+  const [submittingCheck, setSubmittingCheck] = useState(false)
+  const standalone = update.source === 'archive'
+  const checking = submittingCheck || (standalone && update.checking)
   const check = async () => {
-    setChecking(true)
-    try { await run(actions.checkUpdate()) } finally { setChecking(false) }
+    setSubmittingCheck(true)
+    try { await run(actions.checkUpdate()) } finally { setSubmittingCheck(false) }
   }
   const phase = update.phase ?? 'idle'
   const dsh = update.dsh
@@ -141,6 +149,9 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
   const dshShown = dshNew && dsh.available
   const ownRow = update.source === 'app' ? ownAppRow(update.ownApp) : null
   const restartControl = h(RestartDshButton, { update, actions, className: 'bt-fb-primary' })
+  const checkControl = h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: checking || update.enabled === false, onClick: check },
+    checking ? t('Checking…') : t('Check for updates'))
+  const showArchiveCheck = standalone && !update.restart?.phase && !['downloading', 'installing', 'installed'].includes(phase)
   const ownControl = ownRow?.button === 'restart'
     ? h('button', { type: 'button', className: 'bt-fb-primary', onClick: () => run(actions.installOwnApp()) }, t('Restart to update'))
     : ownRow?.button === 'check'
@@ -150,11 +161,11 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
         : null
   const botControl = ownRow !== null ? ownControl
     : phase === 'installed' || update.canRestartDsh || update.restart?.phase ? restartControl
-    : phase === 'updated' || update.source === 'app' ? null
+    : update.source === 'app' || (phase === 'updated' && !standalone) ? null
     : update.available || phase === 'installing'
       ? h('button', { type: 'button', className: 'bt-fb-primary', disabled: phase === 'installing', onClick: () => run(actions.installUpdate()) },
           phase === 'installing' ? t('Updating…') : phase === 'failed' ? t('Try again') : phase === 'downloading' ? t('Install when downloaded') : t('Update'))
-      : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: checking || update.enabled === false, onClick: check }, checking ? t('Checking…') : t('Check for updates'))
+      : standalone ? null : checkControl
   const modeControl = update.enabled !== false && typeof update.mode === 'string' && SELF_UPDATING.has(update.source)
     ? h(Row, { label: t('Automatic updates'), hint: modeHint(update.mode) },
         h('select', {
@@ -181,7 +192,8 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
         h('span', { className: 'bt-about-name' }, 'Godbot'),
         h('span', { className: 'bt-about-version' }, t('Version {version}', { version })))),
     h(Section, { key: 'updates', title: t('Updates') },
-      h(Row, { label: 'Godbot', hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? h('a', linkProps(update.notesUrl), t("What's new")) : null),
+      h(Row, { label: 'Godbot', hint: ownRow?.hint ?? botHint(update) }, botControl, showArchiveCheck ? checkControl : null,
+        update.available && update.notesUrl ? h('a', linkProps(update.notesUrl), t("What's new")) : null),
       modeControl,
       version.startsWith('0.3.') && actions.migrationPreviewStatus ? h(MigrationPreviewRow, { actions, Row, run }) : null,
       dsh?.current ? h(Row, { label: 'DeepSeek Harness', hint: dshHint(dsh, dshShown) }, dshControl) : null,

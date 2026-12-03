@@ -9,7 +9,7 @@ import { promisify } from 'node:util'
 import { sha256 } from '../artifacts.mjs'
 import { buildGoHost } from '../go-host.mjs'
 import { until } from '../host.mjs'
-import { openFullTeam } from '../native-ui.mjs'
+import { openFullTeam, openSettingsPage } from '../native-ui.mjs'
 
 const run = promisify(execFile)
 const updateAPI = '/repos/renjiegod/godbot-host-releases/releases'
@@ -30,6 +30,20 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     assert.equal(ready.canInterruptRestart, false)
     assert.equal(ready.latest, next.version)
     assert.ok(ready.restart.boot)
+    const check = host.page.getByRole('button', { name: /^(检查更新|Check for updates)$/u })
+    const checkFromAbout = async before => {
+      await check.click()
+      const after = await until(async () => {
+        const view = await host.bot('update-check')
+        return !view.checking && !view.checkFailed && view.checkedAt > before.checkedAt && view
+      }, 'the About button checks the release feed')
+      await check.waitFor()
+      return after
+    }
+    await openSettingsPage(host, /^(关于 Godbot|About Godbot)$/u)
+    assert.equal((await checkFromAbout(ready)).phase, 'ready')
+    await host.page.locator('button.bt-settings-close:visible').click()
+
     const denied = await host.fetch(host.url + '/api/godbot/team', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: host.url },
       body: JSON.stringify({ endpoint: 'update-restart', payload: {} }),
@@ -91,6 +105,17 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     const history = (await host.bot('chat', { botId: main })).items
     assert.equal(history.filter(item => item.text === text).length, 2)
     assert.equal(history.filter(item => item.text === reply).length, 2)
+
+    await openSettingsPage(host, /^(关于 Godbot|About Godbot)$/u)
+    await host.page.getByRole('combobox', { name: /^(自动更新|Automatic updates)$/u }).selectOption('off')
+    const before = await until(async () => {
+      const view = await host.bot('update-check')
+      return view.mode === 'off' && !view.checking && view
+    }, 'manual update mode has no check in progress')
+    assert.equal(before.phase, 'updated')
+    assert.equal((await checkFromAbout(before)).phase, 'updated')
+    await host.page.getByText(/^(已是最新版本|Up to date) · /u).waitFor()
+
     const session = (await host.page.context().cookies()).find(item => item.name.startsWith('godbot_session_'))
     assert.ok(session)
     await host.stop()
@@ -102,6 +127,7 @@ async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer,
     assert.equal(oldSession.status, 401)
     note('browser-managed-update-restart', { cancelledBeforeIdle: true, deniedAnonymous: true, refusedForce: true,
       activatedAfterIdle: true, changedBoot: true, preservedCompletedTurns: true, originalPageReloaded: true,
+      manualCheckWithStagedRelease: true, manualCheckAfterUpgrade: true,
       previouslyAuthenticatedCookieDeniedAfterSupervisorRestart: true })
   } finally {
     release?.()

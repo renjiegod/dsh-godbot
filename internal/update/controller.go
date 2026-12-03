@@ -221,7 +221,8 @@ func (c *Controller) viewLocked() map[string]any {
 	view := map[string]any{"name": "godbot", "source": "archive", "phase": c.phase, "mode": c.mode,
 		"current": c.cfg.Current, "installed": installed, "enabled": c.enabled, "latest": latest,
 		"available": c.candidate != nil, "notes": notes, "notesUrl": "https://github.com/" + Repo + "/releases",
-		"repoUrl": "https://github.com/" + Repo, "error": errorText, "checking": c.checking, "checkFailed": c.failed, "checkedAt": int64(0),
+		"repoUrl": "https://github.com/" + Repo, "error": errorText,
+		"checking": c.checking || (c.fresh && c.installed == ""), "checkFailed": c.failed, "checkedAt": int64(0),
 		"waiting": append([]Waiting{}, c.waiting...)}
 	if !c.checkedAt.IsZero() {
 		view["checkedAt"] = c.checkedAt.UnixMilli()

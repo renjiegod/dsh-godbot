@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewerOrdersSemver(t *testing.T) {
@@ -188,6 +190,73 @@ func versionsOf(list []Candidate) []string {
 		out = append(out, c.Version)
 	}
 	return out
+}
+
+type releaseFeedTransport func(*http.Request) (*http.Response, error)
+
+func (fn releaseFeedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return fn(r)
+}
+
+func TestManualCheckReportsProgressAfterUpgrade(t *testing.T) {
+	requested := make(chan struct{}, 1)
+	respond := make(chan struct{})
+	transport := releaseFeedTransport(func(r *http.Request) (*http.Response, error) {
+		select {
+		case requested <- struct{}{}:
+		default:
+		}
+		select {
+		case <-respond:
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	})
+	key, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{API: DefaultAPI, Home: t.TempDir(), Current: "1.0.1",
+		Keys: []ed25519.PublicKey{key}, Client: &http.Client{Transport: transport}}
+	if err := cfg.writeState(State{Current: cfg.Current, Previous: "1.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	controller := NewController(t.Context(), cfg, true, false, "off", 0, nil, nil)
+	defer controller.Close()
+	if view := controller.Check(false); view["phase"] != "updated" || view["checking"] != false || view["checkedAt"] != int64(0) {
+		t.Fatalf("expected an upgraded host waiting for a manual check: %v", view)
+	}
+	if view := controller.Check(true); view["checking"] != true || view["checkedAt"] != int64(0) {
+		t.Fatalf("manual check should report pending before the feed responds: %v", view)
+	}
+	select {
+	case <-requested:
+	case <-time.After(5 * time.Second):
+		t.Fatal("manual check did not reach the feed")
+	}
+	if view := controller.Check(false); view["checking"] != true {
+		t.Fatalf("passive status should report the running check: %v", view)
+	}
+	close(respond)
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		view := controller.Check(false)
+		if view["checking"] == false {
+			if view["checkedAt"] == int64(0) || view["checkFailed"] != false || view["available"] != false || view["phase"] != "updated" {
+				t.Fatalf("expected a completed check with no update available: %v", view)
+			}
+			return
+		}
+		select {
+		case <-deadline.C:
+			t.Fatalf("manual check did not finish: %v", view)
+		case <-poll.C:
+		}
+	}
 }
 
 func TestApplyAndRollback(t *testing.T) {
