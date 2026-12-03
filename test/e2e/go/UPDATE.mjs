@@ -12,7 +12,7 @@ import { until } from '../host.mjs'
 import { openFullTeam, openSettingsPage } from '../native-ui.mjs'
 
 const run = promisify(execFile)
-const updateAPI = '/repos/renjiegod/godbot-host-releases/releases'
+const updateAPI = '/repos/renjiegod/godbot/releases'
 
 async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer, note) {
   let release
@@ -183,7 +183,12 @@ exit 27
         { name: offered.name, size: offered.archive.length, digest: 'sha256:' + offered.digest },
         { name: 'SHA256SUMS' }, { name: 'SHA256SUMS.sig' },
       ].map(asset => ({ ...asset, browser_download_url: origin + '/assets/' + asset.name }))
-      return send(JSON.stringify(published ? [{ tag_name: 'v' + offered.version, prerelease: true, body: 'Fixture release notes', assets }] : []), 'application/json')
+      const releases = [{
+        tag_name: 'v0.2.71',
+        assets: [{ name: 'dsh-godbot-0.2.71.tgz', browser_download_url: origin + '/legacy/dsh-godbot-0.2.71.tgz' }],
+      }]
+      if (published) releases.unshift({ tag_name: 'v' + offered.version, prerelease: true, body: 'Fixture release notes', assets })
+      return send(JSON.stringify(releases), 'application/json')
     }
     if (req.url === '/assets/SHA256SUMS') return send(offered.sums)
     if (req.url === '/assets/SHA256SUMS.sig') return send(signed ? offered.goodSignature : offered.badSignature)

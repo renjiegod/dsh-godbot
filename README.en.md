@@ -8,7 +8,7 @@
 
 <p>Use Claude Code, Codex, Antigravity, and Godbot’s built-in agent side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot-host-releases/releases">Releases</a> · <a href="README.md">简体中文</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
 <p><sub>macOS and Linux host · Web and Android clients</sub></p>
 
@@ -28,7 +28,7 @@
 Install the standalone Go release on macOS or in a Linux session with systemd user services.
 
 ```sh
-curl -fsSL https://github.com/renjiegod/godbot-host-releases/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
 ```
 
 The installer puts `godbot` in `~/.local/bin`. Open a new terminal to pick up any PATH change.

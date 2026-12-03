@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install the standalone Godbot host for this user.
 #
-#   curl -fsSL https://github.com/renjiegod/godbot-host-releases/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/renjiegod/godbot/releases/latest/download/install.sh | sh
 #
 # Variables: GODBOT_VERSION (a version instead of the latest release), GODBOT_BIN_DIR
 # (default ~/.local/bin), GODBOT_UPDATE_API (another server answering like the GitHub
@@ -11,7 +11,7 @@
 # installed by `godbot update`, which also checks the publisher signature on that list.
 set -eu
 
-repo=renjiegod/godbot-host-releases
+repo=renjiegod/godbot
 api=${GODBOT_UPDATE_API:-https://api.github.com}
 api=${api%/}
 bin_dir=${GODBOT_BIN_DIR:-$HOME/.local/bin}
