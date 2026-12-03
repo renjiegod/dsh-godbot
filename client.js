@@ -43916,6 +43916,9 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const dshRow = showsDshRow(dsh, update?.app);
   const showGodbot = update?.available || phase !== "idle";
   const notes = showGodbot && update?.notes ? update.notes.split("\n") : [];
+  const canRestart = update?.canRestartDsh || Boolean(update?.restart?.phase);
+  const inlineRestart = wide && update?.source === "archive" && canRestart;
+  const restartError = update?.restartError ?? (update?.restart?.error ? hostText(update.restart.error) : "");
   const tick = useViewport();
   (0, import_react44.useLayoutEffect)(() => {
     if (!open) return;
@@ -43925,7 +43928,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
     const width = Math.min(wide ? 280 : 360, window.innerWidth - 16);
     const top = rect.bottom + 6;
     setBox({ width, top, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), maxHeight: window.innerHeight - top - 8 });
-  }, [open, tick, wide, phase, update?.notes]);
+  }, [open, tick, wide, phase, update?.notes, inlineRestart, update?.restart, restartError]);
   if (!update?.available && !dshRow && phase === "idle" && dshPhase === "idle") return null;
   const cloudPhase = phase === "installing" || dshPhase === "installing" ? "installing" : phase !== "idle" ? phase : dshPhase;
   const pending = phase === "downloading" ? downloadText(update) : phase === "ready" ? readyText(update) : null;
@@ -43940,7 +43943,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   };
   const label2 = phase === "installing" ? t("Updating Godbot…") : dshPhase === "installing" ? t("Updating DSH…") : phase === "installed" ? t("Godbot {version} is installed. Restart DSH to use it.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("Godbot {version} is running.", { version: update.current }) : dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : pending ?? (update?.available ? t("Godbot {version} is available", { version: update.latest }) : t("DSH {version} is available", { version: dsh?.verified }));
   const statusSummary = update?.restart?.phase === "restarting" ? t(update.source === "archive" ? "Updating Godbot…" : "Restarting DSH…") : update?.restart?.phase === "waiting" ? t("Waiting for work to finish before restarting.") : phase === "failed" || error ? t("Godbot update failed") : dshPhase === "failed" || dshError ? t("DSH update failed") : null;
-  const summary = statusSummary ?? (phase === "ready" ? t("Godbot {version} is ready to install", { version: update.latest }) : label2);
+  const summary = (inlineRestart ? null : statusSummary) ?? (phase === "ready" ? t("Godbot {version} is ready to install", { version: update.latest }) : label2);
   const canDismiss = phase === "updated" && installedVersion != null && dshPhase !== "installing" && statusSummary === null;
   const dismiss = () => {
     button12.current?.closest(".bt-leftcol")?.querySelector(".bt-side-collapse")?.focus({ preventScroll: true });
@@ -43950,6 +43953,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const message2 = error || (phase === "failed" ? update.error : "");
   const dshMessage = dshError || (dshPhase === "failed" ? dsh?.error : "");
   const restartControl = (0, import_react44.createElement)(RestartDshButton, { update, actions, className: "bt-update-go" });
+  const restartAlert = restartError ? (0, import_react44.createElement)("div", { className: "bt-update-error", role: "alert" }, restartError) : null;
   const dshText = dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : dsh?.available === false && dsh?.blockedBy ? t("Update Godbot {version} first.", { version: dsh.blockedBy }) : t("You have {version}.", { version: dsh?.current });
   const trigger = (0, import_react44.createElement)(
     "button",
@@ -43977,13 +43981,20 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   return (0, import_react44.createElement)(
     import_react44.Fragment,
     null,
-    wide ? (0, import_react44.createElement)("div", { className: "bt-update-banner" }, trigger, canDismiss ? (0, import_react44.createElement)("button", {
-      type: "button",
-      className: "bt-icon-btn bt-update-dismiss",
-      "aria-label": t("Dismiss"),
-      title: t("Dismiss"),
-      onClick: dismiss
-    }, (0, import_react44.createElement)(CloseIcon)) : null, changes) : trigger,
+    wide ? (0, import_react44.createElement)(
+      "div",
+      { className: "bt-update-banner" },
+      trigger,
+      canDismiss ? (0, import_react44.createElement)("button", {
+        type: "button",
+        className: "bt-icon-btn bt-update-dismiss",
+        "aria-label": t("Dismiss"),
+        title: t("Dismiss"),
+        onClick: dismiss
+      }, (0, import_react44.createElement)(CloseIcon)) : null,
+      inlineRestart ? (0, import_react44.createElement)("div", { className: "bt-update-banner-restart" }, restartControl, restartAlert) : null,
+      changes
+    ) : trigger,
     shown && box ? (0, import_react_dom5.createPortal)((0, import_react44.createElement)(
       "div",
       {
@@ -44006,7 +44017,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
           "div",
           { className: "bt-update-actions" },
           !wide && canDismiss ? (0, import_react44.createElement)("button", { type: "button", className: "bt-update-go", onClick: dismiss }, t("Dismiss")) : null,
-          phase === "installed" || update.canRestartDsh || update.restart?.phase ? restartControl : phase === "updated" ? null : (0, import_react44.createElement)("button", {
+          phase === "installed" || canRestart ? inlineRestart ? null : restartControl : phase === "updated" ? null : (0, import_react44.createElement)("button", {
             type: "button",
             className: "bt-update-go",
             disabled: phase === "installing",
@@ -44032,11 +44043,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
           }, dshPhase === "installing" ? t("Updating…") : dshPhase === "failed" ? t("Try again") : t("Update"))
         )
       ) : null,
-      update?.restartError || update?.restart?.error ? (0, import_react44.createElement)(
-        "div",
-        { className: "bt-update-error", role: "alert" },
-        update.restartError ?? hostText(update.restart.error)
-      ) : null
+      inlineRestart ? null : restartAlert
     ), document.body) : null
   );
 }
@@ -44212,6 +44219,10 @@ var SIDEBAR_CSS = `
 .bt-update-title{font-size:14px;line-height:20px;font-weight:600}
 .bt-update-text{margin-top:2px;font-size:12px;line-height:18px;color:var(--bt-ink-2)}
 .bt-update-changes{margin:10px 0 0;padding:0 4px 0 18px;max-height:min(28vh,200px);overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;color:var(--bt-ink-2);font-size:13px;line-height:19px;list-style:disc}
+.bt-update-banner-restart{grid-column:1/-1;display:grid;min-width:0;margin:0 10px 10px}
+.bt-update-banner-restart .bt-update-go{height:auto;min-height:30px;padding-block:4px}
+.bt-update-banner-restart>.bt-update-go{justify-self:end}
+.bt-update-banner-restart .bt-restart-buttons{justify-content:flex-end}
 .bt-update-banner>.bt-update-changes{grid-column:1/-1;margin:0 10px 10px;max-height:min(22vh,160px)}
 .bt-update-changes li+li{margin-top:4px}
 .bt-update-error{margin-top:8px;font-size:12px;line-height:17px;color:var(--bt-danger);overflow-wrap:anywhere;max-height:90px;overflow:auto}
