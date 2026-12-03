@@ -19317,7 +19317,8 @@ body[data-bt-goal] [class*="_scroll"]:has(> [class*="_column"]){padding-top:calc
    accessible status text. */
 [data-chat-running]{display:block!important;width:100%;min-height:0!important;margin:0!important;padding:0!important}
 [data-chat-running]>span:not([role=status]){display:none!important}
-[data-chat-flow]>.bt-typing{margin-top:var(--dsh-chat-flow-gap,12px)!important}
+[data-chat-flow]>[data-chat-activity]{display:contents}
+:is([data-chat-flow],[data-chat-activity])>.bt-typing{margin-top:var(--dsh-chat-flow-gap,12px)!important}
 .bt-terminal-wait{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px;color:var(--bt-ink-2);font-size:13px}
 .bt-typing{display:flex;align-items:center;gap:12px;height:36px;min-width:0;padding-inline-start:8px;transform-origin:0 50%;animation:bt-typing-in ${SPRING_TAP.duration}ms ${SPRING_TAP.easing} backwards}
 .bt-typing[data-exiting]{animation:bt-typing-out .14s cubic-bezier(.22,1,.36,1) forwards}
@@ -42086,12 +42087,12 @@ var freshInputAt = (submissions, steeredAt) => Math.max(
 );
 var mountMissed = false;
 function findHost() {
-  const node = document.querySelector("[data-chat-flow] [data-chat-running]")?.closest("[data-chat-flow]") ?? document.querySelector("[data-chat-flow]");
-  if (node === null && !mountMissed) {
+  const flow = document.querySelector("[data-chat-flow] [data-chat-running]")?.closest("[data-chat-flow]") ?? document.querySelector("[data-chat-flow]");
+  if (flow === null && !mountMissed) {
     mountMissed = true;
     noteClientError("activity row", new Error("[data-chat-flow] not found"));
   }
-  return node;
+  return flow?.querySelector(":scope > [data-chat-activity]") ?? flow;
 }
 function useRunningHost(active2) {
   const [host, setHost] = (0, import_react39.useState)(null);
