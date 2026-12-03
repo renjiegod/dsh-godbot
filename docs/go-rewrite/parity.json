@@ -878,6 +878,13 @@
       "behavior": "Rebuild the shared client with both the activity placement and tool-call rendering changes.",
       "dataFormat": "The rebuilt client still renders the existing chat timeline records.",
       "goTask": "Verify the activity placement and tool grouping together on the Go host."
+    },
+    {
+      "delta": "451ac518b94c3ad380d39d823255627cb79b53fc10a0c2f5ae50d183dea718d1",
+      "contract": "The live activity indicator follows inline tool calls in the transcript.",
+      "behavior": "The browser regression waits for the shared inline tool row and verifies its position relative to the activity indicator.",
+      "dataFormat": "The regression reads the existing tool count data attribute from the rendered transcript.",
+      "goTask": "Run CHAT-ACTIVITY-POSITION against the signed Go host candidate."
     }
   ]
 }
