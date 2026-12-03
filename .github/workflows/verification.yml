@@ -57,6 +57,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.0
+          cache: npm
+      # The Go migration fixtures invoke the JavaScript workspace reader.
+      - run: npm ci
       - run: node --test scripts/go-rewrite/check-parity.test.mjs scripts/go-rewrite/host-artifact.test.mjs
       - run: node scripts/go-rewrite/check-parity.mjs
       # The Go phone link reproduces the shipped TypeScript link byte for byte.
@@ -68,6 +71,17 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: Set up Chromium for Go browser fixtures
+        shell: bash
+        run: |
+          npx --no-install playwright-core install --with-deps --no-shell chromium
+          chromium=$(node -p "require('playwright-core').chromium.executablePath()")
+          test -x "$chromium"
+          fixture_browser="$RUNNER_TEMP/godbot-test-chromium"
+          # Match Playwright's sandbox setting for isolated CI fixtures.
+          printf '#!/bin/bash\nexec %q --no-sandbox "$@"\n' "$chromium" > "$fixture_browser"
+          chmod +x "$fixture_browser"
+          echo "GODBOT_BROWSER_EXECUTABLE=$fixture_browser" >> "$GITHUB_ENV"
       - run: go test -race ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Verify the native executable's build version
