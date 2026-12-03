@@ -12,6 +12,7 @@
 set -eu
 
 repo=renjiegod/godbot
+legacy_repo=renjiegod/godbot-host-releases
 api=${GODBOT_UPDATE_API:-https://api.github.com}
 api=${api%/}
 bin_dir=${GODBOT_BIN_DIR:-$HOME/.local/bin}
@@ -102,7 +103,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 if [ -n "${GODBOT_VERSION:-}" ]; then
-  fetch "$api/repos/$repo/releases/tags/v${GODBOT_VERSION#v}" "$tmp/release.json"
+  tag_path="releases/tags/v${GODBOT_VERSION#v}"
+  if ! fetch "$api/repos/$repo/$tag_path" "$tmp/release.json" 2>/dev/null; then
+    fetch "$api/repos/$legacy_repo/$tag_path" "$tmp/release.json"
+  fi
 else
   fetch "$api/repos/$repo/releases/latest" "$tmp/release.json"
 fi

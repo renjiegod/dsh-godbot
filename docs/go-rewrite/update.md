@@ -56,6 +56,8 @@ on its attempt. Apple code-signing and user-service checks are separate release 
 
 `install.sh` detects the platform, reads the latest stable release (or the tag selected by
 `GODBOT_VERSION`) from `renjiegod/godbot`, and checks the archive against `SHA256SUMS`.
+For a version selected with `GODBOT_VERSION`, the installer also looks in the previous
+release repository if the tag cannot be fetched from the new one.
 It checks the binary's `--version` and installs it to `~/.local/bin/godbot` (or
 `GODBOT_BIN_DIR`) with one rename. For the default location, the installer adds it to
 the user's shell startup files when needed. Open a new terminal to pick up the change.
