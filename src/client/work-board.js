@@ -2,7 +2,7 @@ import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
 import { CloseIcon, PlusIcon } from './team-ui/icons.js'
-import { writeClipboard } from './team-ui/dsh-primitives.js'
+import { writeClipboard } from '#godbot-client-primitives'
 import { MIN_CHAT, RAIL_WIDTH } from './team-ui/frame-layout.js'
 import {
   actionNames,

@@ -1,7 +1,7 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { fnv1a, lookOf, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
-import { webIconUrl } from '../../host/web-icon.js'
+import { webIconUrl } from '#godbot-client-platform'
 import { reducedEffects, reducedMotion } from './motion.js'
 import { t } from './i18n.js'
 

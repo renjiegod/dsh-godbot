@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MarkdownText } from '#godbot-client-primitives'
 import { Icon } from './chat-ui.js'
 import { screenSince } from './native-conversation-screen.js'
 import style from './native-conversation.css'

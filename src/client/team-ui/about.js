@@ -2,8 +2,7 @@
 // Settings → About Godbot: the version, updates for Godbot and DSH (with the
 // automatic update mode), and the links to the repository. The sidebar's cloud
 // button shows the same update state.
-import { version } from '../../../package.json'
-import { webIconUrl } from '../../host/web-icon.js'
+import { hostVersion as version, webIconUrl } from '#godbot-client-platform'
 import { createElement as h, useState } from 'react'
 import { GitHubMark } from './connector-marks.js'
 import { whenText } from './feedback.js'

@@ -20,8 +20,8 @@ const presentedLimit = 16 * 1024 * 1024
 const html = readFileSync(new URL('./shared-web/index.html', import.meta.url))
 const script = readFileSync(new URL('./shared-web/app.js', import.meta.url))
 const css = readFileSync(new URL('./shared-web/app.css', import.meta.url))
-const icon = readFileSync(new URL('./assets/' + webIconFile, import.meta.url))
-const iconPng = readFileSync(new URL('./assets/' + webIconPngFile, import.meta.url))
+const icon = readFileSync(new URL('../client/assets/' + webIconFile, import.meta.url))
+const iconPng = readFileSync(new URL('../client/assets/' + webIconPngFile, import.meta.url))
 
 async function bodyOf(req, max = 64000) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new AutomationError(415, '仅接受 JSON')

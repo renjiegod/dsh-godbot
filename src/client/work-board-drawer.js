@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { dateLocale, hostText, mdLabels, t } from './team-ui/i18n.js'
-import { MarkdownText } from './team-ui/dsh-primitives.js'
+import { MarkdownText } from '#godbot-client-primitives'
 import { actionNames, auditFields, eventPhrase, lifecycleNames, phaseIcons, sourceNames, useBoardLookup } from '../shared/work-board.js'
 import { historyEntries, manualStatuses, priorities } from '../team/work-board-planning.js'
 import { commentText, quoteRanges } from '../team/work-board-discussion-format.js'

@@ -2,7 +2,7 @@ import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { hostText, t } from './team-ui/i18n.js'
 import { ChevronDownIcon, GearIcon, SlidersIcon } from './team-ui/icons.js'
-import { writeClipboard } from './team-ui/dsh-primitives.js'
+import { writeClipboard } from '#godbot-client-primitives'
 import { useBoardLookup } from '../shared/work-board.js'
 import {
   boardLayouts, boardPropertyTypes, boardSorts, cardGroups, filterLink, manualStatuses, priorities, timelineBars,

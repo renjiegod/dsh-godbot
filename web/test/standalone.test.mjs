@@ -16,7 +16,7 @@ import {
   fileExtension,
   fileSizeText,
   projectUserText,
-} from '../src/shims/dsh-primitives.js'
+} from '../src/primitives.js'
 import { createStandaloneContext } from '../src/shell/cordis-shim.js'
 import {
   paginateRequestFor,

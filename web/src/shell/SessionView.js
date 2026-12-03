@@ -7,7 +7,7 @@ import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../s
 import { hostText, mdLabels, t } from '../../../src/client/team-ui/i18n.js'
 import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
 import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
-import { MarkdownText } from '../shims/dsh-primitives.js'
+import { MarkdownText } from '../primitives.js'
 import { callTeam } from '../transport/http-client.js'
 import {
   paginateRequestFor,

@@ -4,7 +4,7 @@ import { callRpc, checkSession, createFeedClient, installReadOnlyNavigationBridg
 import { createStandaloneContext } from './shell/cordis-shim.js'
 import { applyColorScheme, createAppBaseHooks, readColorSchemePref, AppShell } from './shell/AppShell.js'
 import { LoginView } from './shell/LoginView.js'
-import { setHostVersion } from './shims/host-pkg.js'
+import { setHostVersion } from './platform.js'
 
 const INITIAL_AUTH_ERRORS = {
   invalid_token: '一次性登录令牌无效或已过期，请从 godbot serve 终端重新获取。',

@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom'
 import {
   Button, ConnectionIndicator, Tooltip,
   IconDownloadOutlineRegular, IconLoadingOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '#godbot-client-primitives'
 import { SettingsDialog } from './settings.js'
 import { Switch } from './bot-settings.js'
 import { NotificationsRow } from './notifications.js'

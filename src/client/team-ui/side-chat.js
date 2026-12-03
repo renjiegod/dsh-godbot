@@ -3,7 +3,7 @@
 // the chat's earlier finished pairs to the model.
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './api.js'
-import { MarkdownText } from './dsh-primitives.js'
+import { MarkdownText } from '#godbot-client-primitives'
 import { hostText, mdLabels, t } from './i18n.js'
 import { failureText } from './btw.js'
 import { ArrowUpIcon } from './icons.js'

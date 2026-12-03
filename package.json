@@ -9,11 +9,21 @@
   },
   "homepage": "https://github.com/renjiegod/godbot#readme",
   "type": "module",
+  "imports": {
+    "#godbot-client-primitives": {
+      "godbot-standalone": "./web/src/primitives.js",
+      "default": "@deepseek-ai/dsh-client-ui-primitives"
+    },
+    "#godbot-client-platform": {
+      "godbot-standalone": "./web/src/platform.js",
+      "default": "./src/client/dsh-platform.js"
+    }
+  },
   "exports": {
     ".": "./src/host/plugin.js",
     "./client": "./client.js",
-    "./assets/godbot-icon-*.png": "./src/host/assets/godbot-icon-*.png",
-    "./assets/godbot-icon-*.svg": "./src/host/assets/godbot-icon-*.svg",
+    "./assets/godbot-icon-*.png": "./src/client/assets/godbot-icon-*.png",
+    "./assets/godbot-icon-*.svg": "./src/client/assets/godbot-icon-*.svg",
     "./web-search": "./src/host/workspace-search.js",
     "./package.json": "./package.json"
   },
@@ -24,6 +34,7 @@
     "!computer-host/bundled-encoder/libvpx-v1.17.0.tar.gz",
     "scripts/stage-bundled-host.mjs",
     "src/host",
+    "src/client/assets",
     "src/drivers",
     "src/team",
     "src/shared",

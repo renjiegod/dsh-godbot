@@ -1,7 +1,9 @@
 import { build } from 'esbuild'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import manifest from '../package.json' with { type: 'json' }
 
+const dshPrimitives = manifest.imports['#godbot-client-primitives'].default
 const result = await build({
   entryPoints: ['src/client/index.js'],
   bundle: true,
@@ -12,7 +14,9 @@ const result = await build({
   preserveSymlinks: true,
   loader: { '.css': 'text' },
   charset: 'utf8',
-  external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
+  // The DSH module loader supplies its primitives at runtime.
+  alias: { '#godbot-client-primitives': dshPrimitives },
+  external: ['react', 'react-dom', dshPrimitives],
   write: false,
 })
 const bundle = [
