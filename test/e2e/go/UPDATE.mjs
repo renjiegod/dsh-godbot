@@ -12,7 +12,7 @@ import { until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
 
 const run = promisify(execFile)
-const updateAPI = '/repos/renjiegod/godbot/releases'
+const updateAPI = '/repos/renjiegod/godbot-host-releases/releases'
 
 async function verifyBrowserRestart(host, candidate, next, fixed, idleMs, offer, note) {
   let release

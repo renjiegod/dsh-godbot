@@ -34,7 +34,7 @@ import (
 )
 
 // Repo is the repository whose GitHub Releases the updater reads.
-const Repo = "renjiegod/godbot"
+const Repo = "renjiegod/godbot-host-releases"
 
 // DefaultAPI is the GitHub API; GODBOT_UPDATE_API points the updater elsewhere.
 const DefaultAPI = "https://api.github.com"

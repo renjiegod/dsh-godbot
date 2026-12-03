@@ -5,9 +5,9 @@
 `scripts/go-rewrite/package-host.sh VERSION OUT_DIR KEY` builds the four platform archives
 `godbot-<version>-<os>-<arch>.tar.gz` (darwin and linux, arm64 and amd64). Each archive holds
 `godbot`, `LICENSE` and `THIRD_PARTY_NOTICES`. The script writes `SHA256SUMS` over the archives
-and `SHA256SUMS.sig`, an ed25519 signature of that file, and copies `install.sh`. The archives are
-named differently from the JS package `dsh-godbot-<version>.tgz`, so installed JS versions never
-pick them up.
+and `SHA256SUMS.sig`, an ed25519 signature of that file, and copies `install.sh`. The standalone
+host reads releases from `renjiegod/godbot-host-releases`. The JS plugin continues to read
+`renjiegod/godbot`.
 
 The publisher key is a base64 ed25519 seed made by `go run ./internal/update/signtool keygen FILE`.
 The script builds its public key into each binary as
@@ -45,11 +45,15 @@ on its attempt. Apple code-signing and user-service checks are separate release 
 
 ## Install
 
-`install.sh` detects the platform, reads the latest release (or `GODBOT_VERSION`) from the
-GitHub API (or `GODBOT_UPDATE_API`), and checks the archive against `SHA256SUMS`. It runs the
-binary's `--version` and installs it to `~/.local/bin/godbot` (or `GODBOT_BIN_DIR`) with one
-rename. Then it runs `godbot service install --managed`, unless `GODBOT_NO_SERVICE=1`. It needs only `sh`,
-`tar`, `awk`, `sed`, and `curl` or `wget`.
+`install.sh` detects the platform, reads the latest stable release (or the tag selected by
+`GODBOT_VERSION`) from the standalone channel, and checks the archive against `SHA256SUMS`.
+It checks the binary's `--version` and installs it to `~/.local/bin/godbot` (or
+`GODBOT_BIN_DIR`) with one rename. It runs `godbot service install --managed` unless
+`GODBOT_NO_SERVICE=1`. It needs only `sh`, `tar`, `awk`, `sed`, and `curl` or `wget`.
+
+To verify the publisher on first install, use the package verification procedure above
+with the independently obtained publisher public key and candidate manifest digest.
+Extract the local archive whose bytes you just verified and install its `godbot` binary.
 
 ## Service
 
@@ -75,7 +79,7 @@ This is the managed launcher that a verified migration cutover can select.
 
 `godbot update check|apply [--version V]|rollback|status [--bin PATH] [--prerelease]`:
 
-1. The updater reads `<API>/repos/renjiegod/godbot/releases?per_page=30`. It skips drafts and
+1. The updater reads `<API>/repos/renjiegod/godbot-host-releases/releases?per_page=30`. It skips drafts and
    releases without this platform's archive, `SHA256SUMS` and `SHA256SUMS.sig`. Prereleases count
    only when the running version is one, or with `--prerelease`, as in the JS updater.
 2. `SHA256SUMS` must carry a valid signature from a built-in key. The archive must match the

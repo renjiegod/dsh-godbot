@@ -15,7 +15,7 @@ import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-REPO = "renjiegod/godbot"
+REPO = "renjiegod/godbot-host-releases"
 port = int(sys.argv[1])
 dists = [pathlib.Path(d).resolve() for d in sys.argv[2:]]
 versions = {}
