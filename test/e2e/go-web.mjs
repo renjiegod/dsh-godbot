@@ -14,6 +14,7 @@ export const webCases = {
     modelReason: "the recorded image went out through the DSH composer's attachment store" },
   'CONVERSATION-TOOLS': { file: 'cases/CONVERSATION-TOOLS.mjs', scope: 'full', frozen: 'cases/CONVERSATION-TOOLS.mjs', model: 'none',
     modelReason: 'the Web shell compares the toolbar geometry the case asserts, not the recorded prompts' },
+  'CHAT-ACTIVITY-POSITION': { file: 'go/CHAT-ACTIVITY-POSITION.mjs', scope: 'web' },
   E13: { file: 'cases/E13.mjs', scope: 'full', frozen: 'cases/E13.mjs', model: 'none',
     modelReason: 'settings only: the case asserts no model call',
     rest: [
