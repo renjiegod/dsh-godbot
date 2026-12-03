@@ -126,6 +126,15 @@ test('paginateRequestFor routes intra-part beforeSeq to chat and earlier parts t
   ])
 })
 
+test('adjacent tools with the same turn number stay in their own session part', () => {
+  const partOne = { kind: 'tool', turn: 1, sessionId: 'part-1', toolId: 'call-1' }
+  const partTwo = { kind: 'tool', turn: 1, sessionId: 'part-2', toolId: 'call-2' }
+  assert.deepEqual(splitRenderSegments([partOne, partTwo]), [
+    { kind: 'tools', items: [partOne] },
+    { kind: 'tools', items: [partTwo] },
+  ])
+})
+
 test('callRpc normalizes standalone snapshot mode and bridges execution.history', async () => {
   const originalFetch = globalThis.fetch
   const calls = []

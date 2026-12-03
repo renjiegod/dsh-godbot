@@ -483,15 +483,15 @@ export function InlineExecution({ running, events, ...target }) {
 }
 
 function InlineToolRun({ target, running, events }) {
-  const { sessionId, turn } = target
+  const { botId, sessionId, turn } = target
   const root = useRef(null)
   const disclosure = useRef(null)
   const [group, setGroup] = useState(null)
   useLayoutEffect(() => {
-    const binding = observeToolGroups(root.current, turn, setGroup)
+    const binding = observeToolGroups(root.current, JSON.stringify([botId, sessionId, turn]), setGroup)
     disclosure.current = binding
     return () => binding?.dispose()
-  }, [sessionId, turn])
+  }, [botId, sessionId, turn])
 
   const inProgress = running ? events.filter(event => event.status === 'running' || event.status === 'pending').length : 0
   const visible = !group || group.open === true
