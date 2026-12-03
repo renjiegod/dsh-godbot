@@ -857,6 +857,13 @@
       "behavior": "The Go UPDATE fixture answers on the same repository path that the Go updater requests.",
       "dataFormat": "Go keeps version tags, platform archive names and signed checksum formats. The JS plugin feed remains separate.",
       "goTask": "GB-195 verify standalone Go update behavior on the dedicated channel."
+    },
+    {
+      "delta": "05b15e906b5326388891b2f1909b1d7fabc97c425c081d38d835308bcae7a3ba",
+      "contract": "Godbot Web displays live activity after the current transcript and before the composer.",
+      "behavior": "The standalone session keeps an activity mount after the message rows. The shared indicator uses that mount as new rows arrive.",
+      "dataFormat": "The mount is a DOM element. The transcript uses its existing timeline records.",
+      "goTask": "The standalone browser regression inserts a tool row during an active turn and checks where the indicator renders."
     }
   ]
 }

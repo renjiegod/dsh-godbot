@@ -35,23 +35,18 @@ export const rowVisible = ({ running, streaming, tools, relaying, bot, room }) =
 export const freshInputAt = (submissions, steeredAt) => Math.max(0, steeredAt ?? 0,
   ...(submissions ?? []).filter(sub => sub.placement !== 'queued').map(sub => sub.time))
 
-// The shell's running status renders inside the flow, before its pending steering
-// rows, so hosting the row there puts it above an interjection's echo and it jumps
-// below the message once the echo commits. The flow is the column around the shell's
-// slot: the row mounts at its end, after every row the shell draws, and stays there.
-// The slot can sit under wrappers the shell adds around the flow, so the search is a
-// descendant one; a flow without a slot falls back to the first flow. No flow at all
-// is a mount failure, noted once per page — the observer keeps retrying in case the
-// transcript is only mid-mount.
+// Prefer the flow with the shell's running status when it identifies the active chat.
+// A dedicated tail slot keeps the portal after new transcript rows as React adds them.
+// Shells without a tail slot still host the row in the flow itself.
 let mountMissed = false
 export function findHost() {
-  const node = document.querySelector('[data-chat-flow] [data-chat-running]')?.closest('[data-chat-flow]')
+  const flow = document.querySelector('[data-chat-flow] [data-chat-running]')?.closest('[data-chat-flow]')
     ?? document.querySelector('[data-chat-flow]')
-  if (node === null && !mountMissed) {
+  if (flow === null && !mountMissed) {
     mountMissed = true
     noteClientError('activity row', new Error('[data-chat-flow] not found'))
   }
-  return node
+  return flow?.querySelector(':scope > [data-chat-activity]') ?? flow
 }
 
 function useRunningHost(active) {
