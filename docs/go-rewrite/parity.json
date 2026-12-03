@@ -836,6 +836,27 @@
       "behavior": "The fixture waits for the confirmed paused status with the assignment filter active before opening the row. Taps use positions within the Android viewport.",
       "dataFormat": "The automation endpoints and the application under test are unchanged.",
       "goTask": "GB-190 keep the bidirectional schedule acceptance stable when pausing reorders the list."
+    },
+    {
+      "delta": "c0251339dad2e12f445e07fd8c76515c8b62671200ab320efe2645e605983e3d",
+      "contract": "The managed macOS companion can provide a local window frame for an owner-approved private Bot call.",
+      "behavior": "The owner approves in chat and then chooses a window in the companion. The host submits one frame to the active image-capable model call.",
+      "dataFormat": "The companion bundle declares its capture usage. The frame is transient and the conversation retains the model's text response.",
+      "goTask": "GB-190 record the Go local window approval path and its companion metadata."
+    },
+    {
+      "delta": "470830306aab34d8c5f4cf8dd0cfdb4532312579104906155de3db802ad83a4b",
+      "contract": "Go and JS E2E hosts clean up their owned process groups.",
+      "behavior": "Both test drivers reuse the same exit-aware shutdown and wait for confirmed process exit.",
+      "dataFormat": "The test runner uses the existing process handle and leaves host wire and session data formats unchanged.",
+      "goTask": "GB-190 make isolated host cleanup reliable after a test."
+    },
+    {
+      "delta": "f26331c62ae4fda518d10cd79d7665731c423ab274df30e226d7b83a46721494",
+      "contract": "The standalone Go installer and updater use the dedicated Go release repository.",
+      "behavior": "The Go UPDATE fixture answers on the same repository path that the Go updater requests.",
+      "dataFormat": "Go keeps version tags, platform archive names and signed checksum formats. The JS plugin feed remains separate.",
+      "goTask": "GB-195 verify standalone Go update behavior on the dedicated channel."
     }
   ]
 }
