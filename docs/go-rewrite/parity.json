@@ -885,6 +885,13 @@
       "behavior": "The browser regression waits for the shared inline tool row and verifies its position relative to the activity indicator.",
       "dataFormat": "The regression reads the existing tool count data attribute from the rendered transcript.",
       "goTask": "Run CHAT-ACTIVITY-POSITION against the signed Go host candidate."
+    },
+    {
+      "delta": "ef964a23c4952d373c9c8ecc826bf0843d628dfd677c61f4886d4d0c0376b96d",
+      "contract": "The About page can check for updates when a standalone Go release is staged and after an in-place upgrade.",
+      "behavior": "The shared About page shows the manual check alongside the staged update controls. After activation it reports the check result, including when automatic updates are off.",
+      "dataFormat": "The page uses the existing update-check endpoint and its checking, checkedAt and checkFailed fields.",
+      "goTask": "GB-209 exercise both About page checks in the strict Go UPDATE browser case."
     }
   ]
 }
