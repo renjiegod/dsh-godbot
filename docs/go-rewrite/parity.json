@@ -892,6 +892,13 @@
       "behavior": "The shared About page shows the manual check alongside the staged update controls. After activation it reports the check result, including when automatic updates are off.",
       "dataFormat": "The page uses the existing update-check endpoint and its checking, checkedAt and checkFailed fields.",
       "goTask": "GB-209 exercise both About page checks in the strict Go UPDATE browser case."
+    },
+    {
+      "delta": "6e0d266bb8880ba120c7ef431e34987f167bd4215867bb0d4feaa167f703eea3",
+      "contract": "The expanded Go Web upgrade notice offers restart as soon as the owner can schedule a staged update.",
+      "behavior": "The card shows the existing restart, waiting, cancellation and error controls. The compact rail exposes them in its update popover.",
+      "dataFormat": "The card uses the existing update-check restart capability and status fields.",
+      "goTask": "GB-211 verify direct restart, cancellation, compact access, idle activation and browser reload in the strict Go UPDATE case."
     }
   ]
 }
