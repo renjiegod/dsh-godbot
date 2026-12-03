@@ -43,6 +43,7 @@ const LAST_PAGES = new Set(['feedback', 'about'])
 const MERGED_SECTIONS = new Set(['general', 'models'])
 // DSH General rows that sit under Appearance; the rest go under More.
 const LOOK_ITEMS = ['appearance', 'font-size']
+const COLOR_SCHEME_ITEM = 'color-scheme'
 const DSH_ICONS = { account: IconUserOutlineMedium, 'agent-presets': IconAgentPresetOutlineMedium, plugins: IconPersonalizationOutlineMedium, 'archived-sessions': IconArchiveOutlineMedium }
 export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== '' && !MERGED_SECTIONS.has(row.id))
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
@@ -125,7 +126,7 @@ function watchScheme(notify) {
 function GeneralPage({ roster, actions, run, dsh }) {
   const items = (dsh?.items ?? []).map(row => row.id).filter(id => id !== '')
   const look = LOOK_ITEMS.filter(id => items.includes(id))
-  const more = items.filter(id => !LOOK_ITEMS.includes(id))
+  const more = items.filter(id => id !== COLOR_SCHEME_ITEM && !LOOK_ITEMS.includes(id))
   const prefs = roster.prefs ?? {}
   const themes = allThemes()
   const current = themes[prefs.theme] ? prefs.theme : 'deepseek'
@@ -142,6 +143,7 @@ function GeneralPage({ roster, actions, run, dsh }) {
   }
   return [
     h(SetSection, { key: 'look', title: t('Appearance') },
+      items.includes(COLOR_SCHEME_ITEM) ? dshItem(dsh, COLOR_SCHEME_ITEM) : null,
       h(SetRow, { label: t('Theme'), hint: t('Colors for the whole team, on every device.') },
         h('select', { className: 'bt-select', 'aria-label': t('Theme'), value: current, onChange: event => run(actions.setPrefs({ theme: event.target.value })) },
           Object.entries(themes).map(([id, theme]) => h('option', { key: id, value: id }, t(theme.label))))),

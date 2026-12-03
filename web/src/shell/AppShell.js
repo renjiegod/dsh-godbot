@@ -35,6 +35,11 @@ const settingsPages = new Map([
 ])
 
 const THEME_PREF_KEY = 'godbot.web.color-scheme.v1'
+const SCHEME_LABELS = {
+  en: { label: 'Color scheme', system: 'Follow system', light: 'Light', dark: 'Dark' },
+  zh: { label: '显示模式', system: '跟随系统', light: '浅色', dark: '深色' },
+  'zh-TW': { label: '顯示模式', system: '跟隨系統', light: '淺色', dark: '深色' },
+}
 
 export function readColorSchemePref() {
   try {
@@ -58,7 +63,7 @@ export function applyColorScheme(pref) {
   }
 }
 
-function StandaloneGeneralSettings({ ctx, snapshot, hostIdentity }) {
+function ColorSchemeSetting({ ctx }) {
   const [scheme, setScheme] = useState(readColorSchemePref)
   const locale = ctx.get('locale')
   const activeLocale = useSyncExternalStore(
@@ -66,6 +71,7 @@ function StandaloneGeneralSettings({ ctx, snapshot, hostIdentity }) {
     () => locale.getLocale().active,
     () => locale.getLocale().active,
   )
+  const labels = SCHEME_LABELS[activeLocale] ?? SCHEME_LABELS.en
 
   const onSchemeChange = (next) => {
     setScheme(next)
@@ -74,21 +80,29 @@ function StandaloneGeneralSettings({ ctx, snapshot, hostIdentity }) {
     ctx.emit('theme/change')
   }
 
+  return h('div', { className: 'bt-set-row', 'data-standalone-appearance': '' },
+    h('div', { className: 'bt-set-copy' }, h('span', null, labels.label)),
+    h('div', { className: 'bt-set-control' },
+      h('select', {
+        className: 'bt-select',
+        'aria-label': labels.label,
+        value: scheme,
+        onChange: e => onSchemeChange(e.target.value),
+      },
+        h('option', { value: 'system' }, labels.system),
+        h('option', { value: 'light' }, labels.light),
+        h('option', { value: 'dark' }, labels.dark))))
+}
+
+function StandaloneGeneralSettings({ ctx, snapshot, hostIdentity }) {
+  const locale = ctx.get('locale')
+  const activeLocale = useSyncExternalStore(
+    locale.subscribe,
+    () => locale.getLocale().active,
+    () => locale.getLocale().active,
+  )
+
   return h(Fragment, null,
-    h('div', { className: 'bt-set-row', 'data-standalone-appearance': '' },
-      h('div', { className: 'bt-set-copy' },
-        h('span', null, '显示模式 (Color scheme)'),
-        h('span', { className: 'bt-set-hint' }, '独立 Web 外壳浅色/深色外观')),
-      h('div', { className: 'bt-set-control' },
-        h('select', {
-          className: 'bt-select',
-          'aria-label': '显示模式',
-          value: scheme,
-          onChange: e => onSchemeChange(e.target.value),
-        },
-        h('option', { value: 'system' }, '跟随系统'),
-        h('option', { value: 'light' }, '浅色 (Light)'),
-        h('option', { value: 'dark' }, '深色 (Dark)')))),
     h('div', { className: 'bt-set-row', 'data-standalone-locale': '' },
       h('div', { className: 'bt-set-copy' },
         h('span', null, '界面语言 (Language)'),
@@ -241,19 +255,6 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
   const [mounted, setMounted] = useState(false)
   const localeReadyRef = useRef(false)
 
-  useEffect(() => {
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-    const syncSystem = () => {
-      if (readColorSchemePref() === 'system') {
-        applyColorScheme('system')
-        ctx.emit('theme/change')
-      }
-    }
-    applyColorScheme(readColorSchemePref())
-    media?.addEventListener?.('change', syncSystem)
-    return () => media?.removeEventListener?.('change', syncSystem)
-  }, [ctx])
-
   // The workspace controls and dialogs (the workbench inbox among them), which the
   // DSH plugin entry installs (src/client/index.js).
   useEffect(() => {
@@ -264,8 +265,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
   const client = useMemo(() => createClient(ctx.connection), [ctx])
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
 
-  // Register standalone general items (`appearance`, `standalone-info`) and base header entry
-  // before mounting `mountTeamSurface` so all slots & locale dicts initialize cleanly.
+  // Register standalone settings and the base header before mounting the team surface.
   useEffect(() => {
     if (!localeReadyRef.current) {
       localeReadyRef.current = true
@@ -283,10 +283,15 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       },
     }, () => null)
 
-    const offGeneralAppearance = ctx.slots.register({
+    const offColorScheme = ctx.slots.register({
       name: 'settings.general.item',
-      id: 'appearance',
+      id: 'color-scheme',
       order: 1,
+    }, () => h(ColorSchemeSetting, { ctx }))
+    const offGeneral = ctx.slots.register({
+      name: 'settings.general.item',
+      id: 'standalone-info',
+      order: 2,
     }, () => h(StandaloneGeneralSettings, { ctx, snapshot, hostIdentity }))
 
     const hash = window.location.hash
@@ -323,7 +328,8 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       window.removeEventListener('hashchange', onHash)
       clearTimeout(retry)
       unmountSurface?.()
-      offGeneralAppearance()
+      offGeneral()
+      offColorScheme()
       offHeaderBase()
     }
   }, [ctx, client, baseHooks, snapshot, hostIdentity])

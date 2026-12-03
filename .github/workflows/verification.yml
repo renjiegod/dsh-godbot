@@ -58,6 +58,12 @@ jobs:
         with:
           node-version: 24.14.0
           cache: npm
+      - name: Verify the standalone Web build
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build
+          npm --prefix web test
+          git diff --exit-code -- internal/httpapi/web
       # The Go migration fixtures invoke the JavaScript workspace reader.
       - run: npm ci
       - run: node --test scripts/go-rewrite/check-parity.test.mjs scripts/go-rewrite/host-artifact.test.mjs

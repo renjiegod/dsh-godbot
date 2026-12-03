@@ -47,6 +47,7 @@ function createStandaloneConnection(feed) {
 
 function StandaloneRoot() {
   const [state, setState] = useState({ phase: 'loading', error: '' })
+  const activeContext = state.ctx
   const feedRef = useRef(null)
   const navBridgeRef = useRef(null)
 
@@ -128,6 +129,19 @@ function StandaloneRoot() {
     void boot()
     return cleanupRuntime
   }, [boot, cleanupRuntime])
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const syncSystem = () => {
+      if (readColorSchemePref() === 'system') {
+        applyColorScheme('system')
+        activeContext?.emit('theme/change')
+      }
+    }
+    syncSystem()
+    media?.addEventListener?.('change', syncSystem)
+    return () => media?.removeEventListener?.('change', syncSystem)
+  }, [activeContext])
 
   if (state.phase === 'loading') {
     return h('div', { className: 'gb-login-screen' },
