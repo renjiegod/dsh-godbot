@@ -163,6 +163,11 @@ async function main() {
     await loneTool.waitFor()
     await toolGroup.click()
     await groupedTool.waitFor()
+    assert.ok(await groupedTool.evaluate(summary => {
+      const card = summary.closest('.gb-execution-list')
+      const column = summary.closest('.gb-sv-column')
+      return card.offsetWidth < column.offsetWidth
+    }), 'expanded tool list should be narrower than the desktop transcript')
     await toolGroup.click()
     await groupedTool.waitFor({ state: 'hidden' })
     await loneTool.click()
@@ -170,8 +175,27 @@ async function main() {
     assert.equal(await page.locator('.gb-sv-process-btn, .gb-sv-turnprocess-toggle').count(), 0)
 
     const attempt = page.locator('.gb-turn-attempt')
+    const collapsedWidth = await attempt.evaluate(card => card.offsetWidth)
     await attempt.locator(':scope > summary').click()
     await attempt.locator('.gb-execution-process').waitFor()
+    const expandedAttemptFits = await attempt.evaluate((card, closedWidth) => {
+      const column = card.closest('.gb-sv-column')
+      return closedWidth < card.offsetWidth && card.offsetWidth < column.offsetWidth
+    }, collapsedWidth)
+    assert.ok(expandedAttemptFits, 'interrupted work should grow from its label to a bounded desktop card')
+
+    await page.getByRole('button', { name: '收起侧边栏', exact: true }).click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForFunction(() => document.querySelector('.gb-sv-column')?.clientWidth > 200)
+    const cardsFit = await page.locator('.gb-sv-column :is(.gb-execution-list, .gb-turn-attempt):visible')
+      .evaluateAll(cards => cards.length > 0 && cards.every(card => {
+        const bounds = card.getBoundingClientRect()
+        const column = card.closest('.gb-sv-column').getBoundingClientRect()
+        return bounds.left >= column.left && bounds.right <= column.right
+      }))
+    assert.ok(cardsFit, 'tool and work cards should fit the narrow transcript')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByRole('button', { name: '展开侧边栏', exact: true }).click()
 
     // 4. Pagination: current part (chat beforeSeq) -> earlier part (earlier endpoint)
     const loadEarlierBtn = page.getByRole('button', { name: /Load earlier|加载更早/ })

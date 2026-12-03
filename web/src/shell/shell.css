@@ -289,6 +289,16 @@ html, body, #root {
   gap: 8px;
 }
 
+.gb-sv-column > .gb-execution-inline > .gb-execution-list,
+.gb-sv-column > .gb-turn-attempt {
+  box-sizing: border-box;
+  max-inline-size: min(100%, 36rem);
+}
+
+.gb-sv-column > .gb-turn-attempt:not([open]) {
+  inline-size: fit-content;
+}
+
 .gb-sv-empty {
   margin: auto;
   padding: 28px 20px;
