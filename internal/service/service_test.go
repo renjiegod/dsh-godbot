@@ -41,10 +41,16 @@ func TestInstallRunsThePlatformManager(t *testing.T) {
 	for _, goos := range []string{"darwin", "linux"} {
 		t.Run(goos, func(t *testing.T) {
 			var calls []string
-			m := Manager{GOOS: goos, Dir: t.TempDir(), Run: func(name string, args ...string) error {
-				calls = append(calls, name+" "+strings.Join(args, " "))
-				return nil
-			}}
+			m := Manager{
+				GOOS: goos, Dir: t.TempDir(),
+				Run: func(name string, args ...string) error {
+					calls = append(calls, name+" "+strings.Join(args, " "))
+					return nil
+				},
+				Output: func(string, ...string) ([]byte, error) {
+					return []byte("\tstate = running\n"), nil
+				},
+			}
 			home := t.TempDir()
 			if err := m.Install(FromEnvironment("/bin/godbot", home, "", nil)); err != nil {
 				t.Fatal(err)
@@ -61,7 +67,11 @@ func TestInstallRunsThePlatformManager(t *testing.T) {
 				t.Fatalf("expected %q in %s", want, joined)
 			}
 			calls = nil
-			if err := m.Restart(); err != nil || len(calls) != 1 {
+			restartCalls := []string{"systemctl --user restart " + Label + ".service"}
+			if goos == "darwin" {
+				restartCalls = []string{"launchctl bootout " + domain() + "/" + Label, "launchctl bootstrap " + domain() + " " + m.File()}
+			}
+			if err := m.Restart(); err != nil || strings.Join(calls, "\n") != strings.Join(restartCalls, "\n") {
 				t.Fatalf("restart: %v %v", err, calls)
 			}
 			if err := m.Uninstall(); err != nil {

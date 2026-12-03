@@ -459,6 +459,28 @@ func executableDigest(data []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// ApplyRelease downloads, verifies, and activates a release. With no requested
+// version it selects a newer release and returns nil when the install is current.
+func (c Config) ApplyRelease(ctx context.Context, want string) (from string, next *State, err error) {
+	cand, err := c.Find(ctx, want)
+	if err != nil {
+		return "", nil, err
+	}
+	current := c.ReadState().Current
+	if cand == nil || (want == "" && !Newer(cand.Version, current)) {
+		return current, nil, nil
+	}
+	staged, err := c.stage(ctx, *cand)
+	if err != nil {
+		return current, nil, err
+	}
+	state, err := c.activateStaged(staged, want == "")
+	if err != nil {
+		return current, nil, err
+	}
+	return current, &state, nil
+}
+
 // Activate puts versions/<version>/godbot at the fixed path. The binary it replaces is
 // kept as versions/<its version>/godbot for rollback.
 func (c Config) Activate(ctx context.Context, version string) (State, error) {

@@ -159,9 +159,10 @@ func (s Spec) SystemdUnit() []byte {
 
 // Manager is the platform's service manager.
 type Manager struct {
-	GOOS string
-	Dir  string // where the plist or unit goes
-	Run  func(name string, args ...string) error
+	GOOS   string
+	Dir    string // where the plist or unit goes
+	Run    func(name string, args ...string) error
+	Output func(name string, args ...string) ([]byte, error)
 }
 
 // Default answers the manager for this user and platform.
@@ -170,11 +171,17 @@ func Default() (Manager, error) {
 	if err != nil {
 		return Manager{}, err
 	}
-	m := Manager{GOOS: runtime.GOOS, Run: func(name string, args ...string) error {
-		cmd := exec.Command(name, args...)
-		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-		return cmd.Run()
-	}}
+	m := Manager{
+		GOOS: runtime.GOOS,
+		Run: func(name string, args ...string) error {
+			cmd := exec.Command(name, args...)
+			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+			return cmd.Run()
+		},
+		Output: func(name string, args ...string) ([]byte, error) {
+			return exec.Command(name, args...).Output()
+		},
+	}
 	switch runtime.GOOS {
 	case "darwin":
 		m.Dir = filepath.Join(home, "Library", "LaunchAgents")
@@ -230,7 +237,10 @@ func (m Manager) Restart() error {
 		return errors.New("the service is not installed")
 	}
 	if m.GOOS == "darwin" {
-		return m.Run("launchctl", "kickstart", "-k", domain()+"/"+Label)
+		if err := m.Stop(); err != nil {
+			return err
+		}
+		return m.Run("launchctl", "bootstrap", domain(), m.File())
 	}
 	return m.Run("systemctl", "--user", "restart", Label+".service")
 }
@@ -267,29 +277,11 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if *bin == "" {
-		exe, err := os.Executable()
-		if err == nil {
-			exe, err = filepath.EvalSymlinks(exe)
-		}
-		if err != nil {
-			fmt.Fprintln(stderr, "godbot service:", err)
-			return 2
-		}
-		*bin = exe
+	spec, err := defaultSpec(*bin, *listen, *managed)
+	if err != nil {
+		fmt.Fprintln(stderr, "godbot service:", err)
+		return 2
 	}
-	home := os.Getenv("GODBOT_HOME")
-	if home == "" {
-		root, err := os.UserHomeDir()
-		if err != nil {
-			fmt.Fprintln(stderr, "godbot service:", err)
-			return 2
-		}
-		home = filepath.Join(root, ".godbot")
-	}
-	home, _ = filepath.Abs(home)
-	spec := FromEnvironment(*bin, home, *listen, os.Environ())
-	spec.Managed = *managed
 	m, err := Default()
 	if err != nil {
 		fmt.Fprintln(stderr, "godbot service:", err)
@@ -319,4 +311,32 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, m.File())
 	return 0
+}
+
+func defaultSpec(bin, listen string, managed bool) (Spec, error) {
+	if bin == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return Spec{}, err
+		}
+		bin, err = filepath.EvalSymlinks(exe)
+		if err != nil {
+			return Spec{}, err
+		}
+	}
+	home := os.Getenv("GODBOT_HOME")
+	if home == "" {
+		root, err := os.UserHomeDir()
+		if err != nil {
+			return Spec{}, err
+		}
+		home = filepath.Join(root, ".godbot")
+	}
+	home, err := filepath.Abs(home)
+	if err != nil {
+		return Spec{}, err
+	}
+	spec := FromEnvironment(bin, home, listen, os.Environ())
+	spec.Managed = managed
+	return spec, nil
 }

@@ -6,11 +6,11 @@
 
 <p><strong>在自己的电脑上运行 AI 编程团队。</strong></p>
 
-<p>在同一个工作台使用 Claude Code、Codex、Antigravity 和 DSH Agent。用私聊或群聊沟通，在工作看板派工，验收时从卡片打开 Bot 的执行会话和交付证据。</p>
+<p>在同一个工作台使用 Claude Code、Codex、Antigravity 和 Godbot 内置 Agent。用私聊或群聊沟通，在工作看板派工，验收时从卡片打开 Bot 的执行会话和交付证据。</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
+<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot-host-releases/releases">发布版本</a> · <a href="README.en.md">English</a></p>
 
-<p><sub>macOS 和 Linux 宿主 · DSH Web 与 Android 客户端</sub></p>
+<p><sub>macOS 和 Linux 宿主 · Web 与 Android 客户端</sub></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workbench-dark.png">
@@ -23,29 +23,37 @@
 
 ## 快速开始
 
-### 1. 准备 DSH
+### 1. 安装 Godbot
 
-在 macOS 或 Linux 上准备 Node.js 24.9 或以上版本和 npm。下面的命令安装已验证的 DSH 和 pnpm 版本。已有兼容的 DSH 和 pnpm 可以跳到下一步。
-
-```sh
-npm install -g @deepseek-ai/dsh@0.2.2-rc.5 pnpm@11.1.2
-```
-
-### 2. 安装 Godbot 并打开工作台
-
-下载同一版本的 `dsh-godbot-X.Y.Z.tgz` 和 `dsh-godbot-X.Y.Z.tgz.sha256`，放在同一个目录。以下命令中的 `X.Y.Z` 换成下载的版本号。[下载最新稳定版](https://github.com/renjiegod/godbot/releases/latest)
-
-在下载目录校验安装包。macOS 用 `shasum -a 256 -c dsh-godbot-X.Y.Z.tgz.sha256`，Linux 用 `sha256sum -c dsh-godbot-X.Y.Z.tgz.sha256`。校验通过后安装并启动 DSH Web。
+在 macOS 或支持 systemd 用户服务的 Linux 会话里安装独立 Go 版。
 
 ```sh
-dsh plugin --profile web add --save-exact "$PWD/dsh-godbot-X.Y.Z.tgz" && dsh web
+curl -fsSL https://github.com/renjiegod/godbot-host-releases/releases/latest/download/install.sh | sh
 ```
 
-打开 DSH 打印的登录链接，在侧栏选择 **Godbot**。无桌面的宿主可运行 `dsh web --no-open`。[安装故障排查](docs/user-guide.zh-CN.md#安装后提示-dsh-依赖有两份)
+安装器将 `godbot` 放入 `~/.local/bin`。打开新终端即可加载 PATH 设置。
+
+### 2. 启动工作台
+
+在任意目录运行以下命令。
+
+```sh
+godbot start
+```
+
+工作台默认监听 [127.0.0.1:3090](http://127.0.0.1:3090/)。首次登录时打开服务日志中的一次性链接。[服务日志位置](docs/go-rewrite/update.md#service)
+
+| 命令 | 用途 |
+| --- | --- |
+| `godbot start` | 启动后台服务，首次运行时注册服务 |
+| `godbot status` | 查看本机服务状态 |
+| `godbot stop` | 停止服务 |
+| `godbot restart` | 重启已安装的服务 |
+| `godbot upgrade` | 手动安装通过校验的新版本，并重启正在运行的服务 |
 
 ### 3. 发第一条消息
 
-在 **GodBot** 的聊天顶部选择模型。还没有可用模型时，从模型选择器打开设置，添加模型供应商。也可以从侧栏创建 Bot，并选择 Agent 和工作文件夹。使用 Claude Code、Codex 或 Antigravity 时，在运行 DSH 的同一系统账号下安装并登录对应的 CLI。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+在 **GodBot** 的聊天顶部选择模型。还没有可用模型时，从模型选择器打开设置，添加模型供应商。也可以从侧栏创建 Bot，并选择 Agent 和工作文件夹。使用 Claude Code、Codex 或 Antigravity 时，在运行 Godbot 的同一系统账号下安装并登录对应的 CLI。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
 
 把 Bot 的工作文件夹指向一个项目，试着问「这个项目用什么命令跑测试？请指出定义该命令的文件。」
 
@@ -63,24 +71,21 @@ dsh plugin --profile web add --save-exact "$PWD/dsh-godbot-X.Y.Z.tgz" && dsh web
 
 ## Android 与远程电脑
 
-在 Web 的 **设置 → 手机** 输入 Godbot Server 的中继地址并开启手机访问。用 Android App 扫描一次性配对码，即可继续聊天、处理审批和查看同一张工作看板。Bot 继续在原 DSH 宿主上运行。[Android 配对指南](https://github.com/renjiegod/godbot-app#readme)
+在 Web 的 **设置 → 手机** 输入 Godbot Server 的中继地址并开启手机访问。用 Android App 扫描一次性配对码，即可继续聊天、处理审批和查看同一张工作看板。Bot 继续在 Godbot 宿主上运行。[Android 配对指南](https://github.com/renjiegod/godbot-app#readme)
 
 要远程打开自己的桌面或终端，在 Apple 芯片 Mac 的 **远程电脑 → 本机** 开启访问，或者在目标 Linux 机器安装 Godbot Computer Host。电脑访问有单独的配对流程。[Godbot Computer Host](computer-host/README.md)
 
 ## 更新
 
-在 **设置 → 关于 Godbot** 查看版本、检查更新和选择更新方式。对以 `.tgz` 安装的版本，Godbot 会在更新前校验 GitHub 安装包的 SHA-256 和 DSH 兼容性。[更新设置与手动更新](docs/user-guide.zh-CN.md#更新)
+运行 `godbot upgrade` 手动升级。Godbot 会验证发布者签名和归档的 SHA-256，再替换可执行文件。用 `godbot --version` 查看已安装版本，或在 **设置 → 关于 Godbot** 选择自动更新方式。[更新说明](docs/go-rewrite/update.md#update)
 
 ## 从源码安装
 
-开发或调试时，可以用安装脚本从当前源码构建并安装到 DSH。
+使用 `go.mod` 指定的 Go 版本编译宿主，并在临时工作区运行。
 
 ```sh
-git clone https://github.com/renjiegod/godbot.git
-cd godbot
-npm ci
-node scripts/install-local.mjs web
-dsh web
+go build -o ./godbot ./cmd/godbot
+GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:3091
 ```
 
 ## 文档与开发

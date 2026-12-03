@@ -68,24 +68,15 @@ func Main(args []string, version string, stdout, stderr io.Writer) int {
 		print(report)
 		return 0
 	case "apply":
-		cand, err := cfg.Find(ctx, *want)
+		current, next, err := cfg.ApplyRelease(ctx, *want)
 		if err != nil {
 			return fail(err)
 		}
-		current := cfg.ReadState().Current
-		if cand == nil || (*want == "" && !Newer(cand.Version, current)) {
+		if next == nil {
 			print(map[string]any{"current": current, "installed": false})
 			return 1
 		}
-		staged, err := cfg.stage(ctx, *cand)
-		if err != nil {
-			return fail(err)
-		}
-		state, err := cfg.activateStaged(staged, *want == "")
-		if err != nil {
-			return fail(err)
-		}
-		print(map[string]any{"installed": true, "from": current, "to": state.Current, "bin": state.Bin})
+		print(map[string]any{"installed": true, "from": current, "to": next.Current, "bin": next.Bin})
 		return 0
 	case "rollback":
 		before := cfg.ReadState().Current

@@ -48,14 +48,20 @@ on its attempt. Apple code-signing and user-service checks are separate release 
 `install.sh` detects the platform, reads the latest stable release (or the tag selected by
 `GODBOT_VERSION`) from the standalone channel, and checks the archive against `SHA256SUMS`.
 It checks the binary's `--version` and installs it to `~/.local/bin/godbot` (or
-`GODBOT_BIN_DIR`) with one rename. It runs `godbot service install --managed` unless
-`GODBOT_NO_SERVICE=1`. It needs only `sh`, `tar`, `awk`, `sed`, and `curl` or `wget`.
+`GODBOT_BIN_DIR`) with one rename. For the default location, the installer adds it to
+the user's shell startup files when needed. Open a new terminal to pick up the change.
+It runs `godbot service install --managed` unless `GODBOT_NO_SERVICE=1`.
 
 To verify the publisher on first install, use the package verification procedure above
 with the independently obtained publisher public key and candidate manifest digest.
 Extract the local archive whose bytes you just verified and install its `godbot` binary.
 
 ## Service
+
+Use `godbot start`, `godbot status`, `godbot stop`, and `godbot restart` for everyday
+service control. `godbot start` installs the managed service on first use and starts it using
+its existing configuration on later runs. Stop keeps the installed definition available
+for the next start.
 
 `godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090] [--bin PATH]` manages
 the user's service:
@@ -64,8 +70,10 @@ the user's service:
   `gui/<uid>`.
 - Linux: the systemd user unit `~/.config/systemd/user/io.github.renjiegod.godbot.service`.
 
-The service runs `godbot serve --no-open --listen 127.0.0.1:3090`, logs to
-`$GODBOT_HOME/logs/service.log`, and restarts after a failure. It receives only `GODBOT_HOME`,
+The service listens at `127.0.0.1:3090` by default and restarts after a failure. The worker writes
+the local one-time sign-in link to the service logs. On macOS, read `$GODBOT_HOME/logs/service.log`
+(`~/.godbot/logs/service.log` by default). On Linux, run
+`journalctl --user -u io.github.renjiegod.godbot.service -n 50`. The service receives `GODBOT_HOME`,
 `HOME`, `PATH`, `LANG`/`LC_*`, `TMPDIR`, `SHELL`, `USER`, `LOGNAME` and `TERM`, never the
 installer's other variables.
 
@@ -76,6 +84,10 @@ supervise --listen 127.0.0.1:3090` runs the same supervisor directly against `GO
 This is the managed launcher that a verified migration cutover can select.
 
 ## Update
+
+Run `godbot upgrade` to manually install the newest verified release in your
+current channel. The command restarts the service if it is running. Set
+`GODBOT_HOME` to the service's data directory when you use a custom location.
 
 `godbot update check|apply [--version V]|rollback|status [--bin PATH] [--prerelease]`:
 

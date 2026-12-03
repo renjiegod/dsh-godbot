@@ -15,6 +15,10 @@ repo=renjiegod/godbot-host-releases
 api=${GODBOT_UPDATE_API:-https://api.github.com}
 api=${api%/}
 bin_dir=${GODBOT_BIN_DIR:-$HOME/.local/bin}
+case "$bin_dir" in
+  /*) ;;
+  *) bin_dir="$PWD/$bin_dir" ;;
+esac
 
 fail() { echo "godbot install: $*" >&2; exit 1; }
 
@@ -45,6 +49,53 @@ sha256() {
   else
     shasum -a 256 "$1" | awk '{print $1}'
   fi
+}
+
+append_path_config() {
+  if grep -Fqx '# Godbot CLI path' "$1" 2>/dev/null; then
+    return 0
+  fi
+  cat >> "$1"
+}
+
+configure_posix_path() {
+  append_path_config "$1" <<'PROFILE'
+
+# Godbot CLI path
+case ":${PATH:-}:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin${PATH:+:$PATH}" ;;
+esac
+PROFILE
+}
+
+configure_path() {
+  [ "$bin_dir" = "$HOME/.local/bin" ] || return 1
+  shell=${SHELL:-sh}
+  case "${shell##*/}" in
+    zsh) configure_posix_path "${ZDOTDIR:-$HOME}/.zshrc" ;;
+    bash)
+      login_profile="$HOME/.profile"
+      if [ -f "$HOME/.bash_profile" ]; then
+        login_profile="$HOME/.bash_profile"
+      elif [ -f "$HOME/.bash_login" ]; then
+        login_profile="$HOME/.bash_login"
+      fi
+      configure_posix_path "$login_profile" && configure_posix_path "$HOME/.bashrc"
+      ;;
+    fish)
+      config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d"
+      mkdir -p "$config_dir" && append_path_config "$config_dir/godbot-path.fish" <<'PROFILE'
+
+# Godbot CLI path
+if not contains -- "$HOME/.local/bin" $PATH
+    set -gx PATH "$HOME/.local/bin" $PATH
+end
+PROFILE
+      ;;
+    sh | dash | ksh) configure_posix_path "$HOME/.profile" ;;
+    *) return 1 ;;
+  esac
 }
 
 tmp=$(mktemp -d)
@@ -88,11 +139,18 @@ chmod 0755 "$bin_dir/.godbot.new.$$"
 mv -f "$bin_dir/.godbot.new.$$" "$bin_dir/godbot"
 echo "Installed $bin_dir/godbot ($version)"
 
+case ":${PATH:-}:" in
+  *":$bin_dir:"*) ;;
+  *)
+    if configure_path; then
+      echo "Open a new terminal to run godbot from any directory."
+    else
+      echo "Add $bin_dir to PATH to run godbot from any directory."
+    fi
+    ;;
+esac
+
 if [ "${GODBOT_NO_SERVICE:-}" != 1 ]; then
   "$bin_dir/godbot" service install --managed --bin "$bin_dir/godbot" >/dev/null
   echo "Started the Godbot service at http://127.0.0.1:3090"
 fi
-case ":$PATH:" in
-  *":$bin_dir:"*) ;;
-  *) echo "Add $bin_dir to PATH to run godbot from a shell." ;;
-esac

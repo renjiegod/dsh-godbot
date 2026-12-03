@@ -6,11 +6,11 @@
 
 <p><strong>A local workbench for your coding agents.</strong></p>
 
-<p>Use Claude Code, Codex, Antigravity, and DSH agents side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
+<p>Use Claude Code, Codex, Antigravity, and Godbot’s built-in agent side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot-host-releases/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
-<p><sub>macOS and Linux hosts · DSH Web and Android clients</sub></p>
+<p><sub>macOS and Linux host · Web and Android clients</sub></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workbench-dark.png">
@@ -23,29 +23,37 @@
 
 ## Quick start
 
-### 1. Set up DSH
+### 1. Install Godbot
 
-Use macOS or Linux with Node.js 24.9 or later and npm. Install the verified DSH and pnpm versions below, or skip ahead if you already have compatible versions.
-
-```sh
-npm install -g @deepseek-ai/dsh@0.2.2-rc.5 pnpm@11.1.2
-```
-
-### 2. Install Godbot and open the workbench
-
-Download `dsh-godbot-X.Y.Z.tgz` and its matching `dsh-godbot-X.Y.Z.tgz.sha256` to the same directory. Replace `X.Y.Z` in the commands with the version you downloaded. [Download the latest stable release](https://github.com/renjiegod/godbot/releases/latest)
-
-Check the archive from the download directory. Run `shasum -a 256 -c dsh-godbot-X.Y.Z.tgz.sha256` on macOS or `sha256sum -c dsh-godbot-X.Y.Z.tgz.sha256` on Linux. Once the checksum passes, install the plugin and start DSH Web.
+Install the standalone Go release on macOS or in a Linux session with systemd user services.
 
 ```sh
-dsh plugin --profile web add --save-exact "$PWD/dsh-godbot-X.Y.Z.tgz" && dsh web
+curl -fsSL https://github.com/renjiegod/godbot-host-releases/releases/latest/download/install.sh | sh
 ```
 
-Open the sign-in link printed by DSH and select **Godbot** in the sidebar. On a headless host, use `dsh web --no-open`. [Installation troubleshooting (中文)](docs/user-guide.zh-CN.md#安装后提示-dsh-依赖有两份)
+The installer puts `godbot` in `~/.local/bin`. Open a new terminal to pick up any PATH change.
+
+### 2. Start the workbench
+
+Run this command from any directory.
+
+```sh
+godbot start
+```
+
+The workbench runs at [127.0.0.1:3090](http://127.0.0.1:3090/). On first sign-in, open the one-time link from the service log. [Service log locations](docs/go-rewrite/update.md#service)
+
+| Command | What it does |
+| --- | --- |
+| `godbot start` | Starts the background service and installs it on first use |
+| `godbot status` | Shows the local service state |
+| `godbot stop` | Stops the service |
+| `godbot restart` | Restarts the installed service |
+| `godbot upgrade` | Installs a newer verified release and restarts the running service |
 
 ### 3. Send your first message
 
-Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs DSH. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs Godbot. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
 
 Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
 
@@ -63,24 +71,21 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 ## Android and remote computers
 
-In Web, open **Settings → Phone**, enter the Godbot Server relay URL, and enable phone access. Scan the one-time code in the Android app to continue conversations, answer approvals, and open the same work board. Bots keep running on the DSH host. [Android pairing guide](https://github.com/renjiegod/godbot-app#readme)
+In Web, open **Settings → Phone**, enter the Godbot Server relay URL, and enable phone access. Scan the one-time code in the Android app to continue conversations, answer approvals, and open the same work board. Bots keep running on the Godbot host. [Android pairing guide](https://github.com/renjiegod/godbot-app#readme)
 
 To reach your desktop or terminal remotely, enable **Remote computers → This computer** on an Apple silicon Mac or install Godbot Computer Host on a Linux target. Computer access uses its own pairing flow. [Godbot Computer Host](computer-host/README.md)
 
 ## Updates
 
-Use **Settings → About Godbot** to check your version and choose an update mode. For `.tgz` installations, Godbot verifies the GitHub download’s SHA-256 and DSH compatibility before applying an update. [Update settings and manual updates (中文)](docs/user-guide.zh-CN.md#更新)
+Run `godbot upgrade` to upgrade manually. Godbot checks the publisher’s signature and the archive’s SHA-256 before replacing the executable. Run `godbot --version` to see the installed version or open **Settings → About Godbot** to choose an automatic update mode. [Update details](docs/go-rewrite/update.md#update)
 
 ## Build from source
 
-For development, the install script builds and installs Godbot into DSH from your checkout.
+Use the Go version listed in `go.mod` to build the host and run it with a temporary workspace.
 
 ```sh
-git clone https://github.com/renjiegod/godbot.git
-cd godbot
-npm ci
-node scripts/install-local.mjs web
-dsh web
+go build -o ./godbot ./cmd/godbot
+GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:3091
 ```
 
 ## Docs and development
