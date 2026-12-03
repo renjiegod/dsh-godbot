@@ -1,0 +1,18 @@
+.gb-workbenches { padding: clamp(12px, 3vw, 28px); overflow: auto; max-height: 74dvh; color: var(--bt-ink); }
+.gb-workbenches h3 { margin: 20px 0 8px; }
+.gb-workbenches h3:first-child { margin-top: 0; }
+.gb-workbenches button, .gb-workbenches input, .gb-workbenches select, .gb-workbenches textarea {
+  color: inherit; background: var(--bt-card); border: 1px solid var(--bt-line-2); border-radius: 6px;
+  padding: 7px 10px; font: inherit; min-height: 36px; box-sizing: border-box;
+}
+.gb-workbenches label { display: grid; gap: 5px; margin: 9px 0; }
+.gb-workbenches button { cursor: pointer; }
+.gb-workbenches button:disabled { opacity: .55; cursor: default; }
+.gb-workbenches button[aria-pressed="true"] { border-color: var(--bt-accent); font-weight: 650; }
+.gb-wb-nav, .gb-wb-cards li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; }
+.gb-wb-cards { padding: 0; list-style: none; }
+.gb-wb-messages { list-style: none; padding: 0; max-height: 36vh; overflow: auto; }
+.gb-wb-messages li { padding: 6px 0; border-top: 1px solid var(--bt-line); }
+.gb-wb-messages p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-wb-form { margin-block: 10px; }
+.gb-wb-form textarea { min-height: 64px; resize: vertical; }

@@ -331,6 +331,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
   const teamControls = {
     active: () => active,
     sessionSelection,
+    clusterButton: navigation.clusterButton,
     back: navigation.back,
     turnReport, earlierReports,
     renderReport: (report, text, bot, sessionId) => h(TeamCommandReport, { ctx, client, report, text, bot, sessionId }),

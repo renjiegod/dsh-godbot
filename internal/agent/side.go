@@ -56,7 +56,15 @@ func sideModelView(view []llm.Message) []llm.Message {
 func (x *Executor) AnswerSide(ctx context.Context, request llm.Request, prior []llm.Message, question string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	messages := append(request.Messages, prior...)
+	request.Messages = append(request.Messages, prior...)
+	return x.AnswerText(ctx, request, question)
+}
+
+// AnswerText asks the selected model for a text result within the caller's
+// deadline. It cannot dispatch model tool calls or write to a conversation.
+func (x *Executor) AnswerText(ctx context.Context, request llm.Request, question string) (string, error) {
+	request.Tools = nil
+	messages := request.Messages
 
 	for _, instruction := range []string{question, "Do not call any tool. Answer in text only.\n\n" + question} {
 		request.Messages = append(messages, llm.Message{Role: llm.RoleUser, Content: []llm.Block{llm.Text(instruction)}})
@@ -76,5 +84,5 @@ func (x *Executor) AnswerSide(ctx context.Context, request llm.Request, prior []
 		}
 		return text, nil
 	}
-	return "", errors.New("the assistant attempted to call a tool in the side chat")
+	return "", errors.New("the assistant attempted to call a tool in a text-only request")
 }

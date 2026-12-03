@@ -920,6 +920,13 @@
       "behavior": "The idle restart skips the idle interval. Active work requires confirmation to interrupt, and the owner can still schedule or cancel a restart.",
       "dataFormat": "The existing update-restart endpoint accepts mode now and an explicit interruption flag. The supervisor uses the existing boot and rollback receipts.",
       "goTask": "GB-225 verify immediate activation, active-turn recovery, browser reload and scheduled restart in the strict Go UPDATE case."
+    },
+    {
+      "delta": "a9d100f6c9679939d7f6bf7e7e761ecf36bb551aa642e15ec3c6e30068377ab6",
+      "contract": "Go workbench and cluster invitations use separate link v1 identities and grants. Existing phone and computer pairing are preserved.",
+      "behavior": "The browser owner can operate a paired peer team and queue shared-board work on enrolled workers. Worker-side action profiles and durable receipts constrain execution and recovery.",
+      "dataFormat": "The Go host stores workbench grants on paired identities and cluster attempts, evidence and artifacts in workspace SQLite. Local worker receipts are isolated by coordinator and attempt.",
+      "goTask": "GB-231 verify reciprocal workbench messaging, isolated state, parallel board jobs, relay loss, replay, artifact integrity and revocation."
     }
   ]
 }

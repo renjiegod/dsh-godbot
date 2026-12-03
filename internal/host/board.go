@@ -93,6 +93,7 @@ func (b *board) start() {
 	restartWork := b.r.engine.RestartWorks()
 	b.mu.Lock()
 	b.life.recover()
+	b.recoverClusterBots()
 	b.tasks.restore(resuming)
 	_ = b.transact(func(t *btx) { b.full.restore(t, restartWork) })
 	b.talk.recover()

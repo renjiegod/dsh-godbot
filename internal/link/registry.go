@@ -14,6 +14,7 @@ type PairedDevice struct {
 	IdentityKey string `json:"identityKey"`
 	Name        string `json:"name"`
 	PairedAt    int64  `json:"pairedAt"`
+	Scope       string `json:"scope,omitempty"`
 }
 
 const (
@@ -26,6 +27,7 @@ type openPairing struct {
 	code      string
 	expiresAt time.Time
 	misses    int
+	scope     string
 }
 
 // Registry is the phones a computer trusts and the one pairing code it may have open.
@@ -75,13 +77,17 @@ func (r *Registry) List() []PairedDevice {
 
 // OpenPairing makes a new one-time code (18 random bytes, base64url).
 func (r *Registry) OpenPairing() (code string, expiresAt time.Time, err error) {
+	return r.openPairing("")
+}
+
+func (r *Registry) openPairing(scope string) (code string, expiresAt time.Time, err error) {
 	code, err = linkproto.RandomToken(pairingCodeSize)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.pairing = &openPairing{code: code, expiresAt: r.now().Add(pairingTTL)}
+	r.pairing = &openPairing{code: code, scope: scope, expiresAt: r.now().Add(pairingTTL)}
 	return code, r.pairing.expiresAt, nil
 }
 
@@ -136,13 +142,14 @@ func (r *Registry) Authorize(deviceID, identityKey string, hello linkproto.Hands
 		r.mu.Unlock()
 		return false
 	}
+	scope := r.pairing.scope
 	r.pairing = nil
 	name := ""
 	if hello.Name != nil {
 		name = *hello.Name
 	}
 	list := upsert(append([]PairedDevice(nil), r.devices...),
-		PairedDevice{DeviceID: deviceID, IdentityKey: identityKey, Name: name, PairedAt: r.now().UnixMilli()})
+		PairedDevice{DeviceID: deviceID, IdentityKey: identityKey, Name: name, Scope: scope, PairedAt: r.now().UnixMilli()})
 	r.mu.Unlock()
 	if r.onChange != nil && r.onChange(list) != nil {
 		return false
@@ -169,12 +176,18 @@ func (r *Registry) Revoke(deviceID string) (bool, error) {
 		r.mu.Unlock()
 		return false, nil
 	}
-	r.devices = append(r.devices[:index], r.devices[index+1:]...)
-	list := append([]PairedDevice(nil), r.devices...)
+	list := make([]PairedDevice, 0, len(r.devices)-1)
+	list = append(list, r.devices[:index]...)
+	list = append(list, r.devices[index+1:]...)
 	r.mu.Unlock()
 	if r.onChange != nil {
-		return true, r.onChange(list)
+		if err := r.onChange(list); err != nil {
+			return false, err
+		}
 	}
+	r.mu.Lock()
+	r.devices = list
+	r.mu.Unlock()
 	return true, nil
 }
 
@@ -189,4 +202,15 @@ func (r *Registry) matches(deviceID, identityKey string) bool {
 
 func sameText(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func (r *Registry) peerScope(id string) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, peer := range r.devices {
+		if peer.DeviceID == id {
+			return peer.Scope, true
+		}
+	}
+	return "", false
 }

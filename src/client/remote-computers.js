@@ -2,6 +2,8 @@ import { Fragment, createElement as h, useCallback, useEffect, useLayoutEffect, 
 import { GodbotModal } from './modal.js'
 import { Icon } from './chat-ui.js'
 import { MachineConfirmation } from './machine-confirm.js'
+import { RemoteWorkbenches } from './remote-workbenches.js'
+import { t } from './team-ui/i18n.js'
 import { MachineTerminal } from './machine-terminal.js'
 import { LocalMachineHost } from './machine-local-host.js'
 import { MachineDesktop } from './machine-desktop.js'
@@ -64,6 +66,7 @@ function Computers({ client, close }) {
   const [viewId] = useState(uuid)
   const [relayOnly, setRelayOnly] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  const [workbenches, setWorkbenches] = useState(false)
   const heading = useRef(null)
   const live = useRef(true),
     current = useRef(view),
@@ -577,6 +580,8 @@ function Computers({ client, close }) {
         'aria-current': view.thisComputer ? 'page' : undefined,
         disabled: busy,
       }),
+      globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === 'standalone' &&
+        button(t('Remote workbenches'), () => { setDrawer(false); setWorkbenches(true) }, { disabled: busy || (!!session && !exited) }),
       view.machines.map((item) => {
         const currentHello = id === item.id && !view.pairing ? hello : null
         const facts = currentHello || item
@@ -611,6 +616,7 @@ function Computers({ client, close }) {
     GodbotModal,
     { title: m('Remote computers'), wide: true, close: askClose },
     h('style', null, style),
+    workbenches && h(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
     h(
       'div',
       { className: 'gb-machines' },

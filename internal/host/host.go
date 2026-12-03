@@ -41,6 +41,7 @@ import (
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 	"github.com/renjiegod/godbot/internal/update"
+	"github.com/renjiegod/godbot/internal/workbench"
 )
 
 // LocalComputerService is the lifecycle of an explicitly configured headless
@@ -128,6 +129,8 @@ type Config struct {
 
 // Runtime is a writable team host.
 type Runtime struct {
+	clusterOwnerMu sync.Mutex
+	clusterLink    ClusterLink
 	telegramIM     *telegramWorkers
 	weixinLogin    weixinLoginAttempts
 	cfg            Config
@@ -161,6 +164,7 @@ type Runtime struct {
 	connectors       *connectorHub
 	browsers         *browserViews
 	computers        *computercontrol.Controller
+	workbenches      *workbench.Controller
 	desktopApprovals desktopApprovals
 	windowPolicy     nativeWindowPolicy // guarded by mu
 	windowControlMu  sync.Mutex         // serializes owner takeover and settlement
@@ -253,6 +257,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		r.warn("godbot: WeChat context cleanup is pending")
 	}
 	r.computers = computercontrol.New(r.ctx, r.home.Dir)
+	r.workbenches = workbench.New(r.home.Dir)
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
 	r.memory = newMemoryStore(r)
@@ -414,6 +419,7 @@ func (r *Runtime) Close() {
 	r.changes.close()
 	r.browsers.close()
 	r.computers.Close()
+	r.workbenches.Close()
 	// The receipts the last turns metered are written before the store closes.
 	r.budgets.close()
 	r.local.close()

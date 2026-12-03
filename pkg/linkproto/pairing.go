@@ -100,6 +100,18 @@ func PairingURI(offer PairingOffer) string {
 	return offerURI(offer, "pair")
 }
 
+// WorkbenchPairingURI offers scoped access to a remote Godbot workspace.
+func WorkbenchPairingURI(offer PairingOffer) string { return offerURI(offer, "workbench-pair") }
+
+// ParseWorkbenchPairingURI accepts only a workbench invitation and a secure relay.
+func ParseWorkbenchPairingURI(uri string) (PairingOffer, error) {
+	offer, err := parseOffer(uri, "workbench-pair", []string{pairingScheme})
+	if err == nil {
+		offer.Server, err = MachineRelayURL(offer.Server)
+	}
+	return offer, err
+}
+
 // MachinePairingURI carries a remote computer offer, separate from team pairing.
 func MachinePairingURI(offer PairingOffer) string {
 	return offerURI(offer, "computer-pair")
@@ -234,4 +246,16 @@ func formEncode(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// ClusterPairingURI enrolls a worker at a cluster coordinator.
+func ClusterPairingURI(offer PairingOffer) string { return offerURI(offer, "cluster-pair") }
+
+// ParseClusterPairingURI rejects team/desktop offers and insecure remote relays.
+func ParseClusterPairingURI(uri string) (PairingOffer, error) {
+	offer, err := parseOffer(uri, "cluster-pair", []string{pairingScheme})
+	if err == nil {
+		offer.Server, err = MachineRelayURL(offer.Server)
+	}
+	return offer, err
 }

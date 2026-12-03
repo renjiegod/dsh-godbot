@@ -1067,3 +1067,14 @@ html, body, #root {
   width: 10px;
   height: 10px;
 }
+
+.cluster-section, .cluster-field, .cluster-job { display: grid; gap: .45rem; min-width: 0; }
+.cluster-section { gap: .7rem; }
+.cluster-section + .cluster-section { padding-top: 1rem; border-top: 1px solid var(--bt-line); }
+.cluster-section h3 { margin: 0; }
+.cluster-section input, .cluster-section textarea, .cluster-section select {
+  min-width: 0; width: 100%; padding: .45rem; color: inherit; background: var(--bt-card);
+  border: 1px solid var(--bt-line-2); border-radius: 6px; font: inherit;
+}
+.cluster-section button { justify-self: start; }
+.cluster-job pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; margin: 0; }
