@@ -10,15 +10,16 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
 type sessions struct {
-	mu      sync.Mutex
-	login   [sha256.Size]byte
-	session [sha256.Size]byte
-	issued  bool
-	cookie  string
-	managed string
+	mu          sync.Mutex
+	login       [sha256.Size]byte
+	loginExpiry time.Time
+	session     [sha256.Size]byte
+	cookie      string
+	browserKey  string
 }
 
 func randomToken() string {
@@ -38,10 +39,19 @@ func newSessions(address string, ownerSession []byte) (*sessions, string, error)
 		if len(ownerSession) != 32 {
 			return nil, "", errors.New("invalid managed browser session")
 		}
-		s.managed = base64.RawURLEncoding.EncodeToString(ownerSession)
-		s.session = sha256.Sum256([]byte(s.managed))
+		s.browserKey = base64.RawURLEncoding.EncodeToString(ownerSession)
+		s.session = sha256.Sum256([]byte(s.browserKey))
 	}
 	return s, token, nil
+}
+
+func (s *sessions) issue(lifetime time.Duration) string {
+	token := randomToken()
+	s.mu.Lock()
+	s.login = sha256.Sum256([]byte(token))
+	s.loginExpiry = time.Now().Add(lifetime)
+	s.mu.Unlock()
+	return token
 }
 
 func (s *sessions) redeem(token string) (string, bool) {
@@ -51,18 +61,16 @@ func (s *sessions) redeem(token string) (string, bool) {
 	digest := sha256.Sum256([]byte(token))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.issued || subtle.ConstantTimeCompare(digest[:], s.login[:]) != 1 {
+	if (!s.loginExpiry.IsZero() && !time.Now().Before(s.loginExpiry)) || subtle.ConstantTimeCompare(digest[:], s.login[:]) != 1 {
 		return "", false
 	}
 
-	secret := s.managed
-	if secret == "" {
-		secret = randomToken()
-		s.session = sha256.Sum256([]byte(secret))
+	if s.browserKey == "" {
+		s.browserKey = randomToken()
+		s.session = sha256.Sum256([]byte(s.browserKey))
 	}
 	s.login = [sha256.Size]byte{}
-	s.issued = true
-	return secret, true
+	return s.browserKey, true
 }
 
 func (s *sessions) authenticated(r *http.Request) bool {
@@ -73,7 +81,7 @@ func (s *sessions) authenticated(r *http.Request) bool {
 	digest := sha256.Sum256([]byte(cookie.Value))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return (s.issued || s.managed != "") && subtle.ConstantTimeCompare(digest[:], s.session[:]) == 1
+	return s.browserKey != "" && subtle.ConstantTimeCompare(digest[:], s.session[:]) == 1
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {

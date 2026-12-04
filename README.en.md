@@ -23,35 +23,28 @@
 
 ## Quick start
 
-### 1. Install Godbot
-
-Install the standalone Go release on macOS or in a Linux session with systemd user services.
+Run this command in a macOS desktop terminal or a Linux terminal. It installs for the current user on arm64 or amd64.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
+sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh) && exec sh -c "$installer"'
 ```
 
-The installer puts `godbot` in `~/.local/bin`. Open a new terminal to pick up any PATH change.
+The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
 
-### 2. Start the workbench
+Fresh Linux installs use Godbot's built-in background supervisor and work without systemd. After rebooting the host, run `godbot start` to start it again.
 
-Run this command from any directory.
-
-```sh
-godbot start
-```
-
-The workbench runs at [127.0.0.1:3090](http://127.0.0.1:3090/). On first sign-in, open the one-time link from the service log. [Service log locations](docs/go-rewrite/update.md#service)
+Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Prefix the install command with `GODBOT_NO_SERVICE=1` for a CLI-only install. [Installation and service options](docs/go-rewrite/update.md#install)
 
 | Command | What it does |
 | --- | --- |
-| `godbot start` | Starts the background service and installs it on first use |
+| `godbot open` | Opens the workbench and signs in |
+| `godbot start` | Starts the background service |
 | `godbot status` | Shows the local service state |
 | `godbot stop` | Stops the service |
 | `godbot restart` | Restarts the installed service |
 | `godbot upgrade` | Installs a newer verified release and restarts the running service |
 
-### 3. Send your first message
+### Send your first message
 
 Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs Godbot. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
 

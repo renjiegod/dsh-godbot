@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/team"
 )
@@ -20,6 +21,9 @@ const (
 	feedPath = teamPath + "/feed"
 	rpcPath  = "/api/godbot/rpc/"
 	maxBody  = 2 << 20
+
+	// OwnerLoginLifetime covers the one-time link and its private desktop copy.
+	OwnerLoginLifetime = 2 * time.Minute
 )
 
 // Backend is the team service. The paired phone transport uses the same Call
@@ -63,7 +67,17 @@ func NewWithOwnerSession(address string, backend Backend, events *Hub, ownerSess
 	s.mux.HandleFunc("POST "+rpcPath+"{method...}", s.withSession(s.callRPC))
 	s.mux.HandleFunc("POST /api/godbot/{method}", s.withSession(s.callPlugin))
 	s.mux.HandleFunc("/", s.serveWeb)
-	return s, s.origin + "/?token=" + url.QueryEscape(login), nil
+	return s, s.ownerLoginURL(login), nil
+}
+
+// IssueOwnerLoginURL is for the OS-user authenticated local control socket.
+// Each link expires after two minutes and may be redeemed only once.
+func (s *Server) IssueOwnerLoginURL() string {
+	return s.ownerLoginURL(s.sessions.issue(OwnerLoginLifetime))
+}
+
+func (s *Server) ownerLoginURL(token string) string {
+	return s.origin + "/?token=" + url.QueryEscape(token)
 }
 
 func (s *Server) Events() *Hub { return s.hub }

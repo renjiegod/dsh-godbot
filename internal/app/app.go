@@ -29,6 +29,7 @@ import (
 
 // hostCommands are the help lines for the standalone host.
 const hostCommands = `godbot start|stop|restart|status
+godbot open [--wait] [--print-url | --no-open]
 godbot upgrade [--prerelease]
 godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate discover|snapshot|import|verify|check|preview
@@ -59,6 +60,8 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "start", "stop", "restart", "status":
 		return service.Control(args, stdout, stderr)
+	case "open":
+		return openMain(args[1:], version, stdout, stderr)
 	case "upgrade":
 		return upgradeMain(args[1:], version, stdout, stderr)
 	}

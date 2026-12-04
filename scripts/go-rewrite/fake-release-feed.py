@@ -1,23 +1,28 @@
 """Serve packaged Godbot versions the way the GitHub Releases API does, for smoke tests.
 
-    python3 -I fake-release-feed.py PORT DIST_DIR [DIST_DIR ...]
+    python3 -I fake-release-feed.py PORT [--bootstrap BOOTSTRAP_DIR] DIST_DIR [DIST_DIR ...]
 
 Each DIST_DIR is the output of package-host.sh for one version. Download URLs use the
 Host header of the request, so a container reaching the host by another name gets
 links it can follow. Paths under /bad/ serve the same releases with a SHA256SUMS.sig
-from another key.
+from another key. BOOTSTRAP_DIR contains helpers built for the fixture publisher.
 """
+import argparse
 import base64
 import json
 import os
 import pathlib
 import re
-import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = "renjiegod/godbot"
-port = int(sys.argv[1])
-dists = [pathlib.Path(d).resolve() for d in sys.argv[2:]]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("port", type=int)
+parser.add_argument("--bootstrap", type=pathlib.Path)
+parser.add_argument("dists", nargs="+", type=pathlib.Path)
+args = parser.parse_intermixed_args()
+port = args.port
+dists = [d.resolve() for d in args.dists]
 versions = {}
 for dist in dists:
     names = sorted(p.name for p in dist.iterdir() if p.is_file())
@@ -47,6 +52,11 @@ class Handler(BaseHTTPRequestHandler):
         bad = path.startswith("/bad/")
         if bad:
             path = path[4:]
+        bootstrap = re.fullmatch(r"/bootstrap/(godbot-install-(darwin|linux)-(arm64|amd64))", path)
+        if bootstrap and args.bootstrap:
+            asset = args.bootstrap / bootstrap.group(1)
+            if asset.is_file():
+                return self.send(asset.read_bytes(), "application/octet-stream")
         base = "http://" + self.headers.get("Host", f"127.0.0.1:{port}")
         api = f"/repos/{REPO}/releases"
         ordered = sorted(versions, reverse=True)

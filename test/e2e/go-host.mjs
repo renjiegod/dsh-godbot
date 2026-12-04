@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
@@ -209,8 +210,8 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   }
   const warnings = []
   page.on('pageerror', error => warnings.push(redact(error.stack || error.message).slice(0, 2600)))
-  let child, exited, output = '', loginUrl, closeFeed
-  let bootLinks = [], openedBoot = 0
+  let child, exited, output = '', closeFeed, loginForBoot
+  let boots = [], openedBoot = 0
   let mirrored, mirror, stateMirror, stateView, stateJob, mirroredState
   const sandboxFixture = () => !!host.env.GODBOT_SANDBOX_ACCOUNTS_DIR
   const syncState = () => stateJob ??= (async () => {
@@ -289,9 +290,16 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
         ...host.env,
       }
       output = ''
-      loginUrl = undefined
-      bootLinks = []
+      boots = []
       openedBoot = 0
+      loginForBoot = async boot => {
+        // Older candidates still include their sign-in link in the startup
+        // line. Current managed workers emit only the nonsecret address.
+        if (boot !== url + '/') return boot
+        const login = (await run(host.artifact.path, ['open', '--wait', '--print-url'], { env, cwd: workspace, timeout: 50_000 })).stdout.trim()
+        if (!login.startsWith(url + '/?token=')) throw new Error('The Go owner control did not return a login for the fixture listener')
+        return login
+      }
       const args = options.managed ? ['service', 'supervise', '--listen', '127.0.0.1:' + port]
         : ['serve', '--writable', '--no-open', '--listen', '127.0.0.1:' + port]
       if (options.shareListen || process.env.GODBOT_E2E_SHARE_LISTEN === '1') {
@@ -305,17 +313,19 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       child = spawn(host.artifact.path, args, { env, cwd: workspace, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
       const collect = chunk => {
         output = (output + chunk).slice(-192_000)
-        for (const match of output.matchAll(new RegExp('Godbot listening at (http://127\\.0\\.0\\.1:' + port + '/\\?token=[A-Za-z0-9_-]{43})(?:\\s|$)', 'gu'))) {
-          if (!bootLinks.includes(match[1])) bootLinks.push(match[1])
-        }
-        loginUrl ??= bootLinks[0]
       }
+      const bootLine = new RegExp('^Godbot listening at (http://127\\.0\\.0\\.1:' + port + '/(?:\\?token=[A-Za-z0-9_-]{43})?)$', 'u')
+      createInterface({ input: child.stdout }).on('line', line => {
+        const boot = bootLine.exec(line)
+        if (boot) boots.push(boot[1])
+      })
       child.stdout.on('data', collect)
       child.stderr.on('data', collect)
       exited = new Promise(resolve => { child.once('error', error => { collect(error.message); resolve() }); child.once('exit', resolve) })
       try {
-        await until(() => loginUrl || child.exitCode !== null || child.signalCode !== null, 'the Go host listener', 50_000)
-        if (!loginUrl) throw new Error('The Go host exited before it printed its login link')
+        await until(() => boots[0] || child.exitCode !== null || child.signalCode !== null, 'the Go host listener', 50_000)
+        if (!boots[0]) throw new Error('The Go host exited before it reported readiness')
+        const loginUrl = await loginForBoot(boots[0])
         await page.goto(loginUrl, { waitUntil: 'domcontentloaded' })
         openedBoot = 1
         const snapshot = await until(async () => {
@@ -338,8 +348,8 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
     },
     async nextManagedBoot(artifact, { keepBrowser = false } = {}) {
       if (!options.managed || !child) throw new Error('Start a managed Go host first')
-      const login = await until(() => bootLinks[openedBoot], 'the managed worker to reboot', 60_000)
-      if (!keepBrowser) await page.goto(login, { waitUntil: 'domcontentloaded' })
+      const boot = await until(() => boots[openedBoot], 'the managed worker to reboot', 60_000)
+      if (!keepBrowser) await page.goto(await loginForBoot(boot), { waitUntil: 'domcontentloaded' })
       openedBoot++
       const snapshot = await host.snapshot()
       if (snapshot.buildId !== artifact.buildId || snapshot.clientSha256 !== artifact.clientSha256) {

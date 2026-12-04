@@ -1,5 +1,4 @@
-// Package service installs `godbot serve` as the user's own service: a launchd agent
-// on macOS, a systemd user unit on Linux.
+// Package service runs Godbot in the background for the current user.
 //
 // The service gets only a fixed set of variables (GODBOT_HOME, HOME, PATH, locale,
 // TMPDIR, SHELL, USER/LOGNAME, TERM), never the installer's whole shell environment:
@@ -159,10 +158,11 @@ func (s Spec) SystemdUnit() []byte {
 
 // Manager is the platform's service manager.
 type Manager struct {
-	GOOS   string
-	Dir    string // where the plist or unit goes
-	Run    func(name string, args ...string) error
-	Output func(name string, args ...string) ([]byte, error)
+	GOOS       string
+	Dir        string // where the plist or unit goes
+	Run        func(name string, args ...string) error
+	Output     func(name string, args ...string) ([]byte, error)
+	background *backgroundService
 }
 
 // Default answers the manager for this user and platform.
@@ -187,6 +187,11 @@ func Default() (Manager, error) {
 		m.Dir = filepath.Join(home, "Library", "LaunchAgents")
 	case "linux":
 		m.Dir = filepath.Join(home, ".config", "systemd", "user")
+		workspace, err := serviceHome()
+		if err != nil {
+			return m, err
+		}
+		m.background = &backgroundService{home: workspace}
 	default:
 		return m, fmt.Errorf("services are not supported on %s", runtime.GOOS)
 	}
@@ -205,6 +210,22 @@ func domain() string { return "gui/" + strconv.Itoa(os.Getuid()) }
 
 // Install writes the definition and starts the service.
 func (m Manager) Install(s Spec) error {
+	if m.background != nil {
+		lock, err := m.background.lock()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		if _, err := m.background.read(); err == nil {
+			return errors.New("uninstall the Godbot background service before installing a systemd unit")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return m.installNative(s)
+}
+
+func (m Manager) installNative(s Spec) error {
 	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
 		return err
 	}
@@ -233,6 +254,27 @@ func (m Manager) Install(s Spec) error {
 
 // Restart restarts an installed service, as after an update.
 func (m Manager) Restart() error {
+	if m.background != nil {
+		lock, err := m.background.lock()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		installed, err := m.installed()
+		if err != nil {
+			return err
+		}
+		if !installed {
+			spec, err := m.background.read()
+			if err != nil {
+				return err
+			}
+			if err := m.background.stop(); err != nil {
+				return err
+			}
+			return m.background.launch(spec)
+		}
+	}
 	if _, err := os.Stat(m.File()); err != nil {
 		return errors.New("the service is not installed")
 	}
@@ -247,6 +289,26 @@ func (m Manager) Restart() error {
 
 // Uninstall stops the service and removes its definition.
 func (m Manager) Uninstall() error {
+	if m.background != nil {
+		lock, err := m.background.lock()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		installed, err := m.installed()
+		if err != nil {
+			return err
+		}
+		if !installed {
+			if err := m.background.stop(); err != nil {
+				return err
+			}
+			if err := os.Remove(m.background.file()); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+	}
 	if m.GOOS == "darwin" {
 		m.Run("launchctl", "bootout", domain()+"/"+Label)
 	} else {
@@ -287,6 +349,17 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "godbot service:", err)
 		return 2
 	}
+	path := m.File()
+	if m.background != nil && (args[0] == "uninstall" || args[0] == "restart") {
+		installed, err := m.installed()
+		if err != nil {
+			fmt.Fprintln(stderr, "godbot service:", err)
+			return 1
+		}
+		if !installed {
+			path = m.background.file()
+		}
+	}
 	switch args[0] {
 	case "print":
 		if m.GOOS == "darwin" {
@@ -309,7 +382,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "godbot service:", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, m.File())
+	fmt.Fprintln(stdout, path)
 	return 0
 }
 
@@ -324,19 +397,23 @@ func defaultSpec(bin, listen string, managed bool) (Spec, error) {
 			return Spec{}, err
 		}
 	}
-	home := os.Getenv("GODBOT_HOME")
-	if home == "" {
-		root, err := os.UserHomeDir()
-		if err != nil {
-			return Spec{}, err
-		}
-		home = filepath.Join(root, ".godbot")
-	}
-	home, err := filepath.Abs(home)
+	home, err := serviceHome()
 	if err != nil {
 		return Spec{}, err
 	}
 	spec := FromEnvironment(bin, home, listen, os.Environ())
 	spec.Managed = managed
 	return spec, nil
+}
+
+func serviceHome() (string, error) {
+	home := os.Getenv("GODBOT_HOME")
+	if home == "" {
+		root, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		home = filepath.Join(root, ".godbot")
+	}
+	return filepath.Abs(home)
 }

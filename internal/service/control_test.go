@@ -81,6 +81,7 @@ func TestSystemdControlUsesTheExistingUserUnit(t *testing.T) {
 	active := "inactive"
 	manager := Manager{
 		GOOS: "linux", Dir: t.TempDir(),
+		background: &backgroundService{home: t.TempDir()},
 		Run: func(name string, args ...string) error {
 			calls = append(calls, name+" "+strings.Join(args, " "))
 			return nil

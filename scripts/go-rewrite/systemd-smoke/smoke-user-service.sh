@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install the systemd user service, check it runs with only allowed variables, update and roll back with restarts, uninstall.
-# Usage (inside the container, as the smoke user): sh smoke-user-service.sh API SCRIPTS_DIR
+# Usage (inside the container, as the smoke user): sh smoke-user-service.sh API SCRIPTS_DIR BOOTSTRAP_DIR
 set -eu
-api=$1 scripts=$2
+api=$1 scripts=$2 bootstrap=$3
 unit=io.github.renjiegod.godbot.service
 root=$(mktemp -d); bin="$root/bin/godbot"; export GODBOT_HOME="$root/godbot-home"
 fail() { echo "FAILED: $*"; systemctl --user status $unit --no-pager 2>&1 | tail -15; exit 1; }
@@ -14,7 +14,8 @@ up() {
   done
   return 1
 }
-GODBOT_UPDATE_API=$api GODBOT_VERSION=1.0.0-smoke.1 GODBOT_BIN_DIR="$root/bin" GODBOT_NO_SERVICE=1 sh "$scripts/install.sh" >/dev/null || fail install
+GODBOT_VERSION=1.0.0-smoke.1 GODBOT_BIN_DIR="$root/bin" GODBOT_NO_SERVICE=1 \
+  sh "$scripts/smoke-install-fixture.sh" "$api" "$bootstrap" >/dev/null || fail install
 # A variable that must not reach the service.
 SMOKE_API_KEY=leak "$bin" service install --listen 127.0.0.1:3097 >/dev/null || fail "service install"
 systemctl --user is-active --quiet $unit || fail "unit not active"
