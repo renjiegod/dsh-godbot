@@ -55,20 +55,29 @@ on its attempt. Apple code-signing and user-service checks are separate release 
 
 ## Install
 
-`scripts/go-rewrite/install.sh` on the source repository's `main` branch is the public
-installation entry point. It detects the platform, reads the latest stable Go release (or
-the tag selected by `GODBOT_VERSION`) from `renjiegod/godbot`, and checks the archive against
-`SHA256SUMS`.
-For a version selected with `GODBOT_VERSION`, the installer also looks in the previous
-release repository if the tag cannot be fetched from the new one.
-It checks the binary's `--version` and installs it to `~/.local/bin/godbot` (or
-`GODBOT_BIN_DIR`) with one rename. For the default location, the installer adds it to
-the user's shell startup files when needed. Open a new terminal to pick up the change.
-It runs `godbot service install --managed` unless `GODBOT_NO_SERVICE=1`.
+`scripts/go-rewrite/install.sh` on `main` is the public entry point. It downloads a platform
+helper from the versioned bootstrap release and checks its SHA-256 against the digest in the
+script. The helper uses the same publisher keys and verification code as the Go updater.
+It verifies `SHA256SUMS.sig` and the platform archive before it executes Godbot to check the
+version. It publishes the executable atomically at `~/.local/bin/godbot` or `GODBOT_BIN_DIR`.
 
-To verify the publisher on first install, use the package verification procedure above
-with the independently obtained publisher public key and candidate manifest digest.
-Extract the local archive whose bytes you just verified and install its `godbot` binary.
+`GODBOT_VERSION` selects an exact release. The helper can look up an earlier tag in the
+archived Go channel. The default is the newest stable Go release for the current platform.
+For an older version that predates `godbot open`, set `GODBOT_NO_SERVICE=1` and consult that
+version's service guide.
+
+The installer configures PATH for supported shells and starts the managed user service.
+It checks that the worker was built from the expected source and has answered its loopback
+readiness probe. It opens the workbench in a desktop terminal or prints the address and SSH
+instructions in a remote session. `GODBOT_NO_OPEN=1` skips the browser and
+`GODBOT_NO_SERVICE=1` installs only the CLI. Rerunning resumes an interrupted first setup or
+reports the existing install and service state. Use `godbot upgrade` to change versions.
+
+To prepare a new bootstrap release, run
+`scripts/go-rewrite/package-install-bootstrap.sh PUBLIC_KEY_FILE OUT_DIR` with the Go toolchain
+in `go.mod`. Publish the four verified helper files under a new versioned bootstrap release
+and put its tag and hashes in `install.sh`. Publish and read back the helper files and the
+compatible stable host release before pointing the public installer and Quick Start at them.
 
 ## Service
 
@@ -84,12 +93,16 @@ the user's service:
   `gui/<uid>`.
 - Linux: the systemd user unit `~/.config/systemd/user/io.github.renjiegod.godbot.service`.
 
-The service listens at `127.0.0.1:3090` by default and restarts after a failure. The worker writes
-the local one-time sign-in link to the service logs. On macOS, read `$GODBOT_HOME/logs/service.log`
-(`~/.godbot/logs/service.log` by default). On Linux, run
-`journalctl --user -u io.github.renjiegod.godbot.service -n 50`. The service receives `GODBOT_HOME`,
-`HOME`, `PATH`, `LANG`/`LC_*`, `TMPDIR`, `SHELL`, `USER`, `LOGNAME` and `TERM`, never the
-installer's other variables.
+The service listens at `127.0.0.1:3090` by default and restarts after a failure. Run `godbot open`
+as the service user to sign in. For SSH, forward the same loopback port on your browser machine,
+then run `godbot open --print-url` on the host and open the link through the tunnel. Each link
+expires in two minutes and can be used once. Pass the service's `GODBOT_HOME` if you use a
+custom data directory.
+
+For diagnostics, check `$GODBOT_HOME/logs/service.log` on macOS or run
+`journalctl --user -u io.github.renjiegod.godbot.service -n 50` on Linux. The service receives
+the allowed environment variables, including `GODBOT_HOME`, `HOME`, `PATH`, `LANG`/`LC_*`,
+`TMPDIR`, `SHELL`, `USER`, `LOGNAME`, and `TERM`.
 
 `godbot service install --managed` selects a writable worker supervised from the installed
 binary's fixed path. The supervisor retains ownership of the service while its worker restarts.
