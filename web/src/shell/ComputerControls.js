@@ -5,7 +5,7 @@ import { RemoteWorkbenches } from '../../../src/client/remote-workbenches.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { ClusterPanel } from './ClusterPanel.js'
 
-export function ComputerControlsButton({ client, wide }) {
+export function ComputerControlsButton({ client }) {
   const [page, setPage] = useState('')
   const close = () => setPage('')
   const back = () => setPage('workbenches')
@@ -19,7 +19,7 @@ export function ComputerControlsButton({ client, wide }) {
       'aria-label': label,
       'aria-haspopup': 'dialog',
       onClick: back,
-    }, h(Icon, { name: 'monitor', size: 17 }), wide && h('span', null, label)),
+    }, h(Icon, { name: 'monitor', size: 17 })),
     page === 'workbenches' && h(RemoteWorkbenches, {
       close,
       launchDesktop: () => setPage('desktop'),

@@ -36,7 +36,12 @@ export async function startBrowser() {
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
     await page.goto(host.origin + '/', { waitUntil: 'domcontentloaded' })
-    await button(page, locale === 'zh-CN' ? '远程访问' : 'Remote Access').click()
+    const label = locale === 'zh-CN' ? '远程访问' : 'Remote Access'
+    const launcher = button(page, label)
+    await launcher.locator('svg').waitFor()
+    assert.equal(await launcher.getAttribute('aria-label'), label)
+    assert.equal((await launcher.innerText()).trim(), '', 'Remote Access should be icon-only at ' + width + 'px')
+    await launcher.click()
     return page
   }
 

@@ -137,13 +137,8 @@ html, body, #root {
 }
 
 .gb-workspace-actions[data-computer-controls]:not([data-rail]) .gb-computer-controls-trigger {
-  width: auto;
-  gap: 6px;
-  padding-inline: 8px;
   background: var(--bt-hover);
   color: var(--bt-ink);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .gb-workspace-actions[data-computer-controls] .gb-computer-controls-trigger:hover {
