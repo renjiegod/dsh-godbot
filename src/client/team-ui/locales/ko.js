@@ -510,6 +510,8 @@ export const KO = {
   Rename: '이름 변경',
   'No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.': '아직 예약 작업이 없습니다. 대화창에서 Bot에게 할 일과 시간을 말해 추가하세요.',
   "Open the browser from the chat header.": "채팅 상단에서 브라우저를 여세요.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Bot은 현재 Ego Browser 프로필의 로그인 세션을 사용합니다.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "이 페이지는 Ego Browser에서 제어 중입니다. 여기에서 계속하려면 Ego Browser에서 제어권을 반환하세요.",
   "Browser controls are unavailable for this conversation here.": "이 대화에서는 여기서 브라우저를 조작할 수 없습니다.",
   'New tab': '새 탭',
   'Close tab': '탭 닫기',

@@ -118,7 +118,7 @@ func (v *browserViews) legacyOperation(ctx context.Context, entry *browserView, 
 
 // BrowserViewerAvailable reports whether this host has a Bot browser environment.
 func (r *Runtime) BrowserViewerAvailable() bool {
-	return r.browsers.executable != "" || r.browsers.image != ""
+	return len(r.browsers.configuredTargets()) > 0
 }
 
 func (v *browserViews) legacyHolds() object {

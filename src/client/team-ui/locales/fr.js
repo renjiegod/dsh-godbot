@@ -497,6 +497,8 @@ export const FR = {
   "Rename": "Renommer",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "Aucune tâche planifiée. Pour en ajouter une, dites au Bot dans sa discussion quoi faire et quand.",
   "Open the browser from the chat header.": "Ouvrez le navigateur depuis l’en-tête de la conversation.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Le Bot utilisera les sessions ouvertes dans le profil Ego Browser actuel.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "Cette page est contrôlée dans Ego Browser. Rendez-y le contrôle pour reprendre ici.",
   "Browser controls are unavailable for this conversation here.": "Les commandes du navigateur ne sont pas disponibles ici pour cette conversation.",
   "New tab": "Nouvel onglet",
   "Close tab": "Fermer l’onglet",

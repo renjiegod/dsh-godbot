@@ -46,7 +46,7 @@ func TestLegacyBrowserControlIsScopedToItsPairedPhone(t *testing.T) {
 	call(ctx, team.RemotePeer, "browser-frame", "bot/refused", nil)
 	call(ctx, team.PhoneOwner, "browser-takeover", "bot/refused", nil)
 	call(phoneOne, team.PhoneOwner, "browser-frame", "bot/not-found", nil)
-	if _, err := modern("open", ""); err != nil {
+	if _, err := r.browserDispatch(ctx, object{"action": "browser.open", "botId": botID, "sessionId": partID, "target": "local"}); err != nil {
 		t.Fatal(err)
 	}
 	take, err := modern("take", "")

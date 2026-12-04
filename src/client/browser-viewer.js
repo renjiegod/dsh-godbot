@@ -2,9 +2,12 @@ import { Fragment, createElement as h, useCallback, useEffect, useRef, useState 
 import { Icon } from './chat-ui.js'
 import { GodbotModal } from './modal.js'
 import { BrowserTeachingPanel } from './browser-teaching.js'
+import { t } from './team-ui/i18n.js'
 import style from './browser-viewer.css'
 
-const surfaceNames = { local: '服务器浏览器', container: '独立容器', cloud: '云端容器' }
+const surfaceNames = { ego: 'Ego Browser', local: '服务器浏览器', container: '独立容器', cloud: '云端容器' }
+const egoProfileNotice = 'The Bot will use the sign-ins from the current Ego Browser profile.'
+const egoExternalNotice = 'This page is being controlled in Ego Browser. Return control there to resume here.'
 const button = (label, onClick, disabled = false, primary = false) =>
   h('button', { type: 'button', className: primary ? 'gb-modal-primary' : undefined, onClick, disabled }, label)
 const remoteKeys = new Set(['Enter', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'])
@@ -46,7 +49,7 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
         const value = await call('frame', { lease: sentLease, surface })
         if (!stop) {
           setFrame(value)
-          if (lease.current === sentLease && value.control !== 'mine' && value.control !== 'pending') lease.current = undefined
+          if (value.control === 'external' || (lease.current === sentLease && value.control !== 'mine' && value.control !== 'pending')) lease.current = undefined
         }
       } catch (e) {
         if (!stop && !e.message.includes('页面正在切换')) {
@@ -74,6 +77,7 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
   })
   const openEnvironment = () => perform(async () => {
     await call('open', { target })
+    setSurface('browser')
     if (alive.current) setOpen(true)
   })
   const closeEnvironment = () => perform(async () => {
@@ -98,10 +102,11 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
     agent: frame?.expired ? '接管已过期，Bot 可继续' : 'Bot 可操作',
   }
   const frameTitle = frame?.title || frame?.url
+  const externalControl = frame?.control === 'external'
   return h(GodbotModal,
     {
-      title: bot.name + ' 的网页浏览器', close, closeLabel: '关闭面板', wide: true,
-      headerAside: frame && h('span', { className: 'gb-browser-status', role: 'status' }, state[frame.control]),
+      title: `${bot.name} 的${open && target === 'ego' ? ' Ego Browser' : '网页浏览器'}`, close, closeLabel: '关闭面板', wide: true,
+      headerAside: frame && !externalControl && h('span', { className: 'gb-browser-status', role: 'status' }, state[frame.control]),
     },
     h('style', null, style),
     error && h('p', { className: 'gb-modal-note', role: 'alert' }, error),
@@ -109,11 +114,13 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
       h('select', {
         'aria-label': '浏览器执行环境', value: target, disabled: busy || !available.length,
         onChange: e => setTarget(e.target.value),
-      }, available.map(value => h('option', { key: value, value }, surfaceNames[value]))),
+      }, available.map(value => h('option', { key: value, value }, surfaceNames[value] ?? value))),
       button('打开执行环境', openEnvironment, busy || !available.length, true)),
+    !open && target === 'ego' && h('p', { className: 'gb-modal-note' }, t(egoProfileNotice)),
     open && h('div', { className: 'gb-browser-viewer' },
+      externalControl && h('p', { className: 'gb-modal-note', role: 'status' }, t(egoExternalNotice)),
       h('div', { className: 'gb-modal-actions' },
-        h('span', { className: 'gb-browser-title', title: frameTitle }, frameTitle || '正在读取画面'),
+        !externalControl && h('span', { className: 'gb-browser-title', title: frameTitle }, frameTitle || '正在读取画面'),
         ['container', 'cloud'].includes(target) && h('select', {
           'aria-label': '远程视图', value: surface,
           onChange(e) {
@@ -121,11 +128,11 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
             setSurface(e.target.value)
           },
         }, h('option', { value: 'browser' }, '网页'), h('option', { value: 'desktop' }, '完整桌面')),
-        lease.current
+        !externalControl && (lease.current
           ? button('交还给 Bot', releaseControl, busy)
-          : button('接管网页', takeControl, busy || !frame || frame.control === 'other', true),
-        button('关闭执行环境', closeEnvironment, busy || frame?.control === 'other')),
-      frame && h('img', {
+          : button('接管网页', takeControl, busy || !frame || frame.control === 'other', true)),
+        button('关闭执行环境', closeEnvironment, busy || externalControl || frame?.control === 'other')),
+      frame?.data && h('img', {
         src: 'data:image/jpeg;base64,' + frame.data, alt: frame.surface === 'desktop' ? '实时桌面画面' : '实时浏览器画面',
         draggable: false, className: 'gb-browser-frame', 'data-controllable': controllable ? '' : undefined,
         tabIndex: controllable ? 0 : -1,
@@ -183,7 +190,7 @@ export function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
     alive.current = true
     call('status').then(value => {
       if (!alive.current) return
-      setAvailable(value.targets?.length ? value.targets : ['local'])
+      setAvailable(value.targets ?? ['local'])
       setTarget(value.target ?? 'local')
       setOpen(Boolean(value.open))
     }, e => { if (alive.current) setError(e.message) })
@@ -203,7 +210,7 @@ export function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
         const value = await call('frame', { lease: sentLease, surface })
         if (!stop) {
           setFrame(value)
-          if (lease.current === sentLease && value.control !== 'mine' && value.control !== 'pending') lease.current = undefined
+          if (value.control === 'external' || (lease.current === sentLease && value.control !== 'mine' && value.control !== 'pending')) lease.current = undefined
         }
       } catch (e) {
         if (!stop && !e.message?.includes('页面正在切换')) {
@@ -259,14 +266,15 @@ export function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
   }
 
   const frameTitle = frame?.title || frame?.url
+  const externalControl = frame?.control === 'external'
 
   return h('div', { className: 'gb-browser-drawer-pane' },
     h('style', null, style),
     error && h('p', { className: 'gb-modal-note', role: 'alert' }, error),
     h('div', { className: 'gb-browser-section' },
       h('div', { className: 'gb-browser-row gb-browser-row-head' },
-        h('span', { className: 'gb-browser-label' }, '浏览器执行环境'),
-        h('span', { className: `gb-browser-status-tag ${open ? 'gb-status-open' : 'gb-status-closed'}` },
+        h('span', { className: 'gb-browser-label' }, open && target === 'ego' ? surfaceNames.ego : '浏览器执行环境'),
+        !externalControl && h('span', { className: `gb-browser-status-tag ${open ? 'gb-status-open' : 'gb-status-closed'}` },
           open ? (frame ? (state[frame.control] ?? '运行中') : '正在运行') : '未开启')),
       !open ? [
         h('div', { key: 'env-pick', className: 'gb-browser-row' },
@@ -277,16 +285,18 @@ export function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
             onChange: e => setTarget(e.target.value),
           }, (available.length ? available : ['local']).map(value => h('option', { key: value, value }, surfaceNames[value] ?? value)))),
         h('div', { key: 'actions', className: 'gb-browser-actions' },
-          button('打开执行环境', openEnvironment, busy, true)),
+          button('打开执行环境', openEnvironment, busy || !available.length, true)),
         h('p', { key: 'desc', className: 'bt-browser-note', style: { margin: 0 } },
-          `${bot.name} 专属浏览器使用独立 Cookie 和登录状态。开启后 Bot 可自主浏览网页与截图，遇到登录或验证码时可随时接管。`),
+          target === 'ego' ? t(egoProfileNotice)
+            : `${bot.name} 专属浏览器使用独立 Cookie 和登录状态。开启后 Bot 可自主浏览网页与截图，遇到登录或验证码时可随时接管。`),
       ] : [
+        externalControl && h('p', { key: 'ego-control', className: 'gb-modal-note', role: 'status' }, t(egoExternalNotice)),
         h('div', { key: 'live-actions', className: 'gb-browser-actions' },
-          lease.current
+          !externalControl && (lease.current
             ? button('交还给 Bot', releaseControl, busy)
-            : button('接管网页', takeControl, busy || !frame || frame.control === 'other', true),
+            : button('接管网页', takeControl, busy || !frame || frame.control === 'other', true)),
           button('放大窗口', () => setModalOpen(true), busy),
-          button('关闭环境', closeEnvironment, busy || frame?.control === 'other')),
+          button('关闭环境', closeEnvironment, busy || externalControl || frame?.control === 'other')),
         frameTitle ? h('div', { key: 'title', className: 'gb-browser-url-bar' },
           h('span', { className: 'gb-browser-title', title: frame.url }, frameTitle)) : null,
         frame?.data ? h('div', { key: 'screen', className: 'gb-browser-frame-wrap' },

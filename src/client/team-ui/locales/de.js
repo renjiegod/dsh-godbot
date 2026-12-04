@@ -510,6 +510,8 @@ export const DE = {
   Rename: 'Umbenennen',
   'No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.': 'Noch keine geplanten Aufgaben. Sage dem Bot einfach im Chat, was er wann erledigen soll.',
   "Open the browser from the chat header.": "Öffne den Browser in der Kopfzeile des Chats.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Der Bot verwendet die Anmeldesitzungen des aktuellen Ego-Browser-Profils.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "Diese Seite wird in Ego Browser gesteuert. Gib dort die Steuerung zurück, um hier fortzufahren.",
   "Browser controls are unavailable for this conversation here.": "Für diese Unterhaltung sind hier keine Browser-Steuerelemente verfügbar.",
   'New tab': 'Neuer Tab',
   'Close tab': 'Tab schließen',
