@@ -13,6 +13,10 @@ continues to serve the legacy DSH plugin, including installs from a GitHub versi
 Earlier Go hosts can update through the final signed release in `renjiegod/godbot-host-releases`.
 That update moves them to the new feed. The previous channel also holds the earlier Go downloads.
 
+The packager builds up to two platform archives at a time and reports how long each took.
+Set `GODBOT_HOST_PACKAGE_JOBS` to a value from `1` to `4` to adjust concurrency. All four
+archives must succeed before the packager signs `SHA256SUMS`.
+
 The publisher key is a base64 ed25519 seed made by `go run ./internal/update/signtool keygen FILE`.
 The script builds its public key into each binary as
 `-X github.com/renjiegod/godbot/internal/update.publisherKeys=<base64>`; several keys may be
