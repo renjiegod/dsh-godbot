@@ -220,11 +220,12 @@ func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Reques
 			x.cfg.Live(f)
 		}
 	}
-	started, stoppedAs := false, ""
+	if !privateReply {
+		ctx = context.WithValue(ctx, reportRetryKey{}, func() { live("retry", nil, "") })
+	}
+	live("start", nil, "")
+	stoppedAs := ""
 	defer func() {
-		if !started {
-			return
-		}
 		switch {
 		case stoppedAs != "":
 			live("end", nil, stoppedAs)
@@ -252,8 +253,6 @@ func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Reques
 		return a, asFailure(err), nil
 	}
 	defer stream.Close()
-	started = true
-	live("start", nil, "")
 	for {
 		chunk, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -299,6 +298,16 @@ func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Reques
 		}
 	}
 	return a, failure, nil
+}
+
+type reportRetryKey struct{}
+
+// ReportRetry lets an external agent report its own retry without adding text
+// to the transcript or treating the retry as a completed model attempt.
+func ReportRetry(ctx context.Context) {
+	if report, ok := ctx.Value(reportRetryKey{}).(func()); ok {
+		report()
+	}
 }
 
 func asFailure(err error) *llm.Failure {

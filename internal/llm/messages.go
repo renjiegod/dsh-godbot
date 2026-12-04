@@ -90,7 +90,6 @@ func postStream(ctx context.Context, client *http.Client, config Config, endpoin
 		lifecycle.stop()
 		return nil, nil, failure
 	}
-	lifecycle.pulse()
 	return resp, lifecycle, nil
 }
 
@@ -538,8 +537,7 @@ func malformed(detail string) *Failure {
 }
 
 func newMessagesStream(lifecycle *call, body io.ReadCloser, model, replayKind string) *messagesStream {
-	body = pulseBody{ReadCloser: body, call: lifecycle}
-	return &messagesStream{call: lifecycle, body: body, sse: newSSEReader(body, lifecycle.pulse), model: model, replayKind: replayKind, blocks: map[int]*messagesBlock{}}
+	return &messagesStream{call: lifecycle, body: body, sse: newSSEReader(body), model: model, replayKind: replayKind, blocks: map[int]*messagesBlock{}}
 }
 
 func (s *messagesStream) Close() error {
@@ -557,6 +555,9 @@ func (s *messagesStream) Recv() (Chunk, error) {
 		if len(s.pending) > 0 {
 			chunk := s.pending[0]
 			s.pending = s.pending[1:]
+			if chunk.AdvancesReply() {
+				s.call.pulse()
+			}
 			return chunk, nil
 		}
 		if s.done {

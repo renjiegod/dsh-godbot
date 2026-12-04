@@ -341,6 +341,8 @@ func (s *claudeSession) onLine(raw []byte) {
 			s.emit(rawEvent{Event: Event{Type: EventCompaction, Compaction: "completed"}})
 		case line.Subtype == "status" && line.Status == "compacting":
 			s.emit(rawEvent{Event: Event{Type: EventCompaction, Compaction: "started"}})
+		case line.Subtype == "api_retry" || line.Subtype == "model_refusal_fallback":
+			s.emit(rawEvent{Event: Event{Type: EventRetry}})
 		default:
 			if s.tasks.observe(&line) {
 				s.emit(rawEvent{Event: Event{Type: EventTasks, Tasks: s.tasks.view()}})

@@ -202,6 +202,21 @@ type Chunk struct {
 	ReplayState json.RawMessage
 }
 
+// AdvancesReply reports content or a tool call. Transport and accounting events
+// can arrive while the model is stalled.
+func (c Chunk) AdvancesReply() bool {
+	switch c.Type {
+	case ChunkTextDelta, ChunkReasoningDelta:
+		return c.Text != ""
+	case ChunkToolCallDelta:
+		return c.ID != "" || c.Name != "" || c.ArgumentsDelta != ""
+	case ChunkBlockEnd:
+		return c.Block != nil
+	default:
+		return false
+	}
+}
+
 // Stream yields the chunks of one response. Recv returns io.EOF after the finish
 // chunk. Any other error is a *Failure and ends the stream. Close releases the
 // connection; it is safe to call more than once.

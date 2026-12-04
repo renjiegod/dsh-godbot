@@ -60,7 +60,7 @@ func BenchmarkChatStreamTextDeltas(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		body := io.NopCloser(strings.NewReader(wire))
-		stream := chatStream{body: body, call: newCall(b.Context(), 0), sse: newSSEReader(body, nil)}
+		stream := chatStream{body: body, call: newCall(b.Context(), 0), sse: newSSEReader(body)}
 		size := 0
 		for {
 			chunk, err := stream.Recv()

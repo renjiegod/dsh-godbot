@@ -6,6 +6,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -51,6 +52,8 @@ const (
 	EventDone EventType = "done"
 	// EventDeliveryError: steering input could not be delivered.
 	EventDeliveryError EventType = "delivery-error"
+	// EventRetry reports a recoverable failure the CLI is retrying itself.
+	EventRetry EventType = "retry"
 	// EventDisconnected: the CLI went away while no turn ran.
 	EventDisconnected EventType = "disconnected"
 )
@@ -242,6 +245,8 @@ func Classify(err error, signIn string) *llm.Failure {
 	case code == CodeMissing || code == CodeSignIn || code == CodeQuota || code == CodeModel || code == CodeInterrupted || code == CodeRuntimeInterrupted || code == llm.CodeTimeout || code == CodeBusy:
 	case overflowText.MatchString(text):
 		code = llm.CodeContextWindowExceeded
+	case errors.Is(err, context.DeadlineExceeded):
+		code = llm.CodeTimeout
 	case SignInText.MatchString(text):
 		code = CodeSignIn
 	case QuotaText.MatchString(text) || strings.Contains(strings.ToLower(text), "exceeded"):

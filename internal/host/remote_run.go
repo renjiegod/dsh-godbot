@@ -20,6 +20,8 @@ import (
 
 func remoteBook(sessionID string) string { return "remote-agent-" + sessionID }
 
+const remoteRunTimeout = 3 * time.Minute
+
 func (r *Runtime) remoteEvents(ctx context.Context, req object) (object, error) {
 	seq, valid := integer(req["after"])
 	after := valid && seq >= 0 && seq <= 1<<53-1
@@ -170,9 +172,9 @@ func (r *Runtime) openRemote(ctx context.Context, sessionID string, entry remote
 		book).Scan(&seq); err != nil {
 		return nil, err
 	}
-	runCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	runCtx, cancel := context.WithTimeout(ctx, remoteRunTimeout)
 	stream := &remoteStream{
-		r: r, ctx: ctx, cancel: cancel, seq: seq, book: book, entryID: entry.ID, runID: r.cfg.NewID(), token: token,
+		r: r, ctx: ctx, runCtx: runCtx, cancel: cancel, seq: seq, book: book, entryID: entry.ID, runID: r.cfg.NewID(), token: token,
 		byID: map[string]int{},
 	}
 	if err := stream.record("submitted", "", ""); err != nil {
@@ -193,6 +195,7 @@ type remotePart struct{ text, pending string }
 type remoteStream struct {
 	r                           *Runtime
 	ctx                         context.Context
+	runCtx                      context.Context
 	cancel                      context.CancelFunc
 	events                      *agui.Events
 	seq                         int64
@@ -230,6 +233,10 @@ func (s *remoteStream) fail(err error) error {
 	if s.ctx.Err() != nil {
 		_ = s.record("disconnected", "", "已停止读取，远端结果待核对")
 		return context.Cause(s.ctx)
+	}
+	if errors.Is(s.runCtx.Err(), context.DeadlineExceeded) {
+		_ = s.record("disconnected", "", "本机等待超时，远端结果待核对")
+		return &llm.Failure{Code: llm.CodeTimeout, Message: "Godbot timed out waiting for the remote agent. Its result is still unknown."}
 	}
 	detail := trimRemoteText(s.clean(err.Error()), 400)
 	_ = s.record("failed", "", detail)

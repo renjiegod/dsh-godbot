@@ -665,6 +665,9 @@ function convertHostErrors(pairs) {
 
 // src/client/team-ui/locales/ja.js
 var JA = {
+  "The agent took too long to respond.": "エージェントの応答がタイムアウトしました。",
+  "The reply is taking longer than usual.": "応答に通常より時間がかかっています。",
+  "Retrying the reply…": "応答を再試行しています…",
   "A new reply is waiting": "新しい返信があります",
   "Opening…": "開いています…",
   "Still opening…": "まだ開いています…",
@@ -3181,6 +3184,9 @@ var DSH_JA = {
 
 // src/client/team-ui/locales/ko.js
 var KO = {
+  "The agent took too long to respond.": "에이전트 응답 시간이 초과되었습니다.",
+  "The reply is taking longer than usual.": "응답이 평소보다 오래 걸리고 있습니다.",
+  "Retrying the reply…": "응답을 다시 시도하는 중…",
   "A new reply is waiting": "새 답변이 도착했습니다",
   "Opening…": "여는 중…",
   "Still opening…": "아직 여는 중…",
@@ -5742,6 +5748,9 @@ var DSH_KO = {
 
 // src/client/team-ui/locales/es.js
 var ES = {
+  "The agent took too long to respond.": "El agente tardó demasiado en responder.",
+  "The reply is taking longer than usual.": "La respuesta está tardando más de lo habitual.",
+  "Retrying the reply…": "Reintentando la respuesta…",
   "A new reply is waiting": "Tienes una nueva respuesta",
   "Opening…": "Abriendo…",
   "Still opening…": "Sigue abriendo…",
@@ -8303,6 +8312,9 @@ var DSH_ES = {
 
 // src/client/team-ui/locales/fr.js
 var FR = {
+  "The agent took too long to respond.": "L’agent a mis trop de temps à répondre.",
+  "The reply is taking longer than usual.": "La réponse prend plus de temps que d’habitude.",
+  "Retrying the reply…": "Nouvelle tentative de réponse…",
   "A new reply is waiting": "Une nouvelle réponse vous attend",
   "Opening…": "Ouverture…",
   "Still opening…": "Toujours en cours d’ouverture…",
@@ -10819,6 +10831,9 @@ var DSH_FR = {
 
 // src/client/team-ui/locales/de.js
 var DE = {
+  "The agent took too long to respond.": "Der Agent hat zu lange für eine Antwort gebraucht.",
+  "The reply is taking longer than usual.": "Die Antwort dauert länger als üblich.",
+  "Retrying the reply…": "Die Antwort wird erneut versucht…",
   "A new reply is waiting": "Eine neue Antwort wartet auf dich",
   "Opening…": "Wird geöffnet…",
   "Still opening…": "Wird noch geöffnet…",
@@ -14229,6 +14244,9 @@ var ZH = {
   "The DeepSeek account balance is too low.": "DeepSeek 账号余额不足。",
   "The DeepSeek account sign-in has expired.": "DeepSeek 账号的登录失效了。",
   "Could not reach the model service.": "连不上模型服务。",
+  "The agent took too long to respond.": "Agent 回复超时。",
+  "The reply is taking longer than usual.": "回复时间比平时更长。",
+  "Retrying the reply…": "正在重试回复…",
   "Too many requests. Wait a moment, then try again.": "请求太频繁，稍等一会儿再试。",
   "The model service failed.": "模型服务出错了。",
   "DeepSeek Harness stopped before this turn finished.": "这一轮还没完成，DeepSeek Harness 就停下了。",
@@ -53393,8 +53411,9 @@ function failureText2(code, { name, provider, status }) {
     case "ACCOUNT_TOKEN_INVALID":
       return t("The DeepSeek account sign-in has expired.");
     case "TRANSPORT":
-    case "TIMEOUT":
       return t("Could not reach the model service.");
+    case "TIMEOUT":
+      return t("The agent took too long to respond.");
     case "RATE_LIMIT":
       return t("Too many requests. Wait a moment, then try again.");
     case "SERVER":

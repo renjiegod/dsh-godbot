@@ -180,6 +180,21 @@ func headersOf(value any) map[string]string {
 	return out
 }
 
+func (r *Runtime) providerRetry(value any, provider string) llm.RetryPolicy {
+	if value == nil {
+		return llm.RetryPolicy{}
+	}
+	path := "providers." + provider + ".retryPolicy"
+	var config llm.RetryPolicyConfig
+	if err := decode(mustJSON(value), &config); err == nil {
+		if policy, err := llm.ResolveRetryPolicy(&config, path); err == nil {
+			return policy
+		}
+	}
+	r.warn("godbot: invalid model retry policy at %s", path)
+	return llm.RetryPolicy{}
+}
+
 // providers builds the routes of a home's model configuration: the official
 // DeepSeek route (llm-deepseek) and every pi-ai route (llm-pi-ai).
 func (r *Runtime) providers(ctx context.Context) ([]llm.Provider, error) {
@@ -212,7 +227,8 @@ func (r *Runtime) providers(ctx context.Context) ([]llm.Provider, error) {
 		// advisory official one.
 		config.Models = llm.DeepSeekModels
 	}
-	out = append(out, llm.Provider{ID: DeepSeekProvider, Name: "DeepSeek", Protocol: llm.DeepSeek, Config: config})
+	out = append(out, llm.Provider{ID: DeepSeekProvider, Name: "DeepSeek", Protocol: llm.DeepSeek, Config: config,
+		Retry: r.providerRetry(deepseek["retryPolicy"], DeepSeekProvider)})
 
 	piai, err := modelConfig(ctx, r.home, "llm-pi-ai")
 	if err != nil {
@@ -249,7 +265,8 @@ func (r *Runtime) providers(ctx context.Context) ([]llm.Provider, error) {
 			// A directory provider without an endpoint of its own has no route here yet.
 			continue
 		}
-		out = append(out, llm.Provider{ID: name, Name: firstString(profile["displayName"], name), Protocol: protocol, Config: config})
+		out = append(out, llm.Provider{ID: name, Name: firstString(profile["displayName"], name), Protocol: protocol, Config: config,
+			Retry: r.providerRetry(profile["retryPolicy"], name)})
 	}
 	return out, nil
 }

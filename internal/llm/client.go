@@ -54,9 +54,8 @@ type Config struct {
 	DefaultMaxTokens int
 	// OmitSessionHeader stops the client from sending SessionHeader.
 	OmitSessionHeader bool
-	// IdleTimeout fails a stream with TIMEOUT when the provider sends nothing for
-	// this long while a read is outstanding (dsh's streamIdleTimeoutMs). Zero means
-	// DefaultIdleTimeout; a negative value disables the watchdog.
+	// IdleTimeout fails a stream with TIMEOUT if the reply makes no progress for
+	// this long. Zero means DefaultIdleTimeout; a negative value disables it.
 	IdleTimeout time.Duration
 	// Models is the route's catalog. A request's model need not be listed; a listed
 	// model contributes its wire capabilities (reasoning levels, input modalities,
@@ -187,32 +186,48 @@ func (c Config) authorize(header http.Header, fallback AuthScheme) {
 // errIdle is the cancellation cause of a stream the idle watchdog stopped.
 var errIdle = errors.New("the provider stream was idle for too long")
 
-// call is one HTTP request's lifecycle: a context the caller's cancellation and
-// the idle watchdog both end, and a body whose reads feed the watchdog.
+// call is one HTTP request's lifecycle, including the progress watchdog.
 type call struct {
-	ctx    context.Context
-	parent context.Context
-	cancel context.CancelCauseFunc
-	idle   time.Duration
-	mu     sync.Mutex
-	timer  *time.Timer
+	ctx     context.Context
+	parent  context.Context
+	cancel  context.CancelCauseFunc
+	idle    time.Duration
+	mu      sync.Mutex
+	timer   *time.Timer
+	expires time.Time
 }
 
 func newCall(parent context.Context, idle time.Duration) *call {
 	ctx, cancel := context.WithCancelCause(parent)
 	c := &call{ctx: ctx, parent: parent, cancel: cancel, idle: idle}
 	if idle > 0 {
-		c.timer = time.AfterFunc(idle, func() { cancel(errIdle) })
+		c.mu.Lock()
+		c.expires = time.Now().Add(idle)
+		c.timer = time.AfterFunc(idle, c.expire)
+		c.mu.Unlock()
 	}
 	return c
 }
 
-// pulse records provider activity.
+func (c *call) expire() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.timer == nil {
+		return
+	}
+	if left := time.Until(c.expires); left > 0 {
+		c.timer.Reset(left)
+		return
+	}
+	c.cancel(errIdle)
+}
+
+// pulse records reply progress. The timer checks the new expiry when it fires.
 func (c *call) pulse() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.timer != nil {
-		c.timer.Reset(c.idle)
+		c.expires = time.Now().Add(c.idle)
 	}
 }
 
@@ -229,23 +244,9 @@ func (c *call) stop() {
 // failure classifies an error seen while this call was in flight.
 func (c *call) failure(err error) *Failure {
 	if errors.Is(context.Cause(c.ctx), errIdle) {
-		return &Failure{Message: fmt.Sprintf("The provider stream was idle for %s.", c.idle), Code: CodeTimeout}
+		return &Failure{Message: fmt.Sprintf("The provider made no reply progress for %s.", c.idle), Code: CodeTimeout}
 	}
 	return transportFailure(c.parent, err)
-}
-
-// pulseBody resets the watchdog on every read that returns data.
-type pulseBody struct {
-	io.ReadCloser
-	call *call
-}
-
-func (b pulseBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	if n > 0 {
-		b.call.pulse()
-	}
-	return n, err
 }
 
 // transportFailure classifies a failure to reach the provider or read its stream.

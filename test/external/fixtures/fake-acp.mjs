@@ -144,6 +144,11 @@ async function runPrompt(session, prompt, requestId) {
   }
   const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
   const sessionId = session.id
+  if (text.includes('fixture stalled reply')) {
+    update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Fixture started thinking.' } })
+    session.pendingRequest = requestId
+    return
+  }
   const finish = (textOut) => {
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: textOut } })
     if (!reportsUsage) { reply(requestId, { stopReason: 'end_turn' }); return }

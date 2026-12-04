@@ -185,16 +185,21 @@ func main() {
 	var liveMu sync.Mutex
 	extraMainMsgs := []map[string]any{}
 	liveToolStatus := ""
+	replyStatus := ""
 
 	statePayload := func() map[string]any {
 		emptyObjs := map[string]any{}
 		partsRunning, turns := map[string]any{}, map[string]any{}
+		replyWaits := map[string]string{}
 		liveMu.Lock()
-		if liveToolStatus == "running" {
+		if liveToolStatus == "running" || replyStatus == "waiting" || replyStatus == "retrying" {
 			partsRunning["part-main-2"] = true
 			turns["part-main-2"] = map[string]any{"turn": 3}
 		}
-		liveKey := "e2e:" + liveToolStatus
+		if replyStatus == "waiting" || replyStatus == "retrying" {
+			replyWaits["part-main-2"] = replyStatus
+		}
+		liveKey := "e2e:" + liveToolStatus + ":" + replyStatus
 		liveMu.Unlock()
 		return map[string]any{
 			"revision":            7,
@@ -261,6 +266,7 @@ func main() {
 				"background": map[string]any{},
 				"bots":       map[string]any{},
 				"delegated":  map[string]any{},
+				"replyWaits": replyWaits,
 				"rooms":      map[string]any{},
 				"steered":    map[string]any{},
 				"turns":      turns,
@@ -465,6 +471,7 @@ func main() {
 			liveMu.Lock()
 			appended := append([]map[string]any{}, extraMainMsgs...)
 			status := liveToolStatus
+			reply := replyStatus
 			liveMu.Unlock()
 			items := []map[string]any{
 				{"kind": "user", "timelineId": "m-u10", "seq": 10, "turn": 2, "text": "Step 1: Verify cookie session security", "time": 1733001600000},
@@ -488,6 +495,10 @@ func main() {
 					map[string]any{"kind": "tool", "timelineId": "m-live-tool-1", "seq": 25, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-1", "name": "ReadFile", "text": "web/src/main.js", "status": status},
 					map[string]any{"kind": "tool", "timelineId": "m-live-tool-2", "seq": 26, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-2", "name": "ListFiles", "text": "web/src", "status": "completed"},
 				)
+			}
+			if reply == "failed" {
+				items = append(items, map[string]any{"kind": "turn-status", "timelineId": "m-reply-timeout", "seq": 30,
+					"turn": 4, "status": "failed", "code": "TIMEOUT", "time": 1733003000000})
 			}
 			replyOK(w, map[string]any{
 				"sessionId": "part-main-2",
@@ -602,6 +613,22 @@ func main() {
 		liveMu.Lock()
 		liveToolStatus = body.Status
 		liveMu.Unlock()
+		hub.broadcast("chat-timeline", map[string]any{"sessionId": "part-main-2"})
+		replyOK(w, true)
+	}))
+
+	mux.HandleFunc("POST /__test/reply-status", withSession(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Status string `json:"status"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Expected a fixture status")
+			return
+		}
+		liveMu.Lock()
+		replyStatus = body.Status
+		liveMu.Unlock()
+		hub.broadcast("live", map[string]any{})
 		hub.broadcast("chat-timeline", map[string]any{"sessionId": "part-main-2"})
 		replyOK(w, true)
 	}))

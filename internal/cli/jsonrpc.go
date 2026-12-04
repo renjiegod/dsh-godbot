@@ -186,7 +186,7 @@ func (p *peer) send(method string, params any) (func(context.Context, time.Durat
 			return res.result, res.err
 		case <-expire:
 			p.forget(id)
-			return nil, deliveryUnknown{fmt.Errorf("%s timed out", method)}
+			return nil, deliveryUnknown{fmt.Errorf("%s timed out: %w", method, context.DeadlineExceeded)}
 		case <-ctx.Done():
 			p.forget(id)
 			return nil, deliveryUnknown{context.Cause(ctx)}

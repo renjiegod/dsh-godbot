@@ -133,6 +133,14 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     () => workStore?.getSnapshot() ?? NO_WORK,
     () => workStore?.getSnapshot() ?? NO_WORK,
   )
+  const replyWaits = target?.kind === 'room'
+    ? (work.rooms?.[target.roomId] ?? []).map(({ sessionId, botId }) => ({ sessionId, name: roster.byId[botId]?.name }))
+    : [{ sessionId: target?.sessionId }]
+  const waitingForReply = replyWaits.flatMap(({ sessionId, name }) => {
+    const status = work.replyWaits?.[sessionId]
+    if (status !== 'waiting' && status !== 'retrying') return []
+    return [{ sessionId, name, status }]
+  })
   const mode = composerMode(roster, target)
   const showReasoning = target?.kind === 'bot' && layoutOf(roster.prefs) === 'conversation' && thinkingShown(roster.prefs)
   const writable = mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
@@ -303,7 +311,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     if (pinnedRef.current && scrollerRef.current && items.length > 0 && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, streamText, pending.length])
+  }, [items, streamText, pending.length, work.replyWaits])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -538,6 +546,9 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
             h('div', { className: 'bt-msg-line' },
               h('div', { className: 'bt-bubble' },
                 h(MarkdownText, { text: streamText, streaming: !stream?.ended, labels: mdLabels(), variant: 'compact' }))))) : null,
+        waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },
+          name ? h('strong', null, name) : null,
+          t(status === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.'))),
         h('div', { 'data-chat-activity': '' }))),
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),

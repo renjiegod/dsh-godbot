@@ -263,6 +263,23 @@ async function main() {
     await liveRun.and(page.locator('[data-gb-tool-running="0"]')).waitFor()
     assert.equal(await liveGroup.getAttribute('aria-expanded'), 'true')
 
+    const setReplyStatus = status => page.evaluate(async status => {
+      const res = await fetch('/__test/reply-status', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) throw new Error(`Fixture update failed: ${res.status}`)
+    }, status)
+    await setReplyStatus('waiting')
+    await page.getByRole('status').filter({ hasText: '回复时间比平时更长。' }).waitFor()
+    await setReplyStatus('retrying')
+    await page.getByRole('status').filter({ hasText: '正在重试回复…' }).waitFor()
+    await setReplyStatus('failed')
+    await page.getByText('Agent 回复超时。', { exact: true }).waitFor()
+    await page.locator('[data-reply-wait]').waitFor({ state: 'hidden' })
+    await setReplyStatus('')
+
     // Desktop light screenshot
     await page.screenshot({ path: path.join(screenshotDir, 'desktop-light.png') })
 
@@ -359,6 +376,7 @@ async function main() {
         'archived-partId-switch-and-return',
         'sse-live-message-push',
         'sse-live-tool-count-and-settlement',
+        'sse-reply-wait-retry-and-timeout',
         'group-room-chat-view',
         'settings-build-identity-theme-and-locale',
         'mobile-390x844-layout',

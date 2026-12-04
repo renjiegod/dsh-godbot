@@ -2,6 +2,9 @@
 // Spanish (es) localization for Godbot client and DSH settings namespaces.
 
 export const ES = {
+  'The agent took too long to respond.': 'El agente tardó demasiado en responder.',
+  'The reply is taking longer than usual.': 'La respuesta está tardando más de lo habitual.',
+  'Retrying the reply…': 'Reintentando la respuesta…',
   'A new reply is waiting': "Tienes una nueva respuesta",
   'Opening…': 'Abriendo…',
   'Still opening…': 'Sigue abriendo…',

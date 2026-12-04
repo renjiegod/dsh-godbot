@@ -64,6 +64,7 @@ func newLocalAgents(r *Runtime) *localAgents {
 		logins: map[string]*localLogin{}, kickoffs: map[string]object{}, releasing: map[string]bool{}}
 	l.exec = cli.NewExecutor(cli.ExecutorConfig{
 		Runner: cli.RunnerConfig{
+			Stall:     cli.ReplyStall,
 			LaunchFor: func(string, *cli.Account) cli.Launch { return l.launch() },
 			CustomFor: l.customAgents,
 			ResolveImage: func(_ context.Context, attachment json.RawMessage) (llm.Image, error) {

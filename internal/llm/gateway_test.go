@@ -180,9 +180,19 @@ func TestIdleWatchdog(t *testing.T) {
 		w.Header().Set("content-type", "text/event-stream")
 		_, _ = io.WriteString(w, sse(start))
 		w.(http.Flusher).Flush()
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
+		heartbeat := time.NewTicker(10 * time.Millisecond)
+		defer heartbeat.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-heartbeat.C:
+				_, _ = io.WriteString(w, ": heartbeat\n\n")
+				if strings.HasSuffix(r.URL.Path, "/messages") {
+					_, _ = io.WriteString(w, "event: ping\ndata: {\"type\":\"ping\"}\n\n")
+				}
+				w.(http.Flusher).Flush()
+			}
 		}
 	}))
 	defer server.Close()

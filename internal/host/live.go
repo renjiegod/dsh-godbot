@@ -33,6 +33,7 @@ type feedState struct {
 	// attempts are the model requests (or CLI turns) under way, by session: what
 	// they said so far, which a chat read shows before the step is saved.
 	attempts map[string]*liveAttempt
+	replies  map[string]*replyWait
 }
 
 // liveAttempt is an attempt's text and reasoning blocks so far.
@@ -57,6 +58,11 @@ func (f *feedState) stop() {
 	}
 	for _, timer := range f.rooms {
 		timer.Stop()
+	}
+	for _, reply := range f.replies {
+		if reply.timer != nil {
+			reply.timer.Stop()
+		}
 	}
 }
 
@@ -253,6 +259,10 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		r.budgets.observe(sessionID, e)
 	}
 	switch e.Type {
+	case "llm/retry":
+		r.replyRetrying(sessionID, eventTurn(e))
+	case session.TypeStepEnd:
+		r.clearReplyWait(sessionID, eventTurn(e))
 	case session.TypeAssistantMessage:
 		r.replyNotice(sessionID, e)
 	case session.TypeToolCall:
@@ -269,6 +279,7 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		delete(r.running, sessionID)
 		r.mu.Unlock()
 		if e.Type == session.TypeTurnEnd {
+			r.clearReplyWait(sessionID, eventTurn(e))
 			if row := r.changes.take(sessionID, eventTurn(e)); row.base != nil {
 				go row.base.Close()
 			}
@@ -341,6 +352,10 @@ func (r *Runtime) botNotice(botID string, entry object) {
 // a Bot is writing in its own chat streams as start, text and end.
 func (r *Runtime) onFrame(frame agent.Frame) {
 	f := &r.feed
+	r.trackReplyWait(frame)
+	if frame.Type == "retry" {
+		return
+	}
 	r.trackAttempt(frame)
 	if frame.Type != "chunk" || frame.Chunk == nil || (frame.Chunk.Type != llm.ChunkTextDelta && frame.Chunk.Type != llm.ChunkReasoningDelta) {
 		r.chatChanged(frame.SessionID, frame.Turn)
@@ -527,6 +542,7 @@ func (r *Runtime) Live() map[string]any {
 	steered := map[string]any{}
 	delegated := map[string]any{}
 	background := map[string]any{}
+	replyWaits := map[string]string{}
 	for _, p := range working {
 		if d, ok := r.engine.Delegated(p.sessionID); ok && exchange[p.sessionID][d.Turn] {
 			delegated[p.sessionID] = delegatedView(d)
@@ -546,6 +562,11 @@ func (r *Runtime) Live() map[string]any {
 		}
 		if !running {
 			continue
+		}
+		if !waiting[p.sessionID] && !exchange[p.sessionID][view.Turn] {
+			if status := r.replyWaitStatus(p.sessionID, view.Turn); status != "" {
+				replyWaits[p.sessionID] = status
+			}
 		}
 		if view.Since != 0 {
 			turnsView[p.sessionID] = view.Since
@@ -602,7 +623,7 @@ func (r *Runtime) Live() map[string]any {
 		"botGoalWaits":       r.goals.waitsView(),
 		"botGoals":           r.goals.viewsBySession(),
 		"work": map[string]any{"approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
-			"rooms": rooms, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
+			"replyWaits": replyWaits, "rooms": rooms, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
 	if status := r.telegramIM.view(); len(status) > 0 {
 		state["imStatus"] = status

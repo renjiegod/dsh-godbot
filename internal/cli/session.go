@@ -447,7 +447,7 @@ func (s *Session) receiveLocked(event rawEvent) {
 		e.TurnID = turn.id
 		e.NativeTurnID = turn.native
 		s.emit(e)
-	case EventStarted, EventAccepted:
+	case EventStarted, EventAccepted, EventRetry:
 		if event.Type == EventStarted {
 			if turn.seen {
 				return
@@ -530,7 +530,7 @@ func (s *Session) StartNamed(ctx context.Context, turnID string, input []Input, 
 		if s.kind == KindCodex {
 			named = id
 		}
-		if s.active != turn || id == "" {
+		if s.closed || s.active != turn || id == "" {
 			return
 		}
 		turn.native = id
@@ -547,7 +547,9 @@ func (s *Session) StartNamed(ctx context.Context, turnID string, input []Input, 
 	if err != nil {
 		s.mu.Lock()
 		failure := Classify(err, s.signIn)
-		s.finishLocked(turn, Event{Type: EventDone, Status: "failed", Failure: failure, End: ptr(EndOf("failed", nil, failure, ""))})
+		if !s.closed {
+			s.finishLocked(turn, Event{Type: EventDone, Status: "failed", Failure: failure, End: ptr(EndOf("failed", nil, failure, ""))})
+		}
 		s.mu.Unlock()
 		return "", err
 	}
@@ -740,29 +742,38 @@ func answerQuestions(questions []Question, answer Answer) (map[string][]string, 
 // running for the engine's other conversations). The native session survives on
 // the CLI's side for a later resume.
 func (s *Session) Close(ctx context.Context) error {
-	return s.close(ctx, false, TextSessionClosed, CodeInterrupted)
+	return s.closeFor(ctx, TextSessionClosed, CodeInterrupted)
 }
 
 // ForceClose kills the CLI process tree at once.
 func (s *Session) ForceClose(ctx context.Context) error {
-	return s.close(ctx, true, TextSessionClosed, CodeInterrupted)
+	_, err := s.close(ctx, true, TextSessionClosed, CodeInterrupted, "")
+	return err
 }
 
 // closeFor closes with the reason a running turn ends with.
 func (s *Session) closeFor(ctx context.Context, detail, code string) error {
-	return s.close(ctx, false, detail, code)
+	_, err := s.close(ctx, false, detail, code, "")
+	return err
 }
 
-func (s *Session) close(ctx context.Context, force bool, detail, code string) error {
+func (s *Session) close(ctx context.Context, force bool, detail, code, expectedTurn string) (bool, error) {
 	s.mu.Lock()
+	turn := s.active
+	if expectedTurn != "" && (s.closed || turn == nil || turn.id != expectedTurn || turn.cause != nil) {
+		s.mu.Unlock()
+		return false, nil
+	}
 	if s.closed {
 		s.mu.Unlock()
 		if s.engine.Launch.guest != nil {
-			return s.engine.Launch.guest.Close()
+			return true, s.engine.Launch.guest.Close()
 		}
-		return nil
+		return true, nil
 	}
-	turn := s.active
+	// Claim the outcome before asking the CLI to cancel. Its resulting
+	// "interrupted" notice must not replace Godbot's timeout or shutdown reason.
+	s.closed = true
 	s.mu.Unlock()
 	if turn != nil && !force {
 		s.native.remember()
@@ -770,26 +781,25 @@ func (s *Session) close(ctx context.Context, force bool, detail, code string) er
 		_ = s.native.cancel(cancelCtx)
 		cancel()
 	}
-	s.mu.Lock()
-	s.closed = true
-	if turn != nil && s.active == turn {
-		failure := &llm.Failure{Code: code, Message: detail}
-		s.finishLocked(turn, Event{Type: EventDone, Status: "interrupted", Detail: detail, Failure: failure,
-			End: &turns.EndReason{Kind: turns.EndError, Error: failure}})
-	}
-	s.dismissLocked()
-	s.mu.Unlock()
 	err := s.native.release(ctx, force)
 	if s.ownsEngine {
 		if closeErr := s.engine.close(ctx, force); err == nil {
 			err = closeErr
 		}
 	}
+	s.mu.Lock()
+	if turn != nil {
+		failure := &llm.Failure{Code: code, Message: detail}
+		s.finishLocked(turn, Event{Type: EventDone, Status: "interrupted", Detail: detail, Failure: failure,
+			End: &turns.EndReason{Kind: turns.EndError, Error: failure}})
+	}
+	s.dismissLocked()
+	s.mu.Unlock()
 	s.stop()
 	// What is queued still reaches OnEvent; Close may run inside it, so it does not
 	// wait for that.
 	s.out.close()
-	return err
+	return true, err
 }
 
 // Delivered is closed once every event of a closed Session has reached OnEvent.

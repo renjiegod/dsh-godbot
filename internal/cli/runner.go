@@ -28,6 +28,8 @@ const (
 	// BackgroundIdleClose: background tasks die with their process, so a process
 	// that still runs some stays until they end, but not this long without a word.
 	BackgroundIdleClose = 2 * time.Hour
+	// ReplyStall bounds the host's wait for progress from a native agent.
+	ReplyStall = 10 * time.Minute
 	// ReplayMessages and ReplayBytes bound the replay a new or unresumable native
 	// session stands up on.
 	ReplayMessages = 12
@@ -48,8 +50,8 @@ type RunnerConfig struct {
 	Clock               Clock         // SystemClock when nil
 	IdleClose           time.Duration // IdleClose when zero
 	BackgroundIdleClose time.Duration // BackgroundIdleClose when zero
-	// Stall stops a turn whose CLI says nothing for this long while no request
-	// waits on a person; zero disables it.
+	// Stall stops a turn without progress while no tool or approval is running.
+	// Zero disables it.
 	Stall time.Duration
 	// TurnTimeout bounds a whole turn; zero disables it.
 	TurnTimeout time.Duration
@@ -175,8 +177,11 @@ type live struct {
 	retried         bool
 	queue           [][]Input
 	pending         map[string]Request
+	tools           map[string]bool
+	bridgeCalls     int
 	idle            Timer
 	stall           Timer
+	stallEpoch      uint64
 	timeout         Timer
 	heard           time.Time
 	ownTurn         bool   // the CLI runs a turn of its own now
@@ -287,6 +292,8 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		}
 	}
 	lv.turn = turn.TurnID
+	lv.tools = nil
+	lv.bridgeCalls = 0
 	t := turn
 	lv.current = &t
 	lv.retried = false
@@ -311,6 +318,8 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		if lv.turn == turn.TurnID {
 			lv.turn = ""
 			lv.current = nil
+			lv.stopTimer(&lv.stall)
+			lv.stopTimer(&lv.timeout)
 		}
 		lv.armIdle(r)
 		lv.mu.Unlock()
@@ -606,7 +615,7 @@ func (r *Runner) armTurnLimits(lv *live, turnID string) {
 	if r.cfg.TurnTimeout > 0 {
 		lv.stopTimer(&lv.timeout)
 		lv.timeout = r.clock.AfterFunc(r.cfg.TurnTimeout, func() {
-			r.limit(lv, gen, turnID, fmt.Sprintf("%s ran past %s without finishing; Godbot stopped the turn.", lv.def.Name, r.cfg.TurnTimeout))
+			r.limit(lv, gen, turnID, 0, fmt.Sprintf("%s ran past %s without finishing; Godbot stopped the turn.", lv.def.Name, r.cfg.TurnTimeout))
 		})
 	}
 	r.armStall(lv, turnID)
@@ -614,25 +623,87 @@ func (r *Runner) armTurnLimits(lv *live, turnID string) {
 
 func (r *Runner) armStall(lv *live, turnID string) {
 	lv.stopTimer(&lv.stall)
-	if r.cfg.Stall <= 0 || len(lv.pending) > 0 {
+	lv.stallEpoch++
+	if r.cfg.Stall <= 0 || len(lv.pending) > 0 || len(lv.tools) > 0 || lv.bridgeCalls > 0 {
 		return
 	}
-	gen := lv.gen
+	gen, epoch := lv.gen, lv.stallEpoch
 	lv.stall = r.clock.AfterFunc(r.cfg.Stall, func() {
-		r.limit(lv, gen, turnID, fmt.Sprintf("%s said nothing for %s; Godbot stopped the turn as stalled.", lv.def.Name, r.cfg.Stall))
+		r.limit(lv, gen, turnID, epoch, fmt.Sprintf("%s made no progress for %s; Godbot stopped the turn.", lv.def.Name, r.cfg.Stall))
 	})
+}
+
+// holdStall covers a tool this runner's CLI handed to Godbot over the bridge.
+func (r *Runner) holdStall(sessionID string) func() {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return func() {}
+	}
+	lv.mu.Lock()
+	gen, turn := lv.gen, lv.turn
+	if turn == "" {
+		lv.mu.Unlock()
+		return func() {}
+	}
+	lv.bridgeCalls++
+	r.armStall(lv, turn)
+	lv.mu.Unlock()
+	return func() {
+		lv.mu.Lock()
+		defer lv.mu.Unlock()
+		if lv.gen == gen && lv.turn == turn {
+			lv.bridgeCalls--
+			r.armStall(lv, turn)
+		}
+	}
 }
 
 // limit stops a turn that stalled or ran too long: its session closes, and the
 // turn fails with TIMEOUT. The native session survives for the next turn.
-func (r *Runner) limit(lv *live, gen int, turnID, detail string) {
+func (r *Runner) limit(lv *live, gen int, turnID string, epoch uint64, detail string) {
 	lv.mu.Lock()
-	if lv.gen != gen || lv.turn != turnID || lv.session == nil {
+	session := lv.session
+	if lv.gen != gen || lv.turn != turnID || session == nil || (epoch != 0 && epoch != lv.stallEpoch) {
 		lv.mu.Unlock()
 		return
 	}
 	lv.mu.Unlock()
-	r.closeSession(context.Background(), lv, detail, llm.CodeTimeout)
+	ctx := context.Background()
+	if closed, err := session.close(ctx, false, detail, llm.CodeTimeout, turnID); closed {
+		_ = r.finishSessionClose(ctx, lv, session, err)
+	}
+}
+
+// turnProgress tracks native work before deciding whether to restart the silence
+// clock. Retry notices and background/accounting events do not extend it.
+func (lv *live) turnProgress(e Event) bool {
+	if lv.turn == "" || lv.turn != e.TurnID {
+		return false
+	}
+	switch e.Type {
+	case EventStarted, EventAccepted, EventRequest, EventCompaction:
+		return true
+	case EventText, EventThought:
+		return e.Text != ""
+	case EventTool:
+		if e.Tool == nil || e.Tool.Late {
+			return false
+		}
+		switch e.Tool.Status {
+		case "running":
+			if e.Tool.ID != "" {
+				if lv.tools == nil {
+					lv.tools = map[string]bool{}
+				}
+				lv.tools[e.Tool.ID] = true
+			}
+		case "updated", "pending":
+		default:
+			delete(lv.tools, e.Tool.ID)
+		}
+		return true
+	}
+	return false
 }
 
 // handle reads a session's event on its way to the engine.
@@ -702,6 +773,9 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 			// goes out as the next prompt of the same turn.
 			next = lv.queue[0]
 			lv.queue = lv.queue[1:]
+			lv.tools = nil
+			lv.pending = map[string]Request{}
+			r.armStall(lv, lv.turn)
 			forward = false
 		case failed && isClaude && cs.resumeLost() && !lv.retried && lv.current != nil:
 			// The saved conversation is gone: once, start over in a new one with the
@@ -722,12 +796,13 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 			lv.current = nil
 			lv.queue = nil
 			lv.pending = map[string]Request{}
+			lv.tools = nil
 			lv.stopTimer(&lv.stall)
 			lv.stopTimer(&lv.timeout)
 			lv.armIdle(r)
 		}
 	}
-	if lv.turn != "" && e.Type != EventDone {
+	if lv.turnProgress(e) {
 		r.armStall(lv, lv.turn)
 	}
 	turnID := lv.turn
@@ -1085,7 +1160,10 @@ func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string
 	if session == nil {
 		return nil
 	}
-	err := session.closeFor(ctx, detail, code)
+	return r.finishSessionClose(ctx, lv, session, session.closeFor(ctx, detail, code))
+}
+
+func (r *Runner) finishSessionClose(ctx context.Context, lv *live, session *Session, err error) error {
 	if err != nil && lv.sandboxTag != "" {
 		lv.mu.Lock()
 		lv.sandboxDetached = true
@@ -1102,10 +1180,10 @@ func (r *Runner) closeSession(ctx context.Context, lv *live, detail, code string
 	if lv.session == session {
 		lv.session = nil
 		lv.gen++
+		lv.stopTimer(&lv.idle)
+		lv.stopTimer(&lv.stall)
+		lv.stopTimer(&lv.timeout)
 	}
-	lv.stopTimer(&lv.idle)
-	lv.stopTimer(&lv.stall)
-	lv.stopTimer(&lv.timeout)
 	lv.mu.Unlock()
 	r.releaseEngine(ctx, lv.engine)
 	return nil

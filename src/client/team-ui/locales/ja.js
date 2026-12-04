@@ -2,6 +2,9 @@
 // Japanese (ja) localization for Godbot client and DSH settings namespaces.
 
 export const JA = {
+  'The agent took too long to respond.': 'エージェントの応答がタイムアウトしました。',
+  'The reply is taking longer than usual.': '応答に通常より時間がかかっています。',
+  'Retrying the reply…': '応答を再試行しています…',
   'A new reply is waiting': "新しい返信があります",
   "Opening…": "開いています…",
   "Still opening…": "まだ開いています…",

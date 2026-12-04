@@ -36,6 +36,7 @@ type engineHarness struct {
 	x       *Executor
 	diag    *diagnostics
 	journal turns.SettingsJournal
+	frames  chan agent.Frame
 }
 
 type diagnostics struct {
@@ -141,17 +142,23 @@ func newEngineHarness(t *testing.T, route string, launch Launch) *engineHarness 
 
 // newEngineHarnessWith offers the Bot tools: the team tools its CLI reaches over
 // the loopback server and the permission bridge.
-func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset agent.Toolset) *engineHarness {
+func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset agent.Toolset, configure ...func(*RunnerConfig)) *engineHarness {
 	t.Helper()
 	ctx := context.Background()
 	home, err := store.OpenHome(ctx, t.TempDir())
 	must(t, err)
 	h := &engineHarness{t: t, sid: "session-" + uuid.NewString(), route: route, home: home, diag: &diagnostics{},
-		journal: turns.SettingsJournal{Home: home}}
+		journal: turns.SettingsJournal{Home: home}, frames: make(chan agent.Frame, 16)}
 	h.db = session.NewStore(home)
 	cwd := t.TempDir()
 	must(t, h.db.Create(ctx, session.Header{ID: h.sid, Cwd: cwd}))
 	h.loop = agent.New(agent.Config{Log: h.db, Parts: engineParts{h}, Diag: h.diag, Tools: toolset,
+		Live: func(frame agent.Frame) {
+			select {
+			case h.frames <- frame:
+			default:
+			}
+		},
 		LocalContext: func(sessionID string) (agent.LocalContext, bool) {
 			if sessionID != h.sid {
 				return agent.LocalContext{}, false
@@ -159,8 +166,12 @@ func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset age
 			state := h.x.Runner().Context(sessionID)
 			return agent.LocalContext{Used: state.Used, Size: state.Size, Compactions: state.Compactions}, true
 		}})
+	runner := RunnerConfig{LaunchFor: func(string, *Account) Launch { return launch }}
+	for _, apply := range configure {
+		apply(&runner)
+	}
 	h.x = NewExecutor(ExecutorConfig{
-		Runner:   RunnerConfig{LaunchFor: func(string, *Account) Launch { return launch }},
+		Runner:   runner,
 		Loop:     h.loop,
 		Tools:    toolset,
 		TeamTool: func(name string) bool { return name != ApproveTool },
@@ -185,6 +196,54 @@ func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset age
 		home.Close()
 	})
 	return h
+}
+
+func TestStalledLocalReplyEndsWithTimeout(t *testing.T) {
+	for _, tc := range []struct{ route, fixture, frame string }{
+		{codexRoute, "fake-codex.mjs", "retry"},
+		{claudeRoute, "fake-claude.mjs", "retry"},
+		{acpRoute, "fake-acp.mjs", "chunk"},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			clock := newManualClock()
+			skill := agent.ToolFunc{Schema: llm.ToolSchema{Name: "read_bot_skill", Parameters: json.RawMessage(`{"type":"object"}`)},
+				Run: func(context.Context, agent.ToolCall) (agent.ToolResult, error) {
+					return agent.TextResult("fixture skill"), nil
+				}}
+			h := newEngineHarnessWith(t, tc.route, fakeLaunch(t, tc.fixture), fixtureTools{skill}, func(c *RunnerConfig) {
+				c.Clock, c.Stall = clock, ReplyStall
+			})
+			h.prompt("fixture stalled reply")
+			wait, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			for recent := false; !recent; {
+				select {
+				case frame := <-h.frames:
+					recent = frame.Type == tc.frame
+				case <-wait.Done():
+					t.Fatalf("did not receive a %s frame", tc.frame)
+				}
+			}
+			clock.Advance(ReplyStall)
+			events := h.waitFor("the persisted timeout", func(events []session.Event) bool { return len(endsOf(events)) > 0 })
+			if tc.route == codexRoute {
+				hasToolResult := false
+				for _, e := range events {
+					hasToolResult = hasToolResult || e.Type == session.TypeToolResult
+				}
+				if !hasToolResult {
+					t.Fatal("Codex timed out without first recording the tool result")
+				}
+			}
+			end := endsOf(events)[0].Reason
+			if end.Kind != turns.EndError || end.Error == nil || end.Error.Code != llm.CodeTimeout {
+				t.Fatalf("turn end = %+v", end)
+			}
+			if got, ok := turns.OutcomeOf(end); !ok || got.Status != "failed" || got.Code != llm.CodeTimeout {
+				t.Fatalf("turn outcome = %+v", got)
+			}
+		})
+	}
 }
 
 func (h *engineHarness) prompt(text string) {

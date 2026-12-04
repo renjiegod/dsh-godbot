@@ -193,8 +193,7 @@ type Config struct {
 	NewID  func() string
 	Random func() float64
 	// Live receives each model attempt's frames as they stream (dsh
-	// agent/assistant-stream): start, every chunk, then end once the attempt's
-	// event is in the log. It must not block.
+	// agent/assistant-stream), including progress before a reply arrives.
 	Live func(Frame)
 	// Sleep waits out a retry delay; it returns false when ctx ends first.
 	Sleep func(ctx context.Context, d time.Duration) bool
@@ -215,7 +214,7 @@ type Frame struct {
 	AttemptID string
 	Turn      int64
 	Step      int64
-	Type      string     // start, chunk or end
+	Type      string     // start, chunk, retry or end
 	Chunk     *llm.Chunk // with chunk
 	// Outcome, with end: the event type the attempt settled as, or "abandoned".
 	Outcome string

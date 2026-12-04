@@ -74,8 +74,7 @@ func (c *chatClient) Stream(ctx context.Context, req Request) (Stream, error) {
 		lifecycle.stop()
 		return nil, classifyOpenAIError(resp.StatusCode, readError(resp), resp.Header)
 	}
-	body2 := pulseBody{ReadCloser: resp.Body, call: lifecycle}
-	return &chatStream{call: lifecycle, body: body2, sse: newSSEReader(body2, lifecycle.pulse), compat: compat,
+	return &chatStream{call: lifecycle, body: resp.Body, sse: newSSEReader(resp.Body), compat: compat,
 		provider: c.config.provider(req), model: req.Model, contextWindow: spec.ContextWindow}, nil
 }
 
@@ -634,6 +633,9 @@ func (s *chatStream) Recv() (Chunk, error) {
 		if len(s.pending) > 0 {
 			chunk := s.pending[0]
 			s.pending = s.pending[1:]
+			if chunk.AdvancesReply() {
+				s.call.pulse()
+			}
 			return chunk, nil
 		}
 		if s.done {

@@ -161,9 +161,10 @@ func (c *codexProto) threadOf(threadID string) *codexThread {
 }
 
 type codexParams struct {
-	ThreadID string `json:"threadId"`
-	TurnID   string `json:"turnId"`
-	Turn     *struct {
+	ThreadID  string `json:"threadId"`
+	TurnID    string `json:"turnId"`
+	WillRetry bool   `json:"willRetry"`
+	Turn      *struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
 		Error  *struct {
@@ -198,6 +199,10 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 	var events []rawEvent
 	push := func(e rawEvent) { events = append(events, e) }
 	switch method {
+	case "error":
+		if params.WillRetry && params.TurnID != "" {
+			push(rawEvent{Event: Event{Type: EventRetry}, turn: params.TurnID})
+		}
 	case "thread/settings/updated":
 		if s := params.ThreadSettings; s != nil {
 			thread.model, thread.effort = s.Model, s.Effort
@@ -840,7 +845,7 @@ func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, 
 		params["serviceTier"] = speed
 	}
 	t.proto.mu.Unlock()
-	reply, err := p.request(ctx, "turn/start", params, 0)
+	reply, err := p.request(ctx, "turn/start", params, 60*time.Second)
 	if err != nil {
 		return err
 	}

@@ -65,8 +65,7 @@ func (c *responsesClient) Stream(ctx context.Context, req Request) (Stream, erro
 		lifecycle.stop()
 		return nil, classifyOpenAIError(resp.StatusCode, readError(resp), resp.Header)
 	}
-	reader := pulseBody{ReadCloser: resp.Body, call: lifecycle}
-	return &responsesStream{call: lifecycle, body: reader, sse: newSSEReader(reader, lifecycle.pulse), provider: c.config.provider(req),
+	return &responsesStream{call: lifecycle, body: resp.Body, sse: newSSEReader(resp.Body), provider: c.config.provider(req),
 		model: req.Model, contextWindow: spec.ContextWindow, slots: map[int]*responsesSlot{}}, nil
 }
 
@@ -362,6 +361,9 @@ func (s *responsesStream) Recv() (Chunk, error) {
 		if len(s.pending) > 0 {
 			chunk := s.pending[0]
 			s.pending = s.pending[1:]
+			if chunk.AdvancesReply() {
+				s.call.pulse()
+			}
 			return chunk, nil
 		}
 		if s.done {

@@ -81,8 +81,9 @@ Codex/ACP 客户端的结构；代码按 Godbot 的 JS 行为重写，文件头�
   Claude 会把 `Handed` 回滚。
 - **空闲回收**：无回合 10 分钟后关闭进程，原生会话保留，下一回合恢复；进程里还有后台任务或未显示的自发回复时延到最多 2 小时
   无输出。时钟可注入（`RunnerConfig.Clock`）。
-- **停滞与超时**：`RunnerConfig.Stall`（无输出且无待答请求）与 `TurnTimeout`（整个回合）默认关闭，触发时关闭会话，回合以
-  `TIMEOUT` 失败。
+- **停滞与超时**：Go 宿主在无进展时使用十分钟的 `RunnerConfig.Stall`。正在运行的工具与待答审批暂停计时。
+  触发时关闭会话，回合以 `TIMEOUT` 失败。`TurnTimeout` 可限制整个回合，宿主默认关闭。
+  具体行为和各路由验收见 [Agent reply lifecycle](agent-reply-lifecycle.md)。
 - **权限收紧**：以 danger-full-access 运行的会话在预设改窄时关闭，运行中的回合以“会话权限已收紧，请在新的权限下重新运行。”
   结束（SEM-APR-010）；模型或预设变化时，空闲会话下一回合重开并恢复。
 - **ACP 一次一个提示**：回合中的新输入排队，当前提示结束后作为同一回合的下一个提示发出。Codex 拒绝引导时返回

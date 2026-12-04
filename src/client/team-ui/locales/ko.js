@@ -2,6 +2,9 @@
 // Korean (ko) localization for Godbot client and DSH settings namespaces.
 
 export const KO = {
+  'The agent took too long to respond.': '에이전트 응답 시간이 초과되었습니다.',
+  'The reply is taking longer than usual.': '응답이 평소보다 오래 걸리고 있습니다.',
+  'Retrying the reply…': '응답을 다시 시도하는 중…',
   'A new reply is waiting': "새 답변이 도착했습니다",
   'Opening…': '여는 중…',
   'Still opening…': '아직 여는 중…',

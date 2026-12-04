@@ -112,6 +112,13 @@ async function delegate({ rpc }, bridge, [, agent, requestId, to]) {
 }
 
 function runTurn(thread, turnId, text, effort, images = []) {
+  if (text.includes('fixture stalled reply')) {
+    const retrying = () => notice('error', { threadId: thread.id, turnId, willRetry: true, error: { message: 'fixture reconnecting' } })
+    const bridge = thread.params.config.mcp_servers.godbot
+    void import('../../e2e/fixtures/ticket-client.mjs').then(({ rpc }) =>
+      rpc(bridge, 'tools/call', { name: 'read_bot_skill', arguments: { name: 'fixture' } })).then(retrying)
+    return
+  }
   const ownSkill = /GODBOT-READ-OWN-SKILL ([a-z0-9-]+)/u.exec(text)
   if (ownSkill && process.env.GODBOT_E2E_GATE_DIR) {
     const bridge = thread.params.config.mcp_servers.godbot

@@ -44,8 +44,8 @@ export function failureText(code, { name, provider, status }) {
     case 'ACCOUNT_SIGN_IN_REQUIRED':
     case 'ACCOUNT_SIGNED_OUT':
     case 'ACCOUNT_TOKEN_INVALID': return t('The DeepSeek account sign-in has expired.')
-    case 'TRANSPORT':
-    case 'TIMEOUT': return t('Could not reach the model service.')
+    case 'TRANSPORT': return t('Could not reach the model service.')
+    case 'TIMEOUT': return t('The agent took too long to respond.')
     case 'RATE_LIMIT': return t('Too many requests. Wait a moment, then try again.')
     case 'SERVER': return t('The model service failed.')
     case 'INTERRUPTED': return t('DeepSeek Harness stopped before this turn finished.')

@@ -68,6 +68,10 @@ process.stdin.on('data', (chunk) => {
     }
     const images = blocks.filter(block => block.type === 'image').map(block => ({ mediaType: block.source.media_type, data: block.source.data }))
     const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
+    if (text.includes('fixture stalled reply')) {
+      send({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 5, retry_delay_ms: 1000, session_id: sessionId })
+      continue
+    }
     const goalAttempt = /Objective: Verify the Claude goal fixture\.[\s\S]*?attempt_id "([^"]+)"/u.exec(text)?.[1]
     if (goalAttempt) {
       const bridge = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers.godbot

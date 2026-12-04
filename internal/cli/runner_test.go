@@ -393,6 +393,33 @@ func TestRunnerStallAndTimeout(t *testing.T) {
 	}
 }
 
+func TestRunnerStallSuspendsWhileToolsRun(t *testing.T) {
+	h := newRunner(t, map[string]Launch{codexRoute: fakeLaunch(t, "fake-codex.mjs")},
+		func(c *RunnerConfig) { c.Stall = ReplyStall })
+	ctx := t.Context()
+	must(t, h.Start(ctx, Turn{SessionID: "bot", TurnID: "turn", Route: codexRoute, Cwd: t.TempDir(),
+		Messages: []llm.Message{msg("m", llm.RoleUser, "hold")}}))
+	h.recorder("bot").wait(t, "the accepted turn", is(EventAccepted, "turn"))
+	lv := h.get("bot")
+	reg := func(status string) {
+		h.handle(lv, h.genOf(lv), Event{Type: EventTool, TurnID: "turn", Tool: &ToolEvent{ID: "call", Status: status}})
+	}
+	reg("running")
+	h.clock.Advance(2 * ReplyStall)
+	release := h.holdStall("bot")
+	reg("completed")
+	h.clock.Advance(2 * ReplyStall)
+	if _, ended := h.recorder("bot").find(is(EventDone, "turn")); ended {
+		t.Fatal("the watchdog fired while a tool was running")
+	}
+	release()
+	h.clock.Advance(ReplyStall)
+	done := h.recorder("bot").wait(t, "the timeout after the tool", is(EventDone, "turn"))
+	if done.End == nil || done.End.Error == nil || done.End.Error.Code != llm.CodeTimeout {
+		t.Fatalf("done = %+v", done)
+	}
+}
+
 // SEM-APR-010 (semantics_test.go): narrowing full access closes the native session.
 func closesASessionWhosePermissionsNarrow(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "acp.json")

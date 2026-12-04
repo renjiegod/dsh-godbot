@@ -290,7 +290,7 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, claim
 		return &turnStream{x: x, lt: lt, ctx: ctx}, nil
 	}
 	if isBackground(claimed) {
-		return x.showBackground(sessionID, turn), nil
+		return x.showBackground(ctx, sessionID, turn), nil
 	}
 	return x.start(ctx, sessionID, turn, b, messages)
 }
@@ -381,7 +381,7 @@ func isBackground(claimed []turns.Message) bool {
 // showBackground is the turn that shows what the CLI said by itself: nothing goes
 // to the CLI; the stream is what it said, kept and then live, until its own turn
 // ends (adapter.js showBackground).
-func (x *Executor) showBackground(sessionID string, turn int64) llm.Stream {
+func (x *Executor) showBackground(ctx context.Context, sessionID string, turn int64) llm.Stream {
 	lt := newLiveTurn(sessionID, "background-"+x.cfg.NewID(), turn)
 	lt.background = true
 	x.mu.Lock()
@@ -394,7 +394,7 @@ func (x *Executor) showBackground(sessionID string, turn int64) llm.Stream {
 		end := turns.EndReason{Kind: turns.EndCompleted}
 		lt.push(item{event: Event{Type: EventDone, Status: "completed", End: &end}})
 	}
-	return &turnStream{x: x, lt: lt}
+	return &turnStream{x: x, lt: lt, ctx: ctx}
 }
 
 // answer settles the CLI's calls a step ran: the team server's callers get their
@@ -544,7 +544,7 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		x.cfg.Native(sessionID, lt.turn, *e.Tool)
 	}
 	switch e.Type {
-	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventDone:
+	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry, EventDone:
 		lt.push(item{event: e})
 	}
 }
@@ -627,6 +627,8 @@ func (x *Executor) teamCall(ctx context.Context, sessionID string, call TeamCall
 	if lt == nil || lt.isEnded() {
 		return TeamResult{Text: "no turn is running in this conversation", IsError: true}
 	}
+	release := x.runner.holdStall(sessionID)
+	defer release()
 	tc := &teamCall{TeamCall: call, reply: make(chan TeamResult, 1)}
 	lt.push(item{call: tc})
 	select {
@@ -845,6 +847,8 @@ func (s *turnStream) read(it item) {
 		s.think(e.Text)
 	case EventUsage:
 		s.addUsage(e.Usage)
+	case EventRetry:
+		agent.ReportRetry(s.ctx)
 	case EventTool:
 		if e.Tool != nil {
 			// The call's activity line stands in the reasoning where it ran, which is
