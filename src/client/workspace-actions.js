@@ -5,15 +5,17 @@ import { WorkspaceInbox } from './workspace-inbox.js'
 import { t } from './team-ui/i18n.js'
 import actionsStyle from './workspace-actions.css'
 
-export function WorkspaceActions({ wide, client, onAutomation, onBack, onWorkBoard, onWork }) {
+export function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onWorkBoard, onWork }) {
   const automation = t('Automation')
   const workBoard = t('Work board')
   return h('nav', {
     className: 'gb-workspace-actions',
     'aria-label': 'Godbot 工作区',
     'data-rail': !wide || undefined,
+    'data-computer-controls': computerButton ? '' : undefined,
   },
     h('style', null, actionsStyle),
+    computerButton?.({ client, wide }),
     h('button', {
       type: 'button',
       className: 'gb-workspace-action gb-automation-shortcut',
@@ -22,7 +24,7 @@ export function WorkspaceActions({ wide, client, onAutomation, onBack, onWorkBoa
       'aria-haspopup': 'dialog',
       onClick: onAutomation,
     }, h(Icon, { name: 'clock', size: 17 })),
-    h(RemoteComputersButton, { client }),
+    !computerButton && h(RemoteComputersButton, { client }),
     h(WorkspaceInbox, { client, onWork }),
     onWorkBoard ? h('button', {
       type: 'button',

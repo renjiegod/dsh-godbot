@@ -444,6 +444,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       return h(WorkspaceActions, {
         client,
         wide,
+        computerButton: navigation.computerButton,
         onAutomation: () => actions.openSettings('automation'),
         onBack: navigation.back,
         onWorkBoard: () => actions.openWorkBoard(),

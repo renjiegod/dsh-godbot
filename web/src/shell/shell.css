@@ -3,6 +3,8 @@
  * login screen, read-only session transcript UI, and DSH primitive styles.
  */
 
+@import './cluster-panel.css';
+
 :root {
   color-scheme: light;
   --dsw-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -128,6 +130,38 @@ html, body, #root {
   display: flex;
   align-items: center;
   min-width: 0;
+}
+
+.gb-workspace-actions[data-computer-controls]:not([data-rail]) {
+  flex-wrap: wrap;
+}
+
+.gb-workspace-actions[data-computer-controls]:not([data-rail]) .gb-computer-controls-trigger {
+  width: auto;
+  gap: 6px;
+  padding-inline: 8px;
+  background: var(--bt-hover);
+  color: var(--bt-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gb-workspace-actions[data-computer-controls] .gb-computer-controls-trigger:hover {
+  background: var(--bt-active);
+}
+
+.gb-computer-controls-back {
+  background: var(--bt-card);
+  border: 1px solid var(--bt-line-2);
+  border-radius: 7px;
+  color: var(--bt-ink);
+  cursor: pointer;
+  font: inherit;
+  padding: 5px 8px;
+}
+
+.gb-computer-controls-back:hover {
+  background: var(--bt-hover);
 }
 
 /* Login screen */
@@ -1067,14 +1101,3 @@ html, body, #root {
   width: 10px;
   height: 10px;
 }
-
-.cluster-section, .cluster-field, .cluster-job { display: grid; gap: .45rem; min-width: 0; }
-.cluster-section { gap: .7rem; }
-.cluster-section + .cluster-section { padding-top: 1rem; border-top: 1px solid var(--bt-line); }
-.cluster-section h3 { margin: 0; }
-.cluster-section input, .cluster-section textarea, .cluster-section select {
-  min-width: 0; width: 100%; padding: .45rem; color: inherit; background: var(--bt-card);
-  border: 1px solid var(--bt-line-2); border-radius: 6px; font: inherit;
-}
-.cluster-section button { justify-self: start; }
-.cluster-job pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; margin: 0; }

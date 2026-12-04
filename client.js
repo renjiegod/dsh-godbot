@@ -13407,6 +13407,17 @@ var ZH = {
   "Status": "状态",
   "Remote workbenches": "远程工作台",
   "Remote workbench": "远程工作台",
+  "Return to workbench": "返回工作台",
+  "Manage computers": "管理电脑",
+  "Open workbench": "打开工作台",
+  "Open workbench: {name}": "打开工作台：{name}",
+  "Forget {name}": "忘记配对：{name}",
+  "Forget {name}?": "忘记与 {name} 的配对？",
+  "Revoke access for {name}?": "撤销 {name} 的访问权限？",
+  "Compare this fingerprint on the other computer.": "请在另一台电脑上核对该指纹。",
+  "Connection unavailable": "连接不可用",
+  "Connecting to {name}…": "正在连接 {name}…",
+  "Computer cluster": "电脑集群",
   "Switch workbench": "切换工作台",
   "Paired workbenches": "已配对的工作台",
   "No paired workbenches yet.": "暂无已配对的工作台。",
@@ -63195,6 +63206,7 @@ function WorkItemDetail({
   const edit = async (patch) => Boolean(await act({ op: "edit-fields", id: item.id, version: item.version, ...patch }));
   const editOther = async (card, patch) => Boolean(await act({ op: "edit-fields", id: card.id, version: card.version, ...patch }));
   const primary = item.source !== "run" ? item.actions.filter((op) => !MENU_OPS.has(op)) : [];
+  const computerDispatch = canEdit && item.source !== "run" && !["done", "history"].includes(item.phase) ? actions?.godbot?.clusterButton?.({ key: item.id, cardId: item.id, requirementsRevision: item.requirementsRevision }) : null;
   const secondary = item.source !== "run" ? item.actions.filter((op) => MENU_OPS.has(op) && !["edit", "edit-fields"].includes(op)) : [];
   const statusChoices = [
     ["", t("Default status")],
@@ -63372,10 +63384,11 @@ function WorkItemDetail({
           (0, import_react96.createElement)(MoreMenu, { items: menu })
         )
       ),
-      primary.length && !readOnly ? (0, import_react96.createElement)(
+      !readOnly && (primary.length || computerDispatch) ? (0, import_react96.createElement)(
         "div",
         { className: "wb-detail-actions" },
-        ...primary.map((op) => button4(t(actionNames[op] ?? op), () => begin(op, item), { key: op, className: opClass(op) }))
+        ...primary.map((op) => button4(t(actionNames[op] ?? op), () => begin(op, item), { key: op, className: opClass(op) })),
+        computerDispatch
       ) : null,
       item.conversations?.length ? (0, import_react96.createElement)(
         "div",
@@ -64132,7 +64145,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
         (0, import_react97.createElement)(
           "div",
           { className: "wb-head-right" },
-          !readOnly && actions?.godbot?.clusterButton?.({ cardId: item?.id, requirementsRevision: item?.requirementsRevision }),
+          !readOnly && actions?.godbot?.clusterButton?.({}),
           button5(
             [(0, import_react97.createElement)(PlusIcon, { key: "i" }), (0, import_react97.createElement)("span", { key: "l" }, t("New work item"))],
             () => {
@@ -73115,6 +73128,8 @@ var labels4 = {
     "Remotecomputer"
   ],
   Computers: ["电脑", "コンピューター", "컴퓨터", "Equipos", "Ordinateurs", "Computer"],
+  "Terminal & desktop": ["终端与桌面", "ターミナルとデスクトップ", "터미널 및 데스크톱", "Terminal y escritorio", "Terminal et bureau", "Terminal und Desktop"],
+  "Back to computers": ["返回电脑", "コンピューター一覧に戻る", "컴퓨터 목록으로 돌아가기", "Volver a equipos", "Retour aux ordinateurs", "Zurück zu Computern"],
   "Pair computer": [
     "配对电脑",
     "ペアリング",
@@ -73747,7 +73762,156 @@ var import_react119 = require("react");
 var import_godbot_client_primitives14 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/remote-workbenches.css
-var remote_workbenches_default = '.gb-workbenches { padding: clamp(12px, 3vw, 28px); overflow: auto; max-height: 74dvh; color: var(--bt-ink); }\n.gb-workbenches h3 { margin: 20px 0 8px; }\n.gb-workbenches h3:first-child { margin-top: 0; }\n.gb-workbenches button, .gb-workbenches input, .gb-workbenches select, .gb-workbenches textarea {\n  color: inherit; background: var(--bt-card); border: 1px solid var(--bt-line-2); border-radius: 6px;\n  padding: 7px 10px; font: inherit; min-height: 36px; box-sizing: border-box;\n}\n.gb-workbenches label { display: grid; gap: 5px; margin: 9px 0; }\n.gb-workbenches button { cursor: pointer; }\n.gb-workbenches button:disabled { opacity: .55; cursor: default; }\n.gb-workbenches button[aria-pressed="true"] { border-color: var(--bt-accent); font-weight: 650; }\n.gb-wb-nav, .gb-wb-cards li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; }\n.gb-wb-cards { padding: 0; list-style: none; }\n.gb-wb-messages { list-style: none; padding: 0; max-height: 36vh; overflow: auto; }\n.gb-wb-messages li { padding: 6px 0; border-top: 1px solid var(--bt-line); }\n.gb-wb-messages p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }\n.gb-wb-form { margin-block: 10px; }\n.gb-wb-form textarea { min-height: 64px; resize: vertical; }\n';
+var remote_workbenches_default = `.gb-workbenches {
+  min-width: 0;
+  color: var(--bt-ink);
+}
+.gb-workbenches h3 { margin: 0; font-size: 16px; }
+.gb-workbenches :is(button, input, select, textarea) {
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid var(--bt-line-2);
+  border-radius: 8px;
+  background: var(--bt-card);
+  color: inherit;
+  font: inherit;
+}
+.gb-workbenches label { display: grid; gap: 5px; min-width: 0; }
+.gb-workbenches button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.gb-workbenches button:hover:not(:disabled) { background: var(--bt-hover); }
+.gb-workbenches button:disabled { opacity: .55; cursor: default; }
+.gb-workbenches button[aria-pressed="true"] {
+  border-color: var(--bt-accent);
+  background: var(--bt-accent-soft);
+  font-weight: 650;
+}
+.gb-workbenches .gb-wb-primary {
+  border-color: var(--bt-accent);
+  background: var(--bt-accent);
+  color: var(--bt-accent-ink);
+  font-weight: 600;
+}
+.gb-workbenches .gb-wb-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink));
+}
+.gb-workbenches .gb-wb-subtle { border-color: transparent; color: var(--bt-ink-2); }
+.gb-workbenches .gb-wb-destructive { color: var(--bt-danger); }
+.gb-wb-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gb-wb-home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.48fr); gap: 20px; }
+.gb-wb-saved, .gb-wb-actions { display: grid; align-content: start; min-width: 0; gap: 12px; }
+.gb-wb-local, .gb-wb-active {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--bt-accent) 25%, var(--bt-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bt-accent) 7%, var(--bt-card));
+}
+.gb-wb-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.gb-wb-identity h3 { font-size: 20px; }
+.gb-wb-identity strong { display: block; }
+.gb-wb-device-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--bt-hover);
+  color: var(--bt-ink-2);
+}
+.gb-wb-active .gb-wb-device-icon, .gb-wb-local .gb-wb-device-icon {
+  background: var(--bt-accent-soft);
+  color: var(--bt-accent);
+}
+.gb-wb-muted, .gb-workbenches code { color: var(--bt-ink-2); font-size: 12px; }
+.gb-workbenches code { overflow-wrap: anywhere; }
+.gb-workbenches .gb-wb-empty {
+  padding: 18px 12px;
+  border: 1px dashed var(--bt-line-2);
+  border-radius: 10px;
+  color: var(--bt-ink-2);
+}
+.gb-wb-peer-list, .gb-wb-incoming-list, .gb-wb-cards { margin: 0; padding: 0; list-style: none; }
+.gb-wb-peer-list:empty { display: none; }
+.gb-wb-peer-list > li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--bt-line);
+}
+.gb-wb-peer-list > li:first-child { padding-top: 0; }
+.gb-wb-peer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gb-wb-confirm, .gb-wb-review, .gb-workbenches .gb-wb-notice {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--bt-line);
+  border-radius: 8px;
+  background: var(--bt-hover);
+}
+.gb-wb-confirm { margin-top: 8px; }
+.gb-wb-disclosure { border: 1px solid var(--bt-line); border-radius: 10px; }
+.gb-wb-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  min-height: 42px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.gb-wb-disclosure > summary::-webkit-details-marker { display: none; }
+.gb-wb-disclosure > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  margin-inline-start: auto;
+  flex: none;
+}
+.gb-wb-disclosure[open] > summary::after { transform: rotate(225deg); }
+.gb-wb-disclosure > :is(form, .gb-wb-access) { display: grid; gap: 10px; padding: 0 11px 11px; }
+.gb-wb-incoming-list > li { padding: 8px 0; border-top: 1px solid var(--bt-line); }
+.gb-wb-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.gb-wb-target { display: grid; gap: 12px; }
+.gb-wb-connection { display: flex; align-items: center; gap: 6px; color: var(--bt-ink-2); font-size: 12px; }
+.gb-wb-connection::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.gb-wb-connection[data-state='connected']::before { color: var(--bt-success, #22804c); }
+.gb-wb-connection[data-state='error']::before { color: var(--bt-danger); }
+.gb-wb-switch { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.gb-wb-switch > label { flex: 0 1 240px; }
+.gb-wb-switch > .gb-wb-nav { margin-inline-start: auto; }
+.gb-wb-target-body { min-width: 0; border-top: 1px solid var(--bt-line); padding-top: 12px; }
+.gb-wb-target-body label { margin-block: 8px; }
+.gb-wb-refresh { margin-inline-start: auto; }
+.gb-wb-cards li { margin-block: 8px; }
+.gb-wb-cards button { max-width: 100%; text-align: start; }
+.gb-wb-messages { list-style: none; padding: 0; max-height: 36vh; overflow: auto; }
+.gb-wb-messages li { padding: 6px 0; border-top: 1px solid var(--bt-line); }
+.gb-wb-messages p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-wb-form { margin-block: 10px; }
+.gb-wb-form textarea { min-height: 64px; resize: vertical; }
+
+@media (max-width: 695px) {
+  .gb-wb-home { grid-template-columns: 1fr; gap: 14px; }
+  .gb-workbenches button, .gb-workbenches select { min-height: 42px; }
+  .gb-wb-switch > label { flex-basis: 100%; }
+  .gb-wb-switch > .gb-wb-nav { margin-inline-start: 0; }
+}
+`;
 
 // src/client/remote-workbenches.js
 var button7 = (label2, action2, props) => (0, import_react119.createElement)("button", { type: "button", onClick: action2, ...props }, label2);
@@ -73956,36 +74120,78 @@ function Board({ remote, writable, revision }) {
     item && (0, import_react119.createElement)(Discussion, { key: item, remote, id: item, writable, revision })
   );
 }
-function Target({ peer, back: back2 }) {
-  const [tab, setTab] = (0, import_react119.useState)("team");
+function Target({ peer, peers, tab, setTab, manage, local, opening, open, error }) {
   const [refresh, setRefresh] = (0, import_react119.useState)(0);
+  const heading2 = (0, import_react119.useRef)(null);
   const remote = (0, import_react119.useCallback)((endpoint, payload, signal) => request({ action: "call", id: peer.id, endpoint, payload }, signal), [peer.id]);
   const read = (0, import_react119.useCallback)((signal) => remote("state", {}, signal), [remote]);
   const result = useRemoteRead(read, refresh, 1e4);
-  const writable = !!result.value && !result.error && !result.value.readOnly;
+  const writable = !!result.value && !result.error && !result.value.readOnly && !opening;
+  const name = peer.name || peer.id;
+  (0, import_react119.useEffect)(() => {
+    heading2.current?.focus();
+  }, []);
   return (0, import_react119.createElement)(
     "section",
     { className: "gb-wb-target" },
     (0, import_react119.createElement)(
-      "div",
-      { className: "gb-wb-nav" },
-      button7(t("Switch workbench"), back2),
-      (0, import_react119.createElement)("strong", null, t("Remote workbench") + " · " + (peer.name || peer.id)),
-      (0, import_react119.createElement)("code", null, peer.fingerprint)
+      "header",
+      { className: "gb-wb-active" },
+      (0, import_react119.createElement)(
+        "div",
+        { className: "gb-wb-identity" },
+        (0, import_react119.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react119.createElement)(Icon, { name: "monitor", size: 20 })),
+        (0, import_react119.createElement)(
+          "div",
+          null,
+          (0, import_react119.createElement)("span", { className: "gb-wb-muted" }, t("Remote workbench")),
+          (0, import_react119.createElement)("h3", { ref: heading2, tabIndex: -1 }, name),
+          (0, import_react119.createElement)("code", null, peer.fingerprint)
+        )
+      ),
+      (0, import_react119.createElement)(
+        "p",
+        { role: "status", className: "gb-wb-connection", "data-state": result.error ? "error" : result.value ? "connected" : "pending" },
+        t(result.error ? "Connection unavailable" : result.value ? "Connected" : "Connecting…")
+      )
     ),
     (0, import_react119.createElement)(
-      "nav",
-      { className: "gb-wb-nav" },
-      button7(t("Conversations"), () => setTab("team"), { "aria-pressed": tab === "team" }),
-      button7(t("Work board"), () => setTab("board"), { "aria-pressed": tab === "board" }),
-      button7(t("Refresh"), () => setRefresh((n) => n + 1))
+      "div",
+      { className: "gb-wb-switch" },
+      peers.length > 1 && (0, import_react119.createElement)("label", null, t("Switch workbench"), (0, import_react119.createElement)("select", {
+        value: peer.id,
+        disabled: !!opening,
+        onChange: (e) => open(e.target.value)
+      }, peers.map((item) => {
+        const duplicateName = item.name && peers.some((other) => other.id !== item.id && item.name === other.name);
+        return choice(item.id, duplicateName ? `${item.name} · ${item.fingerprint.slice(-6)}` : item.name);
+      }))),
+      (0, import_react119.createElement)(
+        "div",
+        { className: "gb-wb-nav" },
+        button7(t("Manage computers"), manage),
+        button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "back", size: 16 }), m("This computer")), local)
+      )
     ),
-    (0, import_react119.createElement)(Status, { result }),
+    opening && (0, import_react119.createElement)("p", { role: "status" }, t("Connecting to {name}…", { name: opening.name || opening.id })),
+    error && (0, import_react119.createElement)("p", { role: "alert", className: "gb-wb-notice" }, error),
+    result.error && (0, import_react119.createElement)("p", { role: "alert", className: "gb-wb-notice" }, result.error),
     result.value?.readOnly && (0, import_react119.createElement)("p", { role: "status" }, String(result.value.readOnly)),
-    result.value && (tab === "team" ? (0, import_react119.createElement)(Conversations, { remote, state: result.value, writable, revision: refresh }) : (0, import_react119.createElement)(Board, { remote, writable, revision: refresh }))
+    (0, import_react119.createElement)(
+      "div",
+      { className: "gb-wb-target-body" },
+      (0, import_react119.createElement)(
+        "nav",
+        { className: "gb-wb-nav gb-wb-tabs", "aria-label": t("Remote workbench") },
+        button7(t("Conversations"), () => setTab("team"), { "aria-pressed": tab === "team" }),
+        button7(t("Work board"), () => setTab("board"), { "aria-pressed": tab === "board" }),
+        button7(t("Refresh"), () => setRefresh((n) => n + 1), { className: "gb-wb-refresh" })
+      ),
+      result.value && (tab === "team" ? (0, import_react119.createElement)(Conversations, { remote, state: result.value, writable, revision: refresh }) : (0, import_react119.createElement)(Board, { remote, writable, revision: refresh }))
+    )
   );
 }
-function Pairing({ open }) {
+function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster }) {
   const [refresh, setRefresh] = (0, import_react119.useState)(0);
   const [offer, setOffer] = (0, import_react119.useState)("");
   const [review, setReview] = (0, import_react119.useState)(null);
@@ -73993,12 +74199,13 @@ function Pairing({ open }) {
   const [busy, setBusy] = (0, import_react119.useState)(false);
   const [error, setError] = (0, import_react119.useState)("");
   const [copied, setCopied] = (0, import_react119.useState)(false);
-  const list = (0, import_react119.useCallback)((signal) => request({ action: "list" }, signal), []);
-  const peers = useRemoteRead(list, refresh);
   const phone = (0, import_react119.useCallback)(async (signal) => (await call("state", { avatars: "ref" }, signal)).phone, []);
   const inbound = useRemoteRead(phone, refresh);
   const [confirm2, setConfirm] = (0, import_react119.useState)(null);
+  const busyRef = (0, import_react119.useRef)(false);
   const run2 = async (action2) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError("");
     setBusy(true);
     try {
@@ -74006,6 +74213,7 @@ function Pairing({ open }) {
     } catch (error2) {
       setError(problem(error2));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -74014,97 +74222,235 @@ function Pairing({ open }) {
     const timer = setTimeout(() => setInvitation(null), Math.max(0, invitation.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [invitation]);
-  return (0, import_react119.createElement)(
-    "section",
-    null,
-    (0, import_react119.createElement)("h3", null, t("Paired workbenches")),
-    (0, import_react119.createElement)(Status, { result: peers }),
-    peers.value?.length === 0 && (0, import_react119.createElement)("p", null, t("No paired workbenches yet.")),
-    (0, import_react119.createElement)("ul", { className: "gb-wb-cards" }, peers.value?.map((peer) => (0, import_react119.createElement)(
-      "li",
-      { key: peer.id },
-      button7(peer.name || peer.id, () => run2(async () => open(await request({ action: "open", id: peer.id }))), { disabled: busy }),
-      (0, import_react119.createElement)("code", null, peer.fingerprint),
-      button7(t("Forget"), () => setConfirm({ peer, incoming: false }), { disabled: busy })
-    ))),
-    (0, import_react119.createElement)("h3", null, t("Pair another workbench")),
-    (0, import_react119.createElement)("label", null, t("Invitation from the other computer"), (0, import_react119.createElement)("input", {
-      type: "password",
-      autoComplete: "off",
-      spellCheck: false,
-      value: offer,
-      disabled: busy,
-      onChange: (e) => {
-        setOffer(e.target.value);
-        setReview(null);
-      }
-    })),
-    review ? (0, import_react119.createElement)(
+  const disabled = busy || !!opening;
+  const confirmation = (peer) => confirm2?.peer.id === peer.id && (0, import_react119.createElement)(
+    "div",
+    { className: "gb-wb-confirm" },
+    (0, import_react119.createElement)("p", null, t(confirm2.incoming ? "Revoke access for {name}?" : "Forget {name}?", { name: peer.name || peer.id })),
+    (0, import_react119.createElement)(
       "div",
       { className: "gb-wb-nav" },
-      (0, import_react119.createElement)("span", null, (review.name || review.id) + " · " + review.fingerprint),
-      button7(t("Confirm pairing"), () => run2(async () => {
-        const peer = await request({ action: "pair", offer });
-        setOffer("");
-        setReview(null);
-        open(peer);
-      }), { disabled: busy })
-    ) : button7(t("Check invitation"), () => run2(async () => setReview(await request({ action: "inspect", offer }))), { disabled: busy || !offer.trim() }),
-    (0, import_react119.createElement)("h3", null, t("Access to this workbench")),
-    (0, import_react119.createElement)(Status, { result: inbound }),
-    (0, import_react119.createElement)("p", null, t("Invited computers can read conversations, send messages, and create or comment on work items.")),
-    inbound.value && (inbound.value.on ? button7(t("Create workbench invitation"), () => run2(async () => {
-      const result = await call("phone-pair", { scope: "workbench" });
-      setCopied(false);
-      setInvitation(result.pairing);
-    }), { disabled: busy }) : button7(t("Enable team link"), () => run2(async () => {
-      await call("phone-set", { on: true });
-      setRefresh((n) => n + 1);
-    }), { disabled: busy })),
-    invitation && (0, import_react119.createElement)(
-      "div",
-      { className: "gb-wb-nav" },
-      (0, import_react119.createElement)("label", null, t("One-time invitation"), (0, import_react119.createElement)("input", {
-        type: "password",
-        value: invitation.uri,
-        readOnly: true,
-        autoComplete: "off",
-        onFocus: (e) => e.target.select()
-      })),
-      (0, import_react119.createElement)("code", null, invitation.fingerprint),
-      button7(copied ? t("Copied") : t("Copy"), () => run2(async () => {
-        if (!await (0, import_godbot_client_primitives14.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
-        setCopied(true);
-      }), { disabled: busy })
-    ),
-    (0, import_react119.createElement)("ul", { className: "gb-wb-cards" }, inbound.value?.phones?.filter((peer) => peer.scope === "workbench").map((peer) => (0, import_react119.createElement)(
-      "li",
-      { key: peer.id },
-      (0, import_react119.createElement)("span", null, peer.name || peer.id),
-      button7(t("Revoke access"), () => setConfirm({ peer, incoming: true }), { disabled: busy })
-    ))),
-    confirm2 && (0, import_react119.createElement)(
-      "div",
-      { className: "gb-wb-nav" },
-      (0, import_react119.createElement)("span", null, confirm2.peer.name || confirm2.peer.id),
-      button7(t("Cancel"), () => setConfirm(null)),
+      button7(t("Cancel"), () => setConfirm(null), { disabled }),
       button7(t("Confirm"), () => run2(async () => {
-        if (confirm2.incoming) await call("phone-remove", { id: confirm2.peer.id });
-        else await request({ action: "forget", id: confirm2.peer.id });
+        if (confirm2.incoming) {
+          await call("phone-remove", { id: peer.id });
+          setRefresh((n) => n + 1);
+        } else {
+          await request({ action: "forget", id: peer.id });
+          refreshPeers();
+        }
         setConfirm(null);
-        setRefresh((n) => n + 1);
-      }), { disabled: busy })
-    ),
-    error && (0, import_react119.createElement)("p", { role: "alert", className: "gb-error" }, error)
+      }), { className: "gb-wb-destructive", disabled })
+    )
+  );
+  const submitOffer = (e) => {
+    e.preventDefault();
+    if (disabled || !offer.trim()) return;
+    void run2(async () => {
+      if (review) paired(await request({ action: "pair", offer }));
+      else setReview(await request({ action: "inspect", offer }));
+    });
+  };
+  const incoming = inbound.value?.phones?.filter((peer) => peer.scope === "workbench") || [];
+  return (0, import_react119.createElement)(
+    import_react119.Fragment,
+    null,
+    (error || connectionError) && (0, import_react119.createElement)("p", { role: "alert", className: "gb-wb-notice" }, error || connectionError),
+    (0, import_react119.createElement)(
+      "div",
+      { className: "gb-wb-home" },
+      (0, import_react119.createElement)(
+        "section",
+        { className: "gb-wb-saved" },
+        (0, import_react119.createElement)(
+          "div",
+          { className: "gb-wb-local" },
+          (0, import_react119.createElement)(
+            "div",
+            { className: "gb-wb-identity" },
+            (0, import_react119.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react119.createElement)(Icon, { name: "monitor", size: 20 })),
+            (0, import_react119.createElement)("strong", null, m("This computer"))
+          ),
+          button7(t("Return to workbench"), close, { disabled })
+        ),
+        (0, import_react119.createElement)("h3", null, t("Paired workbenches")),
+        (0, import_react119.createElement)(Status, { result: peers }),
+        peers.error && button7(t("Refresh"), refreshPeers),
+        peers.value?.length === 0 && (0, import_react119.createElement)("p", { className: "gb-wb-empty" }, t("No paired workbenches yet.")),
+        (0, import_react119.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value?.map((peer) => {
+          const name = peer.name || peer.id;
+          return (0, import_react119.createElement)(
+            "li",
+            { key: peer.id },
+            (0, import_react119.createElement)(
+              "div",
+              { className: "gb-wb-peer-row" },
+              (0, import_react119.createElement)(
+                "div",
+                { className: "gb-wb-identity" },
+                (0, import_react119.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react119.createElement)(Icon, { name: "monitor", size: 20 })),
+                (0, import_react119.createElement)("div", null, (0, import_react119.createElement)("strong", null, name), (0, import_react119.createElement)("code", null, peer.fingerprint))
+              ),
+              (0, import_react119.createElement)(
+                "div",
+                { className: "gb-wb-nav" },
+                button7(t(opening?.id === peer.id ? "Connecting…" : "Open workbench"), () => open(peer.id), {
+                  className: "gb-wb-peer-open gb-wb-primary",
+                  disabled,
+                  "aria-label": t("Open workbench: {name}", { name })
+                }),
+                button7(t("Forget"), () => setConfirm({ peer, incoming: false }), {
+                  className: "gb-wb-subtle",
+                  disabled,
+                  "aria-label": t("Forget {name}", { name })
+                })
+              )
+            ),
+            !confirm2?.incoming && confirmation(peer)
+          );
+        }))
+      ),
+      (0, import_react119.createElement)(
+        "aside",
+        { className: "gb-wb-actions" },
+        (0, import_react119.createElement)(
+          "details",
+          { className: "gb-wb-disclosure" },
+          (0, import_react119.createElement)("summary", null, (0, import_react119.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
+          (0, import_react119.createElement)(
+            "form",
+            { onSubmit: submitOffer },
+            (0, import_react119.createElement)("label", null, t("Invitation from the other computer"), (0, import_react119.createElement)("input", {
+              type: "password",
+              autoComplete: "off",
+              spellCheck: false,
+              value: offer,
+              disabled,
+              onChange: (e) => {
+                setOffer(e.target.value);
+                setReview(null);
+              }
+            })),
+            review && (0, import_react119.createElement)(
+              "div",
+              { className: "gb-wb-review" },
+              (0, import_react119.createElement)("p", null, t("Compare this fingerprint on the other computer.")),
+              (0, import_react119.createElement)("strong", null, review.name || review.id),
+              (0, import_react119.createElement)("code", null, review.fingerprint)
+            ),
+            (0, import_react119.createElement)(
+              "button",
+              { type: "submit", className: "gb-wb-primary", disabled: disabled || !offer.trim() },
+              t(review ? "Confirm pairing" : "Check invitation")
+            )
+          )
+        ),
+        (0, import_react119.createElement)(
+          "details",
+          { className: "gb-wb-disclosure" },
+          (0, import_react119.createElement)("summary", null, (0, import_react119.createElement)(Icon, { name: "sliders", size: 16 }), t("Access to this workbench")),
+          (0, import_react119.createElement)(
+            "div",
+            { className: "gb-wb-access" },
+            (0, import_react119.createElement)(Status, { result: inbound }),
+            (0, import_react119.createElement)("p", { className: "gb-wb-muted" }, t("Invited computers can read conversations, send messages, and create or comment on work items.")),
+            inbound.value && (inbound.value.on ? button7(t("Create workbench invitation"), () => run2(async () => {
+              const result = await call("phone-pair", { scope: "workbench" });
+              setCopied(false);
+              setInvitation(result.pairing);
+            }), { disabled }) : button7(t("Enable team link"), () => run2(async () => {
+              await call("phone-set", { on: true });
+              setRefresh((n) => n + 1);
+            }), { disabled })),
+            invitation && (0, import_react119.createElement)(
+              "div",
+              { className: "gb-wb-review" },
+              (0, import_react119.createElement)("label", null, t("One-time invitation"), (0, import_react119.createElement)("input", {
+                type: "password",
+                value: invitation.uri,
+                readOnly: true,
+                autoComplete: "off",
+                onFocus: (e) => e.target.select()
+              })),
+              (0, import_react119.createElement)("code", null, invitation.fingerprint),
+              button7(copied ? t("Copied") : t("Copy"), () => run2(async () => {
+                if (!await (0, import_godbot_client_primitives14.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
+                setCopied(true);
+              }), { disabled })
+            ),
+            incoming.length > 0 && (0, import_react119.createElement)("ul", { className: "gb-wb-incoming-list" }, incoming.map((peer) => (0, import_react119.createElement)(
+              "li",
+              { key: peer.id },
+              (0, import_react119.createElement)(
+                "div",
+                { className: "gb-wb-peer-row" },
+                (0, import_react119.createElement)("strong", null, peer.name || peer.id),
+                button7(t("Revoke access"), () => setConfirm({ peer, incoming: true }), { disabled })
+              ),
+              confirm2?.incoming && confirmation(peer)
+            )))
+          )
+        ),
+        (launchDesktop || launchCluster) && (0, import_react119.createElement)(
+          "div",
+          { className: "gb-wb-tools" },
+          launchDesktop && button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "terminal", size: 16 }), m("Terminal & desktop")), launchDesktop, { disabled }),
+          launchCluster && button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "board", size: 16 }), t("Computer cluster")), launchCluster, { disabled })
+        )
+      )
+    )
   );
 }
-function RemoteWorkbenches({ close }) {
+function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   const [peer, setPeer] = (0, import_react119.useState)(null);
+  const [tab, setTab] = (0, import_react119.useState)("team");
+  const [refresh, setRefresh] = (0, import_react119.useState)(0);
+  const [opening, setOpening] = (0, import_react119.useState)(null);
+  const [error, setError] = (0, import_react119.useState)("");
+  const pending = (0, import_react119.useRef)(null);
+  const list = (0, import_react119.useCallback)((signal) => request({ action: "list" }, signal), []);
+  const peers = useRemoteRead(list, refresh);
+  (0, import_react119.useEffect)(() => () => pending.current?.abort(), []);
+  const refreshPeers = () => setRefresh((n) => n + 1);
+  const manage = () => {
+    pending.current?.abort();
+    pending.current = null;
+    setOpening(null);
+    setError("");
+    setPeer(null);
+    refreshPeers();
+  };
+  const open = async (id) => {
+    const selected = peers.value?.find((item) => item.id === id);
+    if (!selected || id === peer?.id || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setError("");
+    setOpening(selected);
+    try {
+      const target = await request({ action: "open", id }, controller.signal);
+      if (!controller.signal.aborted) setPeer(target);
+    } catch (error2) {
+      if (!controller.signal.aborted) setError(problem(error2));
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setOpening(null);
+      }
+    }
+  };
+  const paired = (target) => {
+    setError("");
+    setPeer(target);
+    refreshPeers();
+  };
+  const choices = [...peers.value || []];
+  if (peer && !choices.some((item) => item.id === peer.id)) choices.push(peer);
   return (0, import_react119.createElement)(
     GodbotModal,
-    { title: t("Remote workbenches"), close, wide: true },
+    { title: launchDesktop || launchCluster ? m("Computers") : t("Remote workbenches"), close, closeLabel: t("Close"), wide: true },
     (0, import_react119.createElement)("style", null, remote_workbenches_default),
-    (0, import_react119.createElement)("div", { className: "gb-workbenches" }, peer ? (0, import_react119.createElement)(Target, { key: peer.id, peer, back: () => setPeer(null) }) : (0, import_react119.createElement)(Pairing, { open: setPeer }))
+    (0, import_react119.createElement)("div", { className: "gb-workbenches" }, peer ? (0, import_react119.createElement)(Target, { key: peer.id, peer, peers: choices, tab, setTab, manage, local: close, opening, open, error }) : (0, import_react119.createElement)(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster }))
   );
 }
 
@@ -74916,7 +75262,7 @@ function MachineDrawer({ children, close }) {
     button9(m("Close"), close)
   );
 }
-function Computers({ client, close }) {
+function RemoteComputerSessions({ client, close, back: back2 }) {
   const [view, setView] = (0, import_react123.useState)(initial), [offer, setOffer] = (0, import_react123.useState)(""), [review, setReview] = (0, import_react123.useState)(null);
   const [viewId] = (0, import_react123.useState)(uuid2);
   const [relayOnly, setRelayOnly] = (0, import_react123.useState)(false);
@@ -75392,9 +75738,9 @@ function Computers({ client, close }) {
       relayOnly
     });
   }
-  const askClose = () => {
-    if (session && !exited) confirm2(m("Disconnect and close Remote computers?"), close);
-    else close();
+  const askLeave = (dismiss) => {
+    if (session && !exited) confirm2(m("Disconnect and close Remote computers?"), dismiss);
+    else dismiss();
   };
   const savedList = () => (0, import_react123.createElement)(
     "nav",
@@ -75410,7 +75756,7 @@ function Computers({ client, close }) {
       "aria-current": view.thisComputer ? "page" : void 0,
       disabled: busy
     }),
-    globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === "standalone" && button9(t("Remote workbenches"), () => {
+    !back2 && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === "standalone" && button9(t("Remote workbenches"), () => {
       setDrawer(false);
       setWorkbenches(true);
     }, { disabled: busy || !!session && !exited }),
@@ -75441,7 +75787,12 @@ function Computers({ client, close }) {
   );
   return (0, import_react123.createElement)(
     GodbotModal,
-    { title: m("Remote computers"), wide: true, close: askClose },
+    {
+      title: m(back2 ? "Terminal & desktop" : "Remote computers"),
+      wide: true,
+      close: () => askLeave(close),
+      headerAside: back2 && button9(m("Back to computers"), () => askLeave(back2), { className: "gb-computer-controls-back" })
+    },
     (0, import_react123.createElement)("style", null, remote_computers_default),
     workbenches && (0, import_react123.createElement)(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
     (0, import_react123.createElement)(
@@ -75552,7 +75903,7 @@ function RemoteComputersButton({ client }) {
         "aria-haspopup": "dialog"
       }
     ),
-    open && (0, import_react123.createElement)(Computers, { client, close: () => setOpen(false) })
+    open && (0, import_react123.createElement)(RemoteComputerSessions, { client, close: () => setOpen(false) })
   );
 }
 
@@ -76094,7 +76445,7 @@ function WorkspaceInbox({ client, onWork }) {
 var workspace_actions_default = ".gb-workspace-actions {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex: none;\n  padding-block: 4px 8px;\n  border-bottom: 1px solid var(--bt-line);\n}\n.gb-workspace-actions .gb-workspace-action {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: none;\n  width: 34px;\n  height: 34px;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n}\n.gb-workspace-actions .gb-workspace-action:hover { background: var(--bt-hover); color: var(--bt-ink); }\n.gb-workspace-action:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }\n.gb-workspace-actions .gb-automation-shortcut {\n  background: var(--bt-hover);\n  color: var(--bt-ink);\n}\n.gb-workspace-actions .gb-automation-shortcut:hover { background: var(--bt-active); }\n.gb-workspace-actions[data-rail] {\n  flex-direction: column;\n  padding-block: 0 4px;\n  border-bottom: 0;\n}\n";
 
 // src/client/workspace-actions.js
-function WorkspaceActions({ wide, client, onAutomation, onBack, onWorkBoard, onWork }) {
+function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onWorkBoard, onWork }) {
   const automation = t("Automation");
   const workBoard = t("Work board");
   return (0, import_react127.createElement)(
@@ -76102,9 +76453,11 @@ function WorkspaceActions({ wide, client, onAutomation, onBack, onWorkBoard, onW
     {
       className: "gb-workspace-actions",
       "aria-label": "Godbot 工作区",
-      "data-rail": !wide || void 0
+      "data-rail": !wide || void 0,
+      "data-computer-controls": computerButton ? "" : void 0
     },
     (0, import_react127.createElement)("style", null, workspace_actions_default),
+    computerButton?.({ client, wide }),
     (0, import_react127.createElement)("button", {
       type: "button",
       className: "gb-workspace-action gb-automation-shortcut",
@@ -76113,7 +76466,7 @@ function WorkspaceActions({ wide, client, onAutomation, onBack, onWorkBoard, onW
       "aria-haspopup": "dialog",
       onClick: onAutomation
     }, (0, import_react127.createElement)(Icon, { name: "clock", size: 17 })),
-    (0, import_react127.createElement)(RemoteComputersButton, { client }),
+    !computerButton && (0, import_react127.createElement)(RemoteComputersButton, { client }),
     (0, import_react127.createElement)(WorkspaceInbox, { client, onWork }),
     onWorkBoard ? (0, import_react127.createElement)("button", {
       type: "button",
@@ -79778,6 +80131,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       return (0, import_react138.createElement)(WorkspaceActions, {
         client,
         wide,
+        computerButton: navigation.computerButton,
         onAutomation: () => actions.openSettings("automation"),
         onBack: navigation.back,
         onWorkBoard: () => actions.openWorkBoard(),

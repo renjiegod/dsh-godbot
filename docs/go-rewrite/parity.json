@@ -976,6 +976,27 @@
       "behavior": "Managed readiness uses the reported loopback address and requests a fresh sign-in link after a worker restart when needed.",
       "dataFormat": "The harness accepts both startup line formats. The legacy JavaScript runtime and its persisted data are unaffected.",
       "goTask": "GB-243 verify managed startup and restart, signed upgrade and rollback with the strict Go release suite."
+    },
+    {
+      "delta": "a81962a4f41bc1e1b9a15710b43e7a2e82ab7a2f50c8511241bf07c005e14685",
+      "contract": "The Go host publishes per-session reply wait state and saves a timeout as a failed turn outcome.",
+      "behavior": "The Web client displays the host's wait and retry notices and resolves TIMEOUT to the localized failure message.",
+      "dataFormat": "The host adds work.replyWaits to live state and uses TIMEOUT in the existing turn outcome format.",
+      "goTask": "Godbot Go v1.1.19 agent reply lifecycle and native timeout acceptance."
+    },
+    {
+      "delta": "05a3584343b52b33f23915dfdf4281475f1be8c04bd2ff631f852522eeaa903d",
+      "contract": "Integrate the v1.1.16 Web conversation controls with agent reply waits.",
+      "behavior": "Conversation creation and switching keep the v1.1.16 entry points while reply notices follow the active session.",
+      "dataFormat": "The integration keeps the existing conversation selection contract and the v1.1.19 reply state.",
+      "goTask": "Verify session creation and reply wait recovery on the integrated Go host."
+    },
+    {
+      "delta": "692bf059e3802aaf383460d696b6eb773de8b2c87c2227ef2601bb277881a368",
+      "contract": "The standalone Go sidebar opens paired workbenches, terminal and desktop sessions, and worker management from Computers. Board cards can open worker dispatch with their own ID.",
+      "behavior": "The browser identifies the active workbench and switches directly between verified peers. The cluster panel exposes enrollment, dispatch and verified results, using the existing role checks and scoped invitations.",
+      "dataFormat": "Workbench, Computer Host, and worker invitation formats, RPC payloads, and stored grants are unchanged.",
+      "goTask": "GB-250 verify remote workbench switching and scoped writes, worker enrollment and dispatch at 390 px, and the existing terminal flow with isolated Go hosts and a loopback relay."
     }
   ]
 }

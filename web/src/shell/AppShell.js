@@ -17,6 +17,7 @@ import {
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
 import { ClusterButton } from './ClusterPanel.js'
+import { ComputerControlsButton } from './ComputerControls.js'
 import { WorkspaceReview } from './WorkspaceReview.js'
 import { resolveSessionTarget } from './session-helpers.js'
 import { isWorkBoardHash, managementHash, providerSettingsHash, sandboxSettingsHash } from '../../../src/team/workspace-routes.js'
@@ -301,6 +302,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
     const target = initialBoard ? { workBoard: initialBoard } : initialSettings ? { settings: initialSettings } : hash || undefined
     const unmountSurface = mountTeamSurface(ctx, client, {
       clusterButton: props => h(ClusterButton, props),
+      computerButton: props => h(ComputerControlsButton, props),
       back: () => {
         // Standalone mode stays in Godbot; switching to agent mode would return to DSH if embedded.
         const main = ctx.sessions.list.getSnapshot().byId
