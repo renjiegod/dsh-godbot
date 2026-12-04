@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"debug/buildinfo"
+	"debug/macho"
 	_ "embed"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -280,13 +282,70 @@ func validatePreparedDesktop(ctx context.Context, manifest preparedDesktopManife
 		return err
 	}
 	graphical, err := readDesktopInstallFile(stagedBinary, 128<<20, true, true)
-	if err != nil || desktopSHA(release) != manifest.Proof.UnsignedHash || !bytes.Equal(release, graphical) {
+	if err != nil || !matchesUnsignedDesktopBuild(release, graphical, len(cli), len(app[preparedDesktopBinary]), manifest.Proof.UnsignedHash) {
 		return errors.New("the prepared graphical application and CLI are different builds")
 	}
 	if payload != nil {
 		*payload = verifiedDesktopPayload{manifest: manifest, cli: cli, app: app, encoder: encoder}
 	}
 	return nil
+}
+
+func matchesUnsignedDesktopBuild(release, graphical []byte, releaseSigned, graphicalSigned int, digest string) bool {
+	if !bytes.Equal(release, graphical) &&
+		(!normalizeDesktopLinkeditPadding(release, releaseSigned) ||
+			!normalizeDesktopLinkeditPadding(graphical, graphicalSigned) || !bytes.Equal(release, graphical)) {
+		return false
+	}
+	return desktopSHA(release) == digest
+}
+
+// codesign can leave the signed __LINKEDIT virtual size after removing the
+// signature. Apply the same page normalization as the companion packager.
+func normalizeDesktopLinkeditPadding(data []byte, signedLength int) bool {
+	const headerSize = 32
+	order := binary.LittleEndian
+	if len(data) < headerSize || order.Uint32(data) != macho.Magic64 || signedLength <= len(data) {
+		return false
+	}
+	var pageSize uint64
+	switch macho.Cpu(order.Uint32(data[4:])) {
+	case macho.CpuArm64:
+		pageSize = 16 << 10
+	case macho.CpuAmd64:
+		pageSize = 4 << 10
+	default:
+		return false
+	}
+	commandsEnd := headerSize + int(order.Uint32(data[20:]))
+	if commandsEnd > len(data) {
+		return false
+	}
+	for offset := headerSize; offset+8 <= commandsEnd; {
+		command := macho.LoadCmd(order.Uint32(data[offset:]))
+		size := int(order.Uint32(data[offset+4:]))
+		if size < 8 || size > commandsEnd-offset {
+			return false
+		}
+		if command == macho.LoadCmdSegment64 && size == 72 && string(data[offset+8:offset+24]) == "__LINKEDIT\x00\x00\x00\x00\x00\x00" {
+			fileOffset := order.Uint64(data[offset+40:])
+			fileSize := order.Uint64(data[offset+48:])
+			if fileOffset < uint64(commandsEnd) || fileOffset > uint64(len(data)) || fileSize != uint64(len(data))-fileOffset {
+				return false
+			}
+			roundToPage := func(size uint64) uint64 { return ((size + pageSize - 1) / pageSize) * pageSize }
+			unsignedSize := roundToPage(fileSize)
+			signedSize := roundToPage(uint64(signedLength) - fileOffset)
+			vmSize := order.Uint64(data[offset+32:])
+			if vmSize != unsignedSize && vmSize != signedSize {
+				return false
+			}
+			order.PutUint64(data[offset+32:], unsignedSize)
+			return true
+		}
+		offset += size
+	}
+	return false
 }
 
 func readPreparedDesktopFiles(root string, digests map[string]string) (map[string][]byte, error) {

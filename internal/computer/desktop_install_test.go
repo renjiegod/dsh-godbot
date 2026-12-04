@@ -2,6 +2,8 @@ package computer
 
 import (
 	"context"
+	"debug/macho"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"os"
@@ -11,6 +13,40 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestUnsignedDesktopBuildMatchesSignaturePagePadding(t *testing.T) {
+	const linkeditOffset = 0x4000
+	const unsignedLength = linkeditOffset + 0x100
+	const cmd = 32
+	makeBinary := func(vmSize uint64) []byte {
+		data := make([]byte, unsignedLength)
+		order := binary.LittleEndian
+		order.PutUint32(data, macho.Magic64)
+		order.PutUint32(data[4:], uint32(macho.CpuArm64))
+		order.PutUint32(data[16:], 1)
+		order.PutUint32(data[20:], 72)
+		order.PutUint32(data[cmd:], uint32(macho.LoadCmdSegment64))
+		order.PutUint32(data[cmd+4:], 72)
+		copy(data[cmd+8:], "__LINKEDIT")
+		order.PutUint64(data[cmd+32:], vmSize)
+		order.PutUint64(data[cmd+40:], linkeditOffset)
+		order.PutUint64(data[cmd+48:], unsignedLength-linkeditOffset)
+		return data
+	}
+	release := makeBinary(0x4000)
+	digest := desktopSHA(release)
+	if !matchesUnsignedDesktopBuild(release, makeBinary(0x8000), 0x4200, 0x9000, digest) {
+		t.Fatal("different signature page padding rejected an identical build")
+	}
+	if matchesUnsignedDesktopBuild(release, makeBinary(0xc000), 0x4200, 0x9000, digest) {
+		t.Fatal("accepted virtual padding unrelated to the signature")
+	}
+	changed := makeBinary(0x8000)
+	changed[unsignedLength-1] = 1
+	if matchesUnsignedDesktopBuild(release, changed, 0x4200, 0x9000, digest) {
+		t.Fatal("accepted a different build with removable signature padding")
+	}
+}
 
 func TestPreparedDesktopManifestPinsPrivatePathsAndEnvironment(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
