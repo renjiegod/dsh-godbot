@@ -969,6 +969,13 @@
       "behavior": "The Bot details panel no longer lists the Bot's sessions and starts no session; the chat's top bar keeps the session menu beside New session, and the e2e case drives the sessions through it.",
       "dataFormat": "Nothing stored changes: the panel only stopped drawing the session list the host already reports.",
       "goTask": "GB-218 verify the standalone details panel shows no Sessions section and that the chat's session menu still opens, switches and copies a session ID."
+    },
+    {
+      "delta": "886c36c9cd798b10c700367e3e9c4499fa3aa2a7fddd0d8379eb0b0b74857de3",
+      "contract": "The Go end-to-end harness signs in through the local owner command for managed workers and accepts startup login links from older hosts.",
+      "behavior": "Managed readiness uses the reported loopback address and requests a fresh sign-in link after a worker restart when needed.",
+      "dataFormat": "The harness accepts both startup line formats. The legacy JavaScript runtime and its persisted data are unaffected.",
+      "goTask": "GB-243 verify managed startup and restart, signed upgrade and rollback with the strict Go release suite."
     }
   ]
 }
