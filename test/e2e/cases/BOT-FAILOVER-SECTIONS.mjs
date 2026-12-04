@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { unlink, writeFile } from 'node:fs/promises'
+import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { until } from '../host.mjs'
@@ -27,6 +27,154 @@ function replyFor(host, bot, text, timeout) {
     const state = await host.bot('state')
     return state.partsRunning?.[session(bot)] !== true ? reply : undefined
   }, `${bot.name} replied to ${text}`, timeout)
+}
+
+async function verifyRouting(host, primary, note) {
+  const call = (endpoint, body) => host.bot(endpoint, body)
+  const fixture = new URL('../../external/fixtures/fake-acp.mjs', import.meta.url).href
+  const names = ['Primary ACP', 'Alternate ACP']
+  const models = []
+  const agentState = index => join(host.root, 'routing-acp-' + index + '.json')
+  const nativeSessions = async index => Object.keys(JSON.parse(await readFile(agentState(index), 'utf8')))
+  for (const [index, name] of names.entries()) {
+    const command = join(host.bin, 'routing-acp-' + index)
+    await writeFile(command, [
+      '#!/usr/bin/env node',
+      'if (process.argv.includes("--version")) console.log("fixture-acp 1.0.0");',
+      'else { process.argv.push("--load-modes", "--uuid-sessions", ' + JSON.stringify('--state-file=' + agentState(index)) + '); import(' + JSON.stringify(fixture) + '); }',
+    ].join('\n'), { mode: 0o700 })
+    const added = await call('local-agent-add', { name, command })
+    models.push(added.route + '/default')
+  }
+
+  const state = () => call('state', { agentRouting: true })
+  const initial = await state()
+  assert.equal(initial.agentRoutingAvailable, true)
+  const offered = initial.models.filter(model => models.includes(model.ref))
+  assert.deepEqual(offered.map(model => model.ref), models)
+  assert.ok(offered.every(model => model.agentRoutingEligible === true))
+  await assert.rejects(call('update-bot', { id: primary.id, failover: { triggers: ['network'], agents: [pro] } }), /retired/i)
+
+  const { page } = host
+  await openBotChat(host, primary)
+  await page.locator('.bt-head .bt-pill-name').click()
+  const settings = page.locator('.bt-set-section').filter({ has: page.getByRole('heading', { name: 'Agent 路由', exact: true }) })
+  await settings.scrollIntoViewIfNeeded()
+  await settings.getByRole('button', { name: '配置路由', exact: true }).click()
+  const editor = page.locator('[data-godbot-agent-routing-form]')
+  await editor.getByLabel('路由模式').selectOption('auto')
+  const addProfile = editor.getByRole('combobox', { name: '添加 Agent 配置' })
+  for (const [index, model] of models.entries()) {
+    await addProfile.selectOption(model)
+    await editor.getByRole('textbox', { name: '配置名称' }).nth(index).fill(names[index])
+  }
+  const defaults = editor.getByRole('combobox', { name: '默认候选顺序' })
+  await defaults.selectOption({ label: names[1] })
+  await defaults.selectOption({ label: names[0] })
+  await editor.getByRole('combobox', { name: '添加来源规则' }).selectOption('chat')
+  const chat = editor.getByRole('combobox', { name: '聊天' })
+  await chat.selectOption({ label: names[0] })
+  await chat.selectOption({ label: names[1] })
+  await host.capture('agent-routing-editor')
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await editor.waitFor({ state: 'hidden' })
+  const config = (await state()).bots.find(bot => bot.id === primary.id).agentRouting
+  assert.equal(config.mode, 'auto')
+  assert.equal(config.revision, 1)
+  assert.deepEqual(config.profiles.map(profile => profile.model), models)
+  const [first, second] = config.profiles
+  assert.deepEqual(config.defaultCandidates, [second.id, first.id])
+  assert.deepEqual(config.rules, [{ source: 'chat', candidates: [first.id, second.id] }])
+
+  const sessionId = session(primary)
+  const prompt = async text => {
+    await call('send', { sessionId, text })
+    const reply = await replyFor(host, primary, text).catch(async error => {
+      const view = await state().catch(() => ({}))
+      const { items = [] } = await call('chat', { botId: primary.id }).catch(() => ({}))
+      const current = view.bots?.find(bot => bot.id === primary.id)
+      note('agent-routing-diagnostics', { prompt: text, sentTo: sessionId, currentSession: current?.sessionId,
+        routes: view.agentRoutes, running: view.partsRunning,
+        chat: items.slice(-8).map(({ kind, turn, text, failure }) => ({ kind, turn, text, failure })) })
+      throw error
+    })
+    assert.match(reply.text, /^mode: /)
+    assert.equal(host.model.calls.some(row => expected(text)(row.body)), false)
+    return (await call('chat', { botId: primary.id, partId: sessionId, agentRouting: true })).agentRoute
+  }
+  const routed = await prompt('ACP routing first turn show-mode')
+  assert.equal(routed.profileId, first.id)
+  assert.equal(routed.status, 'completed')
+  const firstNativeSession = await nativeSessions(0)
+  assert.equal(firstNativeSession.length, 1)
+  const followed = await prompt('ACP routing follow-up show-mode')
+  assert.equal(followed.profileId, first.id)
+  assert.equal(followed.generation, routed.generation)
+  assert.deepEqual(await nativeSessions(0), firstNativeSession)
+
+  const routePill = page.locator('button[data-godbot-agent-route]')
+  await routePill.getByText(names[0], { exact: true }).waitFor()
+  await routePill.click()
+  const dialog = page.getByRole('dialog', { name: '会话 Agent' })
+  await dialog.getByRole('combobox', { name: '下一回合的 Agent' }).selectOption(second.id)
+  await dialog.getByRole('button', { name: '使用新的 Agent 会话' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  const pinned = await prompt('ACP routing pinned turn show-mode')
+  assert.equal(pinned.profileId, second.id)
+  assert.equal(pinned.pinnedProfileId, second.id)
+  assert.ok(pinned.generation > followed.generation)
+  const retained = await call('chat', { botId: primary.id, partId: sessionId, agentRouting: true })
+  assert.ok(retained.items.some(item => item.kind === 'user' && item.text === 'ACP routing first turn show-mode'))
+  await routePill.getByText(names[1], { exact: true }).waitFor()
+  await host.capture('agent-routing-pinned')
+  await routePill.click()
+  await dialog.getByRole('combobox', { name: '下一回合的 Agent' }).selectOption('')
+  await dialog.getByRole('button', { name: '使用新的 Agent 会话' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  const cleared = await prompt('ACP routing cleared pin show-mode')
+  assert.equal(cleared.profileId, first.id)
+  assert.equal(cleared.pinnedProfileId, undefined)
+  assert.ok(cleared.generation > pinned.generation)
+  const nativeBeforeRestart = await nativeSessions(0)
+  assert.ok(nativeBeforeRestart.some(id => !firstNativeSession.includes(id)))
+
+  await host.restart()
+  await openFullTeam(host)
+  assert.deepEqual((await state()).bots.find(bot => bot.id === primary.id).agentRouting, config)
+  const resumed = await prompt('ACP routing after restart show-mode')
+  assert.equal(resumed.profileId, first.id)
+  assert.equal(resumed.generation, cleared.generation)
+  assert.deepEqual(await nativeSessions(0), nativeBeforeRestart)
+  note('agent-routing', { webEditor: true, orderedRule: true, sameSessionFollowUp: true, explicitPin: true, clearPin: true, resumedAfterRestart: true, oldWriteRejected: true, cloudRequests: 0 })
+}
+
+async function verifyNarrowSection({ host, heading, contextButton, editor, note }) {
+  const { page } = host
+  await heading.click()
+  await until(async () => (await heading.getAttribute('aria-expanded')) === 'false', 'the section is collapsed')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const grip = page.locator('.bt-leftcol[data-left=rail] .bt-leftcol-grip')
+  await grip.waitFor()
+  const { x, y, width, height } = await grip.boundingBox()
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(250, y + height / 2, { steps: 6 })
+  await page.mouse.up()
+  await page.locator('.bt-leftcol[data-left=drawer]:not([data-folding])').waitFor()
+  await page.waitForFunction(() => document.body.hasAttribute('data-ds-dark-theme'))
+  await contextButton.waitFor({ state: 'visible' })
+  assert.ok(await contextButton.evaluate(button => {
+    const bounds = button.getBoundingClientRect()
+    const drawer = button.closest('.bt-leftcol').getBoundingClientRect()
+    return bounds.left >= drawer.left && bounds.right <= Math.min(drawer.right, innerWidth)
+  }), 'the entire entry fits in the narrow drawer')
+  await host.capture('section-context-narrow')
+  await contextButton.click()
+  await editor.waitFor({ state: 'visible' })
+  await page.getByRole('dialog', { name: 'Delivery 的简介与记忆' }).getByRole('button', { name: '关闭' }).click()
+  await editor.waitFor({ state: 'hidden' })
+  note('section-context-narrow', { width: 390, colorScheme: 'dark', directClick: true })
 }
 
 export default async function verify({ makeHost, candidate, note }) {
@@ -133,6 +281,14 @@ else {
   assert.ok(expected('DELIVERY-MEMORY-TWO')(changed.body))
   assert.equal(expected('DELIVERY-MEMORY-ONE')(changed.body), false)
   note('section-memory-isolation', { browserEditor: true, sharedBotWrite: true, sameSection: 2, outsideSection: 1, removedMembership: true, updatedNextTurn: true })
+
+  const hello = await call('hello', { api: [1] })
+  if (hello.capabilities.includes('agent-routing')) {
+    await verifyRouting(host, primary, note)
+    assert.equal((await state()).sections.find(row => row.id === section.id).description, 'SECTION-MISSION-ONLY')
+    assert.ok((await call('memory-view', { sectionId: section.id })).entries.some(entry => entry.text === 'DELIVERY-MEMORY-TWO'))
+    return verifyNarrowSection({ host, heading, contextButton, editor, note })
+  }
 
   const policy = { triggers: ['timeout', 'network', 'authentication'], agents: [pro], bots: [backup.id], timeoutSeconds: 1 }
   await openBotChat(host, primary)
@@ -288,29 +444,5 @@ else {
   assert.match((await replyFor(host, nativePrimary, 'NATIVE-PRIMARY-RESTORED')).text, /^reply:/)
   note('failover-policies', { providerAuth: true, deadline: true, nativeFallback: native.ref, nativeCredentialsExpiredAndRestored: true, backupBot: handoff.targetBotId, sessionPreserved: true, separateHandoffConversation: true, restored: true })
 
-  await heading.click()
-  await until(async () => (await heading.getAttribute('aria-expanded')) === 'false', 'the section is collapsed')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.emulateMedia({ colorScheme: 'dark' })
-  const grip = page.locator('.bt-leftcol[data-left=rail] .bt-leftcol-grip')
-  await grip.waitFor()
-  const { x, y, width, height } = await grip.boundingBox()
-  await page.mouse.move(x + width / 2, y + height / 2)
-  await page.mouse.down()
-  await page.mouse.move(250, y + height / 2, { steps: 6 })
-  await page.mouse.up()
-  await page.locator('.bt-leftcol[data-left=drawer]:not([data-folding])').waitFor()
-  await page.waitForFunction(() => document.body.hasAttribute('data-ds-dark-theme'))
-  await contextButton.waitFor({ state: 'visible' })
-  assert.ok(await contextButton.evaluate(button => {
-    const bounds = button.getBoundingClientRect()
-    const drawer = button.closest('.bt-leftcol').getBoundingClientRect()
-    return bounds.left >= drawer.left && bounds.right <= Math.min(drawer.right, innerWidth)
-  }), 'the entire entry fits in the narrow drawer')
-  await host.capture('section-context-narrow')
-  await contextButton.click()
-  await editor.waitFor({ state: 'visible' })
-  await page.getByRole('dialog', { name: 'Delivery 的简介与记忆' }).getByRole('button', { name: '关闭' }).click()
-  await editor.waitFor({ state: 'hidden' })
-  note('section-context-narrow', { width: 390, colorScheme: 'dark', directClick: true })
+  await verifyNarrowSection({ host, heading, contextButton, editor, note })
 }

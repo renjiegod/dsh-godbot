@@ -858,6 +858,10 @@ func (g *botGoals) reconcile(ctx context.Context, goal, attempt object) error {
 	if turn != nil && turn.reason != nil {
 		reason = *turn.reason
 	}
+	if turn != nil && turns.RestartInterrupted(reason) && g.r.agentPromptMayHaveRun(sessionID, turn.turn) {
+		reason = turns.EndReason{Kind: turns.EndError, Error: &llm.Failure{Code: "AGENT_ROUTE_NEEDS_RECOVERY",
+			Message: "The Agent may have received the goal turn. Review the result before resuming."}}
+	}
 	return g.finish(goal, attempt, reason)
 }
 

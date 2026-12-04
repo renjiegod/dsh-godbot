@@ -849,7 +849,9 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 					if a.running {
 						return false, nil
 					}
-					if started.hasInput {
+					if e.promptMayHaveRun(id, started.turn) {
+						e.hooks.MarkRestartNeedsRetry(id, started.turn)
+					} else if started.hasInput {
 						if record.Initiator == nil {
 							for i := len(started.took) - 1; i >= 0; i-- {
 								if started.took[i].GodbotInitiator != nil {
@@ -918,7 +920,7 @@ func (e *Engine) resumeTurn(ctx context.Context, id string, record TurnRecord, e
 		turnNo = *record.Turn
 	}
 	// A disconnected remote execution may have effects even after our process exits.
-	if !ok || strings.HasPrefix(bot.Model, "ag-ui-") || strings.HasPrefix(bot.Model, "remote-agent/") {
+	if !ok || e.promptMayHaveRun(id, turnNo) || strings.HasPrefix(bot.Model, "ag-ui-") || strings.HasPrefix(bot.Model, "remote-agent/") {
 		e.hooks.MarkRestartNeedsRetry(id, turnNo)
 		return nil
 	}

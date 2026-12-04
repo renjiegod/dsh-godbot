@@ -60,6 +60,7 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 - **接手原生会话**。在 Claude Code、Codex 或 Antigravity 的聊天中打开 **原生 Agent**，使用同一会话的原生对话或终端，处理完再交还 Bot 聊天。[原生会话指南](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
 - **运行长任务和定时任务**。用 `/goal` 给 Bot 一个完成条件，在会话里跟踪进度并按需暂停或继续。为会话安排定时任务，或用工作流按验收结果串联多个 Bot。[自动化](docs/user-guide.zh-CN.md#自动化) · [工作流](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
+- **为 Bot 选择 Agent 路由**。在 Bot 详情选择固定 Agent 或按规则排序的 ACP 候选。已绑定的会话继续使用当前 Agent，只有任务提示尚未发出时才尝试下一候选。[路由、迁移与恢复](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
 - **为不同的 Bot 配置环境**。在 Bot 详情设置工作文件夹、模型、权限、技能和 MCP。受支持的 CLI 可以使用独立沙箱账号。[本地 Agent 与沙箱](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
 
 ## Android 与远程访问

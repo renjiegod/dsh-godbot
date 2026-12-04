@@ -34,7 +34,7 @@ func quotaFailure(err error) *llm.Failure {
 
 func (m budgetModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	b := m.r.budgets
-	if b == nil || req.SessionID == "" || req.Purpose != "" || !validRoute(req.Provider, req.Model) {
+	if b == nil || req.SessionID == "" || req.Purpose != "" || !validRoute(req.Provider, req.Model) || m.r.automaticAgentRoute(req.SessionID) {
 		return m.models.Stream(ctx, req)
 	}
 	owner := b.owner(req.SessionID)

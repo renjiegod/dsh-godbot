@@ -123,6 +123,7 @@ var writeAnswers = map[string]bool{
 	"goal-draft": true, "goal-control": true, "task-note": true, "task-cancel": true,
 	"computer-set-enabled": true,
 	"view-reply":           true, "dismiss-view": true,
+	"set-agent-route": true,
 }
 
 type Service struct {
@@ -230,7 +231,13 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		delete(body, "backgroundEvents")
 	}
 	if !caller.IsOwner() {
+		if _, changesRoute := body["agentRouting"]; request.Endpoint == "update-bot" && changesRoute {
+			return Failure("bot/refused", "Agent routing settings require the profile owner.")
+		}
+		delete(body, "agentRouting")
 		switch request.Endpoint {
+		case "set-agent-route":
+			return Failure("bot/refused", "Agent routing settings require the profile owner.")
 		case "secret-unlock", "secret-encrypt", "secret-decrypt":
 			return Failure("bot/refused", "Secret settings require the profile owner.")
 		case "bot-goal-get":
@@ -557,10 +564,19 @@ func (s *Service) hello(v *readView, body object) object {
 			}
 		}
 	}
+	advertised := capabilities
+	if s.writable() {
+		advertised = slices.Clone(capabilities)
+		for index, capability := range advertised {
+			if capability == "bot-failover" {
+				advertised[index] = "agent-routing"
+			}
+		}
+	}
 	return object{
 		"api": api, "apiMin": apiVersion, "apiMax": apiVersion, "boot": s.boot, "seq": s.notices.cursor(),
 		"revision": v.revision(), "readOnly": s.readOnlyValue(), "memory": v.memoryEnabled(),
-		"plugin": object{"name": "dsh-godbot", "version": s.config.Version}, "capabilities": capabilities,
+		"plugin": object{"name": "dsh-godbot", "version": s.config.Version}, "capabilities": advertised,
 		"feed": "api/godbot/team/feed", "rpc": object{"call": "godbotTeam/call", "feed": "godbotTeam/feed"},
 	}
 }

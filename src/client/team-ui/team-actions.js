@@ -205,6 +205,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     createRoom: (members, options = {}) => after(call('create-room', { members, ...options })),
     afterSandboxBinding: after,
     updateBot: (id, patch) => after(call('update-bot', { id, ...patch })),
+    setAgentRoute: (id, sessionId, profileId) => after(call('set-agent-route', { id, sessionId, profileId })),
     // Give up one wait the Bot has on a hand-off that will not come back.
     abandonWork: id => after(call('abandon-work', { id })),
     refreshModels: () => after(call('models')).catch(() => {}),

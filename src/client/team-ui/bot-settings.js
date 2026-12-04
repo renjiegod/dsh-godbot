@@ -7,6 +7,7 @@ import { PencilIcon, ChevronRightIcon } from './icons.js'
 import { lookOf, BotMark } from './mark.js'
 import { RunModeCard } from './agent-cards.js'
 import { BotFailoverSettings } from './bot-failover.js'
+import { BotRoutingSettings } from './agent-routing.js'
 import { BotCapabilitiesCard } from './capability-settings.js'
 import { AvatarLibraryPanel, avatarImage } from './avatar-library.js'
 import { SPRING_SHAPE, SPRING_TAP, spring, useGlide, useLinger } from './motion.js'
@@ -222,8 +223,10 @@ function BotSkillsCard({ bot, readOnly, actions, run }) {
 export function BotRuntimeSettings({ bot, roster, actions, run }) {
   return [
     actions.godbot.sandboxBinding(bot, roster, actions),
-    h(RunModeCard, { key: 'run-mode', bot, roster, actions, run, Card }),
-    h(BotFailoverSettings, { key: 'failover', bot, roster, actions, Card, Row }),
+    bot.agentRouting?.mode !== 'auto' ? h(RunModeCard, { key: 'run-mode', bot, roster, actions, run, Card }) : null,
+    roster.agentRoutingAvailable
+      ? h(BotRoutingSettings, { key: 'agent-routing', bot, roster, actions, Card, Row })
+      : h(BotFailoverSettings, { key: 'failover', bot, roster, actions, Card, Row }),
     Array.isArray(bot.disabledSkills)
       ? h(BotSkillsCard, { key: 'skills-' + bot.id, bot, readOnly: roster.readOnly, actions, run }) : null,
     h(BotCapabilitiesCard, { key: 'capabilities', bot, roster, actions, run, Card, SwitchRow }),

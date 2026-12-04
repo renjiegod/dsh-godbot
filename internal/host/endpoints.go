@@ -311,7 +311,16 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		// The providers view is the read path's, over the new configuration.
 		return team.Reply{}, false
+	case "set-agent-route":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the user can change a conversation's Agent route."), true
+		}
+		value, err := r.setAgentRoute(ctx, body)
+		return reply(value, err), true
 	case "update-bot":
+		if _, changesRouting := body["agentRouting"]; changesRouting && !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the user can set a Bot's Agent routing."), true
+		}
 		if _, changesPermission := body["permission"]; changesPermission && !caller.IsOwner() {
 			return team.Failure("bot/refused", "Only the user can set a Bot's permissions."), true
 		}

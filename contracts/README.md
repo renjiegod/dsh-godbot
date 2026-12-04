@@ -8,6 +8,8 @@
 
 ## 文件
 
+独立 Go 宿主新增的 [ACP Agent 路由](agent-routing.md) 通过能力协商启用，以下 JSON 继续记录冻结的 DSH 基线。
+
 | 文件 | 内容 | 来源 |
 | --- | --- | --- |
 | `team-channel.json` | 团队通道 `POST /api/godbot/team` 的 212 个端点：只读宿主是否放行、可走的通道、调用方；错误码；各通道拒绝的端点 | `channel.js#handle`、`computer/index.js#computerEndpoint`、`remote.js#TeamRemote.call`、`phone.js#callBot` |

@@ -84,10 +84,11 @@ func newLocalAgents(r *Runtime) *localAgents {
 				}
 			},
 		},
-		Loop:       r.loop,
-		Bind:       l.bind,
-		SaveRecord: l.saveRecord,
-		Tools:      r.tools,
+		Loop:            r.loop,
+		Bind:            l.bind,
+		SaveRecord:      l.saveRecord,
+		BeforeACPPrompt: r.beforeACPPrompt,
+		Tools:           r.tools,
 		// The team tools, and the connector tools a session may use, expanded for
 		// the CLI (connector-tools.js forStep).
 		TeamTool: func(name string) bool { return teamToolName(name) || r.connectors.isTool(name) },
@@ -199,13 +200,7 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 	// A CLI reads the Bot's identity as its instructions, and its section (the
 	// user's description and the section's memory) as a model request would carry
 	// it (memory.js llm/stream). A model Bot that fails over to a CLI reads the same.
-	instructions := ""
-	if persona, ok := (prompts{r}).Persona(sessionID); ok {
-		instructions = agent.BotPrompt(persona)
-	}
-	if section := r.memory.sectionContext(sessionID); section != "" {
-		instructions = strings.TrimSpace(instructions + "\n\n" + section)
-	}
+	instructions := l.instructions(sessionID)
 	route, model := splitRef(ref)
 	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID), Instructions: instructions}
 	if sandboxBound(bot) || strings.HasPrefix(route, "local-sandbox-") {

@@ -157,6 +157,9 @@ func (e *Engine) nativeInboxRoute(provider string) bool {
 // allowInboxSteer is governance.allowInboxSteer: a request steers a native turn
 // only when nothing about its origin could change an execution rule of that turn.
 func (e *Engine) allowInboxSteer(sessionID string, incoming *Origin) bool {
+	if e.queuesSteering(sessionID) {
+		return false
+	}
 	running := e.origin.active[sessionID]
 	if running == nil || incoming == nil || running.ReadOnly != incoming.ReadOnly || running.root() != incoming.root() {
 		return false

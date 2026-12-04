@@ -389,7 +389,15 @@ func (c *custodian) engines() (Engines, bool) {
 
 // offEngine: the part's last request, or the step it is about to take, goes to
 // something other than what its Bot runs on now (parts.js offEngine).
+func (c *custodian) agentOwnsContext(id string) bool {
+	f := c.x.cfg.AgentOwnsContext
+	return f != nil && f(id)
+}
+
 func (c *custodian) offEngine(ctx context.Context, id string, place Place, next *Route) bool {
+	if c.agentOwnsContext(id) {
+		return false
+	}
 	return c.differentEngine(place, next, func() []session.Event {
 		log, _ := c.x.read(ctx, id)
 		return log
@@ -551,6 +559,9 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 	} else {
 		c.mu.Unlock()
 	}
+	if c.agentOwnsContext(id) {
+		return turns.PreStepDecision{}, nil
+	}
 	if c.folderMove(id, step.Number > 1) != "" {
 		return c.switchBeforeStep(ctx, step, &job{folder: true}), nil
 	}
@@ -647,7 +658,7 @@ func (c *custodian) holdStep(ctx context.Context, step *turns.Step) turns.PreSte
 // fresh part, without a note (parts.js request-error, CONTEXT_WINDOW_EXCEEDED).
 func (c *custodian) overflow(ctx context.Context, step *turns.Step) bool {
 	id := step.SessionID
-	if !c.botSession(id) || c.switching(id) || !c.canMakeRoom(ctx, id, nil) {
+	if !c.botSession(id) || c.agentOwnsContext(id) || c.switching(id) || !c.canMakeRoom(ctx, id, nil) {
 		return false
 	}
 	turn := c.x.engine.TakeOverTurn(id)
@@ -663,7 +674,7 @@ func (c *custodian) stuck(ctx context.Context, step *turns.Step, failure *llm.Fa
 	c.mu.Lock()
 	rescued := c.rescued[id]
 	c.mu.Unlock()
-	if !c.botSession(id) || c.switching(id) || rescued == "bare" {
+	if !c.botSession(id) || c.agentOwnsContext(id) || c.switching(id) || rescued == "bare" {
 		return false
 	}
 	turn := c.x.engine.TakeOverTurn(id)
@@ -715,6 +726,9 @@ func (c *custodian) idle(ctx context.Context, id string) {
 
 // checkContext is the end-of-turn check (parts.js checkContext).
 func (c *custodian) checkContext(ctx context.Context, id string) {
+	if c.agentOwnsContext(id) {
+		return
+	}
 	c.mu.Lock()
 	_, isFresh := c.fresh[id]
 	if c.switches[id] != nil || isFresh || c.checking[id] {

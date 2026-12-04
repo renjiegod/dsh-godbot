@@ -139,7 +139,8 @@ func (e *Engine) promptLocked(ctx context.Context, req PromptRequest) error {
 		if req.Mode == ModeSteer {
 			return remoteError(CodeBadRequest, "prompt content must include non-whitespace text or an attachment", nil)
 		}
-		if a.running || a.lastEnd == nil || a.lastEnd.Kind != EndError || a.lastEnd.Error == nil ||
+		if a.running || e.queuesSteering(a.id) || e.promptMayHaveRun(a.id, a.lastTurn) ||
+			a.lastEnd == nil || a.lastEnd.Kind != EndError || a.lastEnd.Error == nil ||
 			!slices.Contains(retryableEnd, a.lastEnd.Error.Code) {
 			return remoteError(CodeContinuationUnavailble, "the last turn cannot be continued", nil)
 		}
@@ -246,6 +247,9 @@ func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, acti
 	case QueueRemove:
 		e.removeLocked(a, itemID)
 	case QueueSteer:
+		if e.queuesSteering(a.id) {
+			return nil
+		}
 		e.removeLocked(a, itemID)
 		err = e.steerLocked(a, item)
 	default:

@@ -271,13 +271,23 @@ func (s *Service) state(v *readView, body object) object {
 	ws := v.workspace()
 	catalog, defaultModel := v.catalog()
 	key := modelsKey(catalog, defaultModel)
+	agentRouting := yes(body["agentRouting"])
+	if agentRouting {
+		v.markRoutingModels(catalog)
+	}
 	revision := v.revision()
 	if yes(body["sessionOrder"]) {
 		s.activityLoaded.Store(true)
 	}
 	history := s.conversationHistory(revision)
 	live := s.liveView(v, ws, history)
+	// Digest the same live state for old and new clients, so polling from
+	// both does not keep invalidating their live cursor.
+	live["agentRoutes"] = v.agentRoutes()
 	digest := sha256.Sum256(encodeJSJSON(live))
+	if !agentRouting {
+		delete(live, "agentRoutes")
+	}
 	s.liveMu.Lock()
 	if digest != s.liveDigest {
 		s.liveDigest = digest
@@ -314,6 +324,9 @@ func (s *Service) state(v *readView, body object) object {
 		"browser": s.config.BrowserViews, "memory": v.memoryEnabled(),
 		"learningAvailable": learningAvailable(v), "botGoals": goalViews(v),
 		"capabilities": capabilityLibrary(ws), "im": imView(ws), "computer": computerView(ws),
+	}
+	if agentRouting {
+		answer["agentRoutingAvailable"] = true
 	}
 	answer["btwCards"], answer["sideChats"] = botStateFiles(v, ws)
 	for _, field := range []string{"exchangeTurns", "questions", "views", "closedCards", "secretRequests", "connectorRequests", "mailRequests"} {

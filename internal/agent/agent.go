@@ -186,6 +186,9 @@ type Config struct {
 	// (rt.localAgentContext): how full the CLI's own context is and how often it
 	// condensed it. ok false for a part a model runs.
 	LocalContext func(sessionID string) (LocalContext, bool)
+	// AgentOwnsContext keeps host compaction and automatic part switching out
+	// of a conversation whose context is owned by an external routed session.
+	AgentOwnsContext func(sessionID string) bool
 	// LocalAsk runs a steward or note request in a separate read-only CLI session.
 	LocalAsk func(ctx context.Context, sessionID, system, prompt string) (string, error)
 

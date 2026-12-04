@@ -519,9 +519,7 @@ func (b *budgets) writeReceipt(sessionID, owner string, row *meterRow, reset boo
 	if row.Provider == "" {
 		row.Provider, row.Model = b.headerRoute(sessionID)
 	}
-	if has, ref := b.r.engine.TurnFailover(sessionID); has && ref != "" {
-		row.Provider, row.Model = splitRef(ref)
-	} else if hasSelected {
+	if hasSelected && !strings.HasPrefix(row.Provider, "local-") {
 		row.Provider, row.Model = selected[0], selected[1]
 	}
 	if row.Missing {

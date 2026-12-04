@@ -47,10 +47,11 @@ type acpProto struct {
 }
 
 type acpCaps struct {
-	mcp   string // http, stdio, none, or "" when the agent did not say
-	close bool
-	image bool
-	load  bool
+	mcp     string // http, stdio, none, or "" when the agent did not say
+	close   bool
+	image   bool
+	load    bool
+	version int
 }
 
 func newACPProto(e *Engine, cwd string) *acpProto {
@@ -140,6 +141,7 @@ func (a *acpProto) startPeer() (*peer, error) {
 		return nil, err
 	}
 	var init struct {
+		ProtocolVersion   int `json:"protocolVersion"`
 		AgentCapabilities struct {
 			LoadSession     bool `json:"loadSession"`
 			MCPCapabilities *struct {
@@ -155,7 +157,7 @@ func (a *acpProto) startPeer() (*peer, error) {
 		} `json:"agentCapabilities"`
 	}
 	_ = json.Unmarshal(reply, &init)
-	caps := acpCaps{load: init.AgentCapabilities.LoadSession}
+	caps := acpCaps{load: init.AgentCapabilities.LoadSession, version: init.ProtocolVersion}
 	// Streamable HTTP MCP when declared, the stdio bridge when HTTP is refused, and
 	// a probe http -> stdio -> none when the agent says nothing.
 	if m := init.AgentCapabilities.MCPCapabilities; m != nil && m.HTTP != nil {
@@ -235,6 +237,10 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		a.mu.Unlock()
 		return
 	}
+	if s.strict && !s.isRunning && kind != "current_mode_update" && kind != "config_option_update" {
+		a.mu.Unlock()
+		return
+	}
 	var events []rawEvent
 	push := func(e rawEvent) { events = append(events, e) }
 	switch {
@@ -294,7 +300,17 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		}
 		push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 	}
+	violation := s.strict && s.isRunning && !s.strictConfigMatches()
+	if violation {
+		s.isRunning = false
+		s.isDead = true
+	}
 	a.mu.Unlock()
+	if violation {
+		s.push(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeError, "the ACP agent changed its routing configuration during the turn"), dead: true})
+		go func() { _ = a.close(context.Background(), true) }()
+		return
+	}
 	for _, e := range events {
 		s.push(e)
 	}
@@ -332,6 +348,7 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 	_ = json.Unmarshal(raw, &params)
 	a.mu.Lock()
 	s := a.sessionOf(params.SessionID)
+	blocked := s != nil && s.strict && !s.isRunning
 	var call map[string]json.RawMessage
 	if s != nil {
 		call = mergeCall(s.calls[decode[string](params.ToolCall["toolCallId"])], params.ToolCall)
@@ -340,6 +357,19 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 	if s == nil {
 		respond(nil, &RPCError{Code: -32603, Message: "unknown session"})
 		return
+	}
+	if blocked {
+		respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, nil)
+		return
+	}
+	if s.strict {
+		params.Options = slices.DeleteFunc(params.Options, func(option Option) bool {
+			return option.Kind != "allow_once" && option.Kind != "reject_once"
+		})
+		if len(params.Options) == 0 {
+			respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, nil)
+			return
+		}
 	}
 	selected := func(id string) any {
 		return map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": id}}
@@ -364,14 +394,16 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 }
 
 type acpConfigOption struct {
-	ID           string          `json:"id"`
-	Category     string          `json:"category"`
-	CurrentValue json.RawMessage `json:"currentValue"`
-	Options      []struct {
-		ID    string `json:"id"`
-		Value string `json:"value"`
-		Name  string `json:"name"`
-	} `json:"options"`
+	ID           string           `json:"id"`
+	Category     string           `json:"category"`
+	CurrentValue json.RawMessage  `json:"currentValue"`
+	Options      []acpOptionValue `json:"options"`
+}
+
+type acpOptionValue struct {
+	ID    string `json:"id"`
+	Value string `json:"value"`
+	Name  string `json:"name"`
 }
 
 func configOptionOf(options []acpConfigOption, category string) *acpConfigOption {
@@ -391,10 +423,13 @@ type acpSession struct {
 	isDead        bool
 	released      bool
 	isRunning     bool
+	strict        bool
+	strictOptions map[string]string
 	calls         map[string]map[string]json.RawMessage
 	configOptions []acpConfigOption
 	modes         []string
 	models        []string
+	model         string
 	mode          string
 	compactions   int
 }
@@ -416,23 +451,30 @@ func (a *acpProto) serversFor(m *MCP, mode string) []any {
 
 // mcpLadder is the order of MCP transports to try: Streamable HTTP, the stdio
 // bridge, then a session without team tools.
-func (a *acpProto) mcpLadder(m *MCP) []string {
+func (a *acpProto) mcpLadder(m *MCP, strict bool) []string {
 	if m == nil {
+		if strict {
+			return nil
+		}
 		return []string{"none"}
 	}
 	var modes []string
 	switch a.mcpMode() {
 	case "none":
-		return []string{"none"}
+		if strict {
+			modes = []string{"http", "stdio"}
+		} else {
+			return []string{"none"}
+		}
 	case "stdio":
 		modes = []string{"stdio", "none"}
 	default:
 		modes = []string{"http", "stdio", "none"}
 	}
-	if len(m.StdioCommand) == 0 {
+	if len(m.StdioCommand) == 0 || strict {
 		var out []string
 		for _, mode := range modes {
-			if mode != "stdio" {
+			if (mode != "stdio" || len(m.StdioCommand) > 0) && (mode != "none" || !strict) {
 				out = append(out, mode)
 			}
 		}
@@ -456,7 +498,21 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	if err != nil {
 		return nil, err
 	}
-	s := &acpSession{proto: a, push: push, calls: map[string]map[string]json.RawMessage{}}
+	a.mu.Lock()
+	caps := a.caps
+	a.mu.Unlock()
+	if o.StrictACP {
+		if caps.version != 1 {
+			return nil, coded(CodeError, "the agent did not negotiate ACP protocol version 1")
+		}
+		if o.ResumeID != "" && !caps.load {
+			return nil, coded(CodeError, "the agent cannot load the bound ACP session")
+		}
+		if len(a.mcpLadder(o.MCP, true)) == 0 {
+			return nil, coded(CodeError, "the agent has no supported transport for required Godbot tools")
+		}
+	}
+	s := &acpSession{proto: a, push: push, strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
 	a.mu.Lock()
 	a.sessionM[s] = true
 	a.mu.Unlock()
@@ -479,21 +535,28 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		SessionID     string            `json:"sessionId"`
 		ConfigOptions []acpConfigOption `json:"configOptions"`
 		Modes         *struct {
+			CurrentModeID  string `json:"currentModeId"`
 			AvailableModes []struct {
 				ID string `json:"id"`
 			} `json:"availableModes"`
 		} `json:"modes"`
 		Models *struct {
+			CurrentModelID  string `json:"currentModelId"`
 			AvailableModels []struct {
 				ModelID string `json:"modelId"`
 			} `json:"availableModels"`
 		} `json:"models"`
 	}
-	_ = json.Unmarshal(reply, &listed)
+	decodeErr := json.Unmarshal(reply, &listed)
+	if o.StrictACP && (decodeErr != nil || string(reply) == "null" || (o.ResumeID != "" && listed.SessionID != "" && listed.SessionID != o.ResumeID) || (o.ResumeID == "" && listed.SessionID == "")) {
+		_ = s.release(ctx, false)
+		return nil, coded(CodeError, "the agent did not confirm the requested ACP session")
+	}
 	a.mu.Lock()
 	s.sessionID = firstNonEmpty(listed.SessionID, s.sessionID)
 	s.configOptions = listed.ConfigOptions
 	if listed.Modes != nil {
+		s.mode = listed.Modes.CurrentModeID
 		for _, m := range listed.Modes.AvailableModes {
 			s.modes = append(s.modes, m.ID)
 		}
@@ -503,11 +566,19 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		}
 	}
 	if listed.Models != nil {
+		s.model = listed.Models.CurrentModelID
 		for _, m := range listed.Models.AvailableModels {
 			s.models = append(s.models, m.ModelID)
 		}
 	}
 	a.mu.Unlock()
+	if o.StrictACP {
+		if err := s.configureStrict(ctx, o); err != nil {
+			_ = s.release(ctx, false)
+			return nil, err
+		}
+		return s, nil
+	}
 	// The preset maps to a mode only once the agent has listed its own.
 	if o.Preset != "" {
 		if mode := ACPMode(o.Preset, s.modes, a.engine.Def.Modes); mode != "" {
@@ -529,7 +600,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 }
 
 func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
-	ladder := a.mcpLadder(o.MCP)
+	ladder := a.mcpLadder(o.MCP, o.StrictACP)
 	var last error
 	for i, mode := range ladder {
 		reply, err := p.request(ctx, "session/new", map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode)}, 60*time.Second)
@@ -552,13 +623,17 @@ func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json
 // load resumes a session over the same transport ladder; a session the agent no
 // longer has becomes a new one, which the Runner replays the conversation into.
 func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
-	for _, mode := range a.mcpLadder(o.MCP) {
+	var last error
+	for _, mode := range a.mcpLadder(o.MCP, o.StrictACP) {
 		reply, err := p.request(ctx, "session/load", map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode), "sessionId": o.ResumeID}, 30*time.Second)
 		if err == nil {
 			if o.MCP != nil {
 				a.mu.Lock()
 				a.caps.mcp = mode
 				a.mu.Unlock()
+			}
+			if o.StrictACP {
+				return reply, nil
 			}
 			var listed struct {
 				SessionID string `json:"sessionId"`
@@ -574,9 +649,13 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 			}
 			return reply, nil
 		}
+		last = err
 		if acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) {
 			return nil, err
 		}
+	}
+	if o.StrictACP {
+		return nil, fmt.Errorf("could not load the bound ACP session: %w", last)
 	}
 	return a.newSession(ctx, p, o)
 }
@@ -749,7 +828,15 @@ func (s *acpSession) prompt(_ context.Context, input []Input, effort string, _ f
 	if effort != "" {
 		_ = s.setOption(context.Background(), "thought_level", effort)
 	}
+	return s.sendPrompt(p, input)
+}
+
+func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 	s.proto.mu.Lock()
+	if s.strict && (p != s.proto.peer || s.isDead || s.released || !s.strictConfigMatches()) {
+		s.proto.mu.Unlock()
+		return coded(CodeError, "the ACP binding changed during dispatch")
+	}
 	s.isRunning = true
 	id := s.sessionID
 	s.proto.mu.Unlock()

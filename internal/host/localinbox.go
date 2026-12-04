@@ -30,7 +30,7 @@ func (x routedExecutor) NativeInboxRoute(provider string) bool { return provider
 // steer (codexInboxTarget).
 func (x routedExecutor) InboxTarget(sessionID string) (turns.NativeTarget, bool) {
 	r := x.r
-	if r.local == nil || r.roomOf(sessionID) != "" || !r.localSession(sessionID) {
+	if r.local == nil || r.roomOf(sessionID) != "" || r.automaticAgentRoute(sessionID) || !r.localSession(sessionID) {
 		return turns.NativeTarget{}, false
 	}
 	binding, send, ok := r.local.exec.InboxTarget(sessionID)
@@ -54,7 +54,7 @@ func (x routedExecutor) InboxBusy(sessionID string) bool {
 // its CLI lists before a delivery is offered (prepareCall, refreshInboxEfforts).
 func (x routedExecutor) InboxReady(sessionID string, refresh bool) func(context.Context) error {
 	r := x.r
-	if r.local == nil || !r.localSession(sessionID) {
+	if r.local == nil || r.automaticAgentRoute(sessionID) || !r.localSession(sessionID) {
 		return nil
 	}
 	var ref, effort string

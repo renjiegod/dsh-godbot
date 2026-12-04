@@ -20,6 +20,9 @@ import (
 // startSwitch starts moving a part on (parts.js startSwitch). hard defaults to
 // overflow, folder, manual, engine or cutoff.
 func (c *custodian) startSwitch(ctx context.Context, id string, j *job) {
+	if c.agentOwnsContext(id) {
+		return
+	}
 	place, ok := c.place(id)
 	if !ok {
 		return
@@ -44,7 +47,7 @@ func (c *custodian) runSwitch(ctx context.Context, id string, j *job) {
 	if err == nil {
 		err = c.x.engine.WaitIdle(ctx, id)
 	}
-	if err == nil {
+	if err == nil && !c.agentOwnsContext(id) {
 		err = c.moveOn(ctx, id, j)
 	}
 	if err != nil {
@@ -873,7 +876,7 @@ func (x *Executor) NewSession(ctx context.Context, sessionID string) (bool, erro
 	if !talked || p.Chat(place.BotID) != sessionID || c.switching(sessionID) {
 		return false, nil
 	}
-	if !x.engine.Running(sessionID) && !x.engine.BackgroundWork(sessionID) {
+	if !c.agentOwnsContext(sessionID) && !x.engine.Running(sessionID) && !x.engine.BackgroundWork(sessionID) {
 		c.startSwitch(ctx, sessionID, &job{manual: true})
 		return true, nil
 	}

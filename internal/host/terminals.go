@@ -189,6 +189,10 @@ func (b *botTerminals) owner(botID, part string) (terminalOwner, error) {
 			err = refused("请选择当前可写的 Bot 私聊。")
 			return
 		}
+		if routingConfigOf(bot).Mode == "auto" {
+			err = refused("Native terminal takeover requires a fixed Agent route.")
+			return
+		}
 		ref := firstString(bot["model"], bot["appliedModel"])
 		route, model := splitRef(ref)
 		sessions := obj(obj(st.fields["localAgents"])["sessions"])

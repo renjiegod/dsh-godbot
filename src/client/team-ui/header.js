@@ -7,12 +7,13 @@ import { botState, BotAvatar, RoomAvatar } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
 import { Caret, modelOf, servedOf, useEfforts } from './model-menu.js'
 import { SpeedMark, effortName, speedOf } from './model-options.js'
-import { isLocalRoute } from './agent-routes.js'
+import { isLocalRoute, routeOf } from './agent-routes.js'
 import { ActivityIndicator } from './activity-row.js'
 import { clockLabel, openingTurn, unseenSince } from './cells.js'
 import { GoalIsland, goalView } from './goal.js'
 import { NewSessionButton } from './new-session.js'
 import { FailoverActivity } from './bot-failover.js'
+import { SessionAgentRoute } from './agent-routing.js'
 import { SessionMenu } from './session-menu.js'
 import { CopyIdButton } from './copy-id.js'
 import { conversationOfPart, conversationTitle, documentTitle, worksInBackground } from './bot-sessions.js'
@@ -140,6 +141,9 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   }, [conversation])
   const terminalActive = actions.godbot.useNativeTerminalActive(bot, sessionId, roster, running)
   const failover = bot?.failoverHistory?.find(row => row.sessionId === sessionId)
+  const route = roster.agentRoutes?.[sessionId]
+  const autoRoute = roster.agentRoutingAvailable && bot?.agentRouting?.mode === 'auto'
+  const engine = autoRoute ? routeOf(route?.model) : bot?.engine
   const goal = room?.goal
   // Goal panels are keyed by the group, never by its current Session: `composeGoal` and
   // `toggleGoal` store `room.id`, and a group's Session moves to a fresh part when its
@@ -213,7 +217,7 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
       ? h('span', { className: 'bt-pill-swap' },
         h('span', { className: 'bt-pill-goal' }, h('span', { className: 'bt-pill-ico', 'aria-hidden': true }, h(GoalIcon)), h('span', { className: 'bt-pill-title' }, view.title)),
         h('span', { className: 'bt-pill-name' }, name))
-      : h('span', { className: 'bt-pill-name' }, away ? t('Back to chat') : bot?.name ?? room?.name ?? (title || t('New chat')), !away && bot?.engine ? h(AgentBadge, { engine: bot.engine }) : null),
+      : h('span', { className: 'bt-pill-name' }, away ? t('Back to chat') : bot?.name ?? room?.name ?? (title || t('New chat')), !away && engine ? h(AgentBadge, { engine }) : null),
     goalShown && view?.number !== undefined ? h('span', { className: 'bt-pill-count' }, `${view.number}/${view.count}`) : null,
     h(MemoryNotice, { shown: memoryNotice }),
     h('span', { className: 'bt-pill-go', 'aria-hidden': true }, h(GoArrow)))
@@ -230,7 +234,9 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
       ? h(Fragment, null, h(GoalIsland, { room, goal, view, open: goalOpen, composing: goalCompose, roomWork, roster, actions, pill }), search)
       : h('div', { className: 'gb-chat-bar' },
         h('div', { className: 'gb-chat-heading' }, pill,
-          !away && bot && currentPart(bot) === sessionId
+          !away && bot && (autoRoute || route?.status === 'needs-recovery')
+            ? h(SessionAgentRoute, { key: sessionId, bot, route, roster, actions, sessionId, running })
+            : !away && bot && currentPart(bot) === sessionId
             ? h(BotHeaderModel, { key: bot.appliedModel ?? bot.model, bot, roster, actions, sessionId })
             : null,
           !away && failover ? h(FailoverActivity, { row: failover, roster, actions }) : null),
@@ -255,7 +261,7 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
           actions.godbot.browserButton(bot, sessionId, roster),
           actions.godbot.nativeButton(bot, sessionId, roster, actions, terminalActive),
           // Only a Bot on a local agent has local agent usage of its own.
-          bot?.engine && !roster.readOnly ? h(BotUsageButton, { key: sessionId, bot, actions }) : null)),
+          engine && !roster.readOnly ? h(BotUsageButton, { key: sessionId, bot, actions }) : null)),
     h('span', { className: 'bt-sr', role: 'status' }, memoryNotice ? t('Memory updated') : ''),
     h(NewMessagePills, { key: sessionId, sessionId, useSessions, useUi, useTurnClock }),
     h(ActivityIndicator, { key: `activity:${sessionId}`, sessionId, useRoster, useSessionStatus, useSession, useLive, useWork, actions,

@@ -296,6 +296,13 @@ type Config struct {
 	// CheckSessionAttach may refuse a new attachment before history is opened
 	// for execution. The callback runs under the engine lock.
 	CheckSessionAttach func(context.Context, string) error
+	// QueueInsteadOfSteer reports conversations where new input has to wait for
+	// the next turn. PromptMayHaveRun guards automatic recovery across restarts.
+	// Both callbacks run under the engine lock.
+	QueueInsteadOfSteer func(sessionID string) bool
+	PromptMayHaveRun    func(sessionID string, turn int64) bool
+	// RetireLegacyFailover stops new legacy switches while settling old deliveries.
+	RetireLegacyFailover bool
 }
 
 // Timer is a scheduled callback.
@@ -492,6 +499,48 @@ func (e *Engine) Running(sessionID string) bool {
 	defer e.mu.Unlock()
 	a := e.agents[sessionID]
 	return a != nil && a.running
+}
+
+// ConfigureIdleSession prevents a configuration write from racing a new turn.
+func (e *Engine) ConfigureIdleSession(sessionID string, update func() error) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || e.updateDraining {
+		return remoteError(CodeAgentBusy, "Godbot is stopping or updating", nil)
+	}
+	if a := e.agents[sessionID]; a != nil && a.running || e.resume.pending[sessionID] {
+		return remoteError(CodeAgentBusy, "Wait for the conversation to finish before changing Agent routes", nil)
+	}
+	return update()
+}
+
+// ConfigureIdleBot prevents a routing mode change while any owned conversation
+// can be using the current mode.
+func (e *Engine) ConfigureIdleBot(botID string, update func() error) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || e.updateDraining {
+		return remoteError(CodeAgentBusy, "Godbot is stopping or updating", nil)
+	}
+	for id, a := range e.agents {
+		if a.running && e.owner(id).BotID == botID {
+			return remoteError(CodeAgentBusy, "Wait for the Bot's conversations to finish before changing Agent routing", nil)
+		}
+	}
+	for id := range e.resume.pending {
+		if e.owner(id).BotID == botID {
+			return remoteError(CodeAgentBusy, "Wait for the Bot's conversations to recover before changing Agent routing", nil)
+		}
+	}
+	return update()
+}
+
+func (e *Engine) queuesSteering(sessionID string) bool {
+	return e.cfg.QueueInsteadOfSteer != nil && e.cfg.QueueInsteadOfSteer(sessionID)
+}
+
+func (e *Engine) promptMayHaveRun(sessionID string, turn int64) bool {
+	return e.cfg.PromptMayHaveRun != nil && e.cfg.PromptMayHaveRun(sessionID, turn)
 }
 
 // Pending lists what waits in a session's inbox: next-step, then next-turn.

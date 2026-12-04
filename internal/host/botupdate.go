@@ -6,7 +6,6 @@ package host
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -147,38 +146,17 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			return nil, invalid("Model options must be an object")
 		}
 	}
-	// The failover policy (roster.js updateBot, failover.js validateFailover).
 	private, privacySet := body["private"]
-	var failover any
-	_, failoverSet := body["failover"]
-	if failoverSet && body["failover"] != nil {
-		var input turns.FailoverPolicy
-		raw, _ := json.Marshal(body["failover"])
-		if err := json.Unmarshal(raw, &input); err != nil {
-			return nil, refused("Choose at least one failover trigger")
-		}
-		self, _ := teamView{r}.Bot(id)
-		if privacySet {
-			self.Private = yes(private)
-		}
-		policy, err := turns.ValidateFailover(self, &input, turns.FailoverCheck{
-			Bot:         teamView{r}.Bot,
-			RemoteAgent: remoteRef,
-			ResolveModel: func(ref string) string {
-				resolved, err := r.resolveModel(ctx, ref)
-				if err != nil {
-					return ""
-				}
-				return resolved
-			},
-		})
+	if _, legacy := body["failover"]; legacy {
+		return nil, refused("Bot failover has been retired. Use Agent routing in the Bot's settings.")
+	}
+	var routing *agentRoutingConfig
+	if raw, ok := body["agentRouting"]; ok {
+		var err error
+		routing, err = cleanRoutingConfig(raw)
 		if err != nil {
-			return nil, refused(err.Error())
+			return nil, err
 		}
-		var value any
-		raw, _ = json.Marshal(policy)
-		_ = json.Unmarshal(raw, &value)
-		failover = value
 	}
 	var name string
 	if value, ok := body["name"]; ok {
@@ -196,7 +174,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	roleBefore, instructionsBefore := str(bot["role"]), str(bot["instructions"])
 	var out object
 	var permissionParts []string
-	err := r.change(ctx, func(st *teamState) error {
+	mutate := func(st *teamState) error {
 		live := st.bot(id)
 		if live == nil {
 			return refused("Unknown Bot")
@@ -309,11 +287,26 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				delete(live, "appliedEffort")
 			}
 		}
-		if failoverSet {
-			if failover == nil {
-				delete(live, "failover")
-			} else {
-				live["failover"] = failover
+		if routing != nil {
+			for part, owner := range st.idx.owners {
+				if !routeOwned(owner) || owner.BotID != id {
+					continue
+				}
+				if routing.Mode == "auto" && r.terminals.holds(part) {
+					return refused("Hand the native terminal back before enabling automatic Agent routing.")
+				}
+				if routing.Mode == "fixed" && routingConfigOf(live).Mode == "auto" {
+					state, err := r.readAgentRoute(ctx, part)
+					if err != nil {
+						return err
+					}
+					if state.Status == "running" || state.Status == "needs-recovery" {
+						return refused("Review the previous Agent's result and reset the conversation route before changing to fixed routing.")
+					}
+				}
+			}
+			if err := saveRoutingConfig(st, live, routing); err != nil {
+				return err
 			}
 		}
 		if clearOptions {
@@ -335,14 +328,22 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			}
 		}
 		return nil
-	}, func(tx *store.WriteTx) error {
+	}
+	effects := func(tx *store.WriteTx) error {
 		for _, part := range permissionParts {
 			if err := r.applySessionPreset(ctx, tx, part, permission); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
+	}
+	apply := func() error { return r.change(ctx, mutate, effects) }
+	var err error
+	if routing != nil {
+		err = r.engine.ConfigureIdleBot(id, apply)
+	} else {
+		err = apply()
+	}
 	if err != nil {
 		return nil, err
 	}
