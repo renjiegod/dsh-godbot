@@ -13408,31 +13408,30 @@ var ZH = {
   "Remote workbenches": "远程工作台",
   "Remote workbench": "远程工作台",
   "Return to workbench": "返回工作台",
-  "Manage computers": "管理电脑",
+  "Manage access": "管理远程访问",
   "Open workbench": "打开工作台",
   "Open workbench: {name}": "打开工作台：{name}",
   "Forget {name}": "忘记配对：{name}",
   "Forget {name}?": "忘记与 {name} 的配对？",
   "Revoke access for {name}?": "撤销 {name} 的访问权限？",
-  "Compare this fingerprint on the other computer.": "请在另一台电脑上核对该指纹。",
+  "Compare this fingerprint in the remote workbench.": "请在远程工作台核对该指纹。",
   "Connection unavailable": "连接不可用",
   "Connecting to {name}…": "正在连接 {name}…",
-  "Computer cluster": "电脑集群",
   "Switch workbench": "切换工作台",
   "Paired workbenches": "已配对的工作台",
   "No paired workbenches yet.": "暂无已配对的工作台。",
-  "Pair another workbench": "配对另一台电脑的工作台",
-  "Invitation from the other computer": "另一台电脑发来的邀请",
+  "Pair another workbench": "配对其他工作台",
+  "Workbench invitation": "工作台邀请",
   "Check invitation": "检查邀请",
   "Confirm pairing": "确认配对",
   "Access to this workbench": "访问本机工作台",
-  "Invited computers can read conversations, send messages, and create or comment on work items.": "受邀电脑可以查看会话、发送消息、创建工作项和发表评论。",
+  "Paired workbenches can read conversations, send messages, and create or comment on work items.": "已配对的工作台可以查看会话、发送消息、创建工作项和发表评论。",
   "Create workbench invitation": "生成工作台邀请",
   "One-time invitation": "一次性邀请",
   "Enable team link": "开启团队连接",
   "Revoke access": "撤销访问权限",
   "Bot or group chat": "Bot 或群聊",
-  "No Bots or group chats on this computer.": "这台电脑上还没有 Bot 或群聊。",
+  "No Bots or group chats in this workbench.": "此工作台还没有 Bot 或群聊。",
   "No work items yet.": "暂无工作项。",
   "recorded": "有运行记录",
   "Use current filters and layout": "使用当前筛选和布局",
@@ -72754,7 +72753,7 @@ var labels4 = {
   "Another Godbot profile is changing this host. Try again shortly.": ["另一个 Godbot 配置正在更改此主机，请稍后重试。", "別の Godbot プロファイルがこのホストを変更しています。少し待ってからお試しください。", "다른 Godbot 프로필이 이 호스트를 변경하고 있습니다. 잠시 후 다시 시도하세요.", "Otro perfil de Godbot está modificando este host. Inténtalo de nuevo en un momento.", "Un autre profil Godbot modifie cet hôte. Réessayez dans un instant.", "Ein anderes Godbot-Profil ändert diesen Host. Versuche es gleich noch einmal."],
   "Godbot could not finish host setup.": ["Godbot 无法完成主机设置。", "Godbot はホストの設定を完了できませんでした。", "Godbot에서 호스트 설정을 마치지 못했습니다.", "Godbot no pudo completar la configuración del host.", "Godbot n’a pas pu terminer la configuration de l’hôte.", "Godbot konnte die Einrichtung des Hosts nicht abschließen."],
   "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it.": [
-    "无界面电脑主机接受终端请求。请用 godbot computer 启动或停止服务。",
+    "无界面主机接受终端请求。请用 godbot computer 启动或停止服务。",
     "ヘッドレスの Computer Host はターミナル接続を受け付けます。起動と停止は godbot computer で行います。",
     "헤드리스 Computer Host는 터미널 요청을 받습니다. godbot computer로 시작하거나 중지하세요.",
     "El host sin interfaz acepta solicitudes de terminal. Usa godbot computer para iniciarlo o detenerlo.",
@@ -72777,8 +72776,8 @@ var labels4 = {
     "Impossible d’annuler l’arrêt en attente.",
     "Das ausstehende Beenden konnte nicht abgebrochen werden."
   ],
-  "This computer": ["本机", "このコンピューター", "이 컴퓨터", "Este equipo", "Cet ordinateur", "Dieser Computer"],
-  "End this session and open this computer’s settings?": [
+  "This device": ["本机", "この端末", "이 기기", "Este dispositivo", "Cet appareil", "Dieses Gerät"],
+  "End this session and open this device’s settings?": [
     "结束当前会话并打开本机设置？",
     "このセッションを終了して、このコンピューターの設定を開きますか？",
     "현재 세션을 종료하고 이 컴퓨터의 설정을 열까요?",
@@ -72787,7 +72786,7 @@ var labels4 = {
     "Diese Sitzung beenden und die Einstellungen dieses Computers öffnen?"
   ],
   "Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer.": [
-    "此版本的 Godbot 只能在搭载 Apple 芯片的 Mac 上开启远程访问。你仍然可以连接其他电脑。",
+    "此版本的 Godbot 只能在搭载 Apple 芯片的 Mac 上开启远程访问。你仍然可以连接其他设备。",
     "この Godbot で接続を受け付けるには Apple シリコン搭載の Mac が必要です。他のコンピューターには接続できます。",
     "이 Godbot에서 원격 접속을 받으려면 Apple Silicon Mac이 필요합니다. 다른 컴퓨터에는 연결할 수 있습니다.",
     "Para recibir conexiones con esta instalación de Godbot necesitas un Mac con chip de Apple. Puedes conectarte a otros equipos.",
@@ -72827,13 +72826,13 @@ var labels4 = {
   "Unavailable now": ["当前不可用", "現在利用できません", "현재 사용 불가", "No disponible ahora", "Indisponible pour le moment", "Derzeit nicht verfügbar"],
   "Not checked": ["尚未检查", "未確認", "확인하지 않음", "Sin comprobar", "Non vérifié", "Nicht geprüft"],
   "Pair another device": ["配对其他设备", "別の端末をペアリング", "다른 기기 페어링", "Emparejar otro dispositivo", "Associer un autre appareil", "Weiteres Gerät koppeln"],
-  "On the other device, open Remote computers and paste the pairing link.": [
-    "在另一台设备上打开「远程电脑」，然后粘贴配对链接。",
-    "もう一方の端末で「リモートコンピューター」を開き、ペアリングリンクを貼り付けます。",
-    "다른 기기에서 원격 컴퓨터를 열고 페어링 링크를 붙여넣으세요.",
-    "En el otro dispositivo, abre Equipos remotos y pega el enlace de emparejamiento.",
-    "Sur l’autre appareil, ouvrez Ordinateurs distants et collez le lien d’association.",
-    "Öffne auf dem anderen Gerät „Remotecomputer“ und füge den Kopplungslink ein."
+  "On the other device, open Remote Access and paste the pairing link.": [
+    "在另一台设备上打开「远程访问」，然后粘贴配对链接。",
+    "もう一方の端末で「リモートアクセス」を開き、ペアリングリンクを貼り付けます。",
+    "다른 기기에서 원격 접속을 열고 페어링 링크를 붙여넣으세요.",
+    "En el otro dispositivo, abre Acceso remoto y pega el enlace de emparejamiento.",
+    "Sur l’autre appareil, ouvrez Accès à distance et collez le lien d’association.",
+    "Öffne auf dem anderen Gerät „Fernzugriff“ und füge den Kopplungslink ein."
   ],
   "Copy pairing link": ["复制配对链接", "ペアリングリンクをコピー", "페어링 링크 복사", "Copiar enlace de emparejamiento", "Copier le lien d’association", "Kopplungslink kopieren"],
   "Create pairing link": ["生成配对链接", "ペアリングリンクを作成", "페어링 링크 만들기", "Crear enlace de emparejamiento", "Créer un lien d’association", "Kopplungslink erstellen"],
@@ -72880,7 +72879,7 @@ var labels4 = {
     "Ein Teil der früheren Ausgabe wurde gekürzt"
   ],
   "Get a new offer on the computer": [
-    "请在目标电脑上生成新的配对链接",
+    "请在目标设备上生成新的配对链接",
     "接続先で新しいペアリングリンクを作成してください",
     "대상 컴퓨터에서 새 페어링 링크를 만드세요",
     "Genera un nuevo enlace de emparejamiento en el equipo",
@@ -72888,15 +72887,15 @@ var labels4 = {
     "Auf dem Computer einen neuen Kopplungslink erstellen"
   ],
   "To revoke this controller, remove it from Paired controllers on the computer.": [
-    "如需撤销本控制端的权限，请在电脑的“已配对控制端”中移除它。",
+    "如需撤销本控制端的权限，请在目标设备的「已配对控制端」中移除它。",
     "この端末のアクセスを取り消すには、接続先の「ペアリング済みの端末」から削除してください。",
     "이 기기의 접근 권한을 취소하려면 컴퓨터의 페어링된 제어 기기 목록에서 삭제하세요.",
     "Para revocar el acceso de este dispositivo, elimínalo de la lista de dispositivos emparejados en el equipo.",
     "Pour révoquer l’accès de cet appareil, retirez-le de la liste des appareils associés sur l’ordinateur.",
     "Um diesem Gerät den Zugriff zu entziehen, entfernen Sie es auf dem Computer aus der Liste der gekoppelten Steuergeräte."
   ],
-  "End the shell as {account} on {name} and switch computers?": [
-    "结束 {name} 上 {account} 的终端并切换电脑？",
+  "End the shell as {account} on {name} and switch devices?": [
+    "结束 {name} 上 {account} 的终端并切换设备？",
     "{name} 上の {account} のシェルを終了し、別のコンピューターに切り替えますか？",
     "{name}에서 {account} 계정의 셸을 종료하고 다른 컴퓨터로 전환할까요?",
     "¿Cerrar la consola de {account} en {name} y cambiar de equipo?",
@@ -72912,7 +72911,7 @@ var labels4 = {
     "Zur Steuerung des Desktops auf {name} den Zugriff unter „Bedienungshilfen“ erlauben."
   ],
   "Access ended by the computer": [
-    "电脑已结束访问",
+    "远程设备已结束访问",
     "接続先がアクセスを終了しました",
     "대상 컴퓨터에서 접근을 종료했습니다",
     "El equipo ha finalizado el acceso",
@@ -72920,7 +72919,7 @@ var labels4 = {
     "Der Computer hat den Zugriff beendet"
   ],
   "Request declined on the computer": [
-    "电脑端已拒绝请求",
+    "远程设备已拒绝请求",
     "接続先でリクエストが拒否されました",
     "대상 컴퓨터에서 요청을 거절했습니다",
     "Se ha rechazado la solicitud en el equipo",
@@ -72943,13 +72942,13 @@ var labels4 = {
     "Connexion perdue",
     "Verbindung unterbrochen"
   ],
-  "Saved computers": [
-    "已保存的电脑",
-    "保存済みのコンピューター",
-    "저장된 컴퓨터",
-    "Equipos guardados",
-    "Ordinateurs enregistrés",
-    "Gespeicherte Computer"
+  "Saved devices": [
+    "已保存的设备",
+    "保存済みの端末",
+    "저장된 기기",
+    "Dispositivos guardados",
+    "Appareils enregistrés",
+    "Gespeicherte Geräte"
   ],
   "Check availability": [
     "检查可用性",
@@ -72976,13 +72975,13 @@ var labels4 = {
     "Reconnecter le bureau",
     "Desktop erneut verbinden"
   ],
-  "Back to computer": [
-    "返回电脑",
-    "コンピューターに戻る",
-    "컴퓨터로 돌아가기",
-    "Volver al equipo",
-    "Revenir à l’ordinateur",
-    "Zurück zum Computer"
+  "Back to device": [
+    "返回设备",
+    "端末に戻る",
+    "기기로 돌아가기",
+    "Volver al dispositivo",
+    "Revenir à l’appareil",
+    "Zurück zum Gerät"
   ],
   "Last connected": [
     "上次连接",
@@ -73038,7 +73037,7 @@ var labels4 = {
   ],
   Codec: ["编解码器", "コーデック", "코덱", "Códec", "Codec", "Codec"],
   "Waiting for TURN credentials from the computer": [
-    "正在等待电脑获取 TURN 中继凭据",
+    "正在等待远程设备获取 TURN 中继凭据",
     "接続先からの TURN 認証情報を待っています",
     "컴퓨터에서 TURN 인증 정보를 보내기를 기다리는 중입니다",
     "Esperando las credenciales TURN del equipo",
@@ -73046,7 +73045,7 @@ var labels4 = {
     "Warten auf TURN-Zugangsdaten vom Computer"
   ],
   "TURN is unavailable. Configure TURN on the computer or turn off Require TURN.": [
-    "TURN 中继不可用。请在电脑上配置 TURN，或取消“桌面视频仅使用 TURN 中继”。",
+    "TURN 中继不可用。请在远程设备上配置 TURN，或取消“桌面视频仅使用 TURN 中继”。",
     "TURN を利用できません。接続先で TURN を設定するか、映像に TURN を必須とする設定をオフにしてください。",
     "TURN을 사용할 수 없습니다. 컴퓨터에서 TURN을 설정하거나 데스크톱 영상에 TURN을 필수로 사용하는 옵션을 끄세요.",
     "TURN no está disponible. Configura TURN en el equipo o desactiva el requisito de usar TURN para el vídeo.",
@@ -73062,7 +73061,7 @@ var labels4 = {
     "Tastenkürzel senden"
   ],
   "Approve keyboard and pointer sharing in the system dialog on the computer": [
-    "请在电脑上的系统对话框中允许共享键盘和指针。",
+    "请在远程设备的系统对话框中允许共享键盘和指针。",
     "接続先のシステムダイアログでキーボードとポインターの共有を許可してください",
     "대상 컴퓨터의 시스템 대화상자에서 키보드와 포인터 공유를 허용하세요",
     "Autoriza el uso del teclado y del puntero en el diálogo del sistema del equipo",
@@ -73070,7 +73069,7 @@ var labels4 = {
     "Tastatur und Zeiger im Systemdialog auf dem Computer freigeben"
   ],
   "Control declined on the computer. You can keep viewing.": [
-    "电脑端已拒绝控制请求，你仍可查看桌面。",
+    "远程设备已拒绝控制请求，你仍可查看桌面。",
     "接続先で操作が拒否されました。引き続き画面を表示できます。",
     "대상 컴퓨터에서 제어를 거절했습니다. 화면은 계속 볼 수 있습니다.",
     "El equipo ha rechazado el control. Puedes seguir viendo el escritorio.",
@@ -73086,7 +73085,7 @@ var labels4 = {
     "Zum Bedienen auf den Desktop klicken. Esc oder Strg+Alt+Leertaste führt zur Symbolleiste zurück."
   ],
   "Select a screen on the Linux computer": [
-    "请在 Linux 电脑上选择要共享的屏幕",
+    "请在 Linux 设备上选择要共享的屏幕",
     "Linux コンピューターで共有する画面を選択してください",
     "Linux 컴퓨터에서 공유할 화면을 선택하세요",
     "Selecciona una pantalla en el equipo Linux",
@@ -73119,32 +73118,28 @@ var labels4 = {
     "Économiser la bande passante",
     "Bandbreite sparen"
   ],
-  "Remote computers": [
-    "远程电脑",
-    "リモートコンピューター",
-    "원격 컴퓨터",
-    "Equipos remotos",
-    "Ordinateurs distants",
-    "Remotecomputer"
-  ],
-  Computers: ["电脑", "コンピューター", "컴퓨터", "Equipos", "Ordinateurs", "Computer"],
+  "Remote Access": ["远程访问", "リモートアクセス", "원격 접속", "Acceso remoto", "Accès à distance", "Fernzugriff"],
+  Devices: ["设备", "端末", "기기", "Dispositivos", "Appareils", "Geräte"],
+  "Remote devices": ["远程设备", "リモート端末", "원격 기기", "Dispositivos remotos", "Appareils distants", "Remote-Geräte"],
+  "Worker cluster": ["工作节点", "ワーカークラスター", "워커 클러스터", "Clúster de nodos", "Cluster de nœuds", "Worker-Cluster"],
+  "Dispatch to worker": ["派给节点", "ワーカーに割り当て", "워커에 배정", "Asignar a un nodo", "Assigner à un nœud", "An Worker zuweisen"],
   "Terminal & desktop": ["终端与桌面", "ターミナルとデスクトップ", "터미널 및 데스크톱", "Terminal y escritorio", "Terminal et bureau", "Terminal und Desktop"],
-  "Back to computers": ["返回电脑", "コンピューター一覧に戻る", "컴퓨터 목록으로 돌아가기", "Volver a equipos", "Retour aux ordinateurs", "Zurück zu Computern"],
-  "Pair computer": [
-    "配对电脑",
-    "ペアリング",
-    "컴퓨터 페어링",
-    "Emparejar equipo",
-    "Associer un ordinateur",
-    "Computer koppeln"
+  "Back to Remote Access": ["返回远程访问", "リモートアクセスに戻る", "원격 접속으로 돌아가기", "Volver a Acceso remoto", "Retour à Accès à distance", "Zurück zu Fernzugriff"],
+  "Pair device": [
+    "配对设备",
+    "端末をペアリング",
+    "기기 페어링",
+    "Emparejar dispositivo",
+    "Associer un appareil",
+    "Gerät koppeln"
   ],
-  "Pair a computer": [
-    "配对电脑",
-    "コンピューターをペアリング",
-    "컴퓨터 페어링",
-    "Emparejar un equipo",
-    "Associer un ordinateur",
-    "Computer koppeln"
+  "Pair a device": [
+    "配对设备",
+    "端末をペアリング",
+    "기기 페어링",
+    "Emparejar un dispositivo",
+    "Associer un appareil",
+    "Gerät koppeln"
   ],
   "Review offer": [
     "检查配对信息",
@@ -73162,29 +73157,29 @@ var labels4 = {
     "Lien d’association",
     "Kopplungslink"
   ],
-  "Trust this computer?": [
-    "信任这台电脑？",
-    "このコンピューターを信頼しますか？",
-    "이 컴퓨터를 신뢰할까요?",
-    "¿Confiar en este equipo?",
-    "Faire confiance à cet ordinateur ?",
-    "Diesem Computer vertrauen?"
+  "Trust this device?": [
+    "信任此设备？",
+    "この端末を信頼しますか？",
+    "이 기기를 신뢰할까요?",
+    "¿Confiar en este dispositivo?",
+    "Faire confiance à cet appareil ?",
+    "Diesem Gerät vertrauen?"
   ],
-  "Pair your first computer": [
-    "配对第一台电脑",
-    "最初のコンピューターをペアリング",
-    "첫 컴퓨터 페어링",
-    "Empareja tu primer equipo",
-    "Associez votre premier ordinateur",
-    "Ersten Computer koppeln"
+  "Pair your first device": [
+    "配对首个设备",
+    "最初の端末をペアリング",
+    "첫 기기 페어링",
+    "Empareja tu primer dispositivo",
+    "Associez votre premier appareil",
+    "Erstes Gerät koppeln"
   ],
-  "Select a computer": [
-    "选择电脑",
-    "コンピューターを選択",
-    "컴퓨터 선택",
-    "Selecciona un equipo",
-    "Choisissez un ordinateur",
-    "Computer auswählen"
+  "Select a device": [
+    "选择设备",
+    "端末を選択",
+    "기기 선택",
+    "Selecciona un dispositivo",
+    "Choisissez un appareil",
+    "Gerät auswählen"
   ],
   Desktop: ["桌面", "デスクトップ", "데스크톱", "Escritorio", "Bureau", "Desktop"],
   "View desktop": [
@@ -73211,21 +73206,21 @@ var labels4 = {
     "Sessions disponibles",
     "Verfügbare Sitzungen"
   ],
-  "Computer details": [
-    "电脑详情",
-    "コンピューターの詳細",
-    "컴퓨터 정보",
-    "Detalles del equipo",
-    "Détails de l’ordinateur",
-    "Computerdetails"
+  "Device details": [
+    "设备详情",
+    "端末の詳細",
+    "기기 정보",
+    "Detalles del dispositivo",
+    "Détails de l’appareil",
+    "Gerätedetails"
   ],
-  "Forget computer": [
-    "忘记电脑",
-    "登録を解除",
-    "컴퓨터 삭제",
-    "Olvidar equipo",
-    "Oublier l’ordinateur",
-    "Computer entfernen"
+  "Forget device": [
+    "忘记设备",
+    "端末の登録を解除",
+    "기기 삭제",
+    "Olvidar dispositivo",
+    "Oublier l’appareil",
+    "Gerät entfernen"
   ],
   "Require TURN for desktop video": [
     "桌面视频仅使用 TURN 中继",
@@ -73344,7 +73339,7 @@ var labels4 = {
     "{name} auf diesem Controller entfernen?"
   ],
   "Waiting for input approval on the computer": [
-    "正在等待目标电脑批准控制请求",
+    "正在等待目标设备批准控制请求",
     "接続先での操作の許可を待っています",
     "대상 컴퓨터에서 입력을 허용하기를 기다리는 중입니다",
     "Esperando que el equipo autorice el teclado y el puntero",
@@ -73359,24 +73354,24 @@ var labels4 = {
     "La session a pris fin lorsque cet onglet est passé en arrière-plan",
     "Die Sitzung wurde beendet, als dieser Tab in den Hintergrund wechselte"
   ],
-  "Disconnect and close Remote computers?": [
-    "断开连接并关闭远程电脑？",
-    "切断して「リモートコンピューター」を閉じますか？",
-    "연결을 끊고 원격 컴퓨터를 닫을까요?",
-    "¿Desconectar y cerrar Equipos remotos?",
-    "Se déconnecter et fermer Ordinateurs distants ?",
-    "Verbindung trennen und „Remotecomputer“ schließen?"
+  "Disconnect and close Remote Access?": [
+    "断开连接并关闭远程访问？",
+    "切断して「リモートアクセス」を閉じますか？",
+    "연결을 끊고 원격 접속을 닫을까요?",
+    "¿Desconectar y cerrar Acceso remoto?",
+    "Se déconnecter et fermer Accès à distance ?",
+    "Verbindung trennen und „Fernzugriff“ schließen?"
   ],
-  "End this session and pair another computer?": [
-    "结束当前会话并配对另一台电脑？",
+  "End this session and pair another device?": [
+    "结束当前会话并配对其他设备？",
     "このセッションを終了し、別のコンピューターをペアリングしますか？",
     "이 세션을 종료하고 다른 컴퓨터를 페어링할까요?",
     "¿Finalizar esta sesión y emparejar otro equipo?",
     "Terminer cette session et associer un autre ordinateur ?",
     "Diese Sitzung beenden und einen anderen Computer koppeln?"
   ],
-  "End this session and switch computers?": [
-    "结束当前会话并切换电脑？",
+  "End this session and switch devices?": [
+    "结束当前会话并切换设备？",
     "このセッションを終了して別のコンピューターに切り替えますか？",
     "이 세션을 종료하고 다른 컴퓨터로 전환할까요?",
     "¿Finalizar esta sesión y cambiar de equipo?",
@@ -73384,7 +73379,7 @@ var labels4 = {
     "Diese Sitzung beenden und den Computer wechseln?"
   ],
   "Compare this fingerprint on the computer: ": [
-    "请与电脑上显示的指纹核对：",
+    "请核对目标设备显示的指纹：",
     "接続先に表示された指紋と照合してください：",
     "컴퓨터에 표시된 지문과 비교하세요: ",
     "Compara esta huella con la que aparece en el equipo: ",
@@ -73392,7 +73387,7 @@ var labels4 = {
     "Mit dem Fingerabdruck auf dem Computer vergleichen: "
   ],
   "Create a pairing offer in Godbot Computer Host on the target, then paste it here.": [
-    "请在目标电脑的 Godbot Computer Host 生成配对链接，并粘贴到这里。",
+    "请在目标设备的 Godbot Computer Host 生成配对链接，并粘贴到这里。",
     "接続先の Godbot Computer Host でペアリングリンクを作成し、ここに貼り付けてください。",
     "대상 컴퓨터의 Godbot Computer Host에서 페어링 링크를 만든 다음 여기에 붙여넣으세요.",
     "Crea un enlace de emparejamiento en Godbot Computer Host en el equipo de destino y pégalo aquí.",
@@ -73400,7 +73395,7 @@ var labels4 = {
     "Erstellen Sie in Godbot Computer Host auf dem Zielcomputer einen Kopplungslink und fügen Sie ihn hier ein."
   ],
   "View a desktop or open a terminal on a paired Mac or Linux computer.": [
-    "在配对的 Mac 或 Linux 电脑上查看桌面或打开终端。",
+    "在已配对的 Mac 或 Linux 设备上查看桌面或打开终端。",
     "ペアリング済みの Mac または Linux コンピューターで、デスクトップを表示したりターミナルを開いたりできます。",
     "페어링된 Mac 또는 Linux 컴퓨터의 데스크톱을 보거나 터미널을 열 수 있습니다.",
     "Ve el escritorio o abre un terminal en un Mac o equipo Linux emparejado.",
@@ -73408,7 +73403,7 @@ var labels4 = {
     "Auf einem gekoppelten Mac oder Linux-Computer den Desktop anzeigen oder ein Terminal öffnen."
   ],
   "Check availability to see the modes supported by this host.": [
-    "连接后可查看这台电脑支持的会话。",
+    "连接后可查看此设备支持的会话。",
     "接続先で使える機能を確認してください。",
     "연결 가능 여부를 확인하면 이 컴퓨터에서 지원하는 모드를 볼 수 있습니다.",
     "Comprueba la disponibilidad para ver qué modos admite el equipo.",
@@ -73456,20 +73451,20 @@ var labels4 = {
     "Verbindung zum Bildschirm wird hergestellt…"
   ],
   "Host fingerprint": [
-    "电脑指纹",
+    "设备指纹",
     "接続先の指紋",
     "호스트 지문",
     "Huella del equipo",
     "Empreinte de l’ordinateur",
     "Fingerabdruck des Hosts"
   ],
-  "Saved computer": [
-    "已保存的电脑",
-    "保存済みのコンピューター",
-    "저장된 컴퓨터",
-    "Equipo guardado",
-    "Ordinateur enregistré",
-    "Gespeicherter Computer"
+  "Saved device": [
+    "已保存的设备",
+    "保存済みの端末",
+    "저장된 기기",
+    "Dispositivo guardado",
+    "Appareil enregistré",
+    "Gespeichertes Gerät"
   ],
   "Session ended": [
     "会话已结束",
@@ -73488,7 +73483,7 @@ var labels4 = {
     "Anfrage abgebrochen"
   ],
   "The target has not granted OS input permission": [
-    "目标电脑尚未授予系统输入权限",
+    "目标设备尚未授予系统输入权限",
     "接続先の OS で入力操作が許可されていません",
     "대상 컴퓨터의 운영체제에서 입력 권한을 허용하지 않았습니다",
     "El sistema del equipo de destino no ha concedido permiso para controlar el teclado y el puntero",
@@ -73517,7 +73512,7 @@ var labels4 = {
   Zoom: ["缩放", "拡大率", "확대/축소", "Ampliación", "Zoom", "Zoomstufe"],
   Reconnect: ["重新连接", "再接続", "다시 연결", "Volver a conectar", "Se reconnecter", "Erneut verbinden"],
   "Computer locked": [
-    "电脑已锁定",
+    "远程设备已锁定",
     "コンピューターがロックされました",
     "컴퓨터가 잠겼습니다",
     "Equipo bloqueado",
@@ -73533,7 +73528,7 @@ var labels4 = {
     "Bildschirm getrennt"
   ],
   "Access denied by the computer": [
-    "电脑已拒绝访问",
+    "远程设备已拒绝访问",
     "接続先がアクセスを拒否しました",
     "대상 컴퓨터에서 접근을 거부했습니다",
     "El equipo ha denegado el acceso",
@@ -73549,7 +73544,7 @@ var labels4 = {
     "Kein Bildschirm verfügbar"
   ],
   "The host did not deliver a desktop frame": [
-    "电脑未传回桌面画面",
+    "远程设备未传回桌面画面",
     "接続先からデスクトップの映像が届きませんでした",
     "호스트에서 데스크톱 영상을 받지 못했습니다",
     "El equipo no ha enviado ninguna imagen del escritorio",
@@ -73621,7 +73616,7 @@ var labels4 = {
     "Eine Berechtigung zur Bildschirmaufnahme oder eine entsperrte grafische Sitzung ist erforderlich"
   ],
   "Stopped on target": [
-    "已在目标电脑上停止",
+    "已在目标设备上停止",
     "接続先で停止しました",
     "대상 컴퓨터에서 중지했습니다",
     "Detenido en el equipo de destino",
@@ -74035,7 +74030,7 @@ function Conversations({ remote, state, writable, revision }) {
     ...(state.rooms || []).map((group) => ({ key: "room/" + group.id, entity: group, room: true }))
   ];
   const current2 = roster.find((item) => item.key === selected) || roster.find((item) => item.entity.id === state.mainBotId) || roster[0];
-  if (!current2) return (0, import_react119.createElement)("p", null, t("No Bots or group chats on this computer."));
+  if (!current2) return (0, import_react119.createElement)("p", null, t("No Bots or group chats in this workbench."));
   const { entity, room: room2 } = current2;
   const conversations = entity.conversations || [];
   const part = conversations.some((c) => c.head === session) ? session : entity.sessionId;
@@ -74169,8 +74164,8 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error 
       (0, import_react119.createElement)(
         "div",
         { className: "gb-wb-nav" },
-        button7(t("Manage computers"), manage),
-        button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "back", size: 16 }), m("This computer")), local)
+        button7(t("Manage access"), manage),
+        button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "back", size: 16 }), m("This device")), local)
       )
     ),
     opening && (0, import_react119.createElement)("p", { role: "status" }, t("Connecting to {name}…", { name: opening.name || opening.id })),
@@ -74269,7 +74264,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
             "div",
             { className: "gb-wb-identity" },
             (0, import_react119.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react119.createElement)(Icon, { name: "monitor", size: 20 })),
-            (0, import_react119.createElement)("strong", null, m("This computer"))
+            (0, import_react119.createElement)("strong", null, m("This device"))
           ),
           button7(t("Return to workbench"), close, { disabled })
         ),
@@ -74320,7 +74315,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           (0, import_react119.createElement)(
             "form",
             { onSubmit: submitOffer },
-            (0, import_react119.createElement)("label", null, t("Invitation from the other computer"), (0, import_react119.createElement)("input", {
+            (0, import_react119.createElement)("label", null, t("Workbench invitation"), (0, import_react119.createElement)("input", {
               type: "password",
               autoComplete: "off",
               spellCheck: false,
@@ -74334,7 +74329,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
             review && (0, import_react119.createElement)(
               "div",
               { className: "gb-wb-review" },
-              (0, import_react119.createElement)("p", null, t("Compare this fingerprint on the other computer.")),
+              (0, import_react119.createElement)("p", null, t("Compare this fingerprint in the remote workbench.")),
               (0, import_react119.createElement)("strong", null, review.name || review.id),
               (0, import_react119.createElement)("code", null, review.fingerprint)
             ),
@@ -74353,7 +74348,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
             "div",
             { className: "gb-wb-access" },
             (0, import_react119.createElement)(Status, { result: inbound }),
-            (0, import_react119.createElement)("p", { className: "gb-wb-muted" }, t("Invited computers can read conversations, send messages, and create or comment on work items.")),
+            (0, import_react119.createElement)("p", { className: "gb-wb-muted" }, t("Paired workbenches can read conversations, send messages, and create or comment on work items.")),
             inbound.value && (inbound.value.on ? button7(t("Create workbench invitation"), () => run2(async () => {
               const result = await call("phone-pair", { scope: "workbench" });
               setCopied(false);
@@ -74395,7 +74390,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           "div",
           { className: "gb-wb-tools" },
           launchDesktop && button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "terminal", size: 16 }), m("Terminal & desktop")), launchDesktop, { disabled }),
-          launchCluster && button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "board", size: 16 }), t("Computer cluster")), launchCluster, { disabled })
+          launchCluster && button7((0, import_react119.createElement)(import_react119.Fragment, null, (0, import_react119.createElement)(Icon, { name: "board", size: 16 }), m("Worker cluster")), launchCluster, { disabled })
         )
       )
     )
@@ -74448,7 +74443,7 @@ function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   if (peer && !choices.some((item) => item.id === peer.id)) choices.push(peer);
   return (0, import_react119.createElement)(
     GodbotModal,
-    { title: launchDesktop || launchCluster ? m("Computers") : t("Remote workbenches"), close, closeLabel: t("Close"), wide: true },
+    { title: launchDesktop || launchCluster ? m("Remote Access") : t("Remote workbenches"), close, closeLabel: t("Close"), wide: true },
     (0, import_react119.createElement)("style", null, remote_workbenches_default),
     (0, import_react119.createElement)("div", { className: "gb-workbenches" }, peer ? (0, import_react119.createElement)(Target, { key: peer.id, peer, peers: choices, tab, setTab, manage, local: close, opening, open, error }) : (0, import_react119.createElement)(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster }))
   );
@@ -74688,11 +74683,11 @@ function LocalMachineHost({ client, heading: heading2 }) {
   const canPair = (managed || headless && external) && !starting && !stopping && host?.online;
   return (0, import_react121.createElement)(
     "section",
-    { className: "gb-local-host", "aria-label": m("This computer") },
+    { className: "gb-local-host", "aria-label": m("This device") },
     (0, import_react121.createElement)(
       "div",
       { className: "gb-machine-title" },
-      (0, import_react121.createElement)("h3", { tabIndex: -1, ref: heading2 }, m("This computer")),
+      (0, import_react121.createElement)("h3", { tabIndex: -1, ref: heading2 }, m("This device")),
       button8("Check again", () => request2("status"), { disabled: busy })
     ),
     error && (0, import_react121.createElement)("p", { role: "alert", className: "gb-error" }, m(error)),
@@ -74776,7 +74771,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
         "div",
         { className: "gb-machine-ready" },
         (0, import_react121.createElement)("h4", null, m("Pair another device")),
-        (0, import_react121.createElement)("p", null, m("On the other device, open Remote computers and paste the pairing link.")),
+        (0, import_react121.createElement)("p", null, m("On the other device, open Remote Access and paste the pairing link.")),
         host.fingerprint && (0, import_react121.createElement)("p", null, m("Host fingerprint"), " · ", (0, import_react121.createElement)("code", null, host.fingerprint)),
         expires ? (0, import_react121.createElement)(
           "div",
@@ -75251,7 +75246,7 @@ function MachineDrawer({ children, close }) {
     {
       ref: drawer,
       className: "gb-machine-drawer",
-      "aria-label": m("Computers"),
+      "aria-label": m("Remote devices"),
       onCancel: (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -75488,10 +75483,10 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
     if (id === machine2.id && view.hello && !view.pairing) return;
     if (view.session && !exited)
       confirm2(
-        view.session.mode === "terminal" ? m("End the shell as {account} on {name} and switch computers?", {
+        view.session.mode === "terminal" ? m("End the shell as {account} on {name} and switch devices?", {
           account: view.hello?.account,
           name: view.target.name
-        }) : m("End this session and switch computers?"),
+        }) : m("End this session and switch devices?"),
         () => connect(machine2)
       );
     else void connect(machine2);
@@ -75509,13 +75504,13 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
       setReview(null);
       update({ thisComputer: true, pairing: false, target: null, hello: null });
     };
-    if (view.session && !exited) confirm2(m("End this session and open this computer’s settings?"), open);
+    if (view.session && !exited) confirm2(m("End this session and open this device’s settings?"), open);
     else void open();
   }
   function add() {
     setDrawer(false);
     if (view.session && !exited)
-      confirm2(m("End this session and pair another computer?"), async () => {
+      confirm2(m("End this session and pair another device?"), async () => {
         await drop("");
         pairPage();
       });
@@ -75542,7 +75537,7 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
     return (0, import_react123.createElement)(
       "section",
       { className: "gb-machine-form" },
-      (0, import_react123.createElement)("h3", null, review ? m("Trust this computer?") : m("Pair a computer")),
+      (0, import_react123.createElement)("h3", null, review ? m("Trust this device?") : m("Pair a device")),
       review ? (0, import_react123.createElement)(
         import_react123.Fragment,
         null,
@@ -75582,7 +75577,7 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
           { disabled: busy && !!review }
         ),
         button9(
-          review ? m("Pair computer") : m("Review offer"),
+          review ? m("Pair device") : m("Review offer"),
           review ? pair : () => void work(async (still) => {
             const r = await local("inspect", { offer });
             if (still()) setReview(r);
@@ -75596,7 +75591,7 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
     return (0, import_react123.createElement)(
       "details",
       null,
-      (0, import_react123.createElement)("summary", null, m("Computer details")),
+      (0, import_react123.createElement)("summary", null, m("Device details")),
       (0, import_react123.createElement)("p", null, machine.server),
       (0, import_react123.createElement)("p", null, m("Host fingerprint") + " · ", machine.fingerprint),
       machine.lastSeen && (0, import_react123.createElement)("p", null, m("Last connected") + " · " + new Date(machine.lastSeen).toLocaleString()),
@@ -75611,7 +75606,7 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
         "div",
         null,
         button9(
-          m("Forget computer"),
+          m("Forget device"),
           () => confirm2(m("Forget {name} on this controller?", { name: machine.name }), forget)
         )
       )
@@ -75739,19 +75734,19 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
     });
   }
   const askLeave = (dismiss) => {
-    if (session && !exited) confirm2(m("Disconnect and close Remote computers?"), dismiss);
+    if (session && !exited) confirm2(m("Disconnect and close Remote Access?"), dismiss);
     else dismiss();
   };
   const savedList = () => (0, import_react123.createElement)(
     "nav",
-    { className: "gb-machine-list", "aria-label": m("Saved computers") },
+    { className: "gb-machine-list", "aria-label": m("Saved devices") },
     (0, import_react123.createElement)(
       "div",
       { className: "gb-machine-list-title" },
-      (0, import_react123.createElement)("strong", null, m("Computers")),
-      button9("+", add, { title: m("Pair computer"), "aria-label": m("Pair computer"), disabled: busy })
+      (0, import_react123.createElement)("strong", null, m("Remote devices")),
+      button9("+", add, { title: m("Pair device"), "aria-label": m("Pair device"), disabled: busy })
     ),
-    button9((0, import_react123.createElement)(import_react123.Fragment, null, (0, import_react123.createElement)(Icon, { name: "sliders" }), m("This computer")), thisComputer, {
+    button9((0, import_react123.createElement)(import_react123.Fragment, null, (0, import_react123.createElement)(Icon, { name: "sliders" }), m("This device")), thisComputer, {
       className: view.thisComputer ? "selected gb-local-host-nav" : "gb-local-host-nav",
       "aria-current": view.thisComputer ? "page" : void 0,
       disabled: busy
@@ -75788,10 +75783,10 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
   return (0, import_react123.createElement)(
     GodbotModal,
     {
-      title: m(back2 ? "Terminal & desktop" : "Remote computers"),
+      title: m(back2 ? "Terminal & desktop" : "Remote Access"),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back2 && button9(m("Back to computers"), () => askLeave(back2), { className: "gb-computer-controls-back" })
+      headerAside: back2 && button9(m("Back to Remote Access"), () => askLeave(back2), { className: "gb-computer-controls-back" })
     },
     (0, import_react123.createElement)("style", null, remote_computers_default),
     workbenches && (0, import_react123.createElement)(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
@@ -75802,7 +75797,7 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
       (0, import_react123.createElement)(
         "div",
         { className: "gb-machine-compact-nav" },
-        button9(m("Computers"), () => setDrawer(true), {
+        button9(m("Devices"), () => setDrawer(true), {
           "aria-expanded": drawer,
           "aria-haspopup": "dialog"
         })
@@ -75828,10 +75823,10 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
           (0, import_react123.createElement)(
             "h3",
             { tabIndex: -1, ref: heading2 },
-            view.machines.length ? m("Select a computer") : m("Pair your first computer")
+            view.machines.length ? m("Select a device") : m("Pair your first device")
           ),
           (0, import_react123.createElement)("p", null, m("View a desktop or open a terminal on a paired Mac or Linux computer.")),
-          button9(m("Pair computer"), add, { className: "gb-machine-primary" })
+          button9(m("Pair device"), add, { className: "gb-machine-primary" })
         ) : (0, import_react123.createElement)(
           import_react123.Fragment,
           null,
@@ -75848,11 +75843,11 @@ function RemoteComputerSessions({ client, close, back: back2 }) {
                 [
                   hello?.os || machine.os,
                   hello?.account || machine.account,
-                  hello && session && !exited ? m("Connected") : hello ? m("Available at last check") : m("Saved computer")
+                  hello && session && !exited ? m("Connected") : hello ? m("Available at last check") : m("Saved device")
                 ].filter(Boolean).join(" · ")
               )
             ),
-            session && button9(exited ? m("Back to computer") : m("Disconnect"), () => void drop(""))
+            session && button9(exited ? m("Back to device") : m("Disconnect"), () => void drop(""))
           ),
           session && hello && (0, import_react123.createElement)(
             "nav",
@@ -75898,8 +75893,8 @@ function RemoteComputersButton({ client }) {
       () => setOpen(true),
       {
         className: "gb-workspace-action",
-        title: m("Remote computers"),
-        "aria-label": m("Remote computers"),
+        title: m("Remote Access"),
+        "aria-label": m("Remote Access"),
         "aria-haspopup": "dialog"
       }
     ),

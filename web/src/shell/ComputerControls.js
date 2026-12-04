@@ -9,7 +9,7 @@ export function ComputerControlsButton({ client, wide }) {
   const [page, setPage] = useState('')
   const close = () => setPage('')
   const back = () => setPage('workbenches')
-  const label = m('Computers')
+  const label = m('Remote Access')
 
   return h(Fragment, null,
     h('button', {

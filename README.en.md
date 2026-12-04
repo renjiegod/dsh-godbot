@@ -62,13 +62,13 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 - **Run longer or recurring tasks.** Set a finish condition with `/goal` and follow, pause, or resume progress in the conversation. Schedule recurring work from a chat or use a workflow to connect Bots and branch on review outcomes. [Automation (中文)](docs/user-guide.zh-CN.md#自动化) · [Workflows (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **Configure each Bot’s environment.** Set its working folder, model, permissions, skills, and MCP in Bot Details. Supported CLIs can use separate sandbox accounts. [Local agents and sandboxes (中文)](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
 
-## Android and remote computers
+## Android and Remote Access
 
 In Web, open **Settings → Phone**, enter the Godbot Server relay URL, and enable phone access. Scan the one-time code in the Android app to continue conversations, answer approvals, and open the same work board. Bots keep running on the Godbot host. [Android pairing guide](https://github.com/renjiegod/godbot-app#readme)
 
-Pair two computers under **Remote computers → Remote workbenches** to operate each other’s conversations and boards. To run tasks across computers, invite workers from **Work board → Computer cluster** and assign work there. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
+Open **Remote Access** to pair workbenches and use their conversations and boards. To run tasks on other hosts, invite workers under **Remote Access → Worker cluster**. Use **Dispatch to worker** on a board card to queue work for that card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
 
-To reach your desktop or terminal remotely, enable **Remote computers → This computer** on an Apple silicon Mac or install Godbot Computer Host on a Linux target. Computer access uses its own pairing flow. [Godbot Computer Host](computer-host/README.md)
+For remote terminal or desktop access on an Apple silicon Mac, open **Remote Access → Terminal & desktop → This device** and select **Enable remote access**. On a Linux target, install Godbot Computer Host. Pairing for terminal and desktop access uses a separate invitation. [Godbot Computer Host](computer-host/README.md)
 
 ## Updates
 

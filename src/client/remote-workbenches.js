@@ -109,7 +109,7 @@ function Conversations({ remote, state, writable, revision }) {
   ]
   const current = roster.find(item => item.key === selected) ||
     roster.find(item => item.entity.id === state.mainBotId) || roster[0]
-  if (!current) return h('p', null, t('No Bots or group chats on this computer.'))
+  if (!current) return h('p', null, t('No Bots or group chats in this workbench.'))
   const { entity, room } = current
   const conversations = entity.conversations || []
   const part = conversations.some(c => c.head === session) ? session : entity.sessionId
@@ -188,8 +188,8 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error 
         return choice(item.id, duplicateName ? `${item.name} · ${item.fingerprint.slice(-6)}` : item.name)
       }))),
       h('div', { className: 'gb-wb-nav' },
-        button(t('Manage computers'), manage),
-        button(h(Fragment, null, h(Icon, { name: 'back', size: 16 }), m('This computer')), local))),
+        button(t('Manage access'), manage),
+        button(h(Fragment, null, h(Icon, { name: 'back', size: 16 }), m('This device')), local))),
     opening && h('p', { role: 'status' }, t('Connecting to {name}…', { name: opening.name || opening.id })),
     error && h('p', { role: 'alert', className: 'gb-wb-notice' }, error),
     result.error && h('p', { role: 'alert', className: 'gb-wb-notice' }, result.error),
@@ -257,7 +257,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
       h('section', { className: 'gb-wb-saved' },
         h('div', { className: 'gb-wb-local' }, h('div', { className: 'gb-wb-identity' },
           h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
-          h('strong', null, m('This computer'))),
+          h('strong', null, m('This device'))),
         button(t('Return to workbench'), close, { disabled })),
         h('h3', null, t('Paired workbenches')),
         h(Status, { result: peers }),
@@ -282,17 +282,17 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
         h('details', { className: 'gb-wb-disclosure' },
           h('summary', null, h(Icon, { name: 'add', size: 16 }), t('Pair another workbench')),
           h('form', { onSubmit: submitOffer },
-            h('label', null, t('Invitation from the other computer'), h('input', { type: 'password', autoComplete: 'off', spellCheck: false,
+            h('label', null, t('Workbench invitation'), h('input', { type: 'password', autoComplete: 'off', spellCheck: false,
               value: offer, disabled, onChange: e => { setOffer(e.target.value); setReview(null) } })),
             review && h('div', { className: 'gb-wb-review' },
-              h('p', null, t('Compare this fingerprint on the other computer.')),
+              h('p', null, t('Compare this fingerprint in the remote workbench.')),
               h('strong', null, review.name || review.id), h('code', null, review.fingerprint)),
             h('button', { type: 'submit', className: 'gb-wb-primary', disabled: disabled || !offer.trim() },
               t(review ? 'Confirm pairing' : 'Check invitation')))),
         h('details', { className: 'gb-wb-disclosure' },
           h('summary', null, h(Icon, { name: 'sliders', size: 16 }), t('Access to this workbench')),
           h('div', { className: 'gb-wb-access' }, h(Status, { result: inbound }),
-            h('p', { className: 'gb-wb-muted' }, t('Invited computers can read conversations, send messages, and create or comment on work items.')),
+            h('p', { className: 'gb-wb-muted' }, t('Paired workbenches can read conversations, send messages, and create or comment on work items.')),
             inbound.value && (inbound.value.on ? button(t('Create workbench invitation'), () => run(async () => {
               const result = await localTeam('phone-pair', { scope: 'workbench' })
               setCopied(false); setInvitation(result.pairing)
@@ -313,7 +313,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
               confirm?.incoming && confirmation(peer)))))),
         (launchDesktop || launchCluster) && h('div', { className: 'gb-wb-tools' },
           launchDesktop && button(h(Fragment, null, h(Icon, { name: 'terminal', size: 16 }), m('Terminal & desktop')), launchDesktop, { disabled }),
-          launchCluster && button(h(Fragment, null, h(Icon, { name: 'board', size: 16 }), t('Computer cluster')), launchCluster, { disabled })))))
+          launchCluster && button(h(Fragment, null, h(Icon, { name: 'board', size: 16 }), m('Worker cluster')), launchCluster, { disabled })))))
 }
 
 export function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
@@ -361,7 +361,7 @@ export function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   }
   const choices = [...(peers.value || [])]
   if (peer && !choices.some(item => item.id === peer.id)) choices.push(peer)
-  return h(GodbotModal, { title: launchDesktop || launchCluster ? m('Computers') : t('Remote workbenches'), close, closeLabel: t('Close'), wide: true },
+  return h(GodbotModal, { title: launchDesktop || launchCluster ? m('Remote Access') : t('Remote workbenches'), close, closeLabel: t('Close'), wide: true },
     h('style', null, style), h('div', { className: 'gb-workbenches' }, peer
       ? h(Target, { key: peer.id, peer, peers: choices, tab, setTab, manage, local: close, opening, open, error })
       : h(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster })))

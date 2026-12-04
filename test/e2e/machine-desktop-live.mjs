@@ -116,14 +116,14 @@ try {
   const notice = page.getByRole('dialog', { name: /预览版说明|Preview Notice/u })
   await page.addLocatorHandler(notice, () => notice.getByRole('button', { name: /继续|Continue/u }).click())
   await page.goto(new URL(login).origin + '/#/godbot')
-  await page.getByRole('button', { name: /^(?:Remote computers|远程电脑)$/u, exact: true }).click()
-  panel = page.getByRole('dialog', { name: /^(?:Remote computers|远程电脑)$/u, exact: true })
+  await page.getByRole('button', { name: /^(?:Remote Access|远程访问|Remote computers|远程电脑)$/u, exact: true }).click()
+  panel = page.getByRole('dialog', { name: /^(?:Remote Access|远程访问|Remote computers|远程电脑)$/u, exact: true })
   const machine = panel.getByRole('button', { name: new RegExp(fixtureName) })
   if (await machine.count()) {
     await machine.click()
   } else {
     await panel
-      .getByRole('button', { name: /^(?:Pair computer|配对电脑)$/u, exact: true })
+      .getByRole('button', { name: /^(?:Pair device|配对设备|Pair computer|配对电脑)$/u, exact: true })
       .last()
       .click()
     const offerPath = execFileSync(join(dir, fixtureDir, 'issue-offer'), [], { encoding: 'utf8' }).trim()
@@ -133,15 +133,15 @@ try {
       await unlink(offerPath)
     }
     await panel.getByRole('button', { name: /^(?:Review offer|检查配对信息)$/u }).click()
-    await panel.getByText(/^(?:Trust this computer\?|信任这台电脑？)$/u).waitFor()
+    await panel.getByText(/^(?:Trust this computer\?|Trust this device\?|信任此设备？|信任这台电脑？)$/u).waitFor()
     await panel
-      .getByRole('button', { name: /^(?:Pair computer|配对电脑)$/u, exact: true })
+      .getByRole('button', { name: /^(?:Pair device|配对设备|Pair computer|配对电脑)$/u, exact: true })
       .last()
       .click()
   }
   await panel.getByRole('button', { name: /^(?:View desktop|查看桌面)$/u, exact: true }).waitFor()
   if (kind === 'turn') {
-    await panel.getByText(/^(?:Computer details|电脑详情)$/u, { exact: true }).click()
+    await panel.getByText(/^(?:Device details|设备详情|Computer details|电脑详情)$/u, { exact: true }).click()
     await panel.getByRole('checkbox', { name: /Require TURN for desktop video|桌面视频仅使用 TURN 中继/u }).check()
   }
   await panel.getByRole('button', { name: /^(?:View desktop|查看桌面)$/u, exact: true }).click()
@@ -339,8 +339,8 @@ try {
     }
     evidence.revokeToBlankMs = Math.round(performance.now() - revoked)
     assert.equal(manage('sessions').length, 0)
-    await panel.getByText(/^(?:Computer details|电脑详情)$/u, { exact: true }).click()
-    await panel.getByRole('button', { name: /^(?:Forget computer|忘记电脑)$/u }).click()
+    await panel.getByText(/^(?:Device details|设备详情|Computer details|电脑详情)$/u, { exact: true }).click()
+    await panel.getByRole('button', { name: /^(?:Forget device|忘记设备|Forget computer|忘记电脑)$/u }).click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: /^(?:Continue|继续)$/u })

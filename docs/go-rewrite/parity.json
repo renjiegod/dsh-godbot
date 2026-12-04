@@ -997,6 +997,13 @@
       "behavior": "The browser identifies the active workbench and switches directly between verified peers. The cluster panel exposes enrollment, dispatch and verified results, using the existing role checks and scoped invitations.",
       "dataFormat": "Workbench, Computer Host, and worker invitation formats, RPC payloads, and stored grants are unchanged.",
       "goTask": "GB-250 verify remote workbench switching and scoped writes, worker enrollment and dispatch at 390 px, and the existing terminal flow with isolated Go hosts and a loopback relay."
+    },
+    {
+      "delta": "fe10abc5509d4de43a209959cf9483d1e14845a733525e948f7eec7537204fe0",
+      "contract": "The Web workbench opens paired workbenches, terminal and desktop sessions, and workers from Remote Access. Board cards offer Dispatch to worker.",
+      "behavior": "Navigation, device pairing, and worker dispatch use the new copy. The underlying workbench switching, permissions, and job operations are unchanged.",
+      "dataFormat": "Pairing links, RPC payloads, device identifiers, and stored grants keep their existing formats.",
+      "goTask": "GB-252 verify the renamed entry points in the three-host browser smoke and strict Go remote device case."
     }
   ]
 }

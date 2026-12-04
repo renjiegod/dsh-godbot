@@ -24,9 +24,9 @@ export async function startBrowser() {
     headless: true, args: ['--no-proxy-server', '--proxy-bypass-list=*'],
   })
 
-  async function open(host, width) {
+  async function open(host, width, locale = 'en-US') {
     const context = await browser.newContext({
-      viewport: { width, height: width === 390 ? 844 : 900 }, locale: 'en-US',
+      viewport: { width, height: width === 390 ? 844 : 900 }, locale,
       permissions: ['clipboard-read', 'clipboard-write'],
     })
     const separator = host.cookie.indexOf('=')
@@ -36,17 +36,17 @@ export async function startBrowser() {
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
     await page.goto(host.origin + '/', { waitUntil: 'domcontentloaded' })
-    await button(page, 'Computers').click()
+    await button(page, locale === 'zh-CN' ? '远程访问' : 'Remote Access').click()
     return page
   }
 
   async function createRemoteCard(controller, title, firstPeerId, secondInvitation) {
     const page = await open(controller, 1440)
-    const remote = dialog(page, 'Computers')
+    const remote = dialog(page, 'Remote Access')
     await button(remote, 'Terminal & desktop').click()
-    await button(dialog(page, 'Terminal & desktop'), 'Back to computers').click()
+    await button(dialog(page, 'Terminal & desktop'), 'Back to Remote Access').click()
     await page.getByRole('button', { name: /^Open workbench:/ }).waitFor()
-    await capture(page, 'desktop-computers')
+    await capture(page, 'desktop-remote-access')
     await page.getByRole('button', { name: /^Open workbench:/ }).click()
     const card = remote.getByRole('button', { name: new RegExp(title + '$') })
     await button(remote, 'Work board').click()
@@ -54,9 +54,9 @@ export async function startBrowser() {
     await button(remote, 'Create work item').click()
     await card.waitFor()
     await capture(page, 'desktop-remote-board')
-    await button(remote, 'Manage computers').click()
+    await button(remote, 'Manage access').click()
     await remote.locator('summary').filter({ hasText: 'Pair another workbench' }).click()
-    const invitation = field(remote, 'Invitation from the other computer')
+    const invitation = field(remote, 'Workbench invitation')
     await invitation.waitFor()
     await invitation.fill(secondInvitation).catch(() => { throw Error('Could not fill the remote workbench invitation') })
     await button(remote, 'Check invitation').click()
@@ -64,17 +64,17 @@ export async function startBrowser() {
     await remote.getByText('No work items yet.', { exact: true }).waitFor()
     await select(remote, 'Switch workbench').selectOption(firstPeerId)
     await card.waitFor()
-    await button(remote, 'This computer').click()
+    await button(remote, 'This device').click()
     await remote.waitFor({ state: 'hidden' })
-    await button(page, 'Computers').waitFor()
+    await button(page, 'Remote Access').waitFor()
     await page.context().close()
     console.log('PASS desktop launcher, terminal back navigation, remote board write, second pairing, direct switch, and local return')
   }
 
   async function clusterControls(coordinator) {
     const page = await open(coordinator, 390)
-    await button(dialog(page, 'Computers'), 'Computer cluster').click()
-    const cluster = dialog(page, 'Computer cluster')
+    await button(dialog(page, 'Remote Access'), 'Worker cluster').click()
+    const cluster = dialog(page, 'Worker cluster')
     async function checkWidth() {
       assert.ok(await cluster.evaluate(element => {
         const box = element.getBoundingClientRect()
@@ -136,14 +136,30 @@ export async function startBrowser() {
     async function verifyCardDispatch(cardId) {
       await button(cluster, 'Close').click()
       await page.goto(coordinator.origin + '/#/godbot/work/' + cardId)
-      await button(dialog(page, 'Work item ' + cardId), 'Dispatch on computer').click()
+      await button(dialog(page, 'Work item ' + cardId), 'Dispatch to worker').click()
       assert.equal(await field(cluster, 'Existing card ID').inputValue(), cardId)
       await checkWidth()
       await capture(page, 'narrow-card-dispatch')
-      console.log('PASS narrow board card opens computer dispatch with the current card selected')
+      console.log('PASS narrow board card opens worker dispatch with the current card selected')
     }
     return { invite, grant, queue, verifyResults, verifyCardDispatch }
   }
 
-  return { createRemoteCard, clusterControls, close: () => browser.close() }
+  async function verifyChineseAccess(host, cardId) {
+    const page = await open(host, 390, 'zh-CN')
+    const remote = dialog(page, '远程访问')
+    await button(remote, '终端与桌面').click()
+    await button(dialog(page, '终端与桌面'), '返回远程访问').click()
+    await capture(page, 'narrow-remote-access-zh')
+    await button(remote, '工作节点').click()
+    await button(dialog(page, '工作节点'), '关闭').click()
+    await page.goto(host.origin + '/#/godbot/work/' + cardId)
+    await button(dialog(page, '工作项 ' + cardId), '派给节点').click()
+    assert.equal(await field(dialog(page, '工作节点'), '已有卡号').inputValue(), cardId)
+    await capture(page, 'narrow-card-dispatch-zh')
+    await page.context().close()
+    console.log('PASS Chinese Remote Access navigation, terminal return, worker cluster, and dispatch labels')
+  }
+
+  return { createRemoteCard, clusterControls, verifyChineseAccess, close: () => browser.close() }
 }

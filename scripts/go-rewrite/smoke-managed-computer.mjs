@@ -50,8 +50,8 @@ const title = (english, chinese) => new RegExp('^(?:' + english + '|' + chinese 
 async function openLocalPanel(host) {
   await host.page.goto(host.url + '/#/godbot')
   const panel = await openTerminalAndDesktop(host.page)
-  await panel.getByRole('button', { name: title('This computer', '本机') }).click()
-  return panel.getByRole('region', { name: title('This computer', '本机') })
+  await panel.getByRole('button', { name: title('This device', '本机') }).click()
+  return panel.getByRole('region', { name: title('This device', '本机') })
 }
 async function requestDisable(host, setup) {
   await setup.getByRole('button', { name: title('Turn off remote access', '关闭远程访问') }).click()

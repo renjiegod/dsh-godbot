@@ -125,9 +125,9 @@ export function LocalMachineHost({ client, heading }) {
   const manageable = !headless || host?.headlessManage === true
   const canEnable = manageable && !stopping && !starting && (!managed || !host.running)
   const canPair = (managed || headless && external) && !starting && !stopping && host?.online
-  return h('section', { className: 'gb-local-host', 'aria-label': m('This computer') },
+  return h('section', { className: 'gb-local-host', 'aria-label': m('This device') },
     h('div', { className: 'gb-machine-title' },
-      h('h3', { tabIndex: -1, ref: heading }, m('This computer')),
+      h('h3', { tabIndex: -1, ref: heading }, m('This device')),
       button('Check again', () => request('status'), { disabled: busy })),
     error && h('p', { role: 'alert', className: 'gb-error' }, m(error)),
     !host && !error && h('p', { role: 'status' }, m('Checking…')),
@@ -177,7 +177,7 @@ export function LocalMachineHost({ client, heading }) {
               h('dd', null, m(!host.running ? 'Not checked' : available ? 'Available now' : 'Unavailable now')))))),
       canPair && h('div', { className: 'gb-machine-ready' },
         h('h4', null, m('Pair another device')),
-        h('p', null, m('On the other device, open Remote computers and paste the pairing link.')),
+        h('p', null, m('On the other device, open Remote Access and paste the pairing link.')),
         host.fingerprint && h('p', null, m('Host fingerprint'), ' · ', h('code', null, host.fingerprint)),
         expires
           ? h('div', { className: 'gb-local-host-actions' },
