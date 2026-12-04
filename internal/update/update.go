@@ -247,26 +247,9 @@ func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
 	}
 	out := []Candidate{}
 	for _, r := range list {
-		version := CleanVersion(r.Tag)
-		if r.Draft || version == "" || ((r.Prerelease || strings.Contains(version, "-")) && !c.Prerelease) {
-			continue
+		if cand, ok := c.releaseCandidate(r); ok {
+			out = append(out, cand)
 		}
-		cand := Candidate{Version: version, Tag: r.Tag, Notes: r.Notes}
-		for _, a := range r.Assets {
-			switch a.Name {
-			case ArchiveName(version, c.GOOS, c.GOARCH):
-				cand.archive = a
-			case sumsName:
-				cand.sums = a
-			case sigName:
-				cand.sig = a
-			}
-		}
-		// A JS release (dsh-godbot-<v>.tgz) has no platform archive and is never offered.
-		if cand.archive.URL == "" || cand.sums.URL == "" || cand.sig.URL == "" {
-			continue
-		}
-		out = append(out, cand)
 	}
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && Newer(out[j].Version, out[j-1].Version); j-- {
@@ -274,6 +257,26 @@ func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
 		}
 	}
 	return out, nil
+}
+
+func (c Config) releaseCandidate(r release) (Candidate, bool) {
+	version := CleanVersion(r.Tag)
+	if r.Draft || version == "" || ((r.Prerelease || strings.Contains(version, "-")) && !c.Prerelease) {
+		return Candidate{}, false
+	}
+	cand := Candidate{Version: version, Tag: r.Tag, Notes: r.Notes}
+	for _, a := range r.Assets {
+		switch a.Name {
+		case ArchiveName(version, c.GOOS, c.GOARCH):
+			cand.archive = a
+		case sumsName:
+			cand.sums = a
+		case sigName:
+			cand.sig = a
+		}
+	}
+	// A JS release (dsh-godbot-<v>.tgz) has no platform archive and is never offered.
+	return cand, cand.archive.URL != "" && cand.sums.URL != "" && cand.sig.URL != ""
 }
 
 // Find answers the named version, or the newest when version is "".
@@ -332,33 +335,37 @@ func (c Config) Fetch(ctx context.Context, cand Candidate) (string, error) {
 	return staged.path, err
 }
 
-func (c Config) stage(ctx context.Context, cand Candidate) (stagedRelease, error) {
+func (c Config) fetchBinary(ctx context.Context, cand Candidate) ([]byte, error) {
 	sums, err := c.get(ctx, cand.sums.URL, maxSmallAsset)
 	if err != nil {
-		return stagedRelease{}, err
+		return nil, err
 	}
 	sig, err := c.get(ctx, cand.sig.URL, maxSmallAsset)
 	if err != nil {
-		return stagedRelease{}, err
+		return nil, err
 	}
 	want, err := VerifySums(c.Keys, sums, sig, cand.archive.Name)
 	if err != nil {
-		return stagedRelease{}, err
+		return nil, err
 	}
 	if d := strings.TrimPrefix(strings.ToLower(cand.archive.Digest), "sha256:"); d != "" && d != want {
-		return stagedRelease{}, fmt.Errorf("%w: GitHub's digest for %s differs from the signed list", ErrRefused, cand.archive.Name)
+		return nil, fmt.Errorf("%w: GitHub's digest for %s differs from the signed list", ErrRefused, cand.archive.Name)
 	}
 	archive, err := c.get(ctx, cand.archive.URL, maxArchive)
 	if err != nil {
-		return stagedRelease{}, err
+		return nil, err
 	}
 	if cand.archive.Size > 0 && int64(len(archive)) != cand.archive.Size {
-		return stagedRelease{}, fmt.Errorf("%w: %s has %d bytes, the release states %d", ErrRefused, cand.archive.Name, len(archive), cand.archive.Size)
+		return nil, fmt.Errorf("%w: %s has %d bytes, the release states %d", ErrRefused, cand.archive.Name, len(archive), cand.archive.Size)
 	}
 	if got := sha256.Sum256(archive); hex.EncodeToString(got[:]) != want {
-		return stagedRelease{}, fmt.Errorf("%w: %s does not match its signed SHA-256", ErrRefused, cand.archive.Name)
+		return nil, fmt.Errorf("%w: %s does not match its signed SHA-256", ErrRefused, cand.archive.Name)
 	}
-	binary, err := binaryFrom(archive)
+	return binaryFrom(archive)
+}
+
+func (c Config) stage(ctx context.Context, cand Candidate) (stagedRelease, error) {
+	binary, err := c.fetchBinary(ctx, cand)
 	if err != nil {
 		return stagedRelease{}, err
 	}
@@ -609,6 +616,13 @@ func writeExecutable(path string, data []byte) error {
 	return nil
 }
 
+type httpStatusError struct {
+	url  string
+	code int
+}
+
+func (e *httpStatusError) Error() string { return fmt.Sprintf("GET %s: HTTP %d", e.url, e.code) }
+
 func (c Config) get(ctx context.Context, url string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -622,7 +636,7 @@ func (c Config) get(ctx context.Context, url string, limit int64) ([]byte, error
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GET %s: HTTP %d", url, res.StatusCode)
+		return nil, &httpStatusError{url: url, code: res.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {

@@ -105,19 +105,24 @@ func parseServe(args []string, stdout io.Writer) (serveConfig, error) {
 			*extra = address
 		}
 	}
-	cfg.home = os.Getenv("GODBOT_HOME")
-	if cfg.home == "" {
+	cfg.home, err = hostHome()
+	return cfg, err
+}
+
+func hostHome() (string, error) {
+	home := os.Getenv("GODBOT_HOME")
+	if home == "" {
 		root, err := os.UserHomeDir()
 		if err != nil {
-			return serveConfig{}, errors.New("could not resolve the home directory")
+			return "", errors.New("could not resolve the home directory")
 		}
-		cfg.home = filepath.Join(root, ".godbot")
+		home = filepath.Join(root, ".godbot")
 	}
-	cfg.home, err = filepath.Abs(cfg.home)
+	home, err := filepath.Abs(home)
 	if err != nil {
-		return serveConfig{}, errors.New("could not resolve GODBOT_HOME")
+		return "", errors.New("could not resolve GODBOT_HOME")
 	}
-	return cfg, nil
+	return home, nil
 }
 
 func loopbackAddress(address string) (string, error) {
@@ -178,17 +183,36 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 		defer server.Close()
 	}
 	if cfg.managedReady != nil {
+		control, err := listenOwnerControl(cfg.home)
+		if err != nil {
+			return fmt.Errorf("listen for local workbench control: %w", err)
+		}
 		if err := cfg.managedReady(ctx, address, version); err != nil {
+			control.Close()
+			_ = os.Remove(filepath.Dir(control.Addr().String()))
 			return fmt.Errorf("publish worker readiness: %w", err)
 		}
-	}
-	if _, err := fmt.Fprintln(stdout, "Godbot listening at", loginURL); err != nil {
-		return errors.New("could not print the login link")
+		origin := "http://" + address + "/"
+		controlDone := make(chan struct{})
+		go func() {
+			defer close(controlDone)
+			serveOwnerControl(ctx, control, origin, version, handler.IssueOwnerLoginURL)
+		}()
+		defer func() {
+			control.Close()
+			<-controlDone
+			_ = os.Remove(filepath.Dir(control.Addr().String()))
+		}()
+		fmt.Fprintln(stdout, "Godbot listening at", origin)
+	} else {
+		if _, err := fmt.Fprintln(stdout, "Godbot listening at", loginURL); err != nil {
+			return errors.New("could not print the login link")
+		}
+		if !cfg.noOpen {
+			openBrowser(loginURL, logger)
+		}
 	}
 	logger.Info("Godbot listening", "address", address)
-	if !cfg.noOpen {
-		openBrowser(loginURL, logger)
-	}
 	select {
 	case err := <-done:
 		if errors.Is(err, http.ErrServerClosed) {

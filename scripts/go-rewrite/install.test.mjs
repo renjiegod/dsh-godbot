@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import test from 'node:test'
+
+const installer = readFileSync(new URL('install.sh', import.meta.url), 'utf8')
+
+const bootstrap = `#!/bin/sh
+set -eu
+printf 'bootstrap\\n' >> "$TEST_CALLS"
+cp "$TEST_HOST" "$GODBOT_BIN_DIR/godbot"
+echo 'Verified and installed Godbot 1.2.3'
+`
+
+const host = `#!/bin/sh
+set -eu
+case "$*" in
+  --version) echo 'godbot 1.2.3' ;;
+  'open --help') exit 0 ;;
+  status) echo "Godbot service state is \${TEST_STATE:-running}." ;;
+  start) printf 'start\\n' >> "$TEST_CALLS" ;;
+  'open --wait --no-open')
+    printf 'wait\\n' >> "$TEST_CALLS"
+    [ "\${TEST_FAILED_START:-}" != 1 ] || exit 1
+    echo 'http://127.0.0.1:3090/'
+    ;;
+  *) exit 2 ;;
+esac
+`
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'godbot-install-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const home = join(root, 'test home')
+  const shims = join(root, 'shims')
+  const calls = join(root, 'calls')
+  const shippedBootstrap = join(root, 'bootstrap')
+  const hostFixture = join(root, 'host')
+  const bin = join(home, '.local', 'bin')
+  const pending = join(bin, '.godbot-install-pending')
+  mkdirSync(home)
+  mkdirSync(shims)
+  writeFileSync(calls, '')
+  writeFileSync(shippedBootstrap, bootstrap, { mode: 0o700 })
+  writeFileSync(hostFixture, host, { mode: 0o700 })
+  writeFileSync(join(shims, 'curl'), `#!/bin/sh
+set -eu
+while [ "$1" != -o ]; do shift; done
+cp "$TEST_BOOTSTRAP" "$2"
+`, { mode: 0o700 })
+  writeFileSync(join(shims, 'launchctl'), `#!/bin/sh
+[ "\${TEST_NO_MANAGER:-}" != 1 ] || exit 1
+case "$2" in
+  */io.github.renjiegod.godbot) [ "\${TEST_ALREADY_LOADED:-}" = 1 ] || exit 113 ;;
+esac
+`, { mode: 0o700 })
+  writeFileSync(join(shims, 'systemctl'), `#!/bin/sh
+[ "\${TEST_NO_MANAGER:-}" != 1 ] || exit 1
+case "$2" in
+  show)
+    if [ "\${TEST_ALREADY_LOADED:-}" = 1 ]; then echo loaded; else echo not-found; fi
+    ;;
+esac
+`, { mode: 0o700 })
+
+  const digest = createHash('sha256').update(bootstrap).digest('hex')
+  const script = installer.replace(/bootstrap_sha=\S+ ;;/g, `bootstrap_sha=${digest} ;;`)
+  const env = {
+    HOME: home,
+    PATH: [shims, '/usr/bin', '/bin'].join(delimiter),
+    SHELL: '/bin/sh',
+    TEST_BOOTSTRAP: shippedBootstrap,
+    TEST_HOST: hostFixture,
+    TEST_CALLS: calls,
+  }
+  return {
+    home,
+    bin,
+    pending,
+    shippedBootstrap,
+    invocations: () => readFileSync(calls, 'utf8'),
+    run: (extra = {}) => spawnSync('/bin/sh', [], {
+      input: script,
+      env: { ...env, ...extra },
+      encoding: 'utf8',
+      timeout: 10_000,
+    }),
+  }
+}
+
+test('a clean SSH install verifies readiness and rerun preserves a stopped service', (t) => {
+  const { run, home, bin, pending, invocations } = fixture(t)
+  const first = run({ SSH_CONNECTION: 'fixture' })
+  assert.equal(first.status, 0, first.stderr)
+  assert.match(first.stdout, /Godbot is ready at http:\/\/127\.0\.0\.1:3090\//)
+  assert.match(first.stdout, /ssh -N -L 127\.0\.0\.1:3090:127\.0\.0\.1:3090 user@host/)
+  assert.equal(existsSync(pending), false)
+  const installed = readFileSync(join(bin, 'godbot'))
+
+  const again = run({ TEST_STATE: 'stopped', GODBOT_VERSION: '1.2.4' })
+  assert.equal(again.status, 0, again.stderr)
+  assert.match(again.stdout, /already installed/)
+  assert.match(again.stdout, /Godbot service state is stopped/)
+  assert.match(again.stdout, /godbot upgrade/)
+  assert.deepEqual(readFileSync(join(bin, 'godbot')), installed)
+  assert.equal(invocations(), 'bootstrap\nstart\nwait\n')
+  assert.equal(readFileSync(join(home, '.profile'), 'utf8').match(/Godbot CLI path/g).length, 1)
+})
+
+test('an interrupted first start resumes without downloading or installing again', (t) => {
+  const { run, pending, invocations } = fixture(t)
+  const first = run({ TEST_FAILED_START: '1' })
+  assert.equal(first.status, 1, first.stderr)
+  assert.match(first.stderr, /did not become ready/)
+  assert.doesNotMatch(first.stdout, /Godbot is ready at/)
+  assert.equal(existsSync(pending), true)
+
+  const retry = run()
+  assert.equal(retry.status, 0, retry.stderr)
+  assert.match(retry.stdout, /Godbot is ready at/)
+  assert.equal(existsSync(pending), false)
+  assert.equal(invocations(), 'bootstrap\nstart\nwait\nstart\nwait\n')
+})
+
+test('a user service failure leaves the CLI-only installation path available', (t) => {
+  const { run, bin, pending, invocations } = fixture(t)
+  const first = run({ TEST_NO_MANAGER: '1' })
+  assert.equal(first.status, 1)
+  assert.match(first.stderr, /GODBOT_NO_SERVICE=1/)
+  assert.equal(existsSync(join(bin, 'godbot')), false)
+
+  const cliOnly = run({ TEST_NO_MANAGER: '1', GODBOT_NO_SERVICE: '1' })
+  assert.equal(cliOnly.status, 0, cliOnly.stderr)
+  assert.match(cliOnly.stdout, /CLI is ready/)
+  assert.equal(existsSync(pending), false)
+  assert.equal(invocations(), 'bootstrap\n')
+})
+
+test('a mismatched bootstrap digest fails before execution or installation', (t) => {
+  const { run, bin, shippedBootstrap, invocations } = fixture(t)
+  writeFileSync(shippedBootstrap, '#!/bin/sh\nexit 0\n')
+  const result = run({ GODBOT_NO_SERVICE: '1' })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /does not match its pinned SHA-256/)
+  assert.equal(existsSync(join(bin, 'godbot')), false)
+  assert.equal(invocations(), '')
+})
+
+test('a loaded service is preserved even if its default configuration file is absent', (t) => {
+  const { run, bin, invocations } = fixture(t)
+  const result = run({ TEST_ALREADY_LOADED: '1' })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /already (loaded|configured)/)
+  assert.equal(existsSync(join(bin, 'godbot')), false)
+  assert.equal(invocations(), '')
+})
