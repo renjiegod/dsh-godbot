@@ -94,6 +94,34 @@
       "behavior": "The comparator allows an initializing workspace to appear empty and checks each subsequent materialized roster.",
       "dataFormat": "The recorder retains the initial probe alongside subsequent reads.",
       "goTask": "P0.3 supplies reproducible startup and roster checks for G1."
+    },
+    {
+      "delta": "f92e1f2b088de03d3ff4fe6e4778280bcd2e34d7cbeaace0bbf308667654168c",
+      "contract": "The additional reference covers twenty public read-only policy entries absent from the release scenarios.",
+      "behavior": "The JS harness captures and replays their real data, empty and refused responses against isolated dependencies.",
+      "dataFormat": "The checked-in reference records JSON request and response samples with case coverage.",
+      "goTask": "G1 compares the Go read handlers with the combined 61-endpoint JS reference."
+    },
+    {
+      "delta": "2bd6bbc423eedfccf60bf92175ae38ed9ca8d0e4876c64a48f125c6fa7a8efb9",
+      "contract": "Supplemental read samples now carry a retrievable synthetic input for Go replay.",
+      "behavior": "An optional export writes the stopped JS fixture and its normalized request metadata for a later isolated import.",
+      "dataFormat": "Developer-only exports include the dsh and work trees and the request alias mapping.",
+      "goTask": "G1 runs the standalone read handler against the recorded fixture."
+    },
+    {
+      "delta": "900bcc253d7c14c31c641339b1b7904aae759e2793b3e8c309789a32e43b310b",
+      "contract": "No endpoint changes. The client keeps the existing state field partActivity and calls section-save only on a writable host.",
+      "behavior": "On a read-only host the sidebar folds and opens sections in the window without writing them. A writable JS host still saves each fold; the DSH shell keeps ordering its sidebar by its own session list.",
+      "dataFormat": "None; section settings and stored state are unchanged.",
+      "goTask": "G1 read-only navigation: the standalone Web shell orders Bots by partActivity, which the Go host computes like DSH's session list."
+    },
+    {
+      "delta": "ba61dbe459668b1a32e639a8a7312ff48295f127c681ca15a133195a80a4a6e6",
+      "contract": "No endpoint changes.",
+      "behavior": "Folds a read-only window made are dropped when the host's read-only state changes, and a move a read-only host refuses no longer opens the section. A writable JS host behaves as before.",
+      "dataFormat": "None.",
+      "goTask": "G1 read-only navigation: the standalone shell orders a Bot's parts only by the host's partActivity, which the Go host takes from the user's last prompt in sequence like DSH's session list."
     }
   ]
 }

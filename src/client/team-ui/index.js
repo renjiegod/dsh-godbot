@@ -237,6 +237,9 @@ export function apply(ctx, godbot) {
     if (value.newSessions !== undefined && JSON.stringify(value.newSessions) !== JSON.stringify(current.newSessions ?? {})) live.newSessions = value.newSessions
     if (value.emptyParts !== undefined && JSON.stringify(value.emptyParts) !== JSON.stringify(current.emptyParts ?? {})) live.emptyParts = value.emptyParts
     if (value.partTitles !== undefined && JSON.stringify(value.partTitles) !== JSON.stringify(current.partTitles ?? {})) live.partTitles = value.partTitles
+    // Each part's last activity, read once the host has gone through the chats: a shell
+    // with no session list of its own orders the sidebar by it.
+    if (value.partActivity !== undefined && JSON.stringify(value.partActivity) !== JSON.stringify(current.partActivity ?? {})) live.partActivity = value.partActivity
     if (value.secretStore !== undefined && JSON.stringify(value.secretStore) !== JSON.stringify(current.secretStore ?? {})) live.secretStore = value.secretStore
     if (value.secrets !== undefined && JSON.stringify(value.secrets) !== JSON.stringify(current.secrets ?? [])) live.secrets = value.secrets
     if (value.connectors !== undefined && JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])) live.connectors = value.connectors
@@ -250,7 +253,12 @@ export function apply(ctx, godbot) {
     if (value.imVia !== undefined && JSON.stringify(value.imVia) !== JSON.stringify(current.imVia ?? {})) live.imVia = value.imVia
     // The read-only notice goes once this host takes the team over from a dsh that
     // closed, without a reload: the window holds the answer's live fields until then.
-    if (value.readOnly !== undefined && (value.readOnly ?? null) !== (current.readOnly ?? null)) live.readOnly = value.readOnly
+    if (value.readOnly !== undefined && (value.readOnly ?? null) !== (current.readOnly ?? null)) {
+      live.readOnly = value.readOnly
+      // Sections folded in this window while the host was read-only give way to the
+      // host's saved settings, and do not come back if it turns read-only again.
+      ui.set(state => (state.sectionView ? { ...state, sectionView: undefined } : state))
+    }
     if (Object.keys(live).length > 0 && current.ready) roster.set({ ...current, ...live })
     if (value.unchanged || (value.revision === current.revision && value.modelsKey === current.modelsKey)) {
       return value.liveKey !== undefined && value.liveKey !== prevLiveKey

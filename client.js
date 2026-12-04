@@ -16715,6 +16715,24 @@ function batchedGroupRows(call3, schedule = (fn2) => setTimeout(fn2, 0)) {
   });
 }
 
+// src/client/team-ui/section-view.js
+function viewedSections(sections, readOnly, view) {
+  const list = sections ?? [];
+  if (!readOnly || !view) return list;
+  let changed = false;
+  const out = list.map((section) => {
+    const collapsed = view[section.id];
+    if (typeof collapsed !== "boolean" || collapsed === Boolean(section.collapsed)) return section;
+    changed = true;
+    return { ...section, collapsed };
+  });
+  return changed ? out : list;
+}
+function foldSection(view, id, collapsed) {
+  if (view?.[id] === collapsed) return view;
+  return { ...view, [id]: collapsed };
+}
+
 // src/client/team-ui/team-actions.js
 function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded }) {
   const groupRows = batchedGroupRows(call3);
@@ -16922,6 +16940,18 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     closeSectionContext: () => ui3.set((state) => ({ ...state, sectionContext: null })),
     sectionMemory: (method, id, body = {}) => call3(method, { ...body, sectionId: id, scope: "section" }),
     saveSection: (payload) => after(call3("section-save", payload)),
+    // A read-only host keeps its section settings: this window folds and opens the
+    // section on its own. A writable host saves the fold for every window.
+    toggleSection: (id, collapsed) => {
+      if (roster.getSnapshot().readOnly) {
+        ui3.set((state) => {
+          const sectionView = foldSection(state.sectionView, id, collapsed);
+          return sectionView === state.sectionView ? state : { ...state, sectionView };
+        });
+        return Promise.resolve();
+      }
+      return after(call3("section-save", { id, collapsed }));
+    },
     reorderSections: (ids) => after(call3("section-order", { ids })),
     deleteSection: (id) => after(call3("section-delete", { id })),
     beginSectionRename: (id) => ui3.set((state) => ({ ...state, renameSection: id })),
@@ -43096,7 +43126,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
   const hasUnread = parsedStatuses.some(([id, , unread]) => unread === 1 && id !== activeSession) || entries2.some((entry) => markedUnread[entry.item.id] === true && entry !== activeEntry);
   const statusKind = hasAlert ? "alert" : hasWorking ? "working" : hasUnread ? "unread" : null;
   const toggle = () => {
-    void Promise.resolve(actions.saveSection({ id: section.id, collapsed: !section.collapsed })).catch((error) => actions.reportError(error, "section"));
+    void Promise.resolve(actions.toggleSection(section.id, !section.collapsed)).catch((error) => actions.reportError(error, "section"));
   };
   const openSecMenu = (kind, x2, y2) => actions.openMenu({ kind, id: section.id, x: x2, y: y2 });
   if (!wide) {
@@ -43376,7 +43406,11 @@ function TeamSidebar(props) {
     ];
     return entries2.sort((a3, b2) => Number(Boolean(b2.item.pinned)) - Number(Boolean(a3.item.pinned)) || b2.at - a3.at);
   }, [roster, updated]);
-  const sections = roster.sections ?? [];
+  const sectionView = useUi((value) => value.sectionView);
+  const sections = (0, import_react43.useMemo)(
+    () => viewedSections(roster.sections, roster.readOnly, sectionView),
+    [roster.sections, roster.readOnly, sectionView]
+  );
   const sectionSet = (0, import_react43.useMemo)(() => new Set(sections.map((sec) => sec.id)), [sections]);
   const ungrouped = (0, import_react43.useMemo)(
     () => order.filter((entry) => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
@@ -43409,8 +43443,8 @@ function TeamSidebar(props) {
     setDropTarget(null);
     if (!id) return;
     void Promise.resolve(actions.setFlags(id, { sectionId: secId })).catch((error) => actions.reportError(error, "section"));
-    if (secId && sections.find((s15) => s15.id === secId)?.collapsed) {
-      void Promise.resolve(actions.saveSection({ id: secId, collapsed: false })).catch(() => {
+    if (!roster.readOnly && secId && sections.find((s15) => s15.id === secId)?.collapsed) {
+      void Promise.resolve(actions.toggleSection(secId, false)).catch(() => {
       });
     }
   };
@@ -66866,6 +66900,7 @@ function apply(ctx, godbot) {
     if (value.newSessions !== void 0 && JSON.stringify(value.newSessions) !== JSON.stringify(current2.newSessions ?? {})) live2.newSessions = value.newSessions;
     if (value.emptyParts !== void 0 && JSON.stringify(value.emptyParts) !== JSON.stringify(current2.emptyParts ?? {})) live2.emptyParts = value.emptyParts;
     if (value.partTitles !== void 0 && JSON.stringify(value.partTitles) !== JSON.stringify(current2.partTitles ?? {})) live2.partTitles = value.partTitles;
+    if (value.partActivity !== void 0 && JSON.stringify(value.partActivity) !== JSON.stringify(current2.partActivity ?? {})) live2.partActivity = value.partActivity;
     if (value.secretStore !== void 0 && JSON.stringify(value.secretStore) !== JSON.stringify(current2.secretStore ?? {})) live2.secretStore = value.secretStore;
     if (value.secrets !== void 0 && JSON.stringify(value.secrets) !== JSON.stringify(current2.secrets ?? [])) live2.secrets = value.secrets;
     if (value.connectors !== void 0 && JSON.stringify(value.connectors) !== JSON.stringify(current2.connectors ?? [])) live2.connectors = value.connectors;
@@ -66877,7 +66912,10 @@ function apply(ctx, godbot) {
     if (value.sideChats !== void 0 && JSON.stringify(value.sideChats) !== JSON.stringify(current2.sideChats ?? {})) live2.sideChats = value.sideChats;
     if (value.imStatus !== void 0 && JSON.stringify(value.imStatus) !== JSON.stringify(current2.imStatus ?? {})) live2.imStatus = value.imStatus;
     if (value.imVia !== void 0 && JSON.stringify(value.imVia) !== JSON.stringify(current2.imVia ?? {})) live2.imVia = value.imVia;
-    if (value.readOnly !== void 0 && (value.readOnly ?? null) !== (current2.readOnly ?? null)) live2.readOnly = value.readOnly;
+    if (value.readOnly !== void 0 && (value.readOnly ?? null) !== (current2.readOnly ?? null)) {
+      live2.readOnly = value.readOnly;
+      ui3.set((state) => state.sectionView ? { ...state, sectionView: void 0 } : state);
+    }
     if (Object.keys(live2).length > 0 && current2.ready) roster.set({ ...current2, ...live2 });
     if (value.unchanged || value.revision === current2.revision && value.modelsKey === current2.modelsKey) {
       return value.liveKey !== void 0 && value.liveKey !== prevLiveKey;

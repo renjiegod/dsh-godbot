@@ -1,0 +1,305 @@
+import { createElement as h, Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createClient } from '../../../src/client/model.js'
+import { mountTeamSurface } from '../../../src/client/team-surface.js'
+import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
+import { installLocale, t } from '../../../src/client/team-ui/i18n.js'
+import {
+  buildStandaloneBaseHooks,
+  createSlotRenderer,
+  SlotOutlet,
+} from './cordis-shim.js'
+import { SessionView } from './SessionView.js'
+
+const THEME_PREF_KEY = 'godbot.web.color-scheme.v1'
+
+export function readColorSchemePref() {
+  try {
+    const val = localStorage.getItem(THEME_PREF_KEY)
+    if (val === 'light' || val === 'dark' || val === 'system') return val
+  } catch { /* ignore */ }
+  return 'system'
+}
+
+export function applyColorScheme(pref) {
+  if (typeof document === 'undefined' || !document.body) return
+  const resolved = pref === 'system'
+    ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : pref
+  if (resolved === 'dark') {
+    document.body.setAttribute('data-ds-dark-theme', '')
+    document.documentElement.style.colorScheme = 'dark'
+  } else {
+    document.body.removeAttribute('data-ds-dark-theme')
+    document.documentElement.style.colorScheme = 'light'
+  }
+}
+
+function StandaloneGeneralSettings({ ctx, snapshot, hostIdentity }) {
+  const [scheme, setScheme] = useState(readColorSchemePref)
+  const locale = ctx.get('locale')
+  const activeLocale = useSyncExternalStore(
+    locale.subscribe,
+    () => locale.getLocale().active,
+    () => locale.getLocale().active,
+  )
+
+  const onSchemeChange = (next) => {
+    setScheme(next)
+    try { localStorage.setItem(THEME_PREF_KEY, next) } catch { /* ignore */ }
+    applyColorScheme(next)
+    ctx.emit('theme/change')
+  }
+
+  return h(Fragment, null,
+    h('div', { className: 'bt-set-row', 'data-standalone-appearance': '' },
+      h('div', { className: 'bt-set-copy' },
+        h('span', null, '显示模式 (Color scheme)'),
+        h('span', { className: 'bt-set-hint' }, '独立 Web 外壳浅色/深色外观')),
+      h('div', { className: 'bt-set-control' },
+        h('select', {
+          className: 'bt-select',
+          'aria-label': '显示模式',
+          value: scheme,
+          onChange: e => onSchemeChange(e.target.value),
+        },
+        h('option', { value: 'system' }, '跟随系统'),
+        h('option', { value: 'light' }, '浅色 (Light)'),
+        h('option', { value: 'dark' }, '深色 (Dark)')))),
+    h('div', { className: 'bt-set-row', 'data-standalone-locale': '' },
+      h('div', { className: 'bt-set-copy' },
+        h('span', null, '界面语言 (Language)'),
+        h('span', { className: 'bt-set-hint' }, '实时切换工作台语言')),
+      h('div', { className: 'bt-set-control' },
+        h('select', {
+          className: 'bt-select',
+          'aria-label': '界面语言',
+          value: activeLocale.startsWith('en') ? 'en' : activeLocale === 'zh-TW' ? 'zh-TW' : 'zh',
+          onChange: e => locale.setLanguage(e.target.value),
+        },
+        h('option', { value: 'zh' }, '简体中文'),
+        h('option', { value: 'zh-TW' }, '繁體中文'),
+        h('option', { value: 'en' }, 'English')))),
+    h('div', { className: 'bt-set-row', 'data-host-identity': '' },
+      h('div', { className: 'bt-set-copy' },
+        h('span', null, '宿主构建标识 (Host identity)'),
+        h('span', { className: 'bt-set-hint' },
+          `version=${hostIdentity?.version ?? snapshot?.version ?? 'unknown'} · build=${hostIdentity?.buildId ?? 'unknown'} · assets=${String(hostIdentity?.clientSha256 ?? '').slice(0, 12) || 'n/a'}`))))
+}
+
+function TeamSessionSync({ ctx, useRoster }) {
+  const roster = useRoster(v => v)
+  useEffect(() => {
+    if (roster?.ready) {
+      ctx.sessions.syncFromSnapshot(roster.bots, roster.rooms, roster.partActivity)
+    }
+  }, [ctx, roster])
+  return null
+}
+
+function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
+  const useRosterHook = useMemo(() => {
+    const entries = ctx.slots.entries('sidebar.workspaces')
+    const primary = entries[0]
+    const injected = typeof primary?.inject === 'function' ? primary.inject() : null
+    const rosterStore = injected?.hooks?.roster
+    const uiStore = injected?.hooks?.ui
+    const actions = injected?.actions
+    return { rosterStore, uiStore, actions }
+  }, [ctx, ctx.slots.getVersion('sidebar.workspaces')])
+
+  const roster = useSyncExternalStore(
+    useRosterHook.rosterStore?.subscribe ?? (() => () => {}),
+    useRosterHook.rosterStore?.getSnapshot ?? (() => EMPTY_ROSTER),
+    useRosterHook.rosterStore?.getSnapshot ?? (() => EMPTY_ROSTER),
+  )
+
+  const useUi = useMemo(() => {
+    const store = useRosterHook.uiStore
+    return (selector = v => v) => useSyncExternalStore(
+      store?.subscribe ?? (() => () => {}),
+      () => selector(store?.getSnapshot?.() ?? {}),
+      () => selector(store?.getSnapshot?.() ?? {}),
+    )
+  }, [useRosterHook.uiStore])
+
+  const activeTarget = useSyncExternalStore(
+    ctx.sessions.activeTarget.subscribe,
+    ctx.sessions.activeTarget.getSnapshot,
+    ctx.sessions.activeTarget.getSnapshot,
+  )
+
+  useEffect(() => {
+    if (roster?.ready) {
+      ctx.sessions.syncFromSnapshot(roster.bots, roster.rooms, roster.partActivity)
+      const list = ctx.sessions.list.getSnapshot()
+      const currentMain = Object.values(list.byId).find(s => (s?.retainedBy?.mainView ?? 0) > 0)?.id
+      if (!currentMain && roster.mainBotId) {
+        const bot = roster.byId[roster.mainBotId]
+        ctx.sessions.setMainSession(bot?.sessionId ?? roster.mainBotId)
+      }
+    }
+  }, [ctx, roster])
+
+  useEffect(() => {
+    if (!feed || !roster?.ready) return undefined
+    let seenHello = false
+    return feed.subscribe(['revision', 'live', 'hello'], (_payload, topic) => {
+      // Ignore the very first `hello` on initial connect because state was just pulled;
+      // refresh immediately on reconnect `hello` or any `revision`/`live` update.
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        return
+      }
+      if (typeof document !== 'undefined') {
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+    })
+  }, [feed, roster?.ready])
+
+  const actions = useMemo(() => ({
+    ...(useRosterHook.actions ?? {}),
+    godbot: {
+      ...(useRosterHook.actions?.godbot ?? {}),
+      updateSessionMeta: ctx.sessions.updateSessionMeta,
+      hostIdentity,
+    },
+  }), [useRosterHook.actions, ctx, hostIdentity])
+
+  return h(SessionView, {
+    roster,
+    activeTarget,
+    client,
+    actions,
+    useUi,
+    feed,
+    onResetPart: (activePartId) => {
+      const targetId = activeTarget?.sessionId || activePartId
+      if (targetId) ctx.sessions.setViewedPart(targetId, null)
+    },
+  })
+}
+
+export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
+  const [mounted, setMounted] = useState(false)
+  const localeReadyRef = useRef(false)
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const syncSystem = () => {
+      if (readColorSchemePref() === 'system') {
+        applyColorScheme('system')
+        ctx.emit('theme/change')
+      }
+    }
+    applyColorScheme(readColorSchemePref())
+    media?.addEventListener?.('change', syncSystem)
+    return () => media?.removeEventListener?.('change', syncSystem)
+  }, [ctx])
+
+  const client = useMemo(() => createClient(ctx.connection), [ctx])
+  const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
+
+  // Register standalone general items (`appearance`, `standalone-info`) and base header entry
+  // before mounting `mountTeamSurface` so all slots & locale dicts initialize cleanly.
+  useEffect(() => {
+    if (!localeReadyRef.current) {
+      localeReadyRef.current = true
+      installLocale(ctx.get('locale'))
+    }
+    const offHeaderBase = ctx.slots.register({
+      name: 'conversation.session.header',
+      priority: 0,
+      inject: () => {
+        const target = ctx.sessions.activeTarget.getSnapshot()
+        return {
+          sessionId: target?.partId || target?.sessionId || '',
+          hooks: baseHooks,
+        }
+      },
+    }, () => null)
+
+    const offGeneralAppearance = ctx.slots.register({
+      name: 'settings.general.item',
+      id: 'appearance',
+      order: 1,
+    }, () => h(StandaloneGeneralSettings, { ctx, snapshot, hostIdentity }))
+
+    const unmountSurface = mountTeamSurface(ctx, client, {
+      back: () => {
+        // Standalone mode stays in Godbot; switching to agent mode would return to DSH if embedded.
+        const main = ctx.sessions.list.getSnapshot().byId
+        const first = Object.values(main).find(Boolean)?.id
+        if (first) ctx.sessions.setMainSession(first)
+      },
+    }, window.location.hash || undefined)
+
+    setMounted(true)
+
+    return () => {
+      setMounted(false)
+      unmountSurface?.()
+      offGeneralAppearance()
+      offHeaderBase()
+    }
+  }, [ctx, client, baseHooks, snapshot, hostIdentity])
+
+  const activeTarget = useSyncExternalStore(
+    ctx.sessions.activeTarget.subscribe,
+    ctx.sessions.activeTarget.getSnapshot,
+    ctx.sessions.activeTarget.getSnapshot,
+  )
+  const activeSessionId = activeTarget?.partId || activeTarget?.sessionId || ''
+
+  const workspaceSlotVersion = useSyncExternalStore(
+    l => ctx.slots.subscribe('sidebar.workspaces', l),
+    () => ctx.slots.getVersion('sidebar.workspaces'),
+    () => ctx.slots.getVersion('sidebar.workspaces'),
+  )
+  const settingsSlotVersion = useSyncExternalStore(
+    l => ctx.slots.subscribe('sidebar.settings', l),
+    () => ctx.slots.getVersion('sidebar.settings'),
+    () => ctx.slots.getVersion('sidebar.settings'),
+  )
+  void workspaceSlotVersion
+  void settingsSlotVersion
+
+  const sidebarEntry = ctx.slots.entries('sidebar.workspaces')[0]
+  const rosterStore = sidebarEntry?.inject?.()?.hooks?.roster
+
+  return h('div', {
+    className: 'gb-root gb_frame',
+    'data-sidebar-collapsed': '',
+    'data-rightbar-collapsed': '',
+    'data-godbot-standalone': '',
+  },
+  h('aside', { className: 'gb_sidebarCol' },
+    h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: { wide: true } }),
+    h('div', { className: 'gb_footArea' },
+      h('div', { className: 'gb_footerActions' }),
+      h('div', { className: 'gb_settingsArea' },
+        h(SlotOutlet, {
+          slots: ctx.slots,
+          name: 'sidebar.settings',
+          baseHooks,
+          props: { wide: true, renderSlot },
+        })))),
+  h('main', { className: 'gb_centerCol' },
+    h('header', { className: 'gb_header', 'data-window-drag': '' },
+      h('div', { className: 'gb_headerLeading' }),
+      activeSessionId ? h(SlotOutlet, {
+        slots: ctx.slots,
+        name: 'conversation.session.header',
+        baseHooks,
+        props: { sessionId: activeSessionId },
+      }) : null),
+    mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h('div', { className: 'gb-sv-empty', role: 'status' }, t('Setting up your Main Bot…'))),
+  h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
+  rosterStore ? h(TeamSessionSync, {
+    ctx,
+    useRoster: (sel) => useSyncExternalStore(rosterStore.subscribe, () => sel(rosterStore.getSnapshot()), () => sel(rosterStore.getSnapshot())),
+  }) : null)
+}
+
+export function createAppBaseHooks(ctx) {
+  return buildStandaloneBaseHooks(ctx)
+}
