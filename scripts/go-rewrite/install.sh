@@ -115,13 +115,10 @@ acquire_lock() {
   fi
 }
 
-check_service_manager() {
+check_desktop_session() {
   if [ "$os" = darwin ]; then
     launchctl print "gui/$(id -u)" >/dev/null 2>&1 ||
       fail 'the macOS user service needs a signed-in desktop account. Sign in and retry, or set GODBOT_NO_SERVICE=1.'
-  else
-    systemctl --user show-environment >/dev/null 2>&1 ||
-      fail 'the systemd user service manager is unavailable. Use a session with systemd --user, or set GODBOT_NO_SERVICE=1.'
   fi
 }
 
@@ -135,11 +132,8 @@ check_service_slot() {
       [ "$?" -ne 113 ] || return 0
       reason='could not verify the Godbot LaunchAgent is absent.'
     fi
-  elif loaded=$(systemctl --user show --property=LoadState --value io.github.renjiegod.godbot.service); then
-    [ "$loaded" != not-found ] || return 0
-    reason='a Godbot systemd service is already configured. Use its original bin directory.'
   else
-    reason='could not verify the Godbot systemd service is absent.'
+    return 0
   fi
   printf 'godbot install: %s\n' "$reason" >&2
   return 1
@@ -189,7 +183,9 @@ supports_open() {
 
 start_and_open() {
   printf '%s\n' 'Starting the Godbot user service.'
-  "$binary" start >/dev/null ||
+  set --
+  [ "$os" != linux ] || set -- --background
+  "$binary" start "$@" >/dev/null ||
     fail 'the user service could not start. Run the installer again after fixing the service error above.'
 
   printf '%s\n' 'Waiting for the Godbot workbench.'
@@ -277,7 +273,7 @@ main() {
   else
     fresh=yes
     if [ "${GODBOT_NO_SERVICE:-}" != 1 ]; then
-      check_service_manager
+      check_desktop_session
       check_service_slot || exit 1
     fi
     fetch_bootstrap
@@ -296,7 +292,11 @@ main() {
   else
     supports_open ||
       fail 'this release predates direct sign-in. To install the CLI only, retry with GODBOT_NO_SERVICE=1.'
-    check_service_manager
+    if [ "$os" = linux ]; then
+      "$binary" start --background --help >/dev/null 2>&1 ||
+        fail 'this release does not support Linux background startup. Run godbot upgrade and retry, or set GODBOT_NO_SERVICE=1 to keep the CLI only.'
+    fi
+    check_desktop_session
     if [ "$fresh" = yes ] && ! check_service_slot; then
       rm -f "$pending"
       exit 1

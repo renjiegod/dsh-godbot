@@ -63,10 +63,12 @@ version. It publishes the executable atomically at `~/.local/bin/godbot` or `GOD
 
 `GODBOT_VERSION` selects an exact release. The helper can look up an earlier tag in the
 archived Go channel. The default is the newest stable Go release for the current platform.
-For an older version that predates `godbot open`, set `GODBOT_NO_SERVICE=1` and consult that
-version's service guide.
+For older versions that predate `godbot open` or Linux background startup, set
+`GODBOT_NO_SERVICE=1` for a CLI-only install and consult that version's service guide.
 
-The installer configures PATH for supported shells and starts the managed user service.
+The installer configures PATH for supported shells and starts the managed host.
+On a fresh Linux install, Godbot runs its own background supervisor, which works without
+systemd. On macOS the installer uses a LaunchAgent.
 It checks that the worker was built from the expected source and has answered its loopback
 readiness probe. It opens the workbench in a desktop terminal or prints the address and SSH
 instructions in a remote session. `GODBOT_NO_OPEN=1` skips the browser and
@@ -82,33 +84,37 @@ compatible stable host release before pointing the public installer and Quick St
 ## Service
 
 Use `godbot start`, `godbot status`, `godbot stop`, and `godbot restart` for everyday
-service control. `godbot start` installs the managed service on first use and starts it using
-its existing configuration on later runs. Stop keeps the installed definition available
-for the next start.
+service control. On Linux, `godbot start` starts Godbot's managed supervisor in the background.
+It can keep running after you close the terminal or SSH session, subject to the host's logout
+policy. Run `godbot start` again after a reboot or configure your own startup manager.
+On macOS and on Linux hosts with an existing Godbot systemd unit, the commands use the installed
+service definition. `godbot stop` keeps the configuration for the next start.
 
-`godbot service install|uninstall|restart|print [--listen 127.0.0.1:3090] [--bin PATH]` manages
-the user's service:
+`godbot service install|print [--managed] [--listen 127.0.0.1:3090] [--bin PATH]` installs or
+prints a definition for the OS service manager.
 
 - macOS: the launchd agent `~/Library/LaunchAgents/io.github.renjiegod.godbot.plist`, in
   `gui/<uid>`.
-- Linux: the systemd user unit `~/.config/systemd/user/io.github.renjiegod.godbot.service`.
+- Linux: an optional systemd user unit at `~/.config/systemd/user/io.github.renjiegod.godbot.service`.
 
-The service listens at `127.0.0.1:3090` by default and restarts after a failure. Run `godbot open`
-as the service user to sign in. For SSH, forward the same loopback port on your browser machine,
+`godbot service uninstall` stops the service and removes its startup configuration.
+
+The service listens at `127.0.0.1:3090` by default. Run `godbot open` as the service user
+to sign in. For SSH, forward the same loopback port on your browser machine,
 then run `godbot open --print-url` on the host and open the link through the tunnel. Each link
 expires in two minutes and can be used once. Pass the service's `GODBOT_HOME` if you use a
 custom data directory.
 
-For diagnostics, check `$GODBOT_HOME/logs/service.log` on macOS or run
-`journalctl --user -u io.github.renjiegod.godbot.service -n 50` on Linux. The service receives
-the allowed environment variables, including `GODBOT_HOME`, `HOME`, `PATH`, `LANG`/`LC_*`,
-`TMPDIR`, `SHELL`, `USER`, `LOGNAME`, and `TERM`.
+For diagnostics, check `$GODBOT_HOME/logs/service.log` (by default `~/.godbot/logs/service.log`).
+For a Linux systemd unit, run `journalctl --user -u io.github.renjiegod.godbot.service -n 50`.
+The service receives the allowed environment variables, including `GODBOT_HOME`, `HOME`,
+`PATH`, `LANG`/`LC_*`, `TMPDIR`, `SHELL`, `USER`, `LOGNAME`, and `TERM`.
 
 `godbot service install --managed` selects a writable worker supervised from the installed
 binary's fixed path. The supervisor retains ownership of the service while its worker restarts.
-`godbot service print --managed` renders the definition without installing it. `godbot service
-supervise --listen 127.0.0.1:3090` runs the same supervisor directly against `GODBOT_HOME`.
-This is the managed launcher that a verified migration cutover can select.
+`godbot service print --managed` renders the definition for inspection. To run the managed host
+in the foreground, including under a process manager of your choice, use
+`godbot service supervise --listen 127.0.0.1:3090` with the desired `GODBOT_HOME`.
 
 ## Update
 

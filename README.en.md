@@ -23,7 +23,7 @@
 
 ## Quick start
 
-Run this command in a macOS desktop terminal or a Linux session with systemd user services. It installs for the current user on arm64 or amd64.
+Run this command in a macOS desktop terminal or a Linux terminal. It installs for the current user on arm64 or amd64.
 
 ```sh
 sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh) && exec sh -c "$installer"'
@@ -31,12 +31,14 @@ sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot
 
 The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
 
+Fresh Linux installs use Godbot's built-in background supervisor and work without systemd. After rebooting the host, run `godbot start` to start it again.
+
 Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Prefix the install command with `GODBOT_NO_SERVICE=1` for a CLI-only install. [Installation and service options](docs/go-rewrite/update.md#install)
 
 | Command | What it does |
 | --- | --- |
 | `godbot open` | Opens the workbench and signs in |
-| `godbot start` | Starts the background service and installs it on first use |
+| `godbot start` | Starts the background service |
 | `godbot status` | Shows the local service state |
 | `godbot stop` | Stops the service |
 | `godbot restart` | Restarts the installed service |
