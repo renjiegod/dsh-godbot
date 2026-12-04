@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -111,11 +112,15 @@ func (m Manager) Stop() error {
 func Control(args []string, stdout, stderr io.Writer) int {
 	command := args[0]
 	usage := "Usage: godbot " + command
+	jsonStatus := command == "status" && len(args) == 2 && args[1] == "--json"
+	if command == "status" {
+		usage += " [--json]"
+	}
 	if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	if len(args) != 1 {
+	if len(args) != 1 && !jsonStatus {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -140,6 +145,15 @@ func Control(args []string, stdout, stderr io.Writer) int {
 			var state State
 			state, err = m.State()
 			if err == nil {
+				if jsonStatus {
+					if err := json.NewEncoder(stdout).Encode(struct {
+						State State `json:"state"`
+					}{State: state}); err != nil {
+						fmt.Fprintf(stderr, "godbot status: %v\n", err)
+						return 1
+					}
+					return 0
+				}
 				fmt.Fprintf(stdout, "Godbot service state is %s.\n", state)
 				return 0
 			}

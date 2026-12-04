@@ -156,15 +156,29 @@ reads the same saved conversation after upgrade and rollback.
 
 ## Smoke test
 
-`scripts/go-rewrite/fake-release-feed.py PORT DIST...` serves packaged versions the way the
-GitHub API does. Paths under `/bad/` serve the same releases with a signature from another key.
-`scripts/go-rewrite/smoke-install-update.sh API FROM TO [BAD_API]` then runs these steps under a
-fresh `HOME`: install `FROM`, start, check, refuse the wrongly signed feed, apply `TO`, start, roll
-back, start, and apply again. The four platforms run as:
+Build both fixture versions with the same test publisher key. Build the bootstrap helpers
+with that key's public half and serve them alongside the packages.
 
 ```sh
-sh scripts/go-rewrite/smoke-install-update.sh http://127.0.0.1:PORT 1.0.0-smoke.1 1.0.0-smoke.2 http://127.0.0.1:PORT/bad                    # darwin/arm64
-arch -x86_64 /bin/sh scripts/go-rewrite/smoke-install-update.sh …                                                                         # darwin/amd64 (Rosetta)
-docker run --rm --platform linux/arm64 -v "$PWD/scripts/go-rewrite:/smoke:ro" alpine:3.22 sh /smoke/smoke-install-update.sh http://host.docker.internal:PORT …
-docker run --rm --platform linux/amd64 -v "$PWD/scripts/go-rewrite:/smoke:ro" alpine:3.22 sh /smoke/smoke-install-update.sh http://host.docker.internal:PORT …
+sh scripts/go-rewrite/package-install-bootstrap.sh TEST_PUBLISHER_PUBLIC_KEY BOOTSTRAP_DIR
+python3 -I scripts/go-rewrite/fake-release-feed.py PORT --bootstrap BOOTSTRAP_DIR DIST_FROM DIST_TO
 ```
+
+Paths under `/bad/` serve releases with an invalid signature. The smoke runner pins the
+fixture bootstrap and uses a fresh `HOME` and a temporary loopback port to verify install,
+start, signature refusal, upgrade and rollback.
+
+```sh
+sh scripts/go-rewrite/smoke-install-update.sh API BOOTSTRAP_DIR FROM TO BAD_API
+arch -x86_64 /bin/sh scripts/go-rewrite/smoke-install-update.sh API BOOTSTRAP_DIR FROM TO BAD_API
+docker run --rm --platform linux/arm64 -v "$PWD/scripts/go-rewrite:/smoke:ro" \
+  -v "$BOOTSTRAP_DIR:/bootstrap:ro" alpine:3.22 \
+  sh /smoke/smoke-install-update.sh http://host.docker.internal:PORT /bootstrap FROM TO BAD_API
+docker run --rm --platform linux/amd64 -v "$PWD/scripts/go-rewrite:/smoke:ro" \
+  -v "$BOOTSTRAP_DIR:/bootstrap:ro" alpine:3.22 \
+  sh /smoke/smoke-install-update.sh http://host.docker.internal:PORT /bootstrap FROM TO BAD_API
+```
+
+Use `sh scripts/go-rewrite/systemd-smoke/run.sh API BOOTSTRAP_DIR` for a real systemd
+user service in an isolated Linux container. This runner expects fixture releases
+`1.0.0-smoke.1` and `1.0.0-smoke.2`.
