@@ -29,13 +29,17 @@ test('Apple identities change signatures without changing the Mach-O build', {
     const unsigned = await readFile(original)
     await writeFile(cli, unsigned, { mode: 0o700 })
     await writeFile(view, unsigned, { mode: 0o700 })
-    const sign = (file, identifier) => execFileSync('/usr/bin/codesign', [
-      '--force', '--sign', '-', '--identifier', identifier, '--timestamp=none', '--', file,
+    const entitlements = join(dir, 'large-entitlements.plist')
+    await writeFile(entitlements, '<?xml version="1.0"?><plist version="1.0"><dict>' +
+      '<key>org.godbot.test.padding</key><string>' + 'x'.repeat(96 * 1024) + '</string></dict></plist>')
+    const sign = (file, identifier, options = []) => execFileSync('/usr/bin/codesign', [
+      '--force', '--sign', '-', '--identifier', identifier, '--timestamp=none', ...options, '--', file,
     ], { stdio: 'pipe' })
     const cliIdentifier = 'io.github.renjiegod.godbot'
     const graphicalIdentifier = 'io.github.renjiegod.godbot.computerhost'
     sign(cli, cliIdentifier)
-    sign(view, graphicalIdentifier)
+    // A large signature leaves a larger __LINKEDIT mapping after signature removal.
+    sign(view, graphicalIdentifier, ['--entitlements', entitlements])
     sign(changed, graphicalIdentifier)
     const [standalone, graphical, otherBuild] = await Promise.all([readFile(cli), readFile(view), readFile(changed)])
     assert.equal(standalone.equals(graphical), false)
