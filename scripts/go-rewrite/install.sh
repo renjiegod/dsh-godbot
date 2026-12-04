@@ -4,6 +4,9 @@
 # GODBOT_VERSION selects an exact release. GODBOT_BIN_DIR defaults to ~/.local/bin.
 # GODBOT_UPDATE_API overrides the GitHub API for the verified bootstrap.
 # GODBOT_NO_SERVICE=1 installs only the CLI. GODBOT_NO_OPEN=1 skips browser launch.
+
+# A shell reading from a pipe parses the complete group before running it.
+{
 set -eu
 
 repo=renjiegod/godbot
@@ -308,3 +311,4 @@ main() {
 }
 
 main "$@"
+}

@@ -60,6 +60,8 @@ helper from the versioned bootstrap release and checks its SHA-256 against the d
 script. The helper uses the same publisher keys and verification code as the Go updater.
 It verifies `SHA256SUMS.sig` and the platform archive before it executes Godbot to check the
 version. It publishes the executable atomically at `~/.local/bin/godbot` or `GODBOT_BIN_DIR`.
+Set installer options before `sh` on the right side of the pipe, for example
+`| GODBOT_NO_SERVICE=1 sh`.
 
 `GODBOT_VERSION` selects an exact release. The helper can look up an earlier tag in the
 archived Go channel. The default is the newest stable Go release for the current platform.

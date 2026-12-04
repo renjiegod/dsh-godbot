@@ -87,14 +87,24 @@ exit 127
     pending,
     shippedBootstrap,
     invocations: () => readFileSync(calls, 'utf8'),
-    run: (extra = {}) => spawnSync('/bin/sh', [], {
-      input: script,
+    run: (extra = {}, transform = (source) => source) => spawnSync('/bin/sh', [], {
+      input: transform(script),
       env: { ...env, ...extra },
       encoding: 'utf8',
       timeout: 10_000,
     }),
   }
 }
+
+test('a pipe that closes before the final brace never runs the installer', (t) => {
+  const { run, home, bin, invocations } = fixture(t)
+  const result = run({}, (source) => source.replace(/^(\s*main "\$@"\n)[\s\S]*$/m, '$1'))
+  assert.equal(result.status, 2, result.stdout || result.stderr)
+  assert.match(result.stderr, /syntax error|unexpected end of file/i)
+  assert.equal(invocations(), '')
+  assert.equal(existsSync(join(bin, 'godbot')), false)
+  assert.equal(existsSync(join(home, '.local', 'state', 'godbot')), false)
+})
 
 test('a Linux SSH install starts and verifies readiness without calling systemctl', (t) => {
   const { run, home, bin, pending, invocations } = fixture(t)
