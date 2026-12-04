@@ -1039,6 +1039,8 @@ const ZH = {
   Rename: '重命名',
   'No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.': '还没有定时任务。要添加，在对话里告诉 Bot 做什么、什么时候做。',
   "Open the browser from the chat header.": "可从聊天窗口顶部打开网页浏览器。",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "开启后，Bot 会使用 Ego Browser 当前个人资料的登录状态。",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "此页面正在 Ego Browser 中由用户控制。请在 Ego Browser 中交还控制权后继续。",
   "Browser controls are unavailable for this conversation here.": "当前会话在这里没有可用的浏览器控件。",
   'New tab': '新标签页',
   'Close tab': '关闭标签页',

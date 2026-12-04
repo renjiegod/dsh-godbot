@@ -1011,6 +1011,13 @@
       "behavior": "Web and Android display the host's fixed or automatic route, ordered candidates and conversation binding. Go retires legacy Bot failover and tries a different ACP candidate only before dispatch.",
       "dataFormat": "The Go host stores a versioned Bot routing configuration, inactive migration drafts and durable ACP turn records. Legacy policy and history are readable. Link v1 framing is preserved.",
       "goTask": "GB-256 verify migration, persistence, restart without prompt replay, Web controls, and paired Android readback."
+    },
+    {
+      "delta": "751c3905ee91ce65018f9a7eb666fb1746c7877c9d9ed65a4d315ae264eb7c09",
+      "contract": "The Go host can advertise Ego Browser as the default environment for a Bot's existing private-chat browser tools and viewer.",
+      "behavior": "The owner panel shows the active-profile notice before opening Ego Browser. The shared viewer reflects native takeover and restores the frame when control returns. Saved Chromium and container targets take precedence.",
+      "dataFormat": "The existing Bot browser target and viewer status fields accept ego and external control. Older hosts still advertise their existing browser targets.",
+      "goTask": "GB-258 verify the default selection, real Ego Browser tool execution, owner enablement, takeover, and the isolated Chromium regression."
     }
   ]
 }

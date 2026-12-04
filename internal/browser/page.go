@@ -15,6 +15,8 @@ type Page struct {
 	URL    string
 	Title  string
 	Text   string
+	Width  int
+	Height int
 }
 
 func (c *Chromium) Page(ctx context.Context, text bool) (Page, error) {
@@ -29,7 +31,7 @@ func (c *Chromium) Page(ctx context.Context, text bool) (Page, error) {
 	if err := c.call(ctx, "Page.getFrameTree", nil, &tree); err != nil {
 		return Page{}, err
 	}
-	page := Page{Loader: tree.FrameTree.Frame.LoaderID, URL: tree.FrameTree.Frame.URL}
+	page := Page{Loader: tree.FrameTree.Frame.LoaderID, URL: tree.FrameTree.Frame.URL, Width: Width, Height: Height}
 	if page.URL != "about:blank" {
 		if _, err := webAddress(page.URL); err != nil {
 			return Page{}, err

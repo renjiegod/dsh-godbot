@@ -58,6 +58,7 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 ## More ways to work
 
+- **Browse with Ego Browser.** When `ego-browser` is available on the Godbot host, **Web browser** in a Bot's private chat selects **Ego Browser** by default. Open the environment to let the Bot use the signed-in state of the current Ego Browser profile. Use the same panel to take over the page or select an isolated server browser or configured container. A Bot's saved choice takes precedence.
 - **Route a Bot to ACP agents.** Choose a fixed agent or order ACP profiles by the source of a turn in Bot details. Conversations keep their bound agent. A new conversation can try the next eligible profile during setup, before it sends the task. [Routing, migration, and recovery (中文)](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
 - **Take over a native session.** Open **Native Agent** in a Claude Code, Codex, or Antigravity chat to use the native conversation or terminal, then hand the session back to Bot chat. [Native sessions (中文)](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
 - **Run longer or recurring tasks.** Set a finish condition with `/goal` and follow, pause, or resume progress in the conversation. Schedule recurring work from a chat or use a workflow to connect Bots and branch on review outcomes. [Automation (中文)](docs/user-guide.zh-CN.md#自动化) · [Workflows (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)

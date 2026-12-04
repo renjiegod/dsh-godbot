@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -82,7 +83,7 @@ field.oninput=()=>{localStorage.setItem('fixture',field.value);display.textConte
 	for _, bot := range []struct{ id, part, text string }{
 		{lead.id, partA, "account-fixture-first"}, {second.id, partB, "account-fixture-second"},
 	} {
-		must(bot.id, bot.part, "open", nil)
+		must(bot.id, bot.part, "open", map[string]any{"target": "local"})
 		lease := must(bot.id, bot.part, "take", nil).Lease
 		deny(bot.id, bot.part, "take", nil)
 		observed := must(bot.id, bot.part, "frame", nil)
@@ -151,4 +152,75 @@ func browserFixtureResult(h *g2Host, part, want, reject string) bool {
 		}
 	}
 	return false
+}
+
+func TestBotUsesEgoBrowserByDefault(t *testing.T) {
+	if os.Getenv("GODBOT_TEST_EGO_BROWSER") != "1" {
+		t.Skip("set GODBOT_TEST_EGO_BROWSER=1 to use the desktop Ego Browser")
+	}
+	if browser.FindEgoExecutable() == "" {
+		t.Fatal("Ego Browser CLI is required")
+	}
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, "<title>Ego fixture page</title><h1>Read by the Godbot Ego tool</h1>")
+	}))
+	defer site.Close()
+	h := newG2Host(t)
+	h.start()
+	part := h.part(lead.id)
+	var dispatched sync.Map
+	h.model.Respond(func(_ context.Context, call fakemessages.Call) any {
+		input := call.LastUserInput()
+		for _, marker := range []string{"ego-before-open", "ego-after-open", "ego-during-takeover"} {
+			if !strings.Contains(input, marker) {
+				continue
+			}
+			if _, repeated := dispatched.LoadOrStore(marker, true); !repeated {
+				return []map[string]any{fakemessages.ToolUse("", "browser_open", map[string]any{"url": site.URL})}
+			}
+		}
+		return "fixture completed"
+	})
+	type response struct {
+		Target, Lease, Control, Data string
+		Open                         bool
+		Targets                      []string
+	}
+	dispatch := func(action, lease string) response {
+		t.Helper()
+		var out response
+		result := h.rpc("dispatch", map[string]any{"request": map[string]any{
+			"action": "browser." + action, "botId": lead.id, "sessionId": part, "lease": lease,
+		}}, &out)
+		if !result.OK {
+			t.Fatalf("browser.%s: %+v", action, result.Error)
+		}
+		return out
+	}
+	send := func(marker, want string) {
+		t.Helper()
+		h.call("send", map[string]any{"sessionId": part, "text": marker}, nil)
+		until(t, want, func() bool {
+			return browserFixtureResult(h, part, want, "") && !h.state().PartsRunning[part]
+		})
+	}
+	if status := dispatch("status", ""); status.Target != "ego" || status.Open || len(status.Targets) == 0 || status.Targets[0] != "ego" {
+		t.Fatalf("new Bot should select Ego before opening: %+v", status)
+	}
+	send("ego-before-open", "BROWSER_NOT_ENABLED")
+	if opened := dispatch("open", ""); !opened.Open || opened.Target != "ego" {
+		t.Fatalf("opening the default target must start Ego: %+v", opened)
+	}
+	send("ego-after-open", "Read by the Godbot Ego tool")
+	lease := dispatch("take", "").Lease
+	if frame := dispatch("frame", lease); lease == "" || frame.Control != "mine" || frame.Target != "ego" || len(frame.Data) < 100 {
+		t.Fatalf("viewer could not take over or render Ego: lease=%t control=%q target=%q bytes=%d", lease != "", frame.Control, frame.Target, len(frame.Data))
+	}
+	send("ego-during-takeover", "BROWSER_TAKEN_OVER")
+	dispatch("release", lease)
+	dispatch("close", "")
+	if status := dispatch("status", ""); status.Open || status.Target != "ego" {
+		t.Fatalf("closing must retain the selected target: %+v", status)
+	}
 }

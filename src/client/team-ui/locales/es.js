@@ -510,6 +510,8 @@ export const ES = {
   Rename: 'Renombrar',
   'No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.': 'Aún no hay tareas programadas. Para añadir una, dile al Bot en su chat qué hacer y cuándo.',
   "Open the browser from the chat header.": "Abre el navegador desde la cabecera del chat.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "El Bot usará las sesiones iniciadas en el perfil actual de Ego Browser.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "Esta página se está controlando desde Ego Browser. Devuelve el control allí para continuar aquí.",
   "Browser controls are unavailable for this conversation here.": "Los controles del navegador no están disponibles para esta conversación aquí.",
   'New tab': 'Nueva pestaña',
   'Close tab': 'Cerrar pestaña',

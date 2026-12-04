@@ -1160,6 +1160,8 @@ var JA = {
   "Rename": "名前を変更",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "定期タスクはまだありません。追加するには、チャットで Bot に内容と日時を伝えてください。",
   "Open the browser from the chat header.": "チャット上部からブラウザを開いてください。",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Bot は Ego Browser の現在のプロファイルのログイン状態を使用します。",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "このページは Ego Browser で操作されています。ここで再開するには、Ego Browser で操作権を返してください。",
   "Browser controls are unavailable for this conversation here.": "この会話ではここからブラウザを操作できません。",
   "New tab": "新しいタブ",
   "Close tab": "タブを閉じる",
@@ -3688,6 +3690,8 @@ var KO = {
   Rename: "이름 변경",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "아직 예약 작업이 없습니다. 대화창에서 Bot에게 할 일과 시간을 말해 추가하세요.",
   "Open the browser from the chat header.": "채팅 상단에서 브라우저를 여세요.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Bot은 현재 Ego Browser 프로필의 로그인 세션을 사용합니다.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "이 페이지는 Ego Browser에서 제어 중입니다. 여기에서 계속하려면 Ego Browser에서 제어권을 반환하세요.",
   "Browser controls are unavailable for this conversation here.": "이 대화에서는 여기서 브라우저를 조작할 수 없습니다.",
   "New tab": "새 탭",
   "Close tab": "탭 닫기",
@@ -6252,6 +6256,8 @@ var ES = {
   Rename: "Renombrar",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "Aún no hay tareas programadas. Para añadir una, dile al Bot en su chat qué hacer y cuándo.",
   "Open the browser from the chat header.": "Abre el navegador desde la cabecera del chat.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "El Bot usará las sesiones iniciadas en el perfil actual de Ego Browser.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "Esta página se está controlando desde Ego Browser. Devuelve el control allí para continuar aquí.",
   "Browser controls are unavailable for this conversation here.": "Los controles del navegador no están disponibles para esta conversación aquí.",
   "New tab": "Nueva pestaña",
   "Close tab": "Cerrar pestaña",
@@ -8807,6 +8813,8 @@ var FR = {
   "Rename": "Renommer",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "Aucune tâche planifiée. Pour en ajouter une, dites au Bot dans sa discussion quoi faire et quand.",
   "Open the browser from the chat header.": "Ouvrez le navigateur depuis l’en-tête de la conversation.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Le Bot utilisera les sessions ouvertes dans le profil Ego Browser actuel.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "Cette page est contrôlée dans Ego Browser. Rendez-y le contrôle pour reprendre ici.",
   "Browser controls are unavailable for this conversation here.": "Les commandes du navigateur ne sont pas disponibles ici pour cette conversation.",
   "New tab": "Nouvel onglet",
   "Close tab": "Fermer l’onglet",
@@ -11335,6 +11343,8 @@ var DE = {
   Rename: "Umbenennen",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "Noch keine geplanten Aufgaben. Sage dem Bot einfach im Chat, was er wann erledigen soll.",
   "Open the browser from the chat header.": "Öffne den Browser in der Kopfzeile des Chats.",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Der Bot verwendet die Anmeldesitzungen des aktuellen Ego-Browser-Profils.",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "Diese Seite wird in Ego Browser gesteuert. Gib dort die Steuerung zurück, um hier fortzufahren.",
   "Browser controls are unavailable for this conversation here.": "Für diese Unterhaltung sind hier keine Browser-Steuerelemente verfügbar.",
   "New tab": "Neuer Tab",
   "Close tab": "Tab schließen",
@@ -14419,6 +14429,8 @@ var ZH = {
   Rename: "重命名",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "还没有定时任务。要添加，在对话里告诉 Bot 做什么、什么时候做。",
   "Open the browser from the chat header.": "可从聊天窗口顶部打开网页浏览器。",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "开启后，Bot 会使用 Ego Browser 当前个人资料的登录状态。",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "此页面正在 Ego Browser 中由用户控制。请在 Ego Browser 中交还控制权后继续。",
   "Browser controls are unavailable for this conversation here.": "当前会话在这里没有可用的浏览器控件。",
   "New tab": "新标签页",
   "Close tab": "关闭标签页",
@@ -78189,7 +78201,9 @@ function BrowserTeachingPanel({ call: call3, lease, canRecord, recording }) {
 var browser_viewer_default = ".gb-browser-viewer {\n  display: grid;\n  gap: 12px;\n  min-width: 0;\n}\n.gb-browser-title {\n  flex: 1 1 160px;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--bt-ink-2);\n  font-size: 13px;\n}\n.gb-browser-status {\n  display: inline-block;\n  padding: 3px 8px;\n  border-radius: 8px;\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-browser-frame {\n  display: block;\n  width: 100%;\n  height: auto;\n  border-radius: 8px;\n  background: var(--bt-main);\n}\n.gb-browser-frame[data-controllable] { cursor: crosshair; }\n.gb-browser-frame:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }\n.gb-browser-inputs {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n}\n\n.gb-browser-teaching {\n  margin-top: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 8px;\n}\n\n.gb-browser-teaching summary {\n  cursor: pointer;\n}\n\n.gb-browser-demonstration {\n  margin-top: 8px;\n}\n\n.gb-browser-demonstration ol {\n  max-height: 180px;\n  overflow: auto;\n  overflow-wrap: anywhere;\n}\n\n.gb-browser-drawer-pane {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 4px 0;\n}\n.gb-browser-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  border: 0.5px solid var(--bt-line);\n  border-radius: 10px;\n  padding: 12px;\n  background: var(--bt-card);\n}\n.gb-browser-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n.gb-browser-row-head {\n  border-bottom: 0.5px solid var(--bt-line);\n  padding-bottom: 8px;\n}\n.gb-browser-label {\n  font-size: 13px;\n  font-weight: 500;\n  color: var(--bt-ink);\n}\n.gb-browser-status-tag {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px 8px;\n  border-radius: 12px;\n  font-size: 12px;\n}\n.gb-browser-status-tag.gb-status-open {\n  background: color-mix(in srgb, var(--bt-green, #10b981) 15%, transparent);\n  color: var(--bt-green, #10b981);\n  font-weight: 500;\n}\n.gb-browser-status-tag.gb-status-closed {\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n}\n.gb-browser-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n.gb-browser-frame-wrap {\n  position: relative;\n  width: 100%;\n  border-radius: 8px;\n  overflow: hidden;\n  border: 0.5px solid var(--bt-line);\n  background: var(--bt-main);\n}\n.gb-browser-url-bar {\n  display: flex;\n  align-items: center;\n  padding: 4px 8px;\n  border-radius: 6px;\n  background: var(--bt-hover);\n  font-size: 12px;\n  color: var(--bt-ink-2);\n}\n";
 
 // src/client/browser-viewer.js
-var surfaceNames = { local: "服务器浏览器", container: "独立容器", cloud: "云端容器" };
+var surfaceNames = { ego: "Ego Browser", local: "服务器浏览器", container: "独立容器", cloud: "云端容器" };
+var egoProfileNotice = "The Bot will use the sign-ins from the current Ego Browser profile.";
+var egoExternalNotice = "This page is being controlled in Ego Browser. Return control there to resume here.";
 var button12 = (label2, onClick, disabled = false, primary = false) => (0, import_react136.createElement)("button", { type: "button", className: primary ? "gb-modal-primary" : void 0, onClick, disabled }, label2);
 var remoteKeys = /* @__PURE__ */ new Set(["Enter", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"]);
 function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
@@ -78232,7 +78246,7 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
         const value = await call3("frame", { lease: sentLease, surface });
         if (!stop) {
           setFrame(value);
-          if (lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
+          if (value.control === "external" || lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
         }
       } catch (e) {
         if (!stop && !e.message.includes("页面正在切换")) {
@@ -78269,6 +78283,7 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
   });
   const openEnvironment = () => perform(async () => {
     await call3("open", { target });
+    setSurface("browser");
     if (alive.current) setOpen(true);
   });
   const closeEnvironment = () => perform(async () => {
@@ -78293,14 +78308,15 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
     agent: frame?.expired ? "接管已过期，Bot 可继续" : "Bot 可操作"
   };
   const frameTitle = frame?.title || frame?.url;
+  const externalControl = frame?.control === "external";
   return (0, import_react136.createElement)(
     GodbotModal,
     {
-      title: bot.name + " 的网页浏览器",
+      title: `${bot.name} 的${open && target === "ego" ? " Ego Browser" : "网页浏览器"}`,
       close,
       closeLabel: "关闭面板",
       wide: true,
-      headerAside: frame && (0, import_react136.createElement)("span", { className: "gb-browser-status", role: "status" }, state[frame.control])
+      headerAside: frame && !externalControl && (0, import_react136.createElement)("span", { className: "gb-browser-status", role: "status" }, state[frame.control])
     },
     (0, import_react136.createElement)("style", null, browser_viewer_default),
     error && (0, import_react136.createElement)("p", { className: "gb-modal-note", role: "alert" }, error),
@@ -78312,16 +78328,18 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
         value: target,
         disabled: busy || !available.length,
         onChange: (e) => setTarget(e.target.value)
-      }, available.map((value) => (0, import_react136.createElement)("option", { key: value, value }, surfaceNames[value]))),
+      }, available.map((value) => (0, import_react136.createElement)("option", { key: value, value }, surfaceNames[value] ?? value))),
       button12("打开执行环境", openEnvironment, busy || !available.length, true)
     ),
+    !open && target === "ego" && (0, import_react136.createElement)("p", { className: "gb-modal-note" }, t(egoProfileNotice)),
     open && (0, import_react136.createElement)(
       "div",
       { className: "gb-browser-viewer" },
+      externalControl && (0, import_react136.createElement)("p", { className: "gb-modal-note", role: "status" }, t(egoExternalNotice)),
       (0, import_react136.createElement)(
         "div",
         { className: "gb-modal-actions" },
-        (0, import_react136.createElement)("span", { className: "gb-browser-title", title: frameTitle }, frameTitle || "正在读取画面"),
+        !externalControl && (0, import_react136.createElement)("span", { className: "gb-browser-title", title: frameTitle }, frameTitle || "正在读取画面"),
         ["container", "cloud"].includes(target) && (0, import_react136.createElement)("select", {
           "aria-label": "远程视图",
           value: surface,
@@ -78330,10 +78348,10 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
             setSurface(e.target.value);
           }
         }, (0, import_react136.createElement)("option", { value: "browser" }, "网页"), (0, import_react136.createElement)("option", { value: "desktop" }, "完整桌面")),
-        lease.current ? button12("交还给 Bot", releaseControl, busy) : button12("接管网页", takeControl, busy || !frame || frame.control === "other", true),
-        button12("关闭执行环境", closeEnvironment, busy || frame?.control === "other")
+        !externalControl && (lease.current ? button12("交还给 Bot", releaseControl, busy) : button12("接管网页", takeControl, busy || !frame || frame.control === "other", true)),
+        button12("关闭执行环境", closeEnvironment, busy || externalControl || frame?.control === "other")
       ),
-      frame && (0, import_react136.createElement)("img", {
+      frame?.data && (0, import_react136.createElement)("img", {
         src: "data:image/jpeg;base64," + frame.data,
         alt: frame.surface === "desktop" ? "实时桌面画面" : "实时浏览器画面",
         draggable: false,
@@ -78406,7 +78424,7 @@ function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
     alive.current = true;
     call3("status").then((value) => {
       if (!alive.current) return;
-      setAvailable(value.targets?.length ? value.targets : ["local"]);
+      setAvailable(value.targets ?? ["local"]);
       setTarget(value.target ?? "local");
       setOpen(Boolean(value.open));
     }, (e) => {
@@ -78428,7 +78446,7 @@ function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
         const value = await call3("frame", { lease: sentLease, surface });
         if (!stop) {
           setFrame(value);
-          if (lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
+          if (value.control === "external" || lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
         }
       } catch (e) {
         if (!stop && !e.message?.includes("页面正在切换")) {
@@ -78489,6 +78507,7 @@ function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
     agent: frame?.expired ? "接管已过期，Bot 可继续" : "Bot 可操作"
   };
   const frameTitle = frame?.title || frame?.url;
+  const externalControl = frame?.control === "external";
   return (0, import_react136.createElement)(
     "div",
     { className: "gb-browser-drawer-pane" },
@@ -78500,8 +78519,8 @@ function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
       (0, import_react136.createElement)(
         "div",
         { className: "gb-browser-row gb-browser-row-head" },
-        (0, import_react136.createElement)("span", { className: "gb-browser-label" }, "浏览器执行环境"),
-        (0, import_react136.createElement)(
+        (0, import_react136.createElement)("span", { className: "gb-browser-label" }, open && target === "ego" ? surfaceNames.ego : "浏览器执行环境"),
+        !externalControl && (0, import_react136.createElement)(
           "span",
           { className: `gb-browser-status-tag ${open ? "gb-status-open" : "gb-status-closed"}` },
           open ? frame ? state[frame.control] ?? "运行中" : "正在运行" : "未开启"
@@ -78523,20 +78542,21 @@ function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
         (0, import_react136.createElement)(
           "div",
           { key: "actions", className: "gb-browser-actions" },
-          button12("打开执行环境", openEnvironment, busy, true)
+          button12("打开执行环境", openEnvironment, busy || !available.length, true)
         ),
         (0, import_react136.createElement)(
           "p",
           { key: "desc", className: "bt-browser-note", style: { margin: 0 } },
-          `${bot.name} 专属浏览器使用独立 Cookie 和登录状态。开启后 Bot 可自主浏览网页与截图，遇到登录或验证码时可随时接管。`
+          target === "ego" ? t(egoProfileNotice) : `${bot.name} 专属浏览器使用独立 Cookie 和登录状态。开启后 Bot 可自主浏览网页与截图，遇到登录或验证码时可随时接管。`
         )
       ] : [
+        externalControl && (0, import_react136.createElement)("p", { key: "ego-control", className: "gb-modal-note", role: "status" }, t(egoExternalNotice)),
         (0, import_react136.createElement)(
           "div",
           { key: "live-actions", className: "gb-browser-actions" },
-          lease.current ? button12("交还给 Bot", releaseControl, busy) : button12("接管网页", takeControl, busy || !frame || frame.control === "other", true),
+          !externalControl && (lease.current ? button12("交还给 Bot", releaseControl, busy) : button12("接管网页", takeControl, busy || !frame || frame.control === "other", true)),
           button12("放大窗口", () => setModalOpen(true), busy),
-          button12("关闭环境", closeEnvironment, busy || frame?.control === "other")
+          button12("关闭环境", closeEnvironment, busy || externalControl || frame?.control === "other")
         ),
         frameTitle ? (0, import_react136.createElement)(
           "div",

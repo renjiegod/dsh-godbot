@@ -497,6 +497,8 @@ export const JA = {
   "Rename": "名前を変更",
   "No scheduled tasks yet. To add one, tell the Bot in its chat what to do and when.": "定期タスクはまだありません。追加するには、チャットで Bot に内容と日時を伝えてください。",
   "Open the browser from the chat header.": "チャット上部からブラウザを開いてください。",
+  "The Bot will use the sign-ins from the current Ego Browser profile.": "Bot は Ego Browser の現在のプロファイルのログイン状態を使用します。",
+  "This page is being controlled in Ego Browser. Return control there to resume here.": "このページは Ego Browser で操作されています。ここで再開するには、Ego Browser で操作権を返してください。",
   "Browser controls are unavailable for this conversation here.": "この会話ではここからブラウザを操作できません。",
   "New tab": "新しいタブ",
   "Close tab": "タブを閉じる",

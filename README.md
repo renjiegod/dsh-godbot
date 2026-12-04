@@ -58,6 +58,7 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 ## 更多用法
 
+- **用 Ego Browser 浏览网页**。当 Godbot 宿主能找到 `ego-browser` 时，Bot 私聊的 **网页浏览器** 默认选中 **Ego Browser**。点击 **打开执行环境** 后，Bot 可使用 Ego Browser 当前个人资料的登录状态。可在同一面板接管网页，也可选择隔离的服务器浏览器或已配置的容器。Bot 已保存的选择优先。
 - **接手原生会话**。在 Claude Code、Codex 或 Antigravity 的聊天中打开 **原生 Agent**，使用同一会话的原生对话或终端，处理完再交还 Bot 聊天。[原生会话指南](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
 - **运行长任务和定时任务**。用 `/goal` 给 Bot 一个完成条件，在会话里跟踪进度并按需暂停或继续。为会话安排定时任务，或用工作流按验收结果串联多个 Bot。[自动化](docs/user-guide.zh-CN.md#自动化) · [工作流](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **为 Bot 选择 Agent 路由**。在 Bot 详情选择固定 Agent 或按规则排序的 ACP 候选。已绑定的会话继续使用当前 Agent，只有任务提示尚未发出时才尝试下一候选。[路由、迁移与恢复](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
