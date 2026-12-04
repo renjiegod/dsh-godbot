@@ -6,100 +6,74 @@
 
 <p><strong>A local workbench for your coding agents.</strong></p>
 
-<p>Use Claude Code, Codex, Antigravity, and DSH agents side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
+<p>Godbot runs as a standalone Go service on macOS and Linux. Bring its built-in agent, Claude Code, Codex, and Antigravity into the same project. Chat with them, assign work, and review what they deliver from a browser or Android.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
-
-<p><sub>macOS and Linux hosts · Web and Android clients</sub></p>
+<p><a href="#quick-start">Quick start</a> · <a href="#from-assignment-to-review">Work board</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workbench-dark.png">
-  <img src="docs/screenshots/workbench-light.png" width="960" alt="Godbot work board with a task awaiting review and its assignee, acceptance criteria, and Bot evidence visible">
+  <img src="docs/screenshots/workbench-light.png" width="960" alt="The work board showing “Check the test instructions” awaiting review, with acceptance criteria, submitted evidence, and a button to open the Bot’s conversation">
 </picture>
-
-<p><sub>A Bot submitted the demo task “Check the test instructions” for review.</sub></p>
 
 </div>
 
 ## Quick start
 
-### Standalone Go host
-
-Run the installer on macOS or in a Linux session with systemd user services.
+Run the installer on macOS or in a Linux session with systemd user services. Both platforms support arm64 and amd64.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
-Open a new terminal and run `godbot start`. The workbench listens at [127.0.0.1:3090](http://127.0.0.1:3090/) by default. For your first sign-in, open the one-time link in the service log.
+The installer checks the archive’s SHA-256, installs the executable at `~/.local/bin/godbot`, and starts the background service. Open a new terminal and run `godbot status` to check it.
 
-### Legacy DSH plugin
+For your first sign-in, read the service log on the computer running Godbot and open the one-time link in your browser.
 
-#### 1. Set up DSH
+| Platform | Read the service log |
+| --- | --- |
+| macOS | `tail -n 50 ~/.godbot/logs/service.log` |
+| Linux | `journalctl --user -u io.github.renjiegod.godbot.service -n 50` |
 
-Use macOS or Linux with Node.js 24.9 or later and npm. Install the verified DSH and pnpm versions below, or skip ahead if you already have compatible versions.
-
-```sh
-npm install -g @deepseek-ai/dsh@0.2.2-rc.5 pnpm@11.1.2
-```
-
-#### 2. Install Godbot and open the workbench
-
-Download `dsh-godbot-X.Y.Z.tgz` and its matching `dsh-godbot-X.Y.Z.tgz.sha256` to the same directory. Replace `X.Y.Z` in the commands with the version you downloaded. [Download DSH plugin v0.2.71](https://github.com/renjiegod/godbot/releases/tag/v0.2.71)
-
-Check the archive from the download directory. Run `shasum -a 256 -c dsh-godbot-X.Y.Z.tgz.sha256` on macOS or `sha256sum -c dsh-godbot-X.Y.Z.tgz.sha256` on Linux. Once the checksum passes, install the plugin and start DSH Web.
-
-```sh
-dsh plugin --profile web add --save-exact "$PWD/dsh-godbot-X.Y.Z.tgz" && dsh web
-```
-
-Open the sign-in link printed by DSH and select **Godbot** in the sidebar. On a headless host, use `dsh web --no-open`. [Installation troubleshooting (中文)](docs/user-guide.zh-CN.md#安装后提示-dsh-依赖有两份)
-
-#### 3. Send your first message
-
-Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs DSH. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
-
-Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
+Godbot stores team data in `~/.godbot` by default. To return to your team, open [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser.
 
 ## From assignment to review
 
-1. Open **Work board → New work item**. Name the card “Check the test instructions” and tell the Bot where to find the project README.
-2. Choose **Assign to Bot** and set the acceptance criteria to “Compare the README with the project configuration. Cite the test command and where it’s defined.” The Bot works in its configured folder. Its progress updates and evidence appear on the card.
-3. When the card is ready for review, read **Evidence** or open the Bot’s execution conversation from the top of the card. Select **Accept evidence** or **Request changes**. The same card keeps each submission and review. [Work board guide (中文)](docs/user-guide.zh-CN.md#在工作看板跟进任务)
+1. **Choose a Bot and a project.** Open **GodBot** in the sidebar and choose a model at the top of the chat. If the list is empty, open settings from the model picker to add a provider. You can also create a Bot backed by Claude Code, Codex, or Antigravity. Install and sign in to its CLI as the OS user running Godbot. Set the Bot’s working folder to your project. [Local CLI sign-in guide (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+2. **Assign a task you can check.** Open **Work board → New work item**, name it “Check the test instructions,” and select **Assign to Bot**. Give the Bot an acceptance criterion such as “Compare the test command in the README with the project configuration. Cite the command and the file that defines it.”
+3. **Review the evidence.** When the card is ready for review, read the Bot’s evidence. Open its conversation from the top of the card to see what it checked. Choose **Accept evidence** or **Request changes**. Further submissions stay on the same card. [Work board guide (中文)](docs/user-guide.zh-CN.md#在工作看板跟进任务)
 
-## More ways to work
+## Working with a team
 
-- **Take over a native session.** Open **Native Agent** in a Claude Code, Codex, or Antigravity chat to use the native conversation or terminal, then hand the session back to Bot chat. [Native sessions (中文)](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
-- **Run longer or recurring tasks.** Set a finish condition with `/goal` and follow, pause, or resume progress in the conversation. Schedule recurring work from a chat or use a workflow to connect Bots and branch on review outcomes. [Automation (中文)](docs/user-guide.zh-CN.md#自动化) · [Workflows (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
-- **Configure each Bot’s environment.** Set its working folder, model, permissions, skills, and MCP in Bot Details. Supported CLIs can use separate sandbox accounts. [Local agents and sandboxes (中文)](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
-
-## Android and remote computers
-
-In Web, open **Settings → Phone**, enter the Godbot Server relay URL, and enable phone access. Scan the one-time code in the Android app to continue conversations, answer approvals, and open the same work board. Bots keep running on the DSH host. [Android pairing guide](https://github.com/renjiegod/godbot-app#readme)
-
-To reach your desktop or terminal remotely, enable **Remote computers → This computer** on an Apple silicon Mac or install Godbot Computer Host on a Linux target. Computer access uses its own pairing flow. [Godbot Computer Host](computer-host/README.md)
+- **Conversations.** Follow one Bot in a direct chat or mention a teammate with `@` in a group. In a Claude Code, Codex, or Antigravity chat, open **Native Agent** to take over the same session. Hand it back when you finish. [Native sessions (中文)](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
+- **Bot settings.** Choose each Bot’s working folder, permissions, skills, and MCP tools in Bot Details. To use multiple accounts for a supported CLI, assign Bots to separate sandbox accounts. [Per-Bot skills (中文)](docs/user-guide.zh-CN.md#为单个-bot-维护技能)
+- **Goals and automation.** Use `/goal` to set a finish condition and follow, pause, or resume work in the conversation. Schedule recurring tasks or use a workflow to assign the next Bot after you accept the previous Bot’s work. [Workflow guide (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
+- **Android.** In the Web workbench, open **Settings → Phone**, check the relay address, and enable phone access. Scan the one-time pairing code with the Android app to reply, handle approvals, and view the same board while the host runs your tasks. [Android pairing guide](https://github.com/renjiegod/godbot-app#install-and-pair)
+- **Remote computers.** Pair under **Remote computers → Remote workbenches** to use another computer’s chats and board. To run tasks on other machines, invite and authorize workers under **Work board → Computer cluster**. Remote desktop and terminal access use a separate computer pairing. [Remote workbenches and cluster guide](https://github.com/renjiegod/godbot/blob/v1.1.15/docs/go-rewrite/computer-cluster.md) · [Desktop and terminal access from Android](https://github.com/renjiegod/godbot-app#remote-computers)
 
 ## Updates
 
-Use **Settings → About Godbot** to check your version and choose an update mode. For `.tgz` installations, Godbot verifies the GitHub download’s SHA-256 and DSH compatibility before applying an update. [Update settings and manual updates (中文)](docs/user-guide.zh-CN.md#更新)
+Open **Settings → About Godbot** to see your version, check for updates, or choose an automatic update mode. You can also manage the service from a terminal.
+
+| Command | What it does |
+| --- | --- |
+| `godbot --version` | Shows the installed version |
+| `godbot status` | Shows the background service state |
+| `godbot start` / `godbot stop` | Starts or stops the background service |
+| `godbot restart` | Restarts the service |
+| `godbot upgrade` | Verifies the publisher’s signature and archive SHA-256, installs the update, and restarts the service if it is running |
 
 ## Build from source
 
-For development, the install script builds and installs Godbot into DSH from your checkout.
+Check out the release tag you want to build and use the Go toolchain listed in its `go.mod`. This example builds `v1.1.15` and starts a development instance with a temporary workspace and an available port.
 
 ```sh
-git clone https://github.com/renjiegod/godbot.git
+git clone --depth 1 --branch v1.1.15 https://github.com/renjiegod/godbot.git
 cd godbot
-npm ci
-node scripts/install-local.mjs web
-dsh web
+go build -o ./godbot ./cmd/godbot
+GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-open
 ```
 
-## Docs and development
-
-- Browser and desktop takeover, teammate access, webhooks, backups, and troubleshooting. [User guide (中文)](docs/user-guide.zh-CN.md)
-- Development builds, local tests, and release candidate verification. [Build and test guide (中文)](docs/user-guide.zh-CN.md#开发与验证)
-- Implementation and test coverage. [Feature coverage](FEATURE_PARITY.md) · [Verification records](VERIFICATION.md)
+Open the one-time link printed in the terminal. Press Ctrl+C to stop the development instance.
 
 ## License
 
