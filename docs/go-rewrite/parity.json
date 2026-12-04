@@ -1004,6 +1004,13 @@
       "behavior": "Navigation, device pairing, and worker dispatch use the new copy. The underlying workbench switching, permissions, and job operations are unchanged.",
       "dataFormat": "Pairing links, RPC payloads, device identifiers, and stored grants keep their existing formats.",
       "goTask": "GB-252 verify the renamed entry points in the three-host browser smoke and strict Go remote device case."
+    },
+    {
+      "delta": "6622659bd788ec33bd2270621178cbdf8771640810d8901d5fa3fcaf6382d68b",
+      "contract": "The standalone Go host advertises agent-routing and accepts owner-only routing updates and conversation selections through the existing team channel. Older DSH hosts continue to advertise their legacy capabilities.",
+      "behavior": "Web and Android display the host's fixed or automatic route, ordered candidates and conversation binding. Go retires legacy Bot failover and tries a different ACP candidate only before dispatch.",
+      "dataFormat": "The Go host stores a versioned Bot routing configuration, inactive migration drafts and durable ACP turn records. Legacy policy and history are readable. Link v1 framing is preserved.",
+      "goTask": "GB-256 verify migration, persistence, restart without prompt replay, Web controls, and paired Android readback."
     }
   ]
 }

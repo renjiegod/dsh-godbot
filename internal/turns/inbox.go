@@ -794,6 +794,10 @@ func (e *Engine) continueAccepted(row *InboxRow, turn loggedTurn) bool {
 	if c := e.conversationOf(row.Args.To, row.Conversation); c != nil && (c.EndedAt != 0 || c.SessionID != attempt.SessionID) {
 		return false
 	}
+	if e.promptMayHaveRun(attempt.SessionID, turn.turn) {
+		e.hooks.MarkRestartNeedsRetry(attempt.SessionID, turn.turn)
+		return false
+	}
 	previous := *row
 	previousArgs := row.Args
 	resume := &InboxResume{ID: "resume/" + row.ID + "/" + firstNonEmpty(attempt.Token, strconv.FormatInt(turn.turn, 10)),

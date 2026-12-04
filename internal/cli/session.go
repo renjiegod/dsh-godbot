@@ -44,11 +44,12 @@ type Launch struct {
 
 // OpenOptions opens one CLI conversation.
 type OpenOptions struct {
-	Cwd      string
-	ResumeID string // the native session to resume; empty starts a new one
-	Preset   Preset
-	Model    string
-	Effort   string
+	Cwd       string
+	ResumeID  string // the native session to resume; empty starts a new one
+	Preset    Preset
+	Model     string
+	Effort    string
+	StrictACP bool
 	// Instructions are the team's instructions: Claude Code appends them to its
 	// system prompt, Codex takes them as a new thread's developer instructions. An
 	// ACP agent reads them in its first prompt (the Runner's replay).
@@ -241,6 +242,9 @@ func Open(ctx context.Context, def Definition, launch Launch, o OpenOptions, onE
 
 // Open opens a conversation on the engine.
 func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (*Session, error) {
+	if o.StrictACP && e.Def.Kind != KindACP {
+		return nil, errors.New("strict routing requires an ACP agent")
+	}
 	if o.Cwd == "" || !filepath.IsAbs(o.Cwd) {
 		return nil, errors.New("a local workspace directory is required")
 	}
@@ -508,6 +512,10 @@ func (s *Session) Start(ctx context.Context, turnID string, input []Input, effor
 // StartNamed is Start that also returns the protocol's id of the turn, once the CLI
 // named it (Codex): "" when it did not.
 func (s *Session) StartNamed(ctx context.Context, turnID string, input []Input, effort string) (string, error) {
+	return s.startNamed(ctx, turnID, input, effort, nil)
+}
+
+func (s *Session) startNamed(ctx context.Context, turnID string, input []Input, effort string, beforePrompt func(context.Context) error) (string, error) {
 	if turnID == "" || len(input) == 0 {
 		return "", errors.New("a turn id and a prompt are required")
 	}
@@ -543,7 +551,14 @@ func (s *Session) StartNamed(ctx context.Context, turnID string, input []Input, 
 			}
 		}
 	}
-	err := s.native.prompt(ctx, input, effort, bind)
+	var err error
+	if acp, ok := s.native.(*acpSession); ok && acp.strict {
+		err = acp.promptStrict(ctx, input, beforePrompt)
+	} else if beforePrompt != nil {
+		err = errors.New("a durable ACP dispatch requires a strict ACP session")
+	} else {
+		err = s.native.prompt(ctx, input, effort, bind)
+	}
 	if err != nil {
 		s.mu.Lock()
 		failure := Classify(err, s.signIn)

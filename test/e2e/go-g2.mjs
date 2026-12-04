@@ -119,8 +119,7 @@ export const goP41Cases = {
   E9: { file: 'cases/E9.mjs', scope: 'full', frozen: 'cases/E9.mjs', model: 'none',
     modelReason: 'P4.1 compares the group replies the case asserts, not the recorded prompts' },
   'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
-    modelReason: 'the recorded group task runs through the work board (P4.3)',
-    rest: ["BOT-FAILOVER-SECTIONS.mjs:275 (first stop) a local Claude Code Bot whose sign-in expired (LOCAL_AGENT_SIGNIN) does not fail over to its backup model Agent yet (P3 failover)"] },
+    modelReason: 'the Go branch verifies section context and ACP routing using an isolated Agent fixture' },
 }
 
 
@@ -142,9 +141,5 @@ export const goP42Cases = {
       'BOT-MANAGEMENT.mjs:95-157 the usage page (保存用量策略, P4.6), the task board, its assignment form and workflows (P4.3) pass',
     ] },
   'BOT-FAILOVER-SECTIONS': { file: 'cases/BOT-FAILOVER-SECTIONS.mjs', scope: 'full', frozen: 'cases/BOT-FAILOVER-SECTIONS.mjs', model: 'none',
-    modelReason: 'the recorded group task runs through the work board (P4.3)',
-    rest: [
-      "BOT-FAILOVER-SECTIONS.mjs:275 (first stop) a local Claude Code Bot whose sign-in expired (LOCAL_AGENT_SIGNIN) does not fail over to its backup model Agent yet (P3 failover)",
-      'BOT-FAILOVER-SECTIONS.mjs:286-315 the section context in the narrow dark drawer (runs after it)',
-    ] },
+    modelReason: 'the Go branch verifies section context and ACP routing using an isolated Agent fixture' },
 }

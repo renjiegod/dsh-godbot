@@ -438,7 +438,7 @@ func (e *Engine) failoverStage(id string, owner Owner, event session.Event) {
 			return
 		}
 		target := len(e.rowsWhere(func(_ string, row FailoverRow) bool { return row.live() && row.TargetSessionID == id })) > 0
-		if bot.Failover == nil && !target {
+		if (bot.Failover == nil || e.cfg.RetireLegacyFailover) && !target {
 			return
 		}
 		number, _ := turnNumber(event)
@@ -487,6 +487,9 @@ func (e *Engine) failoverStage(id string, owner Owner, event session.Event) {
 }
 
 func (e *Engine) turnPolicy(turn *failoverTurn) *FailoverPolicy {
+	if e.cfg.RetireLegacyFailover {
+		return nil
+	}
 	if turn.policy != nil {
 		return turn.policy
 	}
@@ -969,6 +972,9 @@ func (e *Engine) deliverNext(ref jobRef, input taskInput, sourceSession string) 
 }
 
 func (e *Engine) dispatchFailover(ref jobRef, input taskInput, sourceSession string) (bool, error) {
+	if e.cfg.RetireLegacyFailover {
+		return false, nil
+	}
 	bot, _ := e.botOf(ref.botID)
 	row, ok := e.row(ref)
 	if !ok {
@@ -1078,7 +1084,9 @@ func (e *Engine) handoffActive(sessionID string) bool {
 // failoverAtStartup: a restart before the destination was recorded leaves
 // nothing to resume (SEM-FAIL-006).
 func (e *Engine) failoverAtStartup() {
-	refs := e.rowsWhere(func(_ string, row FailoverRow) bool { return row.live() && row.ExchangeID == "" })
+	refs := e.rowsWhere(func(_ string, row FailoverRow) bool {
+		return row.live() && (row.ExchangeID == "" || e.cfg.RetireLegacyFailover && !row.Submitted)
+	})
 	for _, ref := range refs {
 		row, _ := e.row(ref)
 		if e.failover.turns[row.SessionID] == nil && !e.failover.pending[row.ID] {

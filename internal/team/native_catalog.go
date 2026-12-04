@@ -44,6 +44,9 @@ func (v *readView) nativeCatalog() []*nativeRoute {
 	var used []string
 	for _, bot := range ws.all("bots") {
 		refs := append([]string{str(bot["model"]), str(bot["appliedModel"])}, stringsOf(obj(bot["failover"])["agents"])...)
+		for _, profile := range objects(obj(bot["agentRouting"])["profiles"]) {
+			refs = append(refs, str(profile["model"]))
+		}
 		for _, ref := range refs {
 			id, model, ok := strings.Cut(ref, "/")
 			if !ok || model == "" {

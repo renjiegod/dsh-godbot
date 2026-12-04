@@ -279,6 +279,7 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		delete(r.running, sessionID)
 		r.mu.Unlock()
 		if e.Type == session.TypeTurnEnd {
+			r.closeInterruptedAgentRoute(sessionID, eventTurn(e))
 			r.clearReplyWait(sessionID, eventTurn(e))
 			if row := r.changes.take(sessionID, eventTurn(e)); row.base != nil {
 				go row.base.Close()

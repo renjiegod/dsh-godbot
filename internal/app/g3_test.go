@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/session"
-	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 )
 
 // Gate G3 on the Go host (plan P3): a Bot on a local agent CLI as a turn executor
@@ -151,67 +149,47 @@ func useFixtureCLI(t *testing.T, h *g2Host, command, source, version, status str
 	}
 }
 
-func TestLocalCLIAuthenticationFailoverReturnsToPrimaryOnNextTurn(t *testing.T) {
-	coder := seedBot{id: "bot-coder", name: "Coder", model: "local-claude-code/default"}
+func TestRetiredFailoverRejectsOldSettings(t *testing.T) {
+	coder := seedBot{id: "bot-coder", name: "Coder", model: "local-claude-code/default", failover: map[string]any{
+		"agents":   []string{"local-opencode/default", lead.model},
+		"triggers": []string{"authentication"}, "bots": []string{lead.id},
+	}}
 	h := newG2Host(t, lead, coder)
 	useFixtureCLI(t, h, "claude", "fake-claude-signed-out.mjs", "2.1.0", `{"loggedIn":true}`)
-	credential := filepath.Join(t.TempDir(), "fixture-credential")
-	h.env = []string{"FAKE_SIGNED_IN=" + credential}
-	h.model.Respond(func(_ context.Context, call fakemessages.Call) any {
-		if strings.Contains(call.LastUserInput(), "SIGNED-OUT") {
-			return "the model backup answered"
-		}
-		return fakemessages.DefaultReply
-	})
+	h.env = []string{"FAKE_SIGNED_IN=" + filepath.Join(t.TempDir(), "absent-credential")}
 	h.startChild()
-	h.call("update-bot", map[string]any{"id": coder.id, "failover": map[string]any{
-		"agents": []string{lead.model}, "triggers": []string{"authentication"}, "bots": []string{},
-	}}, nil)
-	part := h.part(coder.id)
-	h.call("send", map[string]any{"sessionId": part, "text": "SIGNED-OUT"}, nil)
-	h.answer(coder.id, "the model backup answered")
-	h.idle(part)
-
-	backupCalls := fakemessages.Matching(h.model.Calls(), inputHas("SIGNED-OUT"))
-	if len(backupCalls) != 1 || backupCalls[0].Request().Model != "deepseek-flash" || backupCalls[0].Session() != part {
-		t.Fatalf("the backup did not answer once in the original part: %d calls", len(backupCalls))
-	}
-	if err := os.WriteFile(credential, []byte("fixture session"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	h.call("send", map[string]any{"sessionId": part, "text": "SIGNED-IN"}, nil)
-	h.answer(coder.id, "reply: SIGNED-IN")
-	h.idle(part)
-	if calls := fakemessages.Matching(h.model.Calls(), inputHas("SIGNED-IN")); len(calls) != 0 {
-		t.Fatalf("the backup handled %d calls after the primary recovered", len(calls))
-	}
-}
-
-func TestLocalCLIDeadlineStopsPrimaryBeforeModelBackup(t *testing.T) {
-	coder := seedBot{id: "bot-coder", name: "Coder", model: "local-codex-cli/default"}
-	h := newG2Host(t, lead, coder)
-	useFixtureCLI(t, h, "codex", "fake-codex.mjs", "codex-cli 0.171.0", "Logged in using ChatGPT")
-	h.model.Respond(func(_ context.Context, call fakemessages.Call) any {
-		if strings.Contains(call.LastUserInput(), "hold until deadline") {
-			return "the deadline backup answered"
+	var state struct {
+		Bots []struct {
+			ID                string
+			Failover          map[string]any
+			AgentRoutingDraft struct {
+				Mode     string
+				Profiles []struct{ Model string }
+			}
+			AgentRoutingMigration []string
 		}
-		return fakemessages.DefaultReply
-	})
-	h.startChild()
-	h.call("update-bot", map[string]any{"id": coder.id, "failover": map[string]any{
-		"agents": []string{lead.model}, "triggers": []string{"timeout"}, "timeoutSeconds": 2,
-	}}, nil)
-	part := h.part(coder.id)
-	h.call("send", map[string]any{"sessionId": part, "text": "hold until deadline"}, nil)
-	h.answer(coder.id, "the deadline backup answered")
-	h.idle(part)
-	// Leave this assertion independent of how quickly a loaded test host
-	// schedules the next CLI reply.
-	h.call("update-bot", map[string]any{"id": coder.id, "failover": nil}, nil)
-	h.call("send", map[string]any{"sessionId": part, "text": "primary recovered"}, nil)
-	h.answer(coder.id, "ok: primary recovered effort=none")
-	h.idle(part)
-	if calls := fakemessages.Matching(h.model.Calls(), inputHas("hold until deadline")); len(calls) != 1 {
-		t.Fatalf("the deadline called the backup %d times", len(calls))
 	}
+	h.call("state", map[string]any{"agentRouting": true}, &state)
+	for _, bot := range state.Bots {
+		if bot.ID != coder.id {
+			continue
+		}
+		if bot.Failover == nil || bot.AgentRoutingDraft.Mode != "fixed" ||
+			len(bot.AgentRoutingDraft.Profiles) != 1 || bot.AgentRoutingDraft.Profiles[0].Model != "local-opencode/default" ||
+			len(bot.AgentRoutingMigration) != 3 {
+			t.Fatalf("incorrect inactive migration: %+v", bot)
+		}
+		r := h.try("update-bot", map[string]any{"id": coder.id, "failover": nil})
+		if r.OK || !strings.Contains(r.Error.Message, "retired") {
+			t.Fatalf("old write was not retired: %+v", r)
+		}
+		part := h.part(coder.id)
+		h.call("send", map[string]any{"sessionId": part, "text": "SIGNED-OUT legacy failure"}, nil)
+		h.idle(part)
+		if calls := h.model.Calls(); len(calls) != 0 {
+			t.Fatalf("the retired legacy fallback invoked the provider: %d calls", len(calls))
+		}
+		return
+	}
+	t.Fatal("migrated Bot is missing")
 }

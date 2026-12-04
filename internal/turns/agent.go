@@ -310,7 +310,12 @@ func (e *Engine) sendLocked(a *agent, m Message, target Target, wake bool) error
 
 // followup, steer and inject are dsh's three inbox primitives (turns.md §13.1).
 func (e *Engine) followupLocked(a *agent, m Message) error { return e.sendLocked(a, m, NextTurn, true) }
-func (e *Engine) steerLocked(a *agent, m Message) error    { return e.sendLocked(a, m, NextStep, true) }
+func (e *Engine) steerLocked(a *agent, m Message) error {
+	if e.queuesSteering(a.id) {
+		return e.followupLocked(a, m)
+	}
+	return e.sendLocked(a, m, NextStep, true)
+}
 
 // cancelLocked is ReactLoopAgent.cancel: without keepInbox the inbox is cleared
 // and a latched wake dropped; a running turn is aborted, the first cause winning.

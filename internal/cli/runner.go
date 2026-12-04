@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -84,6 +85,7 @@ type Record struct {
 	PromptHash       string           `json:"promptHash,omitempty"`
 	AccountProfileID string           `json:"accountProfileId,omitempty"`
 	SandboxBinding   *sandbox.Binding `json:"sandboxBinding,omitempty"`
+	ACPProfileKey    string           `json:"acpProfileKey,omitempty"`
 }
 
 // Turn is a turn the engine asks a CLI Bot to run.
@@ -112,6 +114,11 @@ type Turn struct {
 	// Delivery is the Bot inbox delivery the turn reads, for a CLI that names the
 	// turn it reads it in (Codex): nil for any other turn.
 	Delivery *Delivery
+	// Strict ACP turns read only the input just claimed by Godbot and dispatch
+	// only after the host has saved their native binding and attempt.
+	ACPProfileKey   string
+	ACPInput        []llm.Message
+	BeforeACPPrompt func(context.Context, Record) error
 }
 
 // Delivery is how a turn that reads a Bot inbox delivery reports it: where the CLI
@@ -157,10 +164,11 @@ func NewRunner(cfg RunnerConfig) *Runner {
 }
 
 type live struct {
-	id         string
-	def        Definition
-	engine     *Engine
-	sandboxTag string
+	id            string
+	def           Definition
+	engine        *Engine
+	sandboxTag    string
+	acpProfileKey string
 
 	mu              sync.Mutex
 	gen             int
@@ -204,6 +212,14 @@ func (r *Runner) engineFor(def Definition, account *Account) (*Engine, error) {
 	if e := r.engines[key]; e != nil {
 		return e, nil
 	}
+	e, err := r.newEngine(def, account)
+	if err == nil {
+		r.engines[key] = e
+	}
+	return e, err
+}
+
+func (r *Runner) newEngine(def Definition, account *Account) (*Engine, error) {
 	launch := Launch{Account: account}
 	if r.cfg.LaunchFor != nil {
 		launch = r.cfg.LaunchFor(def.Route(), account)
@@ -211,12 +227,7 @@ func (r *Runner) engineFor(def Definition, account *Account) (*Engine, error) {
 			launch.Account = account
 		}
 	}
-	e, err := NewEngine(def, launch)
-	if err != nil {
-		return nil, err
-	}
-	r.engines[key] = e
-	return e, nil
+	return NewEngine(def, launch)
 }
 
 func (r *Runner) get(sessionID string) *live {
@@ -229,6 +240,7 @@ func (r *Runner) get(sessionID string) *live {
 // the CLI has not read, and returns once the CLI has the input. The turn's events
 // and its end reach OnEvent.
 func (r *Runner) Start(ctx context.Context, turn Turn) error {
+	strict := turn.ACPProfileKey != ""
 	def, ok := Lookup(turn.Route, r.cfg.custom())
 	tag := ""
 	if turn.Sandbox != nil {
@@ -238,17 +250,35 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	if !ok {
 		return coded(CodeMissing, "unknown local agent route "+turn.Route)
 	}
+	if strict && (def.Kind != KindACP || turn.BeforeACPPrompt == nil || len(turn.Options) > 0) {
+		return coded(CodeError, "strict ACP requires a qualified agent, a dispatch hook and supported model options")
+	}
+	if strict {
+		if turn.Record.NativeID != "" && (turn.Record.ACPProfileKey != turn.ACPProfileKey || turn.Record.Route != turn.Route || turn.Record.Cwd != turn.Cwd) {
+			return coded(CodeError, "the recorded ACP session belongs to a different binding")
+		}
+		turn.Record.ACPProfileKey = turn.ACPProfileKey
+	}
 	var engine *Engine
 	if turn.Sandbox == nil {
 		var err error
-		engine, err = r.engineFor(def, turn.Account)
+		if strict {
+			prior := r.get(turn.SessionID)
+			if prior != nil && prior.acpProfileKey == turn.ACPProfileKey {
+				engine = prior.engine
+			} else {
+				engine, err = r.newEngine(def, turn.Account)
+			}
+		} else {
+			engine, err = r.engineFor(def, turn.Account)
+		}
 		if err != nil {
 			return err
 		}
 	}
 	r.mu.Lock()
 	lv := r.live[turn.SessionID]
-	if lv == nil || lv.engine != engine || lv.sandboxTag != tag {
+	if lv == nil || lv.engine != engine || lv.sandboxTag != tag || lv.acpProfileKey != turn.ACPProfileKey {
 		if lv != nil {
 			r.mu.Unlock()
 			if err := r.closeLive(ctx, lv, TextSessionClosed, CodeInterrupted); err != nil {
@@ -256,7 +286,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 			}
 			r.mu.Lock()
 		}
-		lv = &live{id: turn.SessionID, def: def, engine: engine, sandboxTag: tag, record: turn.Record, pending: map[string]Request{}}
+		lv = &live{id: turn.SessionID, def: def, engine: engine, sandboxTag: tag, acpProfileKey: turn.ACPProfileKey, record: turn.Record, pending: map[string]Request{}}
 		lv.record.Route = turn.Route
 		r.live[turn.SessionID] = lv
 	}
@@ -323,6 +353,11 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		}
 		lv.armIdle(r)
 		lv.mu.Unlock()
+		if strict {
+			if cleanup := r.closeLive(context.Background(), lv, TextSessionClosed, CodeInterrupted); cleanup != nil {
+				return errors.Join(ErrBusy, cleanup)
+			}
+		}
 		return err
 	}
 	return nil
@@ -342,8 +377,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	resume := lv.record.NativeID
 	lv.mu.Unlock()
 	newSession := false
+	strict := turn.ACPProfileKey != ""
 	if session == nil {
-		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, toolOutcomes: r.cfg.toolOutcomes,
+		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
 					r.cfg.OnDiagnostic(turn.SessionID, text, fields)
@@ -429,7 +465,15 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	}
 	fresh := record.Handed == "" || at == -1
 	var blocks []Input
-	if fresh {
+	if strict {
+		blocks = renderDelta(ctx, turn.ACPInput, func(ctx context.Context, block llm.Block) Input {
+			resolved := r.resolveImage(ctx, block)
+			if resolved.Type != "image" {
+				return Input{Type: "image"}
+			}
+			return resolved
+		})
+	} else if fresh {
 		head := ""
 		if lv.def.Kind == KindACP && newSession {
 			head = turn.Instructions
@@ -440,6 +484,10 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	}
 	switch {
 	case turn.Instructions == "":
+	case strict && (newSession || record.PromptHash != hash):
+		header := TextInput("Follow these instructions from the user's team for this conversation.\n\n" + turn.Instructions)
+		blocks = mergeTextBlocks(append([]Input{header}, blocks...))
+	case strict:
 	case newSession && lv.def.Kind != KindACP:
 		// The new session took them when it opened.
 	case newSession && lv.def.Kind == KindACP:
@@ -467,6 +515,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Unlock()
 	r.persist(lv.id, record)
 	if len(blocks) == 0 {
+		if strict {
+			return coded(CodeError, "the strict ACP turn has no input to dispatch")
+		}
 		// Nothing the CLI has not read: the turn has nothing to do.
 		end := turns.EndReason{Kind: turns.EndCompleted}
 		r.handle(lv, r.genOf(lv), Event{Type: EventDone, TurnID: turn.TurnID, Status: "completed", End: &end})
@@ -493,7 +544,11 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	} else {
 		d = nil
 	}
-	named, err := session.StartNamed(ctx, turn.TurnID, blocks, turn.Effort)
+	var barrier func(context.Context) error
+	if strict {
+		barrier = func(ctx context.Context) error { return turn.BeforeACPPrompt(ctx, record) }
+	}
+	named, err := session.startNamed(ctx, turn.TurnID, blocks, turn.Effort, barrier)
 	if err != nil {
 		r.rollback(lv)
 		if d != nil {
@@ -565,7 +620,7 @@ func (r *Runner) genOf(lv *live) int {
 }
 
 func (r *Runner) persist(sessionID string, record Record) {
-	if r.cfg.OnRecord != nil {
+	if r.cfg.OnRecord != nil && record.ACPProfileKey == "" {
 		r.cfg.OnRecord(sessionID, record)
 	}
 }
@@ -768,7 +823,7 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 		failed := e.Status == "failed" || e.Status == "lost"
 		cs, isClaude := nativeOf[*claudeSession](session)
 		switch {
-		case e.Status == "completed" && len(lv.queue) > 0:
+		case lv.acpProfileKey == "" && e.Status == "completed" && len(lv.queue) > 0:
 			// An ACP agent takes one prompt at a time: input that arrived meanwhile
 			// goes out as the next prompt of the same turn.
 			next = lv.queue[0]
@@ -947,6 +1002,9 @@ func (r *Runner) Steer(ctx context.Context, sessionID string, input []Input) err
 	if lv == nil {
 		return ErrTurnEnded
 	}
+	if lv.acpProfileKey != "" {
+		return ErrSteerUnsupported
+	}
 	lv.mu.Lock()
 	turnID, session := lv.turn, lv.session
 	if turnID == "" || session == nil {
@@ -965,12 +1023,20 @@ func (r *Runner) Steer(ctx context.Context, sessionID string, input []Input) err
 // Stop stops the running turn with the cause the turn ends with; what the CLI
 // says by itself from now on until its own turn ends is not shown.
 func (r *Runner) Stop(ctx context.Context, sessionID string, cause turns.Cause) error {
+	return r.stop(ctx, sessionID, "", cause)
+}
+
+func (r *Runner) stop(ctx context.Context, sessionID, expectedTurn string, cause turns.Cause) error {
 	lv := r.get(sessionID)
 	if lv == nil {
 		return nil
 	}
 	lv.mu.Lock()
 	turnID, session := lv.turn, lv.session
+	if expectedTurn != "" && turnID != expectedTurn {
+		lv.mu.Unlock()
+		return nil
+	}
 	lv.queue = nil
 	lv.unshown = ""
 	lv.muted = lv.ownTurn
@@ -1216,6 +1282,11 @@ func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) e
 	}
 	if err := r.closeSession(ctx, lv, detail, code); err != nil {
 		return err
+	}
+	if lv.acpProfileKey != "" && lv.engine != nil {
+		if err := lv.engine.proto.close(ctx, true); err != nil {
+			return err
+		}
 	}
 	r.mu.Lock()
 	if r.live[lv.id] == lv {

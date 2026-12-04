@@ -22,9 +22,10 @@
 // lists no compact command, `--no-usage` reports no usage.
 // `--cursor-modes` lists the modes cursor-agent 2026.11.05 does (agent, plan, ask)
 // and refuses any other, as it does.
+// `--load-modes` advertises the session's mode after a restore, for strict ACP.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -36,9 +37,12 @@ const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
 const legacyModels = process.argv.includes('--legacy-models')
 const loadThoughtLevel = process.argv.includes('--load-thought-level')
+const loadModes = process.argv.includes('--load-modes')
 const modelResetsThought = process.argv.includes('--model-resets-thought')
 const preserveThoughtOnModel = process.argv.includes('--preserve-thought-on-model')
 const stateFile = process.argv.find(arg => arg.startsWith('--state-file='))?.slice('--state-file='.length)
+const promptLog = process.argv.find(arg => arg.startsWith('--prompt-log='))?.slice('--prompt-log='.length)
+const disconnectOn = process.argv.find(arg => arg.startsWith('--disconnect-on='))?.slice('--disconnect-on='.length)
 const omitMcpCaps = process.argv.includes('--omit-mcp-caps')
 const rejectHttpMcp = process.argv.includes('--reject-http-mcp')
 const rejectMcp = process.argv.includes('--reject-mcp')
@@ -51,6 +55,9 @@ const listsCompact = !process.argv.includes('--no-compact')
 const reportsUsage = !process.argv.includes('--no-usage')
 const WINDOW = 262_000
 const MODES = agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
+const modeOption = session => ({
+  id: 'mode', category: 'mode', name: 'Mode', currentValue: session.mode, options: MODES.map(value => ({ value, name: value })),
+})
 let refusedModes = 0
 const sessions = new Map()
 let nextId = 0
@@ -144,6 +151,8 @@ async function runPrompt(session, prompt, requestId) {
   }
   const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
   const sessionId = session.id
+  if (promptLog) appendFileSync(promptLog, JSON.stringify({ sessionId, text }) + '\n')
+  if (disconnectOn && text.includes(disconnectOn)) process.exit(3)
   if (text.includes('fixture stalled reply')) {
     update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Fixture started thinking.' } })
     session.pendingRequest = requestId
@@ -388,7 +397,7 @@ process.stdin.on('data', (chunk) => {
         const configOptions = [
           ...(legacyModels ? [] : [{ id: 'model', category: 'model', name: 'Model', currentValue:session.model, options: [{ id: 'fake-large', name: 'Fake Large' }, { id: 'fake-small', name: 'Fake Small' }] }]),
           ...(thoughtLevels ? [{ id: 'thought_level', category: 'thought_level', name: 'Thinking Level', currentValue: defaultThought, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] }] : []),
-          { id: 'mode', category: 'mode', name: 'Mode', currentValue: MODES[0], options: MODES.map(value => ({ value, name: value })) },
+          modeOption(session),
         ]
         const models = legacyModels ? {
           availableModels: [
@@ -424,12 +433,11 @@ process.stdin.on('data', (chunk) => {
             : { url: server.url, token: (server.headers ?? []).find(header => header.name === 'Authorization')?.value?.replace('Bearer ', '') }
         }
         saveSaved()
-        reply(id, {
-          sessionId: params.sessionId,
-          ...(loadThoughtLevel ? {
-            configOptions: [{ id: 'thought_level', category: 'thought_level', name: 'Thinking Level', currentValue: session.thoughtLevel, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] }],
-          } : {}),
-        })
+        const configOptions = []
+        if (loadModes) configOptions.push(modeOption(session))
+        if (loadThoughtLevel) configOptions.push({ id: 'thought_level', category: 'thought_level', name: 'Thinking Level',
+          currentValue: session.thoughtLevel, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] })
+        reply(id, { sessionId: params.sessionId, ...(configOptions.length ? { configOptions } : {}) })
         break
       }
       case 'session/set_config_option':

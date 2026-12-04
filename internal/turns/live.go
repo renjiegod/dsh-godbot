@@ -728,7 +728,7 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 			promisedOnly = false
 		}
 	}
-	retry := (wroteCall || promisedOnly) && !(info != nil && info.Retried) && !(info != nil && info.Role == "room" && e.subs.stoppedRoomTurns[info.ExchangeID])
+	retry := (wroteCall || promisedOnly) && !e.promptMayHaveRun(id, turn) && !(info != nil && info.Retried) && !(info != nil && info.Role == "room" && e.subs.stoppedRoomTurns[info.ExchangeID])
 	if retry {
 		if promisedOnly {
 			if opening := stripWrittenCalls(lastText); opening != "" {

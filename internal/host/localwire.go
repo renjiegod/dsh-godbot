@@ -28,6 +28,9 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 	if roomID := x.r.roomOf(step.SessionID); roomID != "" {
 		return x.r.rounds.Step(ctx, step, roomID)
 	}
+	if end, err, routed := x.r.runAgentRoute(ctx, step); routed {
+		return end, err
+	}
 	if x.r.localSession(step.SessionID) {
 		if step.Number == 1 {
 			x.r.beginWorkspaceReview(ctx, step.SessionID, step.Turn)

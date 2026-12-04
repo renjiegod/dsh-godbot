@@ -20,10 +20,7 @@ import (
 func (l *localAgents) customAgents() []cli.CustomAgent {
 	var out []cli.CustomAgent
 	l.r.read(func(st *teamState) {
-		for _, entry := range objects(obj(st.fields["localAgents"])["custom"]) {
-			out = append(out, cli.CustomAgent{ID: str(entry["id"]), Name: str(entry["name"]), Command: str(entry["command"]),
-				Args: strs(entry["args"])})
-		}
+		out = customAgentDefinitions(st)
 	})
 	return out
 }

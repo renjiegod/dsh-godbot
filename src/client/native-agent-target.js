@@ -5,7 +5,7 @@ const agents = {
 }
 
 export function botNativeTarget(bot, sessionId, roster) {
-  if (!bot || roster.readOnly || (bot.sessionId ?? bot.id) !== sessionId) return null
+  if (!bot || roster.readOnly || bot.agentRouting?.mode === 'auto' || (bot.sessionId ?? bot.id) !== sessionId) return null
   const agent = bot.accountProfileId
     ? agents[bot.sandboxKind]
     : (bot.model ?? bot.appliedModel)?.split('/')[0]

@@ -192,7 +192,9 @@ func chat(v *readView, body object, privateReplies bool) Reply {
 	}
 	floor := floorOf(parts, len(parts)-1)
 	if index < floor || index >= len(parts) {
-		return Success(object{"sessionId": parts[len(parts)-1].id, "items": []any{}, "cursor": nil})
+		page := object{"sessionId": parts[len(parts)-1].id, "items": []any{}, "cursor": nil}
+		v.withChatAgentRoute(body, page)
+		return Success(page)
 	}
 	inline := yes(body["inlineTools"])
 	page := v.partPage(parts, index, floor, cursor, id,
@@ -200,6 +202,7 @@ func chat(v *readView, body object, privateReplies bool) Reply {
 			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"]), background: yes(body["backgroundEvents"]),
 			privateReplies: privateReplies})
 	page["sessionId"] = parts[len(parts)-1].id
+	v.withChatAgentRoute(body, page)
 	if inline {
 		page["inlineTools"] = true
 	}
@@ -209,6 +212,16 @@ func chat(v *readView, body object, privateReplies bool) Reply {
 		}
 	}
 	return Success(page)
+}
+
+func (v *readView) withChatAgentRoute(body, page object) {
+	if yes(body["agentRouting"]) {
+		if route := agentRouteView(v.record(agentRoutesCollection, str(page["sessionId"]))); route != nil {
+			page["agentRoute"] = route
+		} else {
+			page["agentRoute"] = nil
+		}
+	}
 }
 
 // partStart is the standalone rendering hint for the New session divider.

@@ -297,22 +297,23 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.budgets = newBudgets(r)
 	models = budgetModels{r: r, models: models}
 	r.loop = agent.New(agent.Config{
-		Log:           r.db,
-		Routes:        routes{r},
-		Models:        models,
-		Tools:         r.tools,
-		ImageTools:    r.nativeWindowTools,
-		BeforeTool:    r.beforeWorkspaceTool,
-		Prompts:       prompts{r},
-		Files:         files{r},
-		Parts:         parts{r},
-		Diag:          cfg.Diag,
-		Now:           cfg.Now,
-		NewID:         cfg.NewID,
-		Live:          r.onFrame,
-		HeldBackDelay: cfg.HeldBackDelay,
-		Platform:      platformFact(),
-		LocalContext:  r.localContext,
+		Log:              r.db,
+		Routes:           routes{r},
+		Models:           models,
+		Tools:            r.tools,
+		ImageTools:       r.nativeWindowTools,
+		BeforeTool:       r.beforeWorkspaceTool,
+		Prompts:          prompts{r},
+		Files:            files{r},
+		Parts:            parts{r},
+		Diag:             cfg.Diag,
+		Now:              cfg.Now,
+		NewID:            cfg.NewID,
+		Live:             r.onFrame,
+		HeldBackDelay:    cfg.HeldBackDelay,
+		Platform:         platformFact(),
+		LocalContext:     r.localContext,
+		AgentOwnsContext: r.agentOwnsContext,
 		LocalAsk: func(ctx context.Context, sessionID, system, prompt string) (string, error) {
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -343,7 +344,10 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		ResultsDir:  filepath.Join(cfg.Home.Dir, "handoff-results"),
 		CheckOnly:   r.checkIn,
 
-		CheckSessionAttach: r.checkArchivedAgentSession,
+		CheckSessionAttach:   r.checkArchivedAgentSession,
+		QueueInsteadOfSteer:  r.automaticAgentRoute,
+		PromptMayHaveRun:     r.agentPromptMayHaveRun,
+		RetireLegacyFailover: true,
 	})
 	r.loop.Attach(r.engine)
 	r.sched = r.newScheduler()
@@ -362,6 +366,12 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	if err := r.recoverSideChats(ctx); err != nil {
 		return err
+	}
+	if err := r.migrateAgentRouting(ctx); err != nil {
+		return fmt.Errorf("prepare Agent routing migration: %w", err)
+	}
+	if err := r.recoverAgentRoutes(); err != nil {
+		return fmt.Errorf("recover Agent routing: %w", err)
 	}
 	if err := r.engine.Start(ctx); err != nil {
 		return err

@@ -32,7 +32,7 @@ export function FailoverActivity({ row, roster, actions }) {
     : h('span', { className: 'gb-failover-activity', title: label }, label)
 }
 
-function RouteList({ label, values, options, onChange, disabled }) {
+export function RouteList({ label, values, options, onChange, disabled, limit = 5 }) {
   const choices = options.filter(option => !values.includes(option.id))
   const select = (index, step) => {
     const next = [...values]
@@ -53,7 +53,7 @@ function RouteList({ label, values, options, onChange, disabled }) {
         h('button', { className: 'bt-soft bt-soft-sm', type: 'button', 'aria-label': t('Remove {name}', { name }),
           onClick: () => onChange(values.filter(value => value !== id)) }, '×'))
     })) : null,
-    values.length < 5 ? h('select', { className: 'bt-input', value: '', disabled: !choices.length, 'aria-label': label,
+    values.length < limit ? h('select', { className: 'bt-input', value: '', disabled: !choices.length, 'aria-label': label,
       onChange: event => { if (event.target.value) onChange([...values, event.target.value]) } },
     h('option', { value: '' }, t('Add')),
     choices.map(option => h('option', { key: option.id, value: option.id }, option.name))) : null)
@@ -116,10 +116,14 @@ export function BotFailoverSettings({ bot, roster, actions, Card, Row }) {
         className: 'bt-soft bt-soft-sm', type: 'button', 'aria-label': t('Configure failover'), onClick: () => setEditing(true),
       }, t('Configure failover')) : null),
     editing && !locked ? h(FailoverEditor, { key: bot.id, bot, roster, actions, close: () => setEditing(false) }) : null,
-    bot.failoverHistory?.length ? h('div', { className: 'gb-failover-form' },
-      h('strong', null, t('Recent failover activity')),
-      bot.failoverHistory.map(row => h(Fragment, { key: row.id },
-        h(FailoverActivity, { row, roster, actions })))) : null)
+    h(FailoverHistory, { bot, roster, actions }))
+}
+
+export function FailoverHistory({ bot, roster, actions }) {
+  if (!bot.failoverHistory?.length) return null
+  return h('div', { className: 'gb-failover-form' },
+    h('strong', null, t('Recent failover activity')),
+    bot.failoverHistory.map(row => h(Fragment, { key: row.id }, h(FailoverActivity, { row, roster, actions }))))
 }
 
 export const FAILOVER_CSS = `

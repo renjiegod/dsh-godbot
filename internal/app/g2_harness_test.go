@@ -42,6 +42,7 @@ const fixtureKey = "local-fixture-key"
 type seedBot struct {
 	id, name, model, permission string
 	main                        bool
+	failover                    map[string]any
 }
 
 var lead = seedBot{id: "bot-lead", name: "Lead", model: "deepseek-official/deepseek-flash", main: true}
@@ -85,6 +86,9 @@ func seedHome(t *testing.T, dir, modelURL string, bots ...seedBot) {
 				"createdAt": 1764633600000, "createdBy": nil, "capabilities": []any{}}
 			if bot.permission != "" {
 				record["permission"] = bot.permission
+			}
+			if bot.failover != nil {
+				record["failover"] = bot.failover
 			}
 			if err := tx.PutEntity("bots", bot.id, raw(record)); err != nil {
 				return err

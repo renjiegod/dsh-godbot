@@ -45,6 +45,7 @@ import { SESSION_MENU_CSS } from './session-menu.js'
 import { COPY_ID_CSS } from './copy-id.js'
 import { BOT_SETTINGS_CSS } from './bot-settings.js'
 import { FAILOVER_CSS } from './bot-failover.js'
+import { AGENT_ROUTING_CSS } from './agent-routing.js'
 import { SECTION_CONTEXT_CSS } from './section-context.js'
 import { BOT_MODELS_CSS } from './bot-models-page.js'
 import { AGENT_CARDS_CSS } from './agent-cards.js'
@@ -209,7 +210,7 @@ export function apply(ctx, godbot) {
     const known = roster.getSnapshot()
     const value = await call('state', {
       since: known.revision, models: known.modelsKey ?? '', live: liveKey, locale: language(), sessionOrder: true,
-      chatSessionId: mainView(),
+      chatSessionId: mainView(), agentRouting: true,
     })
     if (order < applied) return
     applied = order
@@ -232,6 +233,7 @@ export function apply(ctx, godbot) {
     // Connector, capability and phone states change without a new revision.
     const live = {}
     if (value.partsRunning !== undefined && JSON.stringify(value.partsRunning) !== JSON.stringify(current.partsRunning ?? {})) live.partsRunning = value.partsRunning
+    if (value.agentRoutes !== undefined && JSON.stringify(value.agentRoutes) !== JSON.stringify(current.agentRoutes ?? {})) live.agentRoutes = value.agentRoutes
     if (value.botGoalWaits !== undefined && JSON.stringify(value.botGoalWaits) !== JSON.stringify(current.botGoalWaits ?? {})) live.botGoalWaits = value.botGoalWaits
     if (value.nativeTerminals !== undefined && JSON.stringify(value.nativeTerminals) !== JSON.stringify(current.nativeTerminals ?? null)) live.nativeTerminals = value.nativeTerminals
     if (value.newSessions !== undefined && JSON.stringify(value.newSessions) !== JSON.stringify(current.newSessions ?? {})) live.newSessions = value.newSessions
@@ -1415,7 +1417,7 @@ export function apply(ctx, godbot) {
     [SIDEBAR_CSS, 'sidebar'],
     [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, 'secrets'],
     [LEARNING_CSS, 'learning'],
-    [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
+    [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + AGENT_ROUTING_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
     [USAGE_CSS, 'usage'],
     [SCHEDULE_CSS, 'schedules'],
     [FEEDBACK_CSS, 'feedback'],

@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"encoding/json"
+	"slices"
 )
 
 // WorkbenchScope is attached by the target owner to the one-time pairing offer.
@@ -68,6 +69,9 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	switch req.Endpoint {
 	case "hello":
 		hello := selectKeys(obj(*result.Value), "api", "plugin", "readOnly", "capabilities", "boot")
+		hello["capabilities"] = slices.DeleteFunc(stringsOf(hello["capabilities"]), func(name string) bool {
+			return name == "agent-routing"
+		})
 		hello["scope"] = WorkbenchScope
 		return Success(hello)
 	case "state":

@@ -58,6 +58,7 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 ## More ways to work
 
+- **Route a Bot to ACP agents.** Choose a fixed agent or order ACP profiles by the source of a turn in Bot details. Conversations keep their bound agent. A new conversation can try the next eligible profile during setup, before it sends the task. [Routing, migration, and recovery (中文)](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
 - **Take over a native session.** Open **Native Agent** in a Claude Code, Codex, or Antigravity chat to use the native conversation or terminal, then hand the session back to Bot chat. [Native sessions (中文)](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
 - **Run longer or recurring tasks.** Set a finish condition with `/goal` and follow, pause, or resume progress in the conversation. Schedule recurring work from a chat or use a workflow to connect Bots and branch on review outcomes. [Automation (中文)](docs/user-guide.zh-CN.md#自动化) · [Workflows (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **Configure each Bot’s environment.** Set its working folder, model, permissions, skills, and MCP in Bot Details. Supported CLIs can use separate sandbox accounts. [Local agents and sandboxes (中文)](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
