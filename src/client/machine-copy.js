@@ -367,6 +367,8 @@ const labels = {
     'Remotecomputer',
   ],
   Computers: ['电脑', 'コンピューター', '컴퓨터', 'Equipos', 'Ordinateurs', 'Computer'],
+  'Terminal & desktop': ['终端与桌面', 'ターミナルとデスクトップ', '터미널 및 데스크톱', 'Terminal y escritorio', 'Terminal et bureau', 'Terminal und Desktop'],
+  'Back to computers': ['返回电脑', 'コンピューター一覧に戻る', '컴퓨터 목록으로 돌아가기', 'Volver a equipos', 'Retour aux ordinateurs', 'Zurück zu Computern'],
   'Pair computer': [
     '配对电脑',
     'ペアリング',

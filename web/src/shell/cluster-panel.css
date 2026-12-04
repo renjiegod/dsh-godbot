@@ -1,0 +1,141 @@
+.gb-modal:has(.cluster-control) {
+  --gb-modal-width: 42rem;
+}
+
+.cluster-control,
+.cluster-section,
+.cluster-box,
+.cluster-field {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+}
+
+.cluster-control { gap: 1rem; }
+.cluster-field { gap: .25rem; font-weight: 550; }
+.cluster-section h3 { margin: 0; font-size: 1rem; }
+.cluster-box {
+  padding: .85rem;
+  border: 1px solid var(--bt-line-2);
+  border-radius: .75rem;
+  background: var(--bt-main);
+}
+.cluster-box .cluster-box { background: var(--bt-card); }
+
+.cluster-tabs,
+.cluster-actions,
+.cluster-line,
+.cluster-worker-name,
+.cluster-worker-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .65rem;
+  min-width: 0;
+}
+.cluster-tabs { padding-bottom: .75rem; border-bottom: 1px solid var(--bt-line); }
+.cluster-line { justify-content: space-between; }
+.cluster-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+
+.cluster-control :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.45rem;
+  padding: .45rem .6rem;
+  border: 1px solid var(--bt-line-2);
+  border-radius: .5rem;
+  background: var(--bt-card);
+  color: var(--bt-ink);
+  font: inherit;
+  font-weight: 400;
+}
+.cluster-control textarea { resize: vertical; }
+.cluster-control :is(.wb-primary, .wb-btn) {
+  justify-self: start;
+  min-height: 2.25rem;
+  max-width: 100%;
+  padding: .4rem .7rem;
+  border: 1px solid var(--bt-line-2);
+  border-radius: .5rem;
+  background: var(--bt-card);
+  color: var(--bt-ink);
+  font: inherit;
+  font-weight: 550;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cluster-control .wb-btn:hover:not(:disabled) { background: var(--bt-hover); }
+.cluster-control .wb-btn[aria-pressed=true] {
+  border-color: color-mix(in srgb, var(--bt-accent) 46%, var(--bt-line-2));
+  background: var(--bt-accent-soft);
+}
+.cluster-control .wb-primary {
+  border-color: var(--bt-accent);
+  background: var(--bt-accent);
+  color: var(--bt-accent-ink, #fff);
+}
+.cluster-control button:disabled { cursor: default; opacity: .5; }
+.cluster-control .cluster-danger { color: var(--bt-danger); }
+.cluster-control :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--bt-accent);
+  outline-offset: 2px;
+}
+
+.cluster-control .cluster-back { border-color: transparent; padding-inline: .35rem; }
+.cluster-back::before {
+  content: '';
+  display: inline-block;
+  width: .4em;
+  height: .4em;
+  margin-inline: .1em .5em;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg) translateY(-.12em);
+}
+.cluster-hint,
+.cluster-empty { color: var(--bt-ink-2); }
+.cluster-hint { font-size: .85rem; }
+.cluster-empty {
+  padding: 1rem;
+  border: 1px dashed var(--bt-line-2);
+  border-radius: .75rem;
+  background: var(--bt-main);
+}
+.cluster-status {
+  padding: .12rem .45rem;
+  border-radius: 99px;
+  background: var(--bt-hover);
+  font-size: .8rem;
+  font-weight: 550;
+}
+.cluster-status[data-tone=positive] { background: color-mix(in srgb, var(--bt-green) 19%, var(--bt-card)); }
+.cluster-status[data-tone=attention] { background: color-mix(in srgb, var(--bt-star) 18%, var(--bt-card)); }
+.cluster-status[data-tone=negative] { background: var(--bt-danger-soft); }
+.cluster-worker-details code {
+  max-width: 100%;
+  padding: .1rem .4rem;
+  border-radius: .35rem;
+  background: var(--bt-hover);
+  overflow-wrap: anywhere;
+}
+.cluster-worker-details .cluster-hint { margin-inline-start: auto; }
+.cluster-job a { min-width: 0; color: inherit; font-weight: 650; text-underline-offset: 3px; }
+.cluster-job pre {
+  max-height: 12rem;
+  margin: 0;
+  padding: .55rem .65rem;
+  border-radius: .5rem;
+  background: var(--bt-hover);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .cluster-columns { grid-template-columns: minmax(0, 1fr); }
+  .cluster-control :is(input, textarea, select) { font-size: 16px; }
+  .cluster-control :is(.wb-primary, .wb-btn) { min-height: 2.5rem; }
+  .cluster-worker-details .cluster-hint { margin-inline-start: 0; }
+}

@@ -7,14 +7,14 @@ import { join } from 'node:path'
 import { localRequest } from '../../../computer-host/local.js'
 import { until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
+import { openTerminalAndDesktop } from '../computer-navigation.mjs'
 import { startRelay } from '../phone-relay.mjs'
 
 const named = (english, chinese) => new RegExp('^(?:' + english + '|' + chinese + ')$', 'u')
 
 async function machines(host) {
   await openFullTeam(host)
-  await host.page.getByRole('button', { name: named('Remote computers', '远程电脑') }).click()
-  return host.page.getByRole('dialog', { name: named('Remote computers', '远程电脑') })
+  return openTerminalAndDesktop(host.page)
 }
 
 export default async function bundledComputerHost({ makeHost, candidate, scratch, note }) {

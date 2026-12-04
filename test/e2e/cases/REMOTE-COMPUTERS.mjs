@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
+import { openTerminalAndDesktop } from '../computer-navigation.mjs'
 import { checkLocalHostPanel } from '../local-host-panel.mjs'
 import { startRelay } from '../phone-relay.mjs'
 import { localRequest as goLocalRequest, startGoComputerTarget } from '../go-remote-computer.mjs'
@@ -43,12 +44,7 @@ export default async function remoteComputers({ makeHost, candidate, scratch, re
     await host.start()
     await openFullTeam(host)
     const page = host.page
-    const remoteComputersButton = page.getByRole('button', { name: /^(?:Remote computers|远程电脑)$/u, exact: true })
-    await remoteComputersButton.waitFor()
-    assert.equal(await remoteComputersButton.textContent(), '', 'the sidebar button has no visible label')
-    assert.equal(await remoteComputersButton.locator('svg').count(), 1, 'the sidebar button shows one icon')
-    await remoteComputersButton.click()
-    const panel = page.getByRole('dialog', { name: /^(?:Remote computers|远程电脑)$/u, exact: true })
+    const panel = await openTerminalAndDesktop(page)
     await checkLocalHostPanel(page, panel)
     note('local-host-web-ui', { management: 'intercepted owner RPC', explicitEnable: true,
       pairingLinkOutsideDom: true, copyOnClick: true, confirmedDeferredDisable: true, unsupportedPlatform: true })
@@ -179,8 +175,7 @@ export default async function remoteComputers({ makeHost, candidate, scratch, re
     })
     await page.reload()
     await openFullTeam(host)
-    await page.getByRole('button', { name: 'Ordinateurs distants', exact: true }).click()
-    const frenchPanel = page.getByRole('dialog', { name: 'Ordinateurs distants', exact: true })
+    const frenchPanel = await openTerminalAndDesktop(page)
     const pairFrench = frenchPanel.getByRole('button', { name: 'Associer un ordinateur', exact: true })
     await pairFrench.last().click()
     const canceledFrench = await localRequest(home, 'pair')

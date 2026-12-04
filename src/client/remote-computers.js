@@ -59,7 +59,7 @@ function MachineDrawer({ children, close }) {
   )
 }
 
-function Computers({ client, close }) {
+export function RemoteComputerSessions({ client, close, back }) {
   const [view, setView] = useState(initial),
     [offer, setOffer] = useState(''),
     [review, setReview] = useState(null)
@@ -561,9 +561,9 @@ function Computers({ client, close }) {
       relayOnly,
     })
   }
-  const askClose = () => {
-    if (session && !exited) confirm(m('Disconnect and close Remote computers?'), close)
-    else close()
+  const askLeave = (dismiss) => {
+    if (session && !exited) confirm(m('Disconnect and close Remote computers?'), dismiss)
+    else dismiss()
   }
   const savedList = () =>
     h(
@@ -580,7 +580,7 @@ function Computers({ client, close }) {
         'aria-current': view.thisComputer ? 'page' : undefined,
         disabled: busy,
       }),
-      globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === 'standalone' &&
+      !back && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === 'standalone' &&
         button(t('Remote workbenches'), () => { setDrawer(false); setWorkbenches(true) }, { disabled: busy || (!!session && !exited) }),
       view.machines.map((item) => {
         const currentHello = id === item.id && !view.pairing ? hello : null
@@ -614,7 +614,12 @@ function Computers({ client, close }) {
     )
   return h(
     GodbotModal,
-    { title: m('Remote computers'), wide: true, close: askClose },
+    {
+      title: m(back ? 'Terminal & desktop' : 'Remote computers'),
+      wide: true,
+      close: () => askLeave(close),
+      headerAside: back && button(m('Back to computers'), () => askLeave(back), { className: 'gb-computer-controls-back' }),
+    },
     h('style', null, style),
     workbenches && h(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
     h(
@@ -743,6 +748,6 @@ export function RemoteComputersButton({ client }) {
         'aria-haspopup': 'dialog',
       },
     ),
-    open && h(Computers, { client, close: () => setOpen(false) }),
+    open && h(RemoteComputerSessions, { client, close: () => setOpen(false) }),
   )
 }

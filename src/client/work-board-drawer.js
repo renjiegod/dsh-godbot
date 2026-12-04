@@ -289,6 +289,9 @@ export function WorkItemDetail({
   const edit = async patch => Boolean(await act({ op: 'edit-fields', id: item.id, version: item.version, ...patch }))
   const editOther = async (card, patch) => Boolean(await act({ op: 'edit-fields', id: card.id, version: card.version, ...patch }))
   const primary = item.source !== 'run' ? item.actions.filter(op => !MENU_OPS.has(op)) : []
+  const computerDispatch = canEdit && item.source !== 'run' && !['done', 'history'].includes(item.phase)
+    ? actions?.godbot?.clusterButton?.({ key: item.id, cardId: item.id, requirementsRevision: item.requirementsRevision })
+    : null
   const secondary = item.source !== 'run' ? item.actions.filter(op => MENU_OPS.has(op) && !['edit', 'edit-fields'].includes(op)) : []
   const statusChoices = [
     ['', t('Default status')],
@@ -401,8 +404,8 @@ export function WorkItemDetail({
         h('div', { className: 'wb-detail-titletools' },
           canEdit ? button(t('Edit'), () => begin('edit-fields', item), { className: 'wb-btn wb-btn-soft', 'aria-label': t('Edit work item') }) : null,
           h(MoreMenu, { items: menu }))),
-      primary.length && !readOnly ? h('div', { className: 'wb-detail-actions' },
-        ...primary.map(op => button(t(actionNames[op] ?? op), () => begin(op, item), { key: op, className: opClass(op) }))) : null,
+      !readOnly && (primary.length || computerDispatch) ? h('div', { className: 'wb-detail-actions' },
+        ...primary.map(op => button(t(actionNames[op] ?? op), () => begin(op, item), { key: op, className: opClass(op) })), computerDispatch) : null,
       item.conversations?.length ? h('div', { className: 'wb-detail-conversations' },
         ...item.conversations.map(conversation => button([
           h(OwnerMark, { key: 'm', target: { owner: conversation.botId }, view, roster, size: 16, showName: false }),

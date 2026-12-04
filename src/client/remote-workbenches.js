@@ -1,5 +1,7 @@
-import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, createElement as h, useCallback, useEffect, useRef, useState } from 'react'
 import { GodbotModal } from './modal.js'
+import { Icon } from './chat-ui.js'
+import { m } from './machine-copy.js'
 import { call as localTeam } from './team-ui/api.js'
 import { writeClipboard } from '#godbot-client-primitives'
 import { t } from './team-ui/i18n.js'
@@ -161,26 +163,47 @@ function Board({ remote, writable, revision }) {
     item && h(Discussion, { key: item, remote, id: item, writable, revision }))
 }
 
-function Target({ peer, back }) {
-  const [tab, setTab] = useState('team')
+function Target({ peer, peers, tab, setTab, manage, local, opening, open, error }) {
   const [refresh, setRefresh] = useState(0)
+  const heading = useRef(null)
   const remote = useCallback((endpoint, payload, signal) => request({ action: 'call', id: peer.id, endpoint, payload }, signal), [peer.id])
   const read = useCallback(signal => remote('state', {}, signal), [remote])
   const result = useRemoteRead(read, refresh, 10000)
-  const writable = !!result.value && !result.error && !result.value.readOnly
+  const writable = !!result.value && !result.error && !result.value.readOnly && !opening
+  const name = peer.name || peer.id
+  useEffect(() => { heading.current?.focus() }, [])
   return h('section', { className: 'gb-wb-target' },
-    h('div', { className: 'gb-wb-nav' }, button(t('Switch workbench'), back),
-      h('strong', null, t('Remote workbench') + ' · ' + (peer.name || peer.id)), h('code', null, peer.fingerprint)),
-    h('nav', { className: 'gb-wb-nav' }, button(t('Conversations'), () => setTab('team'), { 'aria-pressed': tab === 'team' }),
-      button(t('Work board'), () => setTab('board'), { 'aria-pressed': tab === 'board' }),
-      button(t('Refresh'), () => setRefresh(n => n + 1))),
-    h(Status, { result }),
+    h('header', { className: 'gb-wb-active' },
+      h('div', { className: 'gb-wb-identity' },
+        h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
+        h('div', null, h('span', { className: 'gb-wb-muted' }, t('Remote workbench')),
+          h('h3', { ref: heading, tabIndex: -1 }, name), h('code', null, peer.fingerprint))),
+      h('p', { role: 'status', className: 'gb-wb-connection', 'data-state': result.error ? 'error' : result.value ? 'connected' : 'pending' },
+        t(result.error ? 'Connection unavailable' : result.value ? 'Connected' : 'Connecting…'))),
+    h('div', { className: 'gb-wb-switch' },
+      peers.length > 1 && h('label', null, t('Switch workbench'), h('select', {
+        value: peer.id, disabled: !!opening, onChange: e => open(e.target.value),
+      }, peers.map(item => {
+        const duplicateName = item.name && peers.some(other => other.id !== item.id && item.name === other.name)
+        return choice(item.id, duplicateName ? `${item.name} · ${item.fingerprint.slice(-6)}` : item.name)
+      }))),
+      h('div', { className: 'gb-wb-nav' },
+        button(t('Manage computers'), manage),
+        button(h(Fragment, null, h(Icon, { name: 'back', size: 16 }), m('This computer')), local))),
+    opening && h('p', { role: 'status' }, t('Connecting to {name}…', { name: opening.name || opening.id })),
+    error && h('p', { role: 'alert', className: 'gb-wb-notice' }, error),
+    result.error && h('p', { role: 'alert', className: 'gb-wb-notice' }, result.error),
     result.value?.readOnly && h('p', { role: 'status' }, String(result.value.readOnly)),
-    result.value && (tab === 'team' ? h(Conversations, { remote, state: result.value, writable, revision: refresh }) :
-      h(Board, { remote, writable, revision: refresh })))
+    h('div', { className: 'gb-wb-target-body' },
+      h('nav', { className: 'gb-wb-nav gb-wb-tabs', 'aria-label': t('Remote workbench') },
+        button(t('Conversations'), () => setTab('team'), { 'aria-pressed': tab === 'team' }),
+        button(t('Work board'), () => setTab('board'), { 'aria-pressed': tab === 'board' }),
+        button(t('Refresh'), () => setRefresh(n => n + 1), { className: 'gb-wb-refresh' })),
+      result.value && (tab === 'team' ? h(Conversations, { remote, state: result.value, writable, revision: refresh }) :
+        h(Board, { remote, writable, revision: refresh }))))
 }
 
-function Pairing({ open }) {
+function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster }) {
   const [refresh, setRefresh] = useState(0)
   const [offer, setOffer] = useState('')
   const [review, setReview] = useState(null)
@@ -188,60 +211,158 @@ function Pairing({ open }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const list = useCallback(signal => request({ action: 'list' }, signal), [])
-  const peers = useRemoteRead(list, refresh)
   const phone = useCallback(async signal => (await localTeam('state', { avatars: 'ref' }, signal)).phone, [])
   const inbound = useRemoteRead(phone, refresh)
   const [confirm, setConfirm] = useState(null)
+  const busyRef = useRef(false)
   const run = async action => {
+    if (busyRef.current) return
+    busyRef.current = true
     setError(''); setBusy(true)
-    try { await action() } catch (error) { setError(problem(error)) } finally { setBusy(false) }
+    try { await action() } catch (error) { setError(problem(error)) }
+    finally { busyRef.current = false; setBusy(false) }
   }
   useEffect(() => {
     if (!invitation) return
     const timer = setTimeout(() => setInvitation(null), Math.max(0, invitation.expiresAt - Date.now()))
     return () => clearTimeout(timer)
   }, [invitation])
-  return h('section', null,
-    h('h3', null, t('Paired workbenches')), h(Status, { result: peers }),
-    peers.value?.length === 0 && h('p', null, t('No paired workbenches yet.')),
-    h('ul', { className: 'gb-wb-cards' }, peers.value?.map(peer => h('li', { key: peer.id },
-      button(peer.name || peer.id, () => run(async () => open(await request({ action: 'open', id: peer.id }))), { disabled: busy }),
-      h('code', null, peer.fingerprint), button(t('Forget'), () => setConfirm({ peer, incoming: false }), { disabled: busy })))),
-    h('h3', null, t('Pair another workbench')),
-    h('label', null, t('Invitation from the other computer'), h('input', { type: 'password', autoComplete: 'off', spellCheck: false, value: offer,
-      disabled: busy, onChange: e => { setOffer(e.target.value); setReview(null) } })),
-    review ? h('div', { className: 'gb-wb-nav' }, h('span', null, (review.name || review.id) + ' · ' + review.fingerprint),
-      button(t('Confirm pairing'), () => run(async () => {
-        const peer = await request({ action: 'pair', offer }); setOffer(''); setReview(null); open(peer)
-      }), { disabled: busy })) :
-      button(t('Check invitation'), () => run(async () => setReview(await request({ action: 'inspect', offer }))), { disabled: busy || !offer.trim() }),
-    h('h3', null, t('Access to this workbench')), h(Status, { result: inbound }),
-    h('p', null, t('Invited computers can read conversations, send messages, and create or comment on work items.')),
-    inbound.value && (inbound.value.on ? button(t('Create workbench invitation'), () => run(async () => {
-      const result = await localTeam('phone-pair', { scope: 'workbench' })
-      setCopied(false); setInvitation(result.pairing)
-    }), { disabled: busy }) : button(t('Enable team link'), () => run(async () => {
-      await localTeam('phone-set', { on: true }); setRefresh(n => n + 1)
-    }), { disabled: busy })),
-    invitation && h('div', { className: 'gb-wb-nav' }, h('label', null, t('One-time invitation'), h('input', {
-      type: 'password', value: invitation.uri, readOnly: true, autoComplete: 'off', onFocus: e => e.target.select(),
-    })), h('code', null, invitation.fingerprint),
-    button(copied ? t('Copied') : t('Copy'), () => run(async () => { if (!await writeClipboard(invitation.uri)) throw new Error(t('Could not copy the invitation. Select and copy the field instead.')); setCopied(true) }), { disabled: busy })),
-    h('ul', { className: 'gb-wb-cards' }, inbound.value?.phones?.filter(peer => peer.scope === 'workbench').map(peer =>
-      h('li', { key: peer.id }, h('span', null, peer.name || peer.id),
-        button(t('Revoke access'), () => setConfirm({ peer, incoming: true }), { disabled: busy })))),
-    confirm && h('div', { className: 'gb-wb-nav' }, h('span', null, confirm.peer.name || confirm.peer.id),
-      button(t('Cancel'), () => setConfirm(null)), button(t('Confirm'), () => run(async () => {
-        if (confirm.incoming) await localTeam('phone-remove', { id: confirm.peer.id })
-        else await request({ action: 'forget', id: confirm.peer.id })
-        setConfirm(null); setRefresh(n => n + 1)
-      }), { disabled: busy })),
-    error && h('p', { role: 'alert', className: 'gb-error' }, error))
+  const disabled = busy || !!opening
+  const confirmation = peer => confirm?.peer.id === peer.id && h('div', { className: 'gb-wb-confirm' },
+    h('p', null, t(confirm.incoming ? 'Revoke access for {name}?' : 'Forget {name}?', { name: peer.name || peer.id })),
+    h('div', { className: 'gb-wb-nav' }, button(t('Cancel'), () => setConfirm(null), { disabled }),
+      button(t('Confirm'), () => run(async () => {
+        if (confirm.incoming) {
+          await localTeam('phone-remove', { id: peer.id })
+          setRefresh(n => n + 1)
+        } else {
+          await request({ action: 'forget', id: peer.id })
+          refreshPeers()
+        }
+        setConfirm(null)
+      }), { className: 'gb-wb-destructive', disabled })))
+  const submitOffer = e => {
+    e.preventDefault()
+    if (disabled || !offer.trim()) return
+    void run(async () => {
+      if (review) paired(await request({ action: 'pair', offer }))
+      else setReview(await request({ action: 'inspect', offer }))
+    })
+  }
+  const incoming = inbound.value?.phones?.filter(peer => peer.scope === 'workbench') || []
+
+  return h(Fragment, null,
+    (error || connectionError) && h('p', { role: 'alert', className: 'gb-wb-notice' }, error || connectionError),
+    h('div', { className: 'gb-wb-home' },
+      h('section', { className: 'gb-wb-saved' },
+        h('div', { className: 'gb-wb-local' }, h('div', { className: 'gb-wb-identity' },
+          h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
+          h('strong', null, m('This computer'))),
+        button(t('Return to workbench'), close, { disabled })),
+        h('h3', null, t('Paired workbenches')),
+        h(Status, { result: peers }),
+        peers.error && button(t('Refresh'), refreshPeers),
+        peers.value?.length === 0 && h('p', { className: 'gb-wb-empty' }, t('No paired workbenches yet.')),
+        h('ul', { className: 'gb-wb-peer-list' }, peers.value?.map(peer => {
+          const name = peer.name || peer.id
+          return h('li', { key: peer.id },
+            h('div', { className: 'gb-wb-peer-row' }, h('div', { className: 'gb-wb-identity' },
+              h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
+              h('div', null, h('strong', null, name), h('code', null, peer.fingerprint))),
+            h('div', { className: 'gb-wb-nav' },
+              button(t(opening?.id === peer.id ? 'Connecting…' : 'Open workbench'), () => open(peer.id), {
+                className: 'gb-wb-peer-open gb-wb-primary', disabled, 'aria-label': t('Open workbench: {name}', { name }),
+              }),
+              button(t('Forget'), () => setConfirm({ peer, incoming: false }), { className: 'gb-wb-subtle', disabled,
+                'aria-label': t('Forget {name}', { name }),
+              }))),
+            !confirm?.incoming && confirmation(peer))
+        }))),
+      h('aside', { className: 'gb-wb-actions' },
+        h('details', { className: 'gb-wb-disclosure' },
+          h('summary', null, h(Icon, { name: 'add', size: 16 }), t('Pair another workbench')),
+          h('form', { onSubmit: submitOffer },
+            h('label', null, t('Invitation from the other computer'), h('input', { type: 'password', autoComplete: 'off', spellCheck: false,
+              value: offer, disabled, onChange: e => { setOffer(e.target.value); setReview(null) } })),
+            review && h('div', { className: 'gb-wb-review' },
+              h('p', null, t('Compare this fingerprint on the other computer.')),
+              h('strong', null, review.name || review.id), h('code', null, review.fingerprint)),
+            h('button', { type: 'submit', className: 'gb-wb-primary', disabled: disabled || !offer.trim() },
+              t(review ? 'Confirm pairing' : 'Check invitation')))),
+        h('details', { className: 'gb-wb-disclosure' },
+          h('summary', null, h(Icon, { name: 'sliders', size: 16 }), t('Access to this workbench')),
+          h('div', { className: 'gb-wb-access' }, h(Status, { result: inbound }),
+            h('p', { className: 'gb-wb-muted' }, t('Invited computers can read conversations, send messages, and create or comment on work items.')),
+            inbound.value && (inbound.value.on ? button(t('Create workbench invitation'), () => run(async () => {
+              const result = await localTeam('phone-pair', { scope: 'workbench' })
+              setCopied(false); setInvitation(result.pairing)
+            }), { disabled }) : button(t('Enable team link'), () => run(async () => {
+              await localTeam('phone-set', { on: true }); setRefresh(n => n + 1)
+            }), { disabled })),
+            invitation && h('div', { className: 'gb-wb-review' },
+              h('label', null, t('One-time invitation'), h('input', {
+                type: 'password', value: invitation.uri, readOnly: true, autoComplete: 'off', onFocus: e => e.target.select(),
+              })), h('code', null, invitation.fingerprint),
+              button(copied ? t('Copied') : t('Copy'), () => run(async () => {
+                if (!await writeClipboard(invitation.uri)) throw new Error(t('Could not copy the invitation. Select and copy the field instead.'))
+                setCopied(true)
+              }), { disabled })),
+            incoming.length > 0 && h('ul', { className: 'gb-wb-incoming-list' }, incoming.map(peer => h('li', { key: peer.id },
+              h('div', { className: 'gb-wb-peer-row' }, h('strong', null, peer.name || peer.id),
+                button(t('Revoke access'), () => setConfirm({ peer, incoming: true }), { disabled })),
+              confirm?.incoming && confirmation(peer)))))),
+        (launchDesktop || launchCluster) && h('div', { className: 'gb-wb-tools' },
+          launchDesktop && button(h(Fragment, null, h(Icon, { name: 'terminal', size: 16 }), m('Terminal & desktop')), launchDesktop, { disabled }),
+          launchCluster && button(h(Fragment, null, h(Icon, { name: 'board', size: 16 }), t('Computer cluster')), launchCluster, { disabled })))))
 }
 
-export function RemoteWorkbenches({ close }) {
+export function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   const [peer, setPeer] = useState(null)
-  return h(GodbotModal, { title: t('Remote workbenches'), close, wide: true }, h('style', null, style),
-    h('div', { className: 'gb-workbenches' }, peer ? h(Target, { key: peer.id, peer, back: () => setPeer(null) }) : h(Pairing, { open: setPeer })))
+  const [tab, setTab] = useState('team')
+  const [refresh, setRefresh] = useState(0)
+  const [opening, setOpening] = useState(null)
+  const [error, setError] = useState('')
+  const pending = useRef(null)
+  const list = useCallback(signal => request({ action: 'list' }, signal), [])
+  const peers = useRemoteRead(list, refresh)
+  useEffect(() => () => pending.current?.abort(), [])
+  const refreshPeers = () => setRefresh(n => n + 1)
+  const manage = () => {
+    pending.current?.abort()
+    pending.current = null
+    setOpening(null)
+    setError('')
+    setPeer(null)
+    refreshPeers()
+  }
+  const open = async id => {
+    const selected = peers.value?.find(item => item.id === id)
+    if (!selected || id === peer?.id || pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
+    setError('')
+    setOpening(selected)
+    try {
+      const target = await request({ action: 'open', id }, controller.signal)
+      if (!controller.signal.aborted) setPeer(target)
+    } catch (error) {
+      if (!controller.signal.aborted) setError(problem(error))
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null
+        setOpening(null)
+      }
+    }
+  }
+  const paired = target => {
+    setError('')
+    setPeer(target)
+    refreshPeers()
+  }
+  const choices = [...(peers.value || [])]
+  if (peer && !choices.some(item => item.id === peer.id)) choices.push(peer)
+  return h(GodbotModal, { title: launchDesktop || launchCluster ? m('Computers') : t('Remote workbenches'), close, closeLabel: t('Close'), wide: true },
+    h('style', null, style), h('div', { className: 'gb-workbenches' }, peer
+      ? h(Target, { key: peer.id, peer, peers: choices, tab, setTab, manage, local: close, opening, open, error })
+      : h(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster })))
 }

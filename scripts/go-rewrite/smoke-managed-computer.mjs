@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { createHost, openBrowser, until } from '../../test/e2e/host.mjs'
 import { goHostDriver } from '../../test/e2e/go-host.mjs'
+import { openTerminalAndDesktop } from '../../test/e2e/computer-navigation.mjs'
 import { startRelay } from '../../test/e2e/phone-relay.mjs'
 import { localRequest } from '../../computer-host/local.js'
 import { verifyHostManifest } from './host-artifact.mjs'
@@ -48,8 +49,7 @@ const note = (event, data) => {
 const title = (english, chinese) => new RegExp('^(?:' + english + '|' + chinese + ')$', 'u')
 async function openLocalPanel(host) {
   await host.page.goto(host.url + '/#/godbot')
-  await host.page.getByRole('button', { name: title('Remote computers', '远程电脑') }).click()
-  const panel = host.page.getByRole('dialog', { name: title('Remote computers', '远程电脑') })
+  const panel = await openTerminalAndDesktop(host.page)
   await panel.getByRole('button', { name: title('This computer', '本机') }).click()
   return panel.getByRole('region', { name: title('This computer', '本机') })
 }

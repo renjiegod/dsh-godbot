@@ -499,7 +499,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
             ),
           )),
         h('div', { className: 'wb-head-right' },
-          !readOnly && actions?.godbot?.clusterButton?.({ cardId: item?.id, requirementsRevision: item?.requirementsRevision }),
+          !readOnly && actions?.godbot?.clusterButton?.({}),
           button(
             [h(PlusIcon, { key: 'i' }), h('span', { key: 'l' }, t('New work item'))],
             () => {
