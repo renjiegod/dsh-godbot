@@ -77,7 +77,6 @@ export const COPY_ID_CSS = `
 .gb-chat-title>.gb-chat-title-text+.bt-copy-id{margin-inline:-6px 4px}
 .bt-drawer-sid{justify-content:center;margin-top:8px}
 @media (hover:hover){
-  .bt-smenu-row:not(:hover):not(:focus-within)>.bt-copy-id:not([data-copied]),
-  .bt-agent-session-row:not(:hover):not(:focus-within)>.bt-copy-id:not([data-copied]){opacity:0}
+  .bt-smenu-row:not(:hover):not(:focus-within)>.bt-copy-id:not([data-copied]){opacity:0}
 }
 `

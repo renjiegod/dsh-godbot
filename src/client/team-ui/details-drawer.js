@@ -2,7 +2,7 @@
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { HEADER, currentPart, runStatsOf, stripHeader, usageOf } from './text.js'
-import { AlertIcon, PlusIcon, ShareIcon, CloseIcon, ChevronLeftIcon, GearIcon } from './icons.js'
+import { PlusIcon, ShareIcon, CloseIcon, ChevronLeftIcon, GearIcon } from './icons.js'
 import { botState, BotMark, BotAvatar } from './mark.js'
 import { GlobeIcon, Favicon, PanelMenu, menuItemFor } from './browser-pane.js'
 import { drawerMenuKeys } from './side-model.js'
@@ -20,9 +20,8 @@ import { PermissionPicker, presetDanger, presetName } from './permission-picker.
 import { TaskBoard } from './task-board.js'
 import { BotConnectors } from './connectors.js'
 import { ComputerDrawerPane } from './computer.js'
-import { NewSessionButton } from './new-session.js'
-import { sessionLabel, sessionMeta, sessionTime, useBotSessionRows, worksInBackground } from './bot-sessions.js'
-import { CopyIdButton, SessionIdLine } from './copy-id.js'
+import { worksInBackground } from './bot-sessions.js'
+import { SessionIdLine } from './copy-id.js'
 import { t } from './i18n.js'
 import { nativeMode } from '../native-agent-target.js'
 import { useTurnFacts } from './btw.js'
@@ -254,43 +253,6 @@ function GroupOverview({ room, roster, actions, usage, useWork, openSettings }) 
   ]
 }
 
-// A Bot's chat sessions by last activity, with running sessions first. Each row shows
-// the first thing the user asked in it. Every Bot's chat has parts, whether it answers with a Godbot model or a
-// local CLI. Any of them opens from here, even while another one works: the one that
-// works goes on in the background, marked Running, and takes input again once opened.
-function BotSessions({ bot, part, run, useSessions, actions, roster }) {
-  const entries = useBotSessionRows(bot, roster, useSessions)
-  // Two sessions running at once means two model calls: shown only while a background
-  // part really runs, above the list rather than as a quiet footnote.
-  const backgroundRunning = entries.some(entry => !entry.current && entry.running)
-  return h('div', { className: 'bt-drawer-model' },
-    h('div', { className: 'bt-section-title' }, t('Sessions')),
-    h(NewSessionButton, { bot, roster, actions, sessionId: part, variant: 'panel' }),
-    backgroundRunning
-      ? h('div', { className: 'bt-agent-sessions-warn', role: 'status' },
-          h(AlertIcon),
-          h('span', null, t('A running session keeps using model calls in the background.')))
-      : null,
-    h('div', { className: 'bt-agent-sessions' }, entries.map(entry => {
-      const label = sessionLabel(entry, { bot, roster, rowTitle: entry.rowTitle })
-      const meta = entry.current && !entry.running && !entry.waiting ? { text: t('Current') } : sessionMeta(entry, entry.at)
-      const hint = entry.current ? t('Current session') : entry.running ? t('Open this running session') : entry.background ? t('Open this session') : t('Open this earlier session')
-      return h('div', { key: entry.id, className: `bt-agent-session-row${entry.current ? ' is-current' : ''}` },
-        h('button', {
-          type: 'button', disabled: entry.current,
-          'aria-current': entry.current || undefined,
-          className: `bt-agent-session${entry.current ? ' is-current' : ''}${entry.running ? ' is-running' : ''}`,
-          title: [label, sessionTime(entry.at), hint].filter(Boolean).join('\n'),
-          onClick: entry.current ? undefined : () => run(actions.openPart(bot.id, entry.head)),
-        },
-          h('span', { className: 'bt-agent-session-name' }, label),
-          h('span', { className: 'bt-agent-session-meta', 'data-tone': meta.tone },
-            meta.tone === 'run' ? h('span', { className: 'bt-agent-session-run', role: 'status' }, h('i', { className: 'bt-session-pulse', 'aria-hidden': true }), meta.text)
-              : meta.text)),
-        h(CopyIdButton, { id: entry.id }))
-    })))
-}
-
 export function DetailsDrawer(props) {
   const { sessionId, startTab, roster, actions } = props
   const close = () => actions.closeOverlay()
@@ -412,7 +374,6 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
           !roster.readOnly && !model ? h('div', { className: 'bt-note' }, t('Pick a model and {name} can start.', { name: bot.name })) : null,
           model && !model.served && roster.models?.length > 0 ? h('div', { className: 'bt-note' }, t('This model is not available now. Pick another one.')) : null,
         ),
-        h(BotSessions, { key: 'sessions', bot, part, run, useSessions, actions, roster }),
         h(PermissionRow, { key: 'permission', bot, roster, actions, run }),
         h(BotConnectors, { key: 'connectors', bot, roster, actions, run }),
         actions.godbot.connectorTools(bot),

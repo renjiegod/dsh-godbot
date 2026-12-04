@@ -1,5 +1,5 @@
-// A Bot's chat sessions as the session lists show them: the details panel's list and the
-// menu in the chat's top bar (session-menu.js).
+// A Bot's chat sessions as the session list shows them: the menu in the chat's top bar
+// (session-menu.js).
 import { currentPart, relativeShort } from './text.js'
 import { t } from './i18n.js'
 
@@ -19,7 +19,7 @@ export const worksInBackground = (roster, turns, sessionId) => roster.partsRunni
 
 // How many parts of a Bot's own chat run with no turn on screen: each one going on
 // beside the current part, and the current part itself while only its background work
-// goes on. The sidebar names this count; the session lists mark the same parts Running.
+// goes on. The sidebar names this count; the session list marks the same parts Running.
 export function backgroundRunning(bot, roster, turns) {
   const current = currentPart(bot)
   const beside = (bot.openParts ?? []).filter(part => part.sessionId !== current && roster.partsRunning?.[part.sessionId] === true).length
