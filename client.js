@@ -50248,7 +50248,7 @@ function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false,
     className: "bt-settings-item",
     "aria-current": shown === key ? "page" : void 0,
     onClick: () => actions.openSettings(key)
-  }, (0, import_react57.createElement)(PAGE_ICONS[key]), t(text2), key === "phone" ? (0, import_react57.createElement)("span", { className: "bt-tag", style: { marginLeft: "auto" } }, t("Beta")) : null);
+  }, (0, import_react57.createElement)(PAGE_ICONS[key]), t(text2));
   return (0, import_react57.createElement)(
     "div",
     { className: "bt-settings-layer", "data-leaving": leaving || void 0 },

@@ -310,10 +310,14 @@ async function main() {
 
     await schemeSelect.selectOption('dark')
     await assertScheme('dark', '#101923', 'rgb(16, 25, 35)')
+    const phoneNavZh = page.locator('.bt-settings-item', { hasText: '手机' })
+    assert.equal((await phoneNavZh.textContent()).trim(), '手机')
     await page.screenshot({ path: path.join(screenshotDir, 'desktop-dark-settings.png') })
 
     await page.getByLabel('界面语言').selectOption('en')
     await page.getByRole('button', { name: /General/ }).first().waitFor({ state: 'visible', timeout: 5000 })
+    const phoneNavEn = page.locator('.bt-settings-item', { hasText: 'Phone' })
+    assert.equal((await phoneNavEn.textContent()).trim(), 'Phone')
     await page.getByLabel('Color scheme').waitFor({ state: 'visible' })
     assert.equal(await schemeSelect.locator('option[value=light]').textContent(), 'Light')
 
