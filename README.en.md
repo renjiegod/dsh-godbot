@@ -19,22 +19,30 @@
 
 ## Quick start
 
-Run the installer on macOS or in a Linux session with systemd user services. Both platforms support arm64 and amd64.
+Run this command in a macOS desktop terminal or a Linux session with systemd user services. It installs for the current user on arm64 or amd64.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
+sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh) && exec sh -c "$installer"'
 ```
 
-The installer checks the archive’s SHA-256, installs the executable at `~/.local/bin/godbot`, and starts the background service. Open a new terminal and run `godbot status` to check it.
+The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Godbot stores team data in `~/.godbot` by default. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
 
-For your first sign-in, read the service log on the computer running Godbot and open the one-time link in your browser.
+Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Prefix the install command with `GODBOT_NO_SERVICE=1` for a CLI-only install. [Installation and service options](https://github.com/renjiegod/godbot/blob/v1.1.17/docs/go-rewrite/update.md#install)
 
-| Platform | Read the service log |
+| Command | What it does |
 | --- | --- |
-| macOS | `tail -n 50 ~/.godbot/logs/service.log` |
-| Linux | `journalctl --user -u io.github.renjiegod.godbot.service -n 50` |
+| `godbot open` | Opens the workbench and signs in |
+| `godbot start` | Starts the background service and installs it on first use |
+| `godbot status` | Shows the local service state |
+| `godbot stop` | Stops the service |
+| `godbot restart` | Restarts the installed service |
+| `godbot upgrade` | Installs a newer verified release and restarts the running service |
 
-Godbot stores team data in `~/.godbot` by default. To return to your team, open [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser.
+### Send your first message
+
+Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs Godbot. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+
+Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
 
 ## From assignment to review
 

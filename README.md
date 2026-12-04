@@ -19,22 +19,30 @@
 
 ## 快速开始
 
-在 macOS 或支持 systemd 用户服务的 Linux 上运行安装器。两个平台都支持 arm64 和 amd64。
+在 macOS 桌面终端或启用了 systemd 用户服务的 Linux 会话里运行以下命令。支持 arm64 和 amd64，以当前用户身份安装。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
+sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh) && exec sh -c "$installer"'
 ```
 
-安装器校验归档的 SHA-256，将可执行文件安装到 `~/.local/bin/godbot` 并启动后台服务。打开新终端，运行 `godbot status` 查看服务状态。
+安装器验证发布者签名和归档的 SHA-256，将 `godbot` 放入 `~/.local/bin`，启动并检查后台服务。桌面安装完成后自动打开工作台。Godbot 默认将团队数据保存在 `~/.godbot`。此后用同一浏览器访问 [127.0.0.1:3090](http://127.0.0.1:3090/)。如果当前终端还没有加载 PATH 设置，可以直接运行 `~/.local/bin/godbot`。
 
-首次登录时，在运行 Godbot 的电脑上查看服务日志，用浏览器打开其中的一次性登录链接。
+通过 SSH 安装时，按安装器提示从浏览器所在的电脑建立本地转发，再在 Godbot 宿主运行 `~/.local/bin/godbot open --print-url`，用浏览器打开一次性登录链接。需要只安装 CLI 时，在安装命令前加 `GODBOT_NO_SERVICE=1`。[安装与服务说明](https://github.com/renjiegod/godbot/blob/v1.1.17/docs/go-rewrite/update.md#install)
 
-| 系统 | 查看服务日志 |
+| 命令 | 用途 |
 | --- | --- |
-| macOS | `tail -n 50 ~/.godbot/logs/service.log` |
-| Linux | `journalctl --user -u io.github.renjiegod.godbot.service -n 50` |
+| `godbot open` | 在浏览器中打开工作台并登录 |
+| `godbot start` | 启动后台服务，首次运行时注册服务 |
+| `godbot status` | 查看本机服务状态 |
+| `godbot stop` | 停止服务 |
+| `godbot restart` | 重启已安装的服务 |
+| `godbot upgrade` | 手动安装通过校验的新版本，并重启正在运行的服务 |
 
-Godbot 默认将团队数据保存在 `~/.godbot`。下次使用时，在同一浏览器打开 [127.0.0.1:3090](http://127.0.0.1:3090/)。
+### 发第一条消息
+
+在 **GodBot** 的聊天顶部选择模型。还没有可用模型时，从模型选择器打开设置，添加模型供应商。也可以从侧栏创建 Bot，并选择 Agent 和工作文件夹。使用 Claude Code、Codex 或 Antigravity 时，在运行 Godbot 的同一系统账号下安装并登录对应的 CLI。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+
+把 Bot 的工作文件夹指向一个项目，试着问「这个项目用什么命令跑测试？请指出定义该命令的文件。」
 
 ## 从派工到验收
 
