@@ -52,8 +52,8 @@ export default async function bundledComputerHost({ makeHost, candidate, scratch
     assert.ok(!existsSync(launcher), 'anonymous setup cannot enable a host')
 
     const panel = await machines(target)
-    await panel.getByRole('button', { name: named('This computer', '本机') }).click()
-    const setup = panel.getByRole('region', { name: named('This computer', '本机') })
+    await panel.getByRole('button', { name: named('This device', '本机') }).click()
+    const setup = panel.getByRole('region', { name: named('This device', '本机') })
     await setup.getByLabel(named('Relay server', '中继服务器')).fill(relay.url)
     await setup.getByRole('button', { name: named('Enable remote access', '开启远程访问') }).click()
     const active = await until(async () => {
@@ -86,12 +86,12 @@ export default async function bundledComputerHost({ makeHost, candidate, scratch
     await controller.install(candidate)
     await controller.start()
     const viewer = await machines(controller)
-    const pair = viewer.getByRole('button', { name: named('Pair computer', '配对电脑') })
+    const pair = viewer.getByRole('button', { name: named('Pair device', '配对设备') })
     await pair.last().click()
     await viewer.getByLabel(named('Pairing offer', '配对链接')).fill(offer)
     offer = undefined
     await viewer.getByRole('button', { name: named('Review offer', '检查配对信息') }).click()
-    await viewer.getByText(named('Trust this computer\\?', '信任这台电脑？')).waitFor()
+    await viewer.getByText(named('Trust this device\\?', '信任此设备？')).waitFor()
     await pair.last().click()
     const terminalButton = viewer.getByRole('button', { name: named('Open terminal', '打开终端') })
     await terminalButton.waitFor()
@@ -130,7 +130,7 @@ export default async function bundledComputerHost({ makeHost, candidate, scratch
       session.state === 'pending' || session.state === 'approved' || session.state === 'opening'),
     'browser shutdown released the isolated remote shell')
     const reopened = await machines(target)
-    await reopened.getByRole('button', { name: named('This computer', '本机') }).click()
+    await reopened.getByRole('button', { name: named('This device', '本机') }).click()
     await reopened.getByRole('button', { name: named('Turn off remote access', '关闭远程访问') }).click()
     await target.page.getByRole('alertdialog').getByRole('button', { name: /^(?:Continue|继续|Turn off remote access|关闭远程访问)$/u }).last().click()
     await until(async () => {

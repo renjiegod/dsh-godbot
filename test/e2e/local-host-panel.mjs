@@ -21,7 +21,7 @@ export async function checkLocalHostPanel(page, panel) {
     await handler.fulfill({ json: body.payload ? { type: 'server-response', rpcId: body.rpcId, result } : result })
   })
   try {
-    await panel.locator('.gb-machine-wide-nav').getByRole('button', { name: /^(This computer|本机)$/u }).click()
+    await panel.locator('.gb-machine-wide-nav').getByRole('button', { name: /^(This device|本机)$/u }).click()
     const local = panel.locator('.gb-local-host')
     await local.getByText(/Apple silicon|Apple 芯片/u).waitFor()
     assert.deepEqual(actions, [{ action: 'status' }])

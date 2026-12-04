@@ -1,6 +1,7 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { writeClipboard } from '../primitives.js'
 import { GodbotModal } from '../../../src/client/modal.js'
+import { m } from '../../../src/client/machine-copy.js'
 import { language } from '../../../src/client/team-ui/i18n.js'
 import { workBoardHash } from '../../../src/team/workspace-routes.js'
 
@@ -85,8 +86,8 @@ function Invitation({ busy, perform, hasMembers }) {
       submit(label('Create invitation', '生成邀请'), busy)),
       offer && h('div', { className: 'cluster-section' },
         h('p', null, label('On the worker, run ', '在工作节点运行 '), h('code', null, 'godbot cluster join'),
-          label(' and paste the invitation. When the worker appears here, grant access and run ', ' 并粘贴邀请。节点出现在此处后，授予权限并在该节点运行 '),
-          h('code', null, 'godbot cluster run'), label(' on that computer.', '。')),
+          label(' and paste the invitation. When the worker appears here, grant access, then return to the worker and run ', ' 并粘贴邀请。节点出现在此处后，授予权限并在该节点运行 '),
+          h('code', null, 'godbot cluster run'), label('.', '。')),
         field(label('Invitation', '邀请'), h('input', { type: revealed ? 'text' : 'password', autoComplete: 'off', readOnly: true,
           value: offer.uri, onFocus: event => event.target.select() })),
         h('div', { className: 'cluster-actions' },
@@ -136,7 +137,7 @@ function Workers({ inventory, workersById, busy, perform, granted }) {
   return h('div', { className: 'cluster-section' },
     h(Invitation, { busy, perform, hasMembers: inventory.members.length > 0 }),
     !inventory.members.length && h('p', { className: 'cluster-empty' },
-      label('No workers paired yet. Add a worker to run board tasks on another computer.', '尚未配对节点。添加节点后，即可在另一台电脑运行看板任务。')),
+      label('Add a worker to run board tasks remotely.', '添加工作节点后即可远程运行看板任务。')),
     ...inventory.members.map(member => {
       const worker = workersById.get(member.id)
       const enabled = worker?.enabled
@@ -287,9 +288,9 @@ export function ClusterPanel({ close, back, cardId, requirementsRevision, initia
   const workersById = new Map(inventory?.workers.map(worker => [worker.id, worker]))
   const allowedWorkers = inventory?.workers.filter(worker => worker.enabled) || []
   const tabs = { workers: label('Workers', '节点'), dispatch: label('Dispatch', '派发'), jobs: label('Jobs', '任务') }
-  return h(GodbotModal, { title: label('Computer cluster', '电脑集群'), close, closeLabel: label('Close', '关闭') },
+  return h(GodbotModal, { title: m('Worker cluster'), close, closeLabel: label('Close', '关闭') },
     h('div', { className: 'cluster-control' },
-      back && button(label('Back to computers', '返回电脑'), back, { className: 'wb-btn cluster-back', disabled: busy }),
+      back && button(m('Back to Remote Access'), back, { className: 'wb-btn cluster-back', disabled: busy }),
       h('nav', { className: 'cluster-tabs', 'aria-label': label('Cluster controls', '集群操作') },
         ...Object.entries(tabs).map(([id, name]) => button(name, () => navigate(id), { key: id, 'aria-pressed': view === id, disabled: busy }))),
       (error || loadError) && h('p', { className: 'cluster-error gb-modal-note', role: 'alert' }, error || loadError),
@@ -304,7 +305,7 @@ export function ClusterPanel({ close, back, cardId, requirementsRevision, initia
 
 export function ClusterButton(props) {
   const [open, setOpen] = useState(false)
-  const text = props.cardId ? label('Dispatch on computer', '派发到电脑') : label('Computer cluster', '电脑集群')
+  const text = m(props.cardId ? 'Dispatch to worker' : 'Worker cluster')
   return h('div', null, button(text, () => setOpen(true)),
     open && h(ClusterPanel, { ...props, close: () => setOpen(false) }))
 }

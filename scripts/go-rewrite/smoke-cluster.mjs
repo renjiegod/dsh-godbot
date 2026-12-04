@@ -165,6 +165,7 @@ try {
   if (controls) {
     await controls.verifyResults(jobs)
     await controls.verifyCardDispatch(parent.id)
+    await browser.verifyChineseAccess(b, parent.id)
   }
   await b.cluster('revoke', { workerId: wc.id })
   assert.ok(!(await b.cluster('members')).some(m => m.id === wc.id))

@@ -47,7 +47,7 @@ function MachineDrawer({ children, close }) {
     {
       ref: drawer,
       className: 'gb-machine-drawer',
-      'aria-label': m('Computers'),
+      'aria-label': m('Remote devices'),
       onCancel: (event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -286,11 +286,11 @@ export function RemoteComputerSessions({ client, close, back }) {
     if (view.session && !exited)
       confirm(
         view.session.mode === 'terminal'
-          ? m('End the shell as {account} on {name} and switch computers?', {
+          ? m('End the shell as {account} on {name} and switch devices?', {
               account: view.hello?.account,
               name: view.target.name,
             })
-          : m('End this session and switch computers?'),
+          : m('End this session and switch devices?'),
         () => connect(machine),
       )
     else void connect(machine)
@@ -307,13 +307,13 @@ export function RemoteComputerSessions({ client, close, back }) {
       setReview(null)
       update({ thisComputer: true, pairing: false, target: null, hello: null })
     }
-    if (view.session && !exited) confirm(m('End this session and open this computer’s settings?'), open)
+    if (view.session && !exited) confirm(m('End this session and open this device’s settings?'), open)
     else void open()
   }
   function add() {
     setDrawer(false)
     if (view.session && !exited)
-      confirm(m('End this session and pair another computer?'), async () => {
+      confirm(m('End this session and pair another device?'), async () => {
         await drop('')
         pairPage()
       })
@@ -343,7 +343,7 @@ export function RemoteComputerSessions({ client, close, back }) {
     return h(
       'section',
       { className: 'gb-machine-form' },
-      h('h3', null, review ? m('Trust this computer?') : m('Pair a computer')),
+      h('h3', null, review ? m('Trust this device?') : m('Pair a device')),
       review
         ? h(
             Fragment,
@@ -385,7 +385,7 @@ export function RemoteComputerSessions({ client, close, back }) {
           { disabled: busy && !!review },
         ),
         button(
-          review ? m('Pair computer') : m('Review offer'),
+          review ? m('Pair device') : m('Review offer'),
           review
             ? pair
             : () =>
@@ -402,7 +402,7 @@ export function RemoteComputerSessions({ client, close, back }) {
     return h(
       'details',
       null,
-      h('summary', null, m('Computer details')),
+      h('summary', null, m('Device details')),
       h('p', null, machine.server),
       h('p', null, m('Host fingerprint') + ' · ', machine.fingerprint),
       machine.lastSeen && h('p', null, m('Last connected') + ' · ' + new Date(machine.lastSeen).toLocaleString()),
@@ -416,7 +416,7 @@ export function RemoteComputerSessions({ client, close, back }) {
       h(
         'div',
         null,
-        button(m('Forget computer'), () =>
+        button(m('Forget device'), () =>
           confirm(m('Forget {name} on this controller?', { name: machine.name }), forget),
         ),
       ),
@@ -562,20 +562,20 @@ export function RemoteComputerSessions({ client, close, back }) {
     })
   }
   const askLeave = (dismiss) => {
-    if (session && !exited) confirm(m('Disconnect and close Remote computers?'), dismiss)
+    if (session && !exited) confirm(m('Disconnect and close Remote Access?'), dismiss)
     else dismiss()
   }
   const savedList = () =>
     h(
       'nav',
-      { className: 'gb-machine-list', 'aria-label': m('Saved computers') },
+      { className: 'gb-machine-list', 'aria-label': m('Saved devices') },
       h(
         'div',
         { className: 'gb-machine-list-title' },
-        h('strong', null, m('Computers')),
-        button('+', add, { title: m('Pair computer'), 'aria-label': m('Pair computer'), disabled: busy }),
+        h('strong', null, m('Remote devices')),
+        button('+', add, { title: m('Pair device'), 'aria-label': m('Pair device'), disabled: busy }),
       ),
-      button(h(Fragment, null, h(Icon, { name: 'sliders' }), m('This computer')), thisComputer, {
+      button(h(Fragment, null, h(Icon, { name: 'sliders' }), m('This device')), thisComputer, {
         className: view.thisComputer ? 'selected gb-local-host-nav' : 'gb-local-host-nav',
         'aria-current': view.thisComputer ? 'page' : undefined,
         disabled: busy,
@@ -615,10 +615,10 @@ export function RemoteComputerSessions({ client, close, back }) {
   return h(
     GodbotModal,
     {
-      title: m(back ? 'Terminal & desktop' : 'Remote computers'),
+      title: m(back ? 'Terminal & desktop' : 'Remote Access'),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back && button(m('Back to computers'), () => askLeave(back), { className: 'gb-computer-controls-back' }),
+      headerAside: back && button(m('Back to Remote Access'), () => askLeave(back), { className: 'gb-computer-controls-back' }),
     },
     h('style', null, style),
     workbenches && h(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
@@ -629,7 +629,7 @@ export function RemoteComputerSessions({ client, close, back }) {
       h(
         'div',
         { className: 'gb-machine-compact-nav' },
-        button(m('Computers'), () => setDrawer(true), {
+        button(m('Devices'), () => setDrawer(true), {
           'aria-expanded': drawer,
           'aria-haspopup': 'dialog',
         }),
@@ -661,10 +661,10 @@ export function RemoteComputerSessions({ client, close, back }) {
                 h(
                   'h3',
                   { tabIndex: -1, ref: heading },
-                  view.machines.length ? m('Select a computer') : m('Pair your first computer'),
+                  view.machines.length ? m('Select a device') : m('Pair your first device'),
                 ),
                 h('p', null, m('View a desktop or open a terminal on a paired Mac or Linux computer.')),
-                button(m('Pair computer'), add, { className: 'gb-machine-primary' }),
+                button(m('Pair device'), add, { className: 'gb-machine-primary' }),
               )
             : h(
                 Fragment,
@@ -686,13 +686,13 @@ export function RemoteComputerSessions({ client, close, back }) {
                           ? m('Connected')
                           : hello
                             ? m('Available at last check')
-                            : m('Saved computer'),
+                            : m('Saved device'),
                       ]
                         .filter(Boolean)
                         .join(' · '),
                     ),
                   ),
-                  session && button(exited ? m('Back to computer') : m('Disconnect'), () => void drop('')),
+                  session && button(exited ? m('Back to device') : m('Disconnect'), () => void drop('')),
                 ),
                 session &&
                   hello &&
@@ -743,8 +743,8 @@ export function RemoteComputersButton({ client }) {
       () => setOpen(true),
       {
         className: 'gb-workspace-action',
-        title: m('Remote computers'),
-        'aria-label': m('Remote computers'),
+        title: m('Remote Access'),
+        'aria-label': m('Remote Access'),
         'aria-haspopup': 'dialog',
       },
     ),

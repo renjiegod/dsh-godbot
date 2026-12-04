@@ -62,13 +62,13 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 - **运行长任务和定时任务**。用 `/goal` 给 Bot 一个完成条件，在会话里跟踪进度并按需暂停或继续。为会话安排定时任务，或用工作流按验收结果串联多个 Bot。[自动化](docs/user-guide.zh-CN.md#自动化) · [工作流](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **为不同的 Bot 配置环境**。在 Bot 详情设置工作文件夹、模型、权限、技能和 MCP。受支持的 CLI 可以使用独立沙箱账号。[本地 Agent 与沙箱](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
 
-## Android 与远程电脑
+## Android 与远程访问
 
 在 Web 的 **设置 → 手机** 输入 Godbot Server 的中继地址并开启手机访问。用 Android App 扫描一次性配对码，即可继续聊天、处理审批和查看同一张工作看板。Bot 继续在 Godbot 宿主上运行。[Android 配对指南](https://github.com/renjiegod/godbot-app#readme)
 
-两台电脑可在 **远程电脑 → 远程工作台** 分别配对，远程操作对方的会话和看板。要让多台电脑共同执行任务，在 **工作看板 → 电脑集群** 邀请工作节点、授权本机操作，并从同一张看板派工和收取结果。[电脑工作台与集群指南](docs/go-rewrite/computer-cluster.md)
+打开 **远程访问**，配对后即可使用其他工作台的会话和看板。要在其他宿主上执行任务，可在 **远程访问 → 工作节点** 邀请并授权节点，再从看板卡片选择 **派给节点**。[远程工作台与工作节点指南](docs/go-rewrite/computer-cluster.md)
 
-要远程打开自己的桌面或终端，在 Apple 芯片 Mac 的 **远程电脑 → 本机** 开启访问，或者在目标 Linux 机器安装 Godbot Computer Host。电脑访问有单独的配对流程。[Godbot Computer Host](computer-host/README.md)
+要远程打开 Apple 芯片 Mac 的终端或桌面，打开 **远程访问 → 终端与桌面 → 本机** 并选择 **开启远程访问**。Linux 目标设备需安装 Godbot Computer Host。终端与桌面访问有单独的配对流程。[Godbot Computer Host](computer-host/README.md)
 
 ## 更新
 

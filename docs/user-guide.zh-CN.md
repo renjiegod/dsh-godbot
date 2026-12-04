@@ -170,13 +170,13 @@ stdio MCP 的 `run_workflow` 接收 `workflowId`、`revision` 和 `requestId`，
 
 DSH、Claude Code 和 Codex 成员可从当前会话调用已授权的应用工具，实际操作沿用宿主审批和连接器只读设置。撤销成员授权会对已打开的会话生效。CLI 不能表示某个工具的参数约束时，详情会说明原因。任务使用负责 Bot 的工具和权限配置。
 
-### 远程控制自己的 Mac 和 Linux 电脑
+### 远程访问 Mac 和 Linux 的终端与桌面
 
-在 Apple 芯片 Mac 上，安装 `dsh-godbot` 后打开 **远程电脑 → 本机 → 开启远程访问**。Godbot 会启动随包提供的签名组件。通过 **打开 macOS 权限设置** 授予屏幕录制和辅助功能权限。已开启的电脑端组件会随 Godbot 自动更新，等当前会话结束后再切换。
+在 Apple 芯片 Mac 的 Godbot 工作台打开 **远程访问 → 终端与桌面 → 本机**，选择 **开启远程访问**。Godbot 会启动随包提供的签名组件。通过 **打开 macOS 权限设置** 授予屏幕录制和辅助功能权限。组件会随 Godbot 自动更新，等当前会话结束后再切换。
 
-在 Linux 目标端安装 Godbot Computer Host，运行 `godbot-computer manage`，选择 **Pair controller**。Mac 可以直接在 **本机** 面板创建配对链接。用 Android App 或另一台电脑的 DSH Web 粘贴配对链接并核对指纹。每个控制端使用单独的一次性配对链接。
+在 Linux 目标端安装 Godbot Computer Host，运行 `godbot-computer manage`，选择 **Pair controller**。Mac 可以直接在 **本机** 面板创建配对链接。在 Android App 的 **远程访问** 或 Web 工作台的 **远程访问 → 终端与桌面** 粘贴配对链接并核对指纹。每个控制端使用单独的一次性配对链接。
 
-有图形会话时可以 **查看桌面**，电脑所有者同意后才能使用鼠标和键盘。无桌面的 Linux 服务器可以 **打开终端**。终端以目标账号运行。目标端可以随时结束会话、移除已记住的权限或撤销控制端。参见[电脑端安装、权限、网络和升级说明](../computer-host/README.md)。
+有图形会话时可以 **查看桌面**，设备所有者同意后才能使用鼠标和键盘。无桌面的 Linux 服务器可以 **打开终端**。终端以目标账号运行。目标端可以随时结束会话、移除已记住的权限或撤销控制端。[远程终端与桌面的安装、权限、网络和升级说明](../computer-host/README.md)
 
 ### Bot 的浏览器和桌面
 

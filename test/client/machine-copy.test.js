@@ -16,7 +16,12 @@ test('machine recovery, accessibility and transport labels exist in every regist
   }))
 
   const labels = [
-    'This computer',
+    'Remote Access',
+    'Back to Remote Access',
+    'Remote devices',
+    'This device',
+    'Worker cluster',
+    'Dispatch to worker',
     'Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer.',
     'Enable remote access',
     'Open macOS permissions',
@@ -41,7 +46,7 @@ test('machine recovery, accessibility and transport labels exist in every regist
     for (const key of labels) {
       assert.ok(m(key).trim(), `${active} has no label for ${key}`)
     }
-    const confirm = m('End the shell as {account} on {name} and switch computers?', {
+    const confirm = m('End the shell as {account} on {name} and switch devices?', {
       account: 'qa-user',
       name: 'lab-computer',
     })
@@ -54,6 +59,9 @@ test('machine recovery, accessibility and transport labels exist in every regist
   active = 'fr'
   assert.equal(m('Get a new offer on the computer'), 'Générez un nouveau lien d’association sur l’ordinateur.')
   active = 'zh'
+  assert.equal(m('Remote Access'), '远程访问')
+  assert.equal(m('Worker cluster'), '工作节点')
+  assert.equal(m('Dispatch to worker'), '派给节点')
   assert.equal(m('Display'), '显示器')
   assert.equal(m('Zoom'), '缩放')
   assert.equal(m('Direct'), '直连') // The shared “Direct” label refers to direct messages.
