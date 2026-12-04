@@ -15,6 +15,11 @@ set -eu
 [ $# -eq 3 ] || { echo "usage: $0 VERSION OUT_DIR PUBLISHER_KEY_FILE" >&2; exit 2; }
 version=$1 out=$2 key=$3
 cd "$(git rev-parse --show-toplevel)"
+jobs=${GODBOT_HOST_PACKAGE_JOBS:-2}
+case "$jobs" in
+  1|2|3|4) ;;
+  *) echo 'GODBOT_HOST_PACKAGE_JOBS must be between 1 and 4.' >&2; exit 2 ;;
+esac
 macos_identity=${GODBOT_MACOS_SIGN_IDENTITY:-}
 cli_p12=
 cli_password_file=
@@ -66,7 +71,10 @@ sign_macos() {
 }
 assets="$scratch/assets"
 mkdir -p "$assets"
-for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
+package_platform() {
+  platform=$1
+  started=$(date +%s)
+  echo "Packaging $platform" >&2
   goos=${platform%/*} goarch=${platform#*/}
   stage="$scratch/$goos-$goarch"
   mkdir "$stage"
@@ -93,7 +101,48 @@ for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
   if tar --version 2>/dev/null | grep -q bsdtar; then plain="--no-xattrs --no-mac-metadata --no-acls"; else plain=""; fi
   # shellcheck disable=SC2086
   COPYFILE_DISABLE=1 tar $plain -C "$stage" -czf "$assets/godbot-$version-$goos-$goarch.tar.gz" godbot LICENSE THIRD_PARTY_NOTICES
+  echo "Packaged $platform in $(($(date +%s) - started))s" >&2
+}
+
+# Each worker owns its staging directory. Wait for every started worker before
+# signing the checksum list or cleaning up staging, including on interruption.
+pids=
+active=0
+interrupted=0
+trap 'interrupted=130' INT
+trap 'interrupted=143' TERM
+wait_for_platforms() {
+  failed=0
+  for worker in $pids; do
+    pid=${worker%%:*}
+    if ! wait "$pid"; then
+      if [ "$interrupted" -ne 0 ]; then
+        trap '' INT TERM
+        wait "$pid" || :
+      else
+        echo "Packaging ${worker#*:} failed" >&2
+      fi
+      failed=1
+    fi
+  done
+  [ "$interrupted" -eq 0 ] || exit "$interrupted"
+  [ "$failed" -eq 0 ] || exit 1
+  pids=
+  active=0
+}
+for platform in darwin/arm64 linux/amd64 darwin/amd64 linux/arm64; do
+  [ "$interrupted" -eq 0 ] || break
+  package_platform "$platform" &
+  pids="$pids $!:$platform"
+  active=$((active + 1))
+  if [ "$active" -eq "$jobs" ]; then
+    wait_for_platforms
+  fi
 done
+wait_for_platforms
+trap 'exit 130' INT
+trap 'exit 143' TERM
+[ "$interrupted" -eq 0 ] || exit "$interrupted"
 (cd "$assets" && for f in godbot-"$version"-*.tar.gz; do printf '%s  %s\n' "$(shasum -a 256 "$f" | awk '{print $1}')" "$f"; done) > "$assets/SHA256SUMS"
 go run ./internal/update/signtool sign "$key" "$assets/SHA256SUMS" > "$assets/SHA256SUMS.sig"
 cp scripts/go-rewrite/install.sh "$assets/install.sh"
