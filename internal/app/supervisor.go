@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/service"
 	"github.com/renjiegod/godbot/internal/update"
 )
 
@@ -47,6 +48,7 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 	flags.SetOutput(stderr)
 	bin := flags.String("bin", "", "fixed executable (defaults to the running executable)")
 	listen := flags.String("listen", "127.0.0.1:3090", "loopback address and port")
+	background := flags.Bool("background", false, "accept control from the Linux background service CLI")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -75,7 +77,13 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stderr, "godbot service supervise:", err)
 		return 2
 	}
-	defer supervisor.Close()
+	var closeControl func()
+	defer func() {
+		supervisor.Close()
+		if closeControl != nil {
+			closeControl()
+		}
+	}()
 	var ownerSession []byte
 	// A worker listening on :0 cannot guarantee the previous browser origin.
 	if !strings.HasSuffix(address, ":0") {
@@ -87,6 +95,13 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *background {
+		closeControl, err = service.ListenBackgroundControl(cfg.Home, stop)
+		if err != nil {
+			fmt.Fprintln(stderr, "godbot service supervise:", err)
+			return 1
+		}
+	}
 	for ctx.Err() == nil {
 		current := cfg.ReadState()
 		result := runWorker(ctx, cfg, current.Current, address, ownerSession, stdout, stderr)
@@ -113,6 +128,16 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 		}
 		if result.err != nil {
 			fmt.Fprintln(stderr, "godbot service supervise:", result.err)
+			if *background && result.healthy {
+				// Detached supervisors restart a worker that crashes after
+				// boot. Startup failures still surface in the service log.
+				select {
+				case <-ctx.Done():
+					return 0
+				case <-time.After(3 * time.Second):
+					continue
+				}
+			}
 			return 1
 		}
 		return 0

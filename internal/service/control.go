@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 )
 
@@ -46,8 +47,14 @@ func (m Manager) launchAgent() (loaded, running bool, err error) {
 // State reports the installed service's current state.
 func (m Manager) State() (State, error) {
 	installed, err := m.installed()
-	if err != nil || !installed {
+	if err != nil {
 		return Uninstalled, err
+	}
+	if !installed {
+		if m.background != nil {
+			return m.background.state()
+		}
+		return Uninstalled, nil
 	}
 	if m.GOOS == "darwin" {
 		_, running, err := m.launchAgent()
@@ -72,12 +79,29 @@ func (m Manager) State() (State, error) {
 
 // Start installs a first service or starts the existing service definition.
 func (m Manager) Start(s Spec) error {
+	return m.start(s, false)
+}
+
+func (m Manager) start(s Spec, requireBackground bool) error {
+	if m.background != nil {
+		lock, err := m.background.lock()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	}
 	installed, err := m.installed()
 	if err != nil {
 		return err
 	}
+	if requireBackground && installed {
+		return errors.New("a Godbot systemd unit is already configured")
+	}
 	if !installed {
-		return m.Install(s)
+		if m.background != nil {
+			return m.background.start(s)
+		}
+		return m.installNative(s)
 	}
 	if m.GOOS == "darwin" {
 		loaded, running, err := m.launchAgent()
@@ -94,9 +118,22 @@ func (m Manager) Start(s Spec) error {
 
 // Stop stops the service and keeps its service definition for the next start.
 func (m Manager) Stop() error {
+	if m.background != nil {
+		lock, err := m.background.lock()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	}
 	installed, err := m.installed()
-	if err != nil || !installed {
+	if err != nil {
 		return err
+	}
+	if !installed {
+		if m.background != nil {
+			return m.background.stop()
+		}
+		return nil
 	}
 	if m.GOOS == "darwin" {
 		loaded, _, err := m.launchAgent()
@@ -112,6 +149,13 @@ func (m Manager) Stop() error {
 func Control(args []string, stdout, stderr io.Writer) int {
 	command := args[0]
 	usage := "Usage: godbot " + command
+	background := command == "start" && runtime.GOOS == "linux" && len(args) > 1 && args[1] == "--background"
+	if command == "start" && runtime.GOOS == "linux" {
+		usage += " [--background]"
+	}
+	if background {
+		args = args[1:]
+	}
 	jsonStatus := command == "status" && len(args) == 2 && args[1] == "--json"
 	if command == "status" {
 		usage += " [--json]"
@@ -133,7 +177,7 @@ func Control(args []string, stdout, stderr io.Writer) int {
 			var spec Spec
 			spec, err = defaultSpec("", DefaultListen, true)
 			if err == nil {
-				err = m.Start(spec)
+				err = m.start(spec, background)
 			}
 		case "stop":
 			message = "Godbot service stopped."
