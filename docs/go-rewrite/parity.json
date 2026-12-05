@@ -1081,6 +1081,13 @@
       "behavior": "The rebuilt browser bundles keep the account launcher controls, update remote workbench names, and send the first message from an idle new conversation.",
       "dataFormat": "The merge preserves both changes to the relay account and conversation records.",
       "goTask": "GB-275 and GB-276 verify the integrated account controls and first-message behavior in one signed Go release."
+    },
+    {
+      "delta": "a7bb92070a3304171040729520859732729c89411167f6b6e18b14d80630e264",
+      "contract": "Existing execution history and tool detail reads can return optional Codex agent metadata. Previews expose operation and participant status, and authorized detail reads can also expose prompts and results.",
+      "behavior": "Web and paired Android can expand Codex agent operations. Codex v2 results arriving after the parent turn ends update the corresponding tool card.",
+      "dataFormat": "Tool receipts can store an optional agent object. Authorized detail reads can recover missing fields in an older receipt from the matching item in local Codex history.",
+      "goTask": "GB-284 verify Codex v1 and v2 details, late outcomes, and retained history in Go and paired Android, including CODEX-AGENT-DETAILS on the signed Go candidate."
     }
   ]
 }
