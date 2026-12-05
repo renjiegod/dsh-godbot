@@ -38,7 +38,7 @@ func newExecHistory(r *Runtime) *execHistory {
 type historyRow = map[string]any
 
 var persistedFields = []string{"name", "activityKind", "status", "text", "layout", "cwd", "exitCode", "durationMs", "locations",
-	"parentId", "input", "output", "changes", "error"}
+	"parentId", "input", "output", "changes", "error", "agent"}
 
 func limitField(value any) (any, bool) {
 	if text, ok := value.(string); ok {
@@ -73,9 +73,21 @@ func merge(previous, next historyRow) historyRow {
 		if !ok || value == nil {
 			continue
 		}
+		if field == "agent" {
+			// Completion receipts can omit selection and prompt data that
+			// appeared in the first notification.
+			agent := object{}
+			for key, detail := range obj(previous[field]) {
+				agent[key] = detail
+			}
+			for key, detail := range obj(value) {
+				agent[key] = detail
+			}
+			value = agent
+		}
 		limited, cut := limitField(value)
 		row[field] = limited
-		if cut {
+		if cut || field == "agent" && yes(obj(value)["truncated"]) {
 			truncated[field] = true
 		} else {
 			delete(truncated, field)
@@ -167,6 +179,13 @@ func rawValue(raw json.RawMessage) any {
 // nativeToolName is the name the chat gives a CLI's own tool call.
 func nativeToolName(tool cli.ToolEvent) string { return cli.ToolName(tool) }
 
+func nativeAgent(agent *cli.ToolAgent) object {
+	if agent == nil {
+		return nil
+	}
+	return obj(rawValue(mustJSON(agent)))
+}
+
 // native records a CLI's own tool call (cli.ExecutorConfig.Native) and keeps it
 // as the running turn's work.
 func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
@@ -224,6 +243,9 @@ func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
 	}
 	if tool.Kind != "" {
 		row["activityKind"] = tool.Kind
+	}
+	if agent := nativeAgent(tool.Agent); agent != nil {
+		row["agent"] = agent
 	}
 	if tool.Cwd != "" {
 		row["cwd"] = tool.Cwd

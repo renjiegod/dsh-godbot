@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,8 +66,27 @@ func executionToolPreview(event object) object {
 	if item := firstString(event["workItemId"], workToolReceipt(str(event["name"]), str(event["status"]), event["output"])); item != "" {
 		row["workItemId"] = item
 	}
-	row["detailAvailable"] = event["input"] != nil || event["output"] != nil || event["error"] != nil || event["changes"] != nil
+	if agent := agentPreview(event); agent != nil {
+		row["agent"] = agent
+	}
+	row["detailAvailable"] = event["input"] != nil || event["output"] != nil || event["error"] != nil || event["changes"] != nil || row["agent"] != nil
 	return row
+}
+
+func agentPreview(event object) object {
+	detail := obj(event["agent"])
+	if str(detail["action"]) == "" {
+		return nil
+	}
+	preview := selectKeys(detail, "action", "model", "reasoningEffort")
+	if agents := objects(detail["agents"]); len(agents) > 0 {
+		rows := make([]object, 0, len(agents))
+		for _, agent := range agents {
+			rows = append(rows, selectKeys(agent, "threadId", "path", "status"))
+		}
+		preview["agents"] = rows
+	}
+	return preview
 }
 
 func (v *readView) numberedExecution(body object) Reply {
@@ -91,7 +111,7 @@ func (v *readView) numberedExecution(body object) Reply {
 		if wanted == "" {
 			rows = append(rows, executionToolPreview(event))
 		} else if str(event["id"]) == wanted && !interactiveTool(str(event["name"])) {
-			rows = append(rows, stripInlineData(event))
+			rows = append(rows, stripInlineData(v.withNativeAgentDetail(part, turn, event)))
 			break
 		}
 	}
@@ -107,10 +127,33 @@ func (v *readView) inlineToolDetail(body object, writable bool) Reply {
 	}
 	for _, event := range v.executionToolEvents(part, turn) {
 		if str(event["type"]) == "tool" && str(event["id"]) == wanted && !interactiveTool(str(event["name"])) {
-			return Success(object{"events": []any{stripInlineData(event)}})
+			return Success(object{"events": []any{stripInlineData(v.withNativeAgentDetail(part, turn, event))}})
 		}
 	}
 	return Failure("bot/refused", "Tool call unavailable")
+}
+
+// Older Codex receipts omitted their agent metadata. Restore it for an authorized
+// detail read only, from the matching item in that session's native turn.
+func (v *readView) withNativeAgentDetail(part string, turn int64, event object) object {
+	name, id := str(event["name"]), str(event["id"])
+	if v.nativeTurns == nil || event["agent"] != nil || id == "" ||
+		(name != "collabAgentToolCall" && name != "subAgentActivity") ||
+		(v.turnRunning != nil && v.turnRunning(part, turn)) {
+		return event
+	}
+	for _, native := range v.matchNative(part, turn, v.loggedExecution(part, turn)) {
+		if str(native["type"]) != "tool" || str(native["id"]) != id || str(native["name"]) != name ||
+			str(native["activityKind"]) != "agent" {
+			continue
+		}
+		if agent := obj(native["agent"]); str(agent["action"]) != "" {
+			detail := maps.Clone(event)
+			detail["agent"] = agent
+			return detail
+		}
+	}
+	return event
 }
 
 func (s *Service) execution(v *readView, endpoint string, body object, phoneDelegation bool) Reply {
@@ -166,6 +209,7 @@ type processRow struct {
 	ExitCode     any     `json:"exitCode,omitempty"`
 	DurationMs   any     `json:"durationMs,omitempty"`
 	ParentID     string  `json:"parentId,omitempty"`
+	Agent        object  `json:"agent,omitempty"`
 }
 
 func executionProjection(v *readView, endpoint, sessionID string, turn int64, body object, delegated, associated bool) Reply {
@@ -187,7 +231,7 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 		wanted := str(body["toolId"])
 		for _, event := range events {
 			if wanted != "" && str(event["type"]) == "tool" && str(event["id"]) == wanted && !interactiveTool(str(event["name"])) {
-				return Success(toolDetail(event, v.order))
+				return Success(toolDetail(v.withNativeAgentDetail(sessionID, turn, event), v.order))
 			}
 		}
 		return Failure("bot/refused", "Tool call unavailable")
@@ -217,6 +261,9 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 			row.Text = clippedJS(target, 400)
 			if delegated {
 				row.ActivityKind = toolKind(name, target, str(event["activityKind"]))
+			}
+			if row.Agent = agentPreview(event); row.Agent != nil {
+				row.ActivityKind = "agent"
 			}
 			if n, ok := event["exitCode"].(json.Number); ok {
 				row.ExitCode = n
@@ -346,6 +393,9 @@ func (v *readView) privateDelegationFromBot(botID, sessionID string, turn int64,
 // cut at 8192 UTF-16 units (or marked cut when the history already cut them).
 func toolDetail(event object, order keyOrder) object {
 	fields := object{}
+	if agent := obj(event["agent"]); str(agent["action"]) != "" {
+		fields["agent"] = agent
+	}
 	for _, key := range []string{"cwd", "input", "output", "error", "changes"} {
 		data := event[key]
 		if data == nil {

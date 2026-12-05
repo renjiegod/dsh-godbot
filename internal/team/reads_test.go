@@ -428,3 +428,19 @@ func TestPartActivityFollowsTheSessionList(t *testing.T) {
 		t.Fatalf("part activity should follow the session list: %+v", activity)
 	}
 }
+
+func TestAgentReceiptPreviewAndDetail(t *testing.T) {
+	participant := object{"threadId": "child", "path": "/root/reviewer", "status": "completed", "message": "Agent result"}
+	receipt := object{"type": "tool", "id": "launch", "name": "subAgentActivity", "activityKind": "agent", "status": "completed",
+		"agent": object{"action": "started", "model": "gpt-6-luna", "prompt": "Review the plan", "agents": []any{participant}}}
+	preview := executionToolPreview(receipt)
+	agent := obj(preview["agent"])
+	child := first(objects(agent["agents"]))
+	if !yes(preview["detailAvailable"]) || str(agent["action"]) != "started" || str(child["status"]) != "completed" || agent["prompt"] != nil || child["message"] != nil {
+		t.Fatalf("agent preview %#v", preview)
+	}
+	detail := obj(toolDetail(receipt, nil)["agent"])
+	if str(detail["prompt"]) != "Review the plan" || str(first(objects(detail["agents"]))["message"]) != "Agent result" {
+		t.Fatalf("agent tool detail %#v", detail)
+	}
+}

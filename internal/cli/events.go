@@ -97,6 +97,7 @@ type ToolEvent struct {
 	Late      bool            `json:"late,omitempty"` // receipt after its native turn ended
 	Locations json.RawMessage `json:"locations,omitempty"`
 	Content   json.RawMessage `json:"content,omitempty"`
+	Agent     *ToolAgent      `json:"agent,omitempty"`
 	// Kind is the activity kind a CLI reports for the call (read, search, edit, …),
 	// Target what it works on, Cwd where a command ran, DurationMs how long it took.
 	Kind       string `json:"activityKind,omitempty"`
@@ -105,6 +106,23 @@ type ToolEvent struct {
 	DurationMs *int64 `json:"durationMs,omitempty"`
 	// OutputDelta is more output of a running call (Codex outputDelta).
 	OutputDelta string `json:"outputDelta,omitempty"`
+}
+
+// ToolAgent is the operation and participants an external agent CLI reports.
+type ToolAgent struct {
+	Action          string            `json:"action"`
+	Model           string            `json:"model,omitempty"`
+	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
+	Prompt          string            `json:"prompt,omitempty"`
+	Agents          []ToolParticipant `json:"agents,omitempty"`
+	Truncated       bool              `json:"truncated,omitempty"`
+}
+
+type ToolParticipant struct {
+	ThreadID string `json:"threadId"`
+	Path     string `json:"path,omitempty"`
+	Status   string `json:"status,omitempty"`
+	Message  string `json:"message,omitempty"`
 }
 
 // RequestKind says what a Request asks.

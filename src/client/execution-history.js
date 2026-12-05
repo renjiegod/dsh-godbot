@@ -19,6 +19,33 @@ const labels = {
   interrupted: '已中断',
 }
 const markdownLabels = { code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }
+const agentActions = {
+  spawnAgent: 'Call an agent',
+  sendInput: 'Send input to agent',
+  sendMessage: 'Send message to agent',
+  followupTask: 'Send follow-up task',
+  interruptAgent: 'Interrupt agent',
+  listAgents: 'List agents',
+  wait: 'Wait for agents',
+  closeAgent: 'Close agent',
+  resumeAgent: 'Resume agent',
+  interacted: 'Send input to agent',
+}
+const agentStatuses = {
+  pendingInit: 'Pending',
+  pending: 'Pending',
+  waiting: 'Waiting',
+  running: 'Running',
+  completed: 'Completed',
+  interrupted: 'Interrupted',
+  errored: 'Failed',
+  failed: 'Failed',
+  declined: 'Declined',
+  shutdown: 'Closed',
+  closed: 'Closed',
+  notFound: 'Agent not found',
+}
+const activeAgentStatuses = new Set(['pending', 'pendingInit', 'waiting', 'running'])
 
 export const executionStyle = `
 .gb-execution-inline { align-self: stretch; min-width: 0; margin: 2px 0; color: var(--bt-ink); font-size: 13px; line-height: 1.5; }
@@ -211,13 +238,16 @@ export const executionStyle = `
   line-height: 17px;
   font-weight: 500;
 }
-.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-state {
+.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=running], [data-agent-status=pendingInit], [data-agent-status=waiting]) {
   background: var(--bt-accent-soft, color-mix(in srgb, var(--bt-accent) 12%, transparent));
   color: var(--bt-accent);
 }
-.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state,
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=errored], [data-agent-status=failed], [data-agent-status=interrupted], [data-agent-status=notFound]),
 .gb-execution-error { color: var(--bt-danger); }
-.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state {
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=errored], [data-agent-status=failed], [data-agent-status=interrupted], [data-agent-status=notFound]) {
   background: var(--bt-danger-soft, color-mix(in srgb, var(--bt-danger) 12%, transparent));
 }
 .gb-execution-exit {
@@ -248,6 +278,15 @@ export const executionStyle = `
   min-width: 0;
 }
 .gb-execution-body h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--bt-ink-2); }
+.gb-execution-agent { display: grid; gap: 8px; min-width: 0; }
+.gb-execution-agents { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.gb-execution-agents > li { min-width: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); }
+.gb-execution-agent-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.gb-execution-agent-heading strong,
+.gb-execution-agent-id { min-width: 0; overflow-wrap: anywhere; }
+.gb-execution-agent-id { display: block; color: var(--bt-ink-2); font-size: 11px; }
+.gb-execution-agent-message { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.gb-execution-agents .gb-execution-agent-message { margin-top: 6px; }
 .gb-execution-code { max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; margin: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); font: 12px/1.5 ui-monospace, monospace; }
 .gb-execution-code [data-diff=add] { color: var(--bt-green, #177246); }
 .gb-execution-code [data-diff=remove] { color: var(--bt-danger); }
@@ -296,7 +335,8 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
         } else quiet += 1
         const inProgress = toolId == null
           ? data.running || data.turns?.some(item => item.running)
-          : data.events?.some(item => item.status === 'running' || item.status === 'pending')
+          : data.events?.some(item => item.status === 'running' || item.status === 'pending' ||
+            item.agent?.agents?.some(agent => activeAgentStatuses.has(agent.status)))
         if (running || live && inProgress) timer = setTimeout(load, toolPollDelay(quiet))
       } catch {
         if (disposed) return
@@ -314,10 +354,10 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
 }
 
 // A turn can render tools in several assistant and host-tool cells; they share one store.
-export function useExecutionTools(client, botId, sessionId, turn, enabled) {
+export function useExecutionTools(client, botId, sessionId, turn, enabled, withTurnState = false) {
   const key = JSON.stringify([botId, sessionId, turn])
   const store = useMemo(() => (enabled ? executionTools(client, botId, sessionId, turn) : emptyToolStore), [client, key, enabled])
-  return useSyncExternalStore(store.subscribe, store.read)
+  return useSyncExternalStore(store.subscribe, withTurnState ? store.readWithTurnState : store.read)
 }
 
 function press(text, onClick, props) {
@@ -400,22 +440,55 @@ function ToolOutput({ value, truncated }) {
     Object.keys(rest).length > 0 && h(Code, { value: rest })))
 }
 
+function AgentDetails({ agent, truncated, loaded }) {
+  const { model, reasoningEffort, prompt } = agent ?? {}
+  const agents = agent?.agents ?? []
+  return h('div', { className: 'gb-execution-agent' },
+    prompt && h(TraceField, { label: t('Agent prompt') },
+      h('p', { className: 'gb-execution-agent-message' }, prompt)),
+    model && h(TraceField, { label: t('Model') }, h('bdi', null, model)),
+    reasoningEffort && h(TraceField, { label: t('Reasoning effort') }, reasoningEffort),
+    agents.length > 0 && h(TraceField, { label: t('Agents') },
+      h('ul', { className: 'gb-execution-agents' }, agents.map(({ threadId, path, status, message }) =>
+        h('li', { key: threadId },
+          h('div', { className: 'gb-execution-agent-heading' },
+            h('strong', null, h('bdi', null, path || threadId)),
+            status && h('span', { className: 'gb-execution-state', 'data-agent-status': status },
+              Object.hasOwn(agentStatuses, status) ? t(agentStatuses[status]) : status)),
+          path && h('bdi', { className: 'gb-execution-agent-id' }, threadId),
+          message && h('p', { className: 'gb-execution-agent-message' }, message))))),
+    loaded && !prompt && !model && !reasoningEffort && agents.length === 0 && !truncated &&
+      h('p', { className: 'gb-execution-note' }, t('No agent details recorded')),
+    truncated && h('p', { className: 'gb-execution-note' }, t('Agent details were truncated')))
+}
+
 function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
   const { client, botId, sessionId, turn, scope, openWorkItem } = target
-  const live = running && (event.status === 'running' || event.status === 'pending')
+  const live = running && (event.agent != null || event.status === 'running' || event.status === 'pending')
   const fetchable = typeof event.id === 'string' && event.id !== ''
   const readDetail = visible && fetchable && expanded
   const info = useExecution(client, botId, sessionId, { turn, toolId: event.id, scope, expanded: readDetail,
-    running: readDetail && live })
+    running: readDetail && live, live: readDetail && event.agent != null })
   const detail = { ...event, ...info.data?.events?.[0] }
   const status = event.status ?? detail.status
-  const statusLabel = !running && (status === 'running' || status === 'pending')
-    ? '终态未记录' : labels[status] ?? '状态未报告'
   const targetText = targetOf(detail)
   const activityKind = toolKind(detail.name, targetText, detail.activityKind)
+  const agent = detail.agent
+  const isAgent = activityKind === 'agent'
+  const finalStatusMissing = !running && (status === 'running' || status === 'pending')
+  const reportedAgentStatus = Object.hasOwn(agentStatuses, status) ? agentStatuses[status] : 'Status not reported'
+  const statusLabel = isAgent
+    ? t(finalStatusMissing ? 'Final status unavailable' : reportedAgentStatus)
+    : finalStatusMissing ? '终态未记录' : labels[status] ?? '状态未报告'
+  const agentAction = agent && Object.hasOwn(agentActions, agent.action) ? t(agentActions[agent.action]) : null
+  const recipients = agent?.agents ?? []
+  const agentTarget = recipients.length > 1 ? t('{count} agents', { count: recipients.length })
+    : recipients[0]?.path || recipients[0]?.threadId
+  const agentDetails = isAgent && (agent || (detail.input == null && detail.output == null))
   const skill = detail.input?.skill ?? detail.input?.name ?? skillNameFromPath(targetText)
-  const toolTarget = activityKind === 'skill' ? skill ?? targetText : targetText
+  const toolTarget = isAgent ? agentTarget ?? detail.target
+    : activityKind === 'skill' ? skill ?? targetText : targetText
   const locations = Array.isArray(detail.locations) ? detail.locations.map(locationText).filter(Boolean) : []
   const truncated = key => detail.truncatedFields?.includes(key)
   const durationLabel = Number.isFinite(detail.durationMs)
@@ -425,7 +498,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const output = detail.output ?? detail.outputDelta
   const changes = detail.changes != null || /^(?:Edit|MultiEdit|Write|WriteFile|ApplyPatch|apply_patch|FileChange)$/iu.test(detail.name ?? '')
   const heading = [
-    h('span', { key: 'action', className: 'gb-execution-action' }, h(ProcessIcon, { kind: activityKind }), processLabel(activityKind)),
+    h('span', { key: 'action', className: 'gb-execution-action' }, h(ProcessIcon, { kind: activityKind }), agentAction ?? processLabel(activityKind)),
     h('span', { key: 'name', className: 'gb-execution-name' }, detail.name || event.id || '工具'),
     typeof toolTarget === 'string' && h('span', { key: 'target', className: 'gb-execution-meta gb-execution-target', title: toolTarget }, h('bdi', null, toolTarget)),
     h('span', { key: 'trail', className: 'gb-execution-trail' },
@@ -447,8 +520,10 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     detail.cwd && h(TraceField, { label: '工作目录', truncated: truncated('cwd') }, h(Code, { value: detail.cwd })),
     detail.locations != null && h(TraceField, { label: '位置', truncated: truncated('locations') },
       h(Code, { value: Array.isArray(detail.locations) ? locations.join('\n') : detail.locations })),
-    h(TraceField, { label: '输入', truncated: truncated('input') }, h(Code, { value: detail.input, empty: '未记录工具输入' })),
-    h(ToolOutput, { value: output, truncated: truncated('output') }),
+    agentDetails
+      ? h(AgentDetails, { agent, truncated: agent?.truncated || truncated('agent'), loaded: Boolean(info.data) })
+      : h(TraceField, { label: '输入', truncated: truncated('input') }, h(Code, { value: detail.input, empty: '未记录工具输入' })),
+    (!agentDetails || output != null) && h(ToolOutput, { value: output, truncated: truncated('output') }),
     detail.error != null && h(TraceField, { label: '错误', truncated: truncated('error') }, h(Code, { value: detail.error })),
     changes && h(TraceField, { label: '文件变更', truncated: truncated('changes') }, detail.changes == null
       ? h('p', { className: 'gb-execution-note' }, '未记录文件差异')

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,6 +112,51 @@ func TestCodexHistoryFromThreadRead(t *testing.T) {
 	if other, _ := engine.ReadHistory(context.Background(), s.NativeID(), t.TempDir()); len(other) != 0 {
 		t.Fatal("a thread of another folder was read")
 	}
+}
+
+func TestCodexAgentHistoryDetails(t *testing.T) {
+	inbox, cwd := t.TempDir(), t.TempDir()
+	id := uuid.NewString()
+	history := fmt.Sprintf(`{"id":%q,"cwd":%q,"turns":[{"id":"turn","status":"completed","itemsView":"full","items":[
+		{"id":"legacy","type":"collabAgentToolCall","tool":"spawnAgent","status":"completed",
+		 "prompt":"Check the docs.","model":"gpt-5.6-luna","reasoningEffort":"low","receiverThreadIds":["docs"],
+		 "agentsStates":{"docs":{"status":"completed","message":"Found two references."}}},
+		{"id":"modern","type":"subAgentActivity","kind":"started","agentThreadId":"tests",
+		 "agentPath":"/root/tests","model":"gpt-6-luna","reasoningEffort":"medium"},
+		{"id":"terminal","type":"subAgentActivity","kind":"interrupted","agentThreadId":"tests","agentPath":"/root/tests"}
+	]}]}`, id, cwd)
+	must(t, os.WriteFile(filepath.Join(inbox, id+".json"), []byte(history), 0o600))
+	launch := fakeLaunch(t, "fake-codex.mjs")
+	launch.Env = map[string]string{"FAKE_CODEX_INBOX_DIR": inbox}
+	engine, err := NewEngine(definition(t, codexRoute), launch)
+	must(t, err)
+	t.Cleanup(func() { _ = engine.proto.close(context.Background(), true) })
+	turns, err := engine.ReadHistory(t.Context(), id, cwd)
+	must(t, err)
+	if len(turns) != 1 || len(turns[0].Events) != 3 {
+		t.Fatalf("history %s", jsonOf(turns))
+	}
+	legacy, modern, terminal := turns[0].Events[0].Tool, turns[0].Events[1].Tool, turns[0].Events[2].Tool
+	if legacy == nil || legacy.ID != "legacy" || legacy.Kind != "agent" {
+		t.Fatalf("legacy call %s", jsonOf(legacy))
+	}
+	mustEqual(t, "legacy agent", jsonOf(legacy.Agent), jsonOf(ToolAgent{
+		Action: "spawnAgent", Prompt: "Check the docs.", Model: "gpt-5.6-luna", ReasoningEffort: "low",
+		Agents: []ToolParticipant{{ThreadID: "docs", Status: "completed", Message: "Found two references."}},
+	}))
+	if modern == nil || modern.ID != "modern" || modern.Kind != "agent" || modern.Target != "/root/tests" {
+		t.Fatalf("modern call %s", jsonOf(modern))
+	}
+	mustEqual(t, "modern agent", jsonOf(modern.Agent), jsonOf(ToolAgent{
+		Action: "started", Model: "gpt-6-luna", ReasoningEffort: "medium",
+		Agents: []ToolParticipant{{ThreadID: "tests", Path: "/root/tests", Status: "running"}},
+	}))
+	if terminal == nil || terminal.ID != "terminal" {
+		t.Fatalf("terminal call %s", jsonOf(terminal))
+	}
+	mustEqual(t, "terminal agent", jsonOf(terminal.Agent), jsonOf(ToolAgent{
+		Action: "interrupted", Agents: []ToolParticipant{{ThreadID: "tests", Path: "/root/tests", Status: "interrupted"}},
+	}))
 }
 
 func protoBytes(fields ...any) []byte {

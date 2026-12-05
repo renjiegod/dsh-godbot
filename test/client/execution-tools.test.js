@@ -78,14 +78,16 @@ test('a running turn that answers the same again draws nothing new and is read m
   const leave = store.subscribe(() => { draws += 1 })
   await settle()
   const first = store.read()
+  assert.equal(store.readWithTurnState().running, true)
   await new Promise(resolve => setTimeout(resolve, 800))
   assert.equal(host.reads.length, 2)
   assert.equal(draws, 1, 'the same answer is not drawn again')
   assert.equal(store.read(), first)
-  answer = { running: false, events: [{ id: 'call-1', status: 'completed' }] }
+  answer = { running: false, events: first }
   await new Promise(resolve => setTimeout(resolve, 1500))
   assert.equal(draws, 2)
-  assert.equal(store.read()[0].status, 'completed')
+  assert.equal(store.read(), first)
+  assert.equal(store.readWithTurnState().running, false, 'a turn can settle without changing its receipts')
   leave()
 })
 
