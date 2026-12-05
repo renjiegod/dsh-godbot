@@ -175,10 +175,9 @@ html[data-bt-collapsing] [class*="_frame"]:has(>[class*="_sidebarCol"]){transiti
 .bt-leftcol[data-left=drawer]{background:var(--bt-sidebar);box-shadow:8px 0 24px rgba(0,0,0,.14)}
 .bt-leftcol>.bt-side{width:100%}
 .bt-leftcol-foot{display:flex;align-items:center;gap:9px;padding-top:8px;flex:none}
-.bt-relay-account{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:36px;padding:0 11px;border:1px solid var(--bt-line);border-radius:18px;background:color-mix(in srgb,var(--bt-ink) 5%,var(--bt-sidebar));color:var(--bt-ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.bt-relay-account{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;padding:0;border:1px solid var(--bt-line);border-radius:18px;background:color-mix(in srgb,var(--bt-ink) 5%,var(--bt-sidebar));color:var(--bt-ink);cursor:pointer}
 .bt-relay-account:hover,.bt-relay-account[aria-expanded=true]{background:var(--bt-hover)}
 .bt-relay-account:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
-.bt-leftcol-foot-rail .bt-relay-account{width:36px;padding:0;justify-content:center}
 .bt-rail{align-items:center;gap:6px;padding:0}
 .bt-rail .bt-row{justify-content:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:16px}
 .bt-rail-top{display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:8px}

@@ -22,7 +22,7 @@
 .gb-account-hint { color: var(--bt-ink-2); font-size: 12px; }
 .gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }
 .gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.gb-account-form label { display: grid; min-width: 0; gap: 5px; }
+.gb-account-form label, .gb-account-device-edit label { display: grid; min-width: 0; gap: 5px; }
 .gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) { grid-column: 1 / -1; }
 .gb-account-github { display: grid; gap: 8px; }
 .gb-account :is(.gb-account-github-button, .gb-account-signed-in strong) {
@@ -51,7 +51,7 @@
 .gb-account-devices > summary { cursor: pointer; padding-block: 4px; }
 .gb-account-devices ul { list-style: none; padding: 0; margin: 5px 0 0; }
 .gb-account-devices li { border-top: 1px solid var(--bt-line); padding-block: 8px; }
-.gb-account-confirm { display: grid; gap: 8px; margin-top: 6px; }
+.gb-account-confirm, .gb-account-device-edit { display: grid; gap: 8px; margin-top: 6px; }
 @media (max-width: 530px) {
   .gb-account-form { grid-template-columns: 1fr; }
   .gb-account :is(input, button) { min-height: 42px; }

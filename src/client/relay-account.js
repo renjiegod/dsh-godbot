@@ -43,8 +43,9 @@ function closeGithubFlow(flow, cancel) {
   if (cancel && flow.token) void request('github-cancel', { flowToken: flow.token }).catch(() => {})
 }
 
-function Devices({ account, busy, onRevoke }) {
+function Devices({ account, busy, onRename, onRevoke }) {
   const [confirm, setConfirm] = useState(null)
+  const [edit, setEdit] = useState(null)
   const devices = account.devices ?? []
   return h('details', { className: 'gb-account-devices' },
     h('summary', null, t('Manage devices')),
@@ -53,14 +54,36 @@ function Devices({ account, busy, onRevoke }) {
       const current = account.deviceId === device.id
       const name = device.name || device.id
       const selected = confirm === device.id
+      const editing = edit?.id === device.id
+      const draft = editing ? edit.name.trim() : ''
+      const canSave = !busy && draft && draft !== device.name
       return h('li', { key: device.id },
         h('div', { className: 'gb-account-device-row' },
           h('div', null, h('strong', null, name),
             h('div', { className: 'gb-account-hint' },
               [current && t('This device'), t(device.online ? 'Online' : 'Offline')].filter(Boolean).join(' · '))),
-          !current && !selected && button(t('Remove device'), () => setConfirm(device.id), {
-            disabled: busy, 'aria-label': t('Remove device {name}', { name }),
-          })),
+          !editing && !selected && h('div', { className: 'gb-account-actions' },
+            button(t('Rename'), () => {
+              setConfirm(null)
+              setEdit({ id: device.id, name: device.name || '' })
+            }, { disabled: busy, 'aria-label': t('Rename device {name}', { name }) }),
+            !current && button(t('Remove device'), () => {
+              setEdit(null)
+              setConfirm(device.id)
+            }, { disabled: busy, 'aria-label': t('Remove device {name}', { name }) }))),
+        editing && h('form', {
+          className: 'gb-account-device-edit', onSubmit: async event => {
+            event.preventDefault()
+            if (canSave && await onRename(device.id, draft)) setEdit(null)
+          },
+        },
+        h('label', null, t('Device name'), h('input', {
+          type: 'text', value: edit.name, autoFocus: true, disabled: busy, required: true,
+          onChange: event => setEdit({ id: device.id, name: event.target.value }),
+        })),
+        h('div', { className: 'gb-account-actions' },
+          button(t('Cancel'), () => setEdit(null), { disabled: busy }),
+          h('button', { type: 'submit', className: 'gb-account-primary', disabled: !canSave }, t('Save')))),
         selected && h('div', { className: 'gb-account-confirm' },
           h('p', null, t('Remove {name} from your account? Its account sessions will end.', { name })),
           h('div', { className: 'gb-account-actions' },
@@ -233,7 +256,11 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
       h('div', { className: 'gb-account-signed-in' }, h('strong', null,
         account.provider === 'github' ? h(Fragment, null, h(GitHubMark), '@' + account.username) : account.username),
         h('span', { className: 'gb-account-hint' }, account.server)),
-      h(Devices, { key: account.deviceId, account, busy: !!busy, onRevoke: deviceId => mutate('revoke', { deviceId }) }))
+      h(Devices, {
+        key: account.deviceId, account, busy: !!busy,
+        onRename: (deviceId, name) => mutate('rename', { deviceId, name }),
+        onRevoke: deviceId => mutate('revoke', { deviceId }),
+      }))
       : account ? h(Fragment, null,
         h('p', { className: 'gb-account-hint' }, t('Sign in on your other devices to access their workbenches and available remote sessions.')),
         h('form', { className: 'gb-account-form', onSubmit: submit },

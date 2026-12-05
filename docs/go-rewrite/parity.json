@@ -1060,6 +1060,13 @@
       "behavior": "The expanded sidebar shows Account with a profile icon. The rail shows the icon with an accessible Account label. Both open the existing relay sign-in and device controls.",
       "dataFormat": "The sidebar entry uses the existing relay account RPC and stored session format.",
       "goTask": "GB-271 verify desktop and narrow layouts, keyboard dismissal, GitHub provider discovery, and same-account workbench access."
+    },
+    {
+      "delta": "32a44325cd8b9e912e077210470e8aefe612940dcf3ceefe3f2ba932c8461c25",
+      "contract": "The standalone account RPC can rename an enrolled device through the relay directory.",
+      "behavior": "The Web account launcher is icon-only with an accessible label. Owners can edit any device on the account. Remote workbench titles refresh without replacing the active connection.",
+      "dataFormat": "The account directory name changes in place and keeps the same account device ID and signed link identities.",
+      "goTask": "GB-275 verify desktop and narrow launcher, Web and Android rename readback, relay restart, account separation, and retained remote sessions."
     }
   ]
 }

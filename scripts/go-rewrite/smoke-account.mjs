@@ -75,6 +75,7 @@ const call = (host, id, endpoint, payload = {}) => host.workbench({ action: 'cal
 const cards = board => board.columns.flatMap(column => column.items)
 const title = () => 'Account smoke ' + randomUUID()
 const button = (view, name) => view.getByRole('button', { name, exact: true })
+const browserDeviceName = 'Browser renamed · 远程设备'
 
 function githubCallback(authorizationURL, server, fields) {
   const authorization = new URL(authorizationURL)
@@ -161,9 +162,24 @@ async function openWorkbench(browser, host, width) {
 }
 
 async function withBrowser(browser, controller, target, credentials) {
+  const launcher = page => button(page.locator('.bt-leftcol-foot'), 'Account')
+  const checkLauncher = async page => {
+    const entry = launcher(page)
+    await entry.waitFor()
+    assert.equal((await entry.textContent()).trim(), '')
+    assert.equal(await entry.getAttribute('title'), 'Account')
+    assert.equal(await entry.locator('svg').count(), 1)
+  }
+  const desktop = await openWorkbench(browser, controller, 1440)
+  try {
+    await checkLauncher(desktop.page)
+  } finally {
+    await desktop.context.close()
+  }
   const { context, page } = await openWorkbench(browser, controller, 390)
   try {
-    await button(page.locator('.bt-leftcol-foot'), 'Account').click()
+    await checkLauncher(page)
+    await launcher(page).click()
     const dialog = page.getByRole('dialog', { name: 'Account', exact: true })
     const account = dialog.getByRole('region', { name: 'Relay account', exact: true })
     await account.getByLabel('Relay server', { exact: true }).fill(credentials.server)
@@ -175,6 +191,21 @@ async function withBrowser(browser, controller, target, credentials) {
       await button(account, 'Sign in').click()
     }
     await button(account, 'Sign out').waitFor()
+    await account.getByText('Manage devices', { exact: true }).click()
+    const rename = button(account, 'Rename device ' + target.name)
+    const input = account.getByLabel('Device name', { exact: true })
+    const save = button(account, 'Save')
+    await rename.click()
+    assert.equal(await input.inputValue(), target.name)
+    await input.fill('   ')
+    assert.ok(await save.isDisabled())
+    await button(account, 'Cancel').click()
+    await rename.click()
+    await input.fill('  ' + browserDeviceName + '  ')
+    await save.click()
+    await button(account, 'Rename device ' + browserDeviceName).waitFor()
+    const relayView = await target.account('status')
+    assert.equal(relayView.devices.find(item => item.id === relayView.deviceId)?.name, browserDeviceName)
     assert.ok(await dialog.evaluate(element => {
       const box = element.getBoundingClientRect()
       const body = element.querySelector('.gb-modal-body')
@@ -190,14 +221,18 @@ async function withBrowser(browser, controller, target, credentials) {
     await button(page, 'Remote Access').click()
     const remote = page.getByRole('dialog', { name: 'Remote Access', exact: true })
     await button(remote, 'Sign out').waitFor()
-    await button(remote, 'Open workbench: ' + target.name).click()
+    await button(remote, 'Open workbench: ' + browserDeviceName).click()
+    await remote.getByRole('heading', { name: browserDeviceName, exact: true }).waitFor()
+    const activeName = 'Updated from the other device'
+    await target.account('rename', { deviceId: relayView.deviceId, name: activeName })
+    await remote.getByRole('heading', { name: activeName, exact: true }).waitFor({ timeout: 18000 })
     await button(remote, 'Work board').click()
     const card = title()
     await remote.getByLabel('Create work item', { exact: true }).fill(card)
     await button(remote, 'Create work item').click()
     await until(async () => cards(await target.team('board-view')).some(item => item.title === card),
       'the browser write on the target workbench')
-    console.log('PASS sidebar account sign-in, automatic discovery, and remote write at 390px')
+    console.log('PASS account icon at desktop and 390px, rename and live cross-device refresh, and remote write')
   } finally {
     await context.close()
   }
@@ -374,15 +409,23 @@ try {
   await open(a, remoteB.id)
   console.log('PASS reciprocal account workbenches, scoped writes, account isolation, and stale peer poll rejection')
 
+  const nextName = 'Renamed account workbench'
+  await assert.rejects(() => c.account('rename', { deviceId: statusB.deviceId, name: 'Other account' }))
+  const renamed = await a.account('rename', { deviceId: statusB.deviceId, name: nextName })
+  assert.equal(renamed.devices.find(item => item.id === statusB.deviceId)?.name, nextName)
+  assert.ok((await call(a, remoteB.id, 'state')).mainBotId)
+  assert.equal((await open(a, remoteB.id)).name, nextName)
+
   await c.team('phone-set', { on: true, server: relay.url })
   const invite = await c.team('phone-pair', { scope: 'workbench' })
   const legacy = await a.workbench({ action: 'pair', offer: invite.pairing.uri })
   assert.ok((await call(a, legacy.id, 'state')).mainBotId)
   await relay.restart()
   await Promise.all([accountPeer(a, statusB.deviceId), accountPeer(b, statusA.deviceId)])
+  assert.equal((await accountPeer(a, statusB.deviceId)).name, nextName)
   assert.ok(await until(() => call(a, remoteB.id, 'state'), 'account workbench reconnected'))
   assert.ok(await until(() => call(a, legacy.id, 'state'), 'manual workbench reconnected'))
-  console.log('PASS account and legacy workbench reconnect after relay restart')
+  console.log('PASS rename persists through relay restart, with account and manual workbenches reconnecting')
 
   const usingCompanion = modes.includes('--companion')
   const session = await (usingCompanion ? startCompanion : startTerminal)(a, b, c, statusB.deviceId, relay.url)

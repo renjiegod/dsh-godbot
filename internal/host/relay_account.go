@@ -81,6 +81,10 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 			return team.Failure("bot/refused", err.Error())
 		}
 		return team.Success(map[string]bool{"cancelled": true})
+	case "rename":
+		if err := r.relayAccount.Rename(ctx, req.DeviceID, req.Name); err != nil {
+			return team.Failure("bot/refused", err.Error())
+		}
 	case "logout", "revoke":
 		if req.Action == "logout" || req.DeviceID == current.DeviceID {
 			if err := r.relayAccount.Logout(ctx); err != nil {
