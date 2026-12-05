@@ -1,5 +1,10 @@
 import { currentPart } from '../../../src/client/team-ui/text.js'
 
+export function matchesSessionMessage(target, payload) {
+  if (payload?.sessionId) return payload.sessionId === target.sessionId
+  return Boolean(target.botId && payload?.botId === target.botId)
+}
+
 export function splitRenderSegments(items) {
   const segments = []
   let standard = []

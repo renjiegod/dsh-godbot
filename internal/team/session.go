@@ -10,6 +10,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -225,9 +226,11 @@ func (v *readView) withChatAgentRoute(body, page object) {
 }
 
 // partStart is the standalone rendering hint for the New session divider.
-// Runtime contexts may precede the opening message in its first step. The
-// first other user/message determines the divider, even after later pages.
 func (v *readView) partStart(id string) object {
+	if start := v.record(store.ConversationStarts, id); start != nil {
+		return start
+	}
+	// Older chats stored the divider as an opening message after runtime context.
 	events := v.jsonRows(`SELECT line FROM session_events WHERE session_id = ? AND type = 'user/message'
 		AND coalesce(json_extract(line, '$.data.source.kind'), '') <> ? ORDER BY seq LIMIT 1`, id, turns.KindRuntimeContext)
 	if len(events) == 0 {
@@ -570,6 +573,9 @@ func projectUser(data object) object {
 	switch kind := str(source["kind"]); kind {
 	case "user":
 		out := object{"kind": "user", "text": text}
+		if requestID := str(source["rpcId"]); sendRequestID.MatchString(requestID) {
+			out["requestId"] = requestID
+		}
 		var images int
 		refs := []object{}
 		for _, block := range objects(data["content"]) {

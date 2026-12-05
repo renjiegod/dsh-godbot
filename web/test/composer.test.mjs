@@ -32,6 +32,7 @@ import { createLiveSession } from '../src/shell/live-session.js'
 import { createStandaloneContext, createStoreHook } from '../src/shell/cordis-shim.js'
 import { ReadOnlyComposer, WritableComposer } from '../src/shell/Composer.js'
 import { SessionView, streamLanded } from '../src/shell/SessionView.js'
+import { matchesSessionMessage } from '../src/shell/session-helpers.js'
 
 const team = (extra = {}) => ({
   ...indexRoster({
@@ -67,6 +68,7 @@ test('composerMode keeps the read-only badge on a read-only host and writes on a
 test('isRunning and approvalsFor read the host\'s live state for one conversation', () => {
   const target = composerTarget(botTarget)
   assert.equal(isRunning(team(), {}, target), false)
+  assert.equal(isRunning(team({ partsRunning: { earlier: true } }), { turns: { earlier: 4 } }, target), false)
   assert.equal(isRunning(team({ partsRunning: { 'bot-lead': true } }), {}, target), true)
   assert.equal(isRunning(team(), { turns: { 'bot-lead': 1 } }, target), true)
   const room = composerTarget({ kind: 'room', roomId: 'room-1', sessionId: 'room-1' })
@@ -83,6 +85,14 @@ test('isRunning and approvalsFor read the host\'s live state for one conversatio
   assert.deepEqual(approvalsFor(work, target).map(entry => entry.id), ['a1'])
   assert.deepEqual(approvalsFor(work, room).map(entry => entry.id), ['a3'])
   assert.deepEqual(approvalsFor({}, target), [])
+})
+
+test('a message feed event stays with the part that produced it', () => {
+  const target = { ...botTarget, sessionId: 'new' }
+  assert.equal(matchesSessionMessage(target, { botId: target.botId, sessionId: 'earlier' }), false)
+  assert.equal(matchesSessionMessage(target, { botId: target.botId, sessionId: 'new' }), true)
+  assert.equal(matchesSessionMessage(target, { botId: target.botId }), true)
+  assert.equal(matchesSessionMessage({ sessionId: 'room' }, {}), false)
 })
 
 test('the draft store keeps one draft per conversation and forgets empty ones', () => {
@@ -203,6 +213,16 @@ test('the queue projection and pending sends follow session/state and the chat',
   ]
   const left = settleSubmissions(pending, { queue: inbox['next-turn'], items: [{ kind: 'user', text: 'shown', time: 2000 }] })
   assert.deepEqual(left.map(entry => entry.requestId), ['r0', 'r3'])
+})
+
+test('a confirmed send only reconciles the matching request even when the text is identical', () => {
+  const earlier = { requestId: 'r1', text: 'repeat', sent: true, at: 1000, placement: 'transcript' }
+  const later = { ...earlier, requestId: 'r2', at: 1001 }
+  const items = [{ kind: 'user', requestId: 'r1', text: 'repeat', time: 1002 }]
+  assert.deepEqual(settleSubmissions([earlier, later], { items }), [later])
+  assert.deepEqual(settleSubmissions([later], { items }), [later])
+  items.push({ ...items[0], requestId: 'r2', time: 1003 })
+  assert.deepEqual(settleSubmissions([later], { items }), [])
 })
 
 function renderQueueRow(kind, text, running) {
@@ -350,6 +370,39 @@ test('WritableComposer draws the card, the photo input and the approval card', (
   assert.match(busy, /Allow once/)
   assert.match(busy, /Reject/)
   assert.doesNotMatch(busy, /Open Lead/, 'an own-chat approval is answered in place')
+})
+
+test('a first send shows startup status, while a later send waits for the active turn', async () => {
+  const props = writableProps()
+  const render = () => renderToStaticMarkup(h(WritableComposer, props))
+  const row = { id: 'q1', source: { kind: 'user', rpcId: 'r1' }, content: [{ type: 'text', text: 'Hello' }] }
+  let status = 'idle'
+  let nextTurn = [row]
+  props.live = createLiveSession('bot-lead', { rpc: async () => ({ ok: true, value: { status, queue: { nextTurn } } }) })
+  props.live.addPending({ requestId: 'r1', text: 'Hello', placement: 'transcript', sent: false, at: 1000, attachments: [] })
+  assert.match(render(), /Sending…/)
+  props.live.markSent('r1')
+  await props.live.refresh()
+  const starting = render()
+  assert.match(starting, /Message accepted\. Starting…/)
+  assert.doesNotMatch(starting, /Waiting for the current turn|data-queue-dock/)
+
+  status = 'running'
+  nextTurn = []
+  props.live.setRunning(true)
+  props.live.settle([{ kind: 'user', requestId: 'r1', text: 'Hello', time: 1000 }])
+  await props.live.refresh()
+  assert.doesNotMatch(render(), /Message accepted\. Starting|Waiting for the current turn|data-queue-dock/)
+
+  const second = { ...row, id: 'q2', source: { ...row.source, rpcId: 'r2' }, content: [{ type: 'text', text: 'Follow-up' }] }
+  props.live.addPending({ requestId: 'r2', text: 'Follow-up', placement: 'queued', sent: false, at: 1001, attachments: [] })
+  props.live.markSent('r2')
+  nextTurn = [second]
+  await props.live.refresh()
+  const waiting = render()
+  assert.match(waiting, /Waiting for the current turn/)
+  assert.match(waiting, /data-queue-dock/)
+  assert.doesNotMatch(waiting, /Message accepted\. Starting/)
 })
 
 test('WritableComposer carries the team\'s + and the conversation schedules chip', () => {

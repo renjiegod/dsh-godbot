@@ -547,9 +547,34 @@ func (e *Engine) promptMayHaveRun(sessionID string, turn int64) bool {
 func (e *Engine) Pending(ctx context.Context, sessionID string) (nextStep, nextTurn []Message, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.pendingLocked(ctx, sessionID)
+}
+
+func (e *Engine) pendingLocked(ctx context.Context, sessionID string) (nextStep, nextTurn []Message, err error) {
 	a, err := e.agentLocked(ctx, sessionID)
 	if err != nil {
 		return nil, nil, err
 	}
 	return append([]Message(nil), a.nextStep...), append([]Message(nil), a.nextTurn...), nil
+}
+
+// SessionState is a snapshot of a session's inbox and running turn.
+type SessionState struct {
+	NextStep []Message
+	NextTurn []Message
+	Turn     TurnView
+	Running  bool
+}
+
+// SessionState reads the queue and turn under the same lock so claiming an input
+// cannot leave the snapshot with a queue from before the turn started.
+func (e *Engine) SessionState(ctx context.Context, sessionID string) (SessionState, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	nextStep, nextTurn, err := e.pendingLocked(ctx, sessionID)
+	if err != nil {
+		return SessionState{}, err
+	}
+	turn, running := e.turnLocked(sessionID)
+	return SessionState{NextStep: nextStep, NextTurn: nextTurn, Turn: turn, Running: running}, nil
 }

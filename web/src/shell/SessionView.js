@@ -10,6 +10,7 @@ import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/cl
 import { MarkdownText } from '../primitives.js'
 import { callTeam } from '../transport/http-client.js'
 import {
+  matchesSessionMessage,
   paginateRequestFor,
   resolveSessionTarget,
   splitRenderSegments,
@@ -175,7 +176,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     void live.refresh()
     return () => live.close()
   }, [live])
-  useEffect(() => { if (live && items.length > 0) live.settle(items) }, [live, items])
+  useEffect(() => { if (live && items.length > 0 && pending.length > 0) live.settle(items) }, [live, items, pending])
   // A reply the chat never shows (stopped before it was saved) does not stay on screen.
   useEffect(() => {
     if (!stream?.ended) return undefined
@@ -370,7 +371,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         scheduleTailRefresh()
         return
       }
-      if (topic === 'message' && (payload?.sessionId === cur.sessionId || payload?.botId === cur.botId)) {
+      if (topic === 'message' && matchesSessionMessage(cur, payload)) {
         if (payload?.item) {
           setStream(null)
           setItems(prev => {

@@ -18,6 +18,8 @@ export default async function newSession({ makeHost, candidate, note }) {
   await openFullTeam(host)
   const { page } = host
   const tag = randomUUID().slice(0, 8)
+  const isGo = candidate.kind === 'go'
+  const modelCallsOf = sessionId => host.model.calls.filter(call => call.sessionId === sessionId && (call.body.tools ?? []).length > 0)
   host.model.reply = body => 'Fixture reply ' + tag + ' #' + body.messages.length
   const bot = await host.bot('create-bot', { name: 'Session Tester', model: 'deepseek-official/deepseek-flash' })
   await until(async () => (await host.bot('chat', { botId: bot.id })).items?.some(item => item.kind === 'bot'), 'the Bot greeted the user')
@@ -80,13 +82,23 @@ export default async function newSession({ makeHost, candidate, note }) {
   assert.equal(await host.bot('bot-new-part', { botId: bot.id }), false, 'the host turns a New session on an empty part away')
   await staysAt(second, 'an empty part got no second New session')
 
-  // The first message goes out with one opening, and nothing of the session it left:
-  // a New session starts from zero, as a new chat does.
+  // A new conversation carries no chat from the one it left.
+  if (isGo) {
+    assert.ok(!(await host.bot('state')).partsRunning?.[second.current], 'the empty conversation is idle')
+    assert.equal(modelCallsOf(second.current).length, 0, 'opening the conversation sends no model request')
+  }
   const calls = host.model.calls.length
   await talk('Second question ' + tag)
   const sent = host.model.calls.slice(calls).filter(call => (call.body.tools ?? []).length > 0).map(call => JSON.stringify(call.body.messages))
-  const handoffs = sent.map(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length)
-  assert.ok(handoffs.length > 0 && handoffs.every(count => count === 1), 'each request of the fresh part opens with one opening: ' + JSON.stringify(handoffs))
+  let handoffs
+  if (isGo) {
+    const real = modelCallsOf(second.current)
+    assert.equal(real.length, 1, 'the first message starts one model request')
+    assert.ok(JSON.stringify(real[0].body.messages).includes('Second question ' + tag))
+  } else {
+    handoffs = sent.map(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length)
+    assert.ok(handoffs.length > 0 && handoffs.every(count => count === 1), 'each request of the fresh part opens with one opening: ' + JSON.stringify(handoffs))
+  }
   assert.ok(sent.every(text => !text.includes('First question ' + tag) && !/\[Handoff · part \d+\]/u.test(text)), 'nothing of the session it left came over')
   await page.locator('.bt-part-fresh').waitFor({ state: 'detached' })
 
@@ -198,9 +210,8 @@ export default async function newSession({ makeHost, candidate, note }) {
   await host.capture('new-session-session-menu')
 
   // While the Bot is working, a New session leaves the part it works in running in the
-  // background and opens one with nothing carried over. That part still opens with a turn
-  // of its own: DSH takes a Session no turn has started in for a blank conversation and
-  // swaps the Bot's message box for its workspace picker.
+  // background and opens one with nothing carried over. DSH needs an opening turn to
+  // keep its composer visible. The standalone host displays its composer immediately.
   const holds = new Map()
   const replies = host.model.reply
   host.model.reply = async (body, call) => {
@@ -245,12 +256,12 @@ export default async function newSession({ makeHost, candidate, note }) {
   assert.equal(await page.locator('[class*="composerHero"]').count(), 0, 'the Bot keeps its own message box, not DSH\'s workspace picker')
   const top = await host.bot('earlier', { sessionId: busy.after.current })
   assert.ok(top.startedAt >= busy.clickedAt - 5000, 'the new thread begins when it was made, not with the Bot: ' + top.startedAt)
-  // The opening turn is answered with the fixed line. Godbot's own requests (a memory
-  // review of the earlier messages, say) may name the part too; a turn carries the
-  // Bot's tools.
-  await until(async () => (await state()).partsRunning?.[busy.after.current] !== true, 'the opening turn ended')
-  const openingTurns = host.model.calls.filter(call => call.sessionId === busy.after.current && (call.body.tools ?? []).length > 0)
-  assert.equal(openingTurns.length, 0, 'opening the part asked the model nothing')
+  if (isGo) {
+    assert.ok(!(await state()).partsRunning?.[busy.after.current], 'the fresh conversation stays idle with the previous one still running')
+  } else {
+    await until(async () => (await state()).partsRunning?.[busy.after.current] !== true, 'the opening turn ended')
+  }
+  assert.equal(modelCallsOf(busy.after.current).length, 0, 'opening the part asked the model nothing')
   const opened = await host.bot('chat', { botId: bot.id })
   assert.equal(opened.sessionId, busy.after.current)
   assert.ok(!opened.items.some(item => item.kind === 'bot'), 'the opening shows no reply: ' + JSON.stringify(opened.items))
@@ -290,13 +301,19 @@ export default async function newSession({ makeHost, candidate, note }) {
   const again = await busyNewSession(againText)
   await waitState('empty', 'the second busy-time part reads as a new session')
   const beforeTalk = host.model.calls.length
+  if (isGo) assert.equal(modelCallsOf(again.after.current).length, 0, 'the new conversation has made no request')
   await talk('After the busy one ' + tag)
   // The part's own turns; a memory review that names the part carries no tools.
   const freshCalls = host.model.calls.slice(beforeTalk)
     .filter(call => call.sessionId === again.after.current && (call.body.tools ?? []).length > 0)
     .map(call => JSON.stringify(call.body.messages))
   assert.ok(freshCalls.length > 0, 'the busy-time part asked the model')
-  assert.ok(freshCalls.every(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length === 1), 'each request opens with the one opening')
+  if (isGo) {
+    assert.equal(freshCalls.length, 1, 'the first message starts one request while the prior conversation runs')
+    assert.equal((await state()).partsRunning?.[again.left], true, 'the previous conversation is still running')
+  } else {
+    assert.ok(freshCalls.every(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length === 1), 'each request opens with the one opening')
+  }
   assert.ok(freshCalls.every(text => !text.includes(againText) && !text.includes(busyText)), 'nothing from the part it left came over')
   again.release()
   await until(async () => (await state()).partsRunning?.[again.left] !== true, 'the second background part finished its answer')

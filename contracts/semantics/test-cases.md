@@ -993,6 +993,7 @@ SEM-FAIL-008 至 013 把 `failoverReason` 逐类展开（turns.md §8.3）。每
 **SEM-CMP-017 新会话**
 - 前置：A：Bot 空闲且对话有内容；B：Bot 忙；C：对话从未有人说话。
 - 预期：A 以 manual 换段（不写说明、不带消息，`NEW_SESSION_PACKAGE`）；B 旧分段继续运行，新分段成为前台并以 `OPENING_PACKAGE` 开启；C 返回 false。
+- 独立 Go 宿主在 A、B 两种情况下创建新会话时都不启动模型。首条真实输入开启会话的第一个回合，开场说明随该输入传入。
 - 出处：`core/parts.js:2399-2476`、`933-959`。
 - 覆盖：覆盖：`e2e:NEW-SESSION`；`e2e:NEW-SESSION-HANDOFF`。
 

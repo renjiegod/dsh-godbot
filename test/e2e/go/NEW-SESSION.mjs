@@ -7,8 +7,8 @@ import { greeted } from './g2.mjs'
 
 // NEW-SESSION's G2 part (cases/NEW-SESSION.mjs): New session in a Bot's own chat
 // starts one fresh part; a part nobody has talked in yet (a greeting, or a New
-// session just made) gets no second one; the fresh part's first request opens with
-// one opening and carries nothing of the part it left.
+// session just made) gets no second one. The new part stays idle until the first
+// message, and its first model request carries nothing of the part it left.
 export default async function newSession({ makeHost, candidate, note }) {
   const host = await makeHost()
   await host.install(candidate)
@@ -45,12 +45,16 @@ export default async function newSession({ makeHost, candidate, note }) {
   }, 'New session started a fresh part')
   assert.equal(await host.bot('bot-new-part', { botId: bot.id }), false, 'the host turns a New session on an empty part away')
   await staysAt(second, 'an empty part got no second New session')
+  const secondChat = await host.bot('chat', { botId: bot.id, partId: second.current, includePartStart: true })
+  assert.ok(secondChat.partStart?.time, 'the fresh conversation exposes its start before the first message')
+  assert.ok(!(await host.bot('state')).partsRunning?.[second.current], 'an empty part is idle')
+  const requests = () => host.model.calls.filter(call => call.sessionId === second.current && (call.body.tools ?? []).length > 0)
+  assert.equal(requests().length, 0, 'opening a conversation sends no model request')
 
-  const calls = host.model.calls.length
   await talk('Second question ' + tag)
-  const sent = host.model.calls.slice(calls).filter(call => (call.body.tools ?? []).length > 0).map(call => JSON.stringify(call.body.messages))
-  const handoffs = sent.map(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length)
-  assert.ok(handoffs.length > 0 && handoffs.every(count => count === 1), 'each request of the fresh part opens with one opening: ' + JSON.stringify(handoffs))
-  assert.ok(sent.every(text => !text.includes('First question ' + tag) && !/\[Handoff · part \d+\]/u.test(text)), 'nothing of the session it left came over')
+  const sent = requests().map(call => JSON.stringify(call.body.messages))
+  assert.equal(sent.length, 1, 'the first real message starts one inference')
+  assert.ok(sent[0].includes('Second question ' + tag), 'the inference contains the first real message')
+  assert.ok(!sent[0].includes('First question ' + tag) && !/\[Handoff · part \d+\]/u.test(sent[0]), 'nothing of the session it left came over')
   note('g2-new-session', { first: first.current, second: second.current })
 }

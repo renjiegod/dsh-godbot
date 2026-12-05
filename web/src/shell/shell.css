@@ -922,14 +922,16 @@ html, body, #root {
   cursor: default;
 }
 
-.gb-cmp-note {
+.gb-cmp-note, .gb-cmp-send-status {
   min-width: 0;
   font-size: 12px;
-  color: var(--bt-danger, #e02135);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.gb-cmp-note { color: var(--bt-danger, #e02135); }
+.gb-cmp-send-status { color: var(--bt-ink-2, var(--dsw-alias-label-secondary)); }
 
 .gb-cmp-attachments {
   display: block;

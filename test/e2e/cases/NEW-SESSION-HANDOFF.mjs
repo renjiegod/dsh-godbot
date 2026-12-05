@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '../host.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
@@ -7,11 +7,17 @@ import { openBotChat, openFullTeam } from '../native-ui.mjs'
 export default async function newSessionAfterHandoff({ makeHost, candidate, note }) {
   const host = await makeHost()
   const fixture = new URL('../../external/fixtures/fake-codex.mjs', import.meta.url)
+  const codexLog = join(host.bin, 'fresh-conversation-codex.jsonl')
   await writeFile(join(host.bin, 'codex'), `#!/usr/bin/env node
 if (process.argv.includes('--version')) console.log('codex-cli 0.171.0 fixture');
 else if (process.argv.includes('status')) console.log('Logged in using ChatGPT');
-else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(error); process.exitCode = 1; });
+else {
+  process.argv.push('--record', ${JSON.stringify(codexLog)});
+  import(${JSON.stringify(fixture.href)}).catch(error => { console.error(error); process.exitCode = 1; });
+}
 `, { mode: 0o700 })
+  const nativeTurns = async () => (await readFile(codexLog, 'utf8')).trim().split('\n')
+    .map(line => JSON.parse(line)).filter(row => row.method === 'turn/start').length
   await host.install(candidate)
   await host.start()
   await openFullTeam(host)
@@ -70,6 +76,7 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
   const button = page.locator('.bt-head .bt-new-session')
   await page.getByText(/^上下文已交接/u).waitFor()
   await until(async () => (await button.getAttribute('data-state')) === 'ready', 'New session stays available after the handoff and restart')
+  const beforeOpen = await nativeTurns()
   await button.click()
 
   const fresh = await until(async () => {
@@ -79,6 +86,11 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
   assert.equal(fresh.cursor, null, 'the fresh conversation has its own history')
   assert.equal(await host.bot('bot-new-part', { botId: bot.id }), false, 'an unused conversation still blocks a duplicate')
   assert.ok(!(await state()).emptyParts?.[bot.id]?.includes(first), 'the part with the original messages stays in the switcher')
+  if (candidate.kind === 'go') {
+    await page.locator('.bt-part-fresh').waitFor()
+    assert.ok(!(await state()).partsRunning?.[fresh.sessionId], 'the fresh conversation is idle')
+    assert.equal(await nativeTurns(), beforeOpen, 'creating a fresh conversation sends no Codex turn')
+  }
 
   // Opening the conversation by its ID opens it whole, at the part it went on in.
   assert.equal(await host.bot('bot-open-part', { botId: bot.id, sessionId: first }), true)

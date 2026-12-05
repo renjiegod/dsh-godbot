@@ -670,6 +670,10 @@ type TurnView struct {
 func (e *Engine) Turn(sessionID string) (TurnView, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.turnLocked(sessionID)
+}
+
+func (e *Engine) turnLocked(sessionID string) (TurnView, bool) {
 	entry := e.live[sessionID]
 	if entry == nil || !entry.hasTurn {
 		return TurnView{}, false

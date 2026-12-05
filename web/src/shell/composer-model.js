@@ -209,15 +209,20 @@ export function queueProjection(state) {
   return { 'next-turn': rows.map(row => ({ ...row, content: Array.isArray(row?.content) ? row.content : [] })) }
 }
 
-// The sends still on their way: a queued one leaves once its row is in the queue or
-// the transcript; a transcript one once the chat shows it.
-export function settleSubmissions(pending, { queue = [], items = [] } = {}) {
+// An idle inbox can briefly hold the first send before the turn claims it. The
+// transcript preview stays until chat shows it or an active turn confirms a queue.
+export function settleSubmissions(pending, { queue = [], items = [], turnRunning = true } = {}) {
   const queued = new Set(queue.flatMap(row => (row?.source?.rpcId ? [row.source.rpcId] : [])))
   return pending.filter((entry) => {
     if (!entry.sent) return true
-    if (queued.has(entry.requestId)) return false
-    const shown = items.some(item => item?.kind === 'user' && typeof item.text === 'string' && item.text.trim() === entry.text.trim() &&
-      (!Number.isFinite(entry.at) || !Number.isFinite(item.time) || item.time >= entry.at - 5000))
+    if (queued.has(entry.requestId) && (entry.placement === 'queued' || turnRunning)) return false
+    const shown = items.some(item => {
+      if (item?.kind !== 'user') return false
+      if (item.requestId) return item.requestId === entry.requestId
+      // Group chat and older hosts can report a transcript row without a request ID.
+      return typeof item.text === 'string' && item.text.trim() === entry.text.trim() &&
+        (!Number.isFinite(entry.at) || !Number.isFinite(item.time) || item.time >= entry.at - 5000)
+    })
     return !shown
   })
 }
