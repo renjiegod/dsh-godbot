@@ -1039,6 +1039,13 @@
       "behavior": "The browser smoke can authorize a test profile and verify discovered workbenches alongside the existing password smoke.",
       "dataFormat": "The smoke uses temporary credentials and workspaces and reads the normal account HTTP and WebSocket responses.",
       "goTask": "GB-263 run the isolated GitHub and password browser flows and check denial, cancel, identity rename, approval and revocation."
+    },
+    {
+      "delta": "a361db3e6ed44785a9e6df85fb4e6e229b74bb21ba2aea5d6f4bae5df734a44a",
+      "contract": "Queued card replies use the existing inbox source and reply payload.",
+      "behavior": "The Web queue previews the submitted choices, question and wait status. Card replies keep the remove and steer controls. Composer messages still use the normal text preview and editor.",
+      "dataFormat": "Queue rows and conversation history retain the existing stored and wire formats.",
+      "goTask": "Improve the Go workbench preview of queued card replies."
     }
   ]
 }

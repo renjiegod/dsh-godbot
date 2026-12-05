@@ -14949,6 +14949,7 @@ var ZH = {
   "Showing the {count} newest": "只显示最新 {count} 条",
   // Bot exchange
   "Queued": "已入队",
+  "Queued answer": "答复已排队",
   "Engine accepted": "引擎已接收",
   "Delivery blocked": "投递受阻",
   "Bot exchange": "Bot 间对话",
@@ -66737,6 +66738,52 @@ function Preview({ text: text2, renderFactorySlot }) {
   const rendered = renderFactorySlot?.("conversation.user.text", { text: text2, facts: QUEUE_TEXT_FACTS, interactive: false, ellipsis: true });
   return (0, import_react102.createElement)("span", { className: "bt-queue-preview" }, rendered ?? text2);
 }
+function answerPreviewLines(text2) {
+  let payload;
+  try {
+    payload = JSON.parse(text2);
+  } catch {
+    return [];
+  }
+  switch (payload?.kind) {
+    case "answer_to_pending_question": {
+      const answers = Array.isArray(payload.answers) ? payload.answers : [];
+      const questions = Array.isArray(payload.questions) ? payload.questions : [];
+      return questions.filter((item) => typeof item?.id === "string").map(({ id, question }) => {
+        const answer = answers.find((item) => item?.id === id);
+        const selected = Array.isArray(answer?.selected) ? answer.selected : [];
+        return {
+          prompt: typeof question === "string" ? question : "",
+          answer: [...selected, answer?.custom].filter((value) => typeof value === "string" && value.trim()).join(" · ")
+        };
+      });
+    }
+    case "answer_to_pending_view":
+      return Array.isArray(payload.views) ? payload.views.map((view) => ({
+        prompt: typeof view?.title === "string" ? view.title : ""
+      })) : [];
+    case "answer_to_pending_handoff": {
+      const prompt = typeof payload.note === "string" && payload.note ? payload.note : payload.reason;
+      return typeof prompt === "string" ? [{ prompt }] : [];
+    }
+    default:
+      return [];
+  }
+}
+function AnswerPreview({ text: text2, running }) {
+  const lines = answerPreviewLines(text2).filter(({ answer, prompt }) => answer || prompt);
+  return (0, import_react102.createElement)(
+    "div",
+    { className: "bt-queue-preview bt-queue-answer" },
+    lines.length > 0 ? lines.map(({ answer, prompt }, index) => (0, import_react102.createElement)(
+      "div",
+      { key: index },
+      (0, import_react102.createElement)("strong", { className: "bt-queue-answer-line", title: answer || prompt }, answer || prompt),
+      answer && prompt && (0, import_react102.createElement)("span", { className: "bt-queue-answer-line", title: prompt }, prompt)
+    )) : (0, import_react102.createElement)("strong", { className: "bt-queue-answer-line" }, t("Queued answer")),
+    (0, import_react102.createElement)("span", { className: "bt-queue-answer-status" }, t(running ? "Waiting for the current turn" : "Queued"))
+  );
+}
 function EditField({ text: text2, onChange, onSave, onCancel }) {
   const field4 = (0, import_react102.useRef)(null);
   (0, import_react102.useEffect)(() => {
@@ -66833,12 +66880,14 @@ function QueueDock({ useSession, useProjection, updateQueue, loadImage, renderFa
         { id: listId, className: "bt-queue-list", hidden: !listVisible },
         listVisible && queue.map((row2) => {
           const attachments = queueAttachments(row2.content);
-          const text2 = textOf2(row2.content);
+          const cardReply = row2.source.kind === "user-question-reply";
+          const editableText = cardReply ? null : textOf2(row2.content);
+          const previewText = row2.content.filter((block) => block.type === "text").map((block) => block.text).join("");
           return (0, import_react102.createElement)(
             "li",
             { key: row2.id, className: "bt-queue-row" },
             rowCount === 1 && (0, import_react102.createElement)("span", { className: "bt-queue-lead", "aria-hidden": true }, (0, import_react102.createElement)(QueueIcon)),
-            editing?.id === row2.id ? (0, import_react102.createElement)(EditField, { text: editing.text, onChange: (text3) => setEditing({ id: row2.id, text: text3 }), onSave: saveEdit, onCancel: () => setEditing(null) }) : (0, import_react102.createElement)(
+            editing?.id === row2.id ? (0, import_react102.createElement)(EditField, { text: editing.text, onChange: (text2) => setEditing({ id: row2.id, text: text2 }), onSave: saveEdit, onCancel: () => setEditing(null) }) : (0, import_react102.createElement)(
               import_react102.Fragment,
               null,
               attachments.length > 0 && (0, import_react102.createElement)(
@@ -66846,7 +66895,7 @@ function QueueDock({ useSession, useProjection, updateQueue, loadImage, renderFa
                 { className: "bt-queue-attachments" },
                 attachments.map((item, index) => item.type === "image" ? (0, import_react102.createElement)(QueueThumb, { key: `${item.attachment.attachmentId}:${index}`, attachment: item.attachment, loadImage, label: t("Queued image") }) : (0, import_react102.createElement)(QueueFile, { key: `${item.attachment.attachmentId}:${item.attachment.name}:${index}`, attachment: item.attachment, label: t("Queued file {name}", { name: item.attachment.name }) }))
               ),
-              (0, import_react102.createElement)(Preview, { text: row2.content.filter((block) => block.type === "text").map((block) => block.text).join(""), renderFactorySlot })
+              cardReply ? (0, import_react102.createElement)(AnswerPreview, { text: previewText, running }) : (0, import_react102.createElement)(Preview, { text: previewText, renderFactorySlot })
             ),
             queueMutable && (0, import_react102.createElement)(
               "div",
@@ -66859,8 +66908,8 @@ function QueueDock({ useSession, useProjection, updateQueue, loadImage, renderFa
               ) : (0, import_react102.createElement)(
                 import_react102.Fragment,
                 null,
-                (0, import_react102.createElement)(RowButton, { label: t("Edit queued message"), title: text2 === null ? t("Contains non-text content, so editing is not supported yet") : void 0, disabled: busy !== null || text2 === null, onClick: () => {
-                  if (text2 !== null) setEditing({ id: row2.id, text: text2 });
+                !cardReply && (0, import_react102.createElement)(RowButton, { label: t("Edit queued message"), title: editableText === null ? t("Contains non-text content, so editing is not supported yet") : void 0, disabled: busy !== null || editableText === null, onClick: () => {
+                  if (editableText !== null) setEditing({ id: row2.id, text: editableText });
                 } }, (0, import_react102.createElement)(PencilIcon)),
                 (0, import_react102.createElement)(RowButton, { label: t("Delete queued message"), disabled: busy !== null, onClick: () => applyAction(row2.id, { kind: "remove" }, t("Couldn’t delete the queued message — it may have started already.")) }, (0, import_react102.createElement)(TrashIcon)),
                 (0, import_react102.createElement)(RowButton, { label: t("Steer queued message"), title: running ? void 0 : t("Only while a turn is running"), disabled: busy !== null || !running, onClick: () => applyAction(row2.id, { kind: "steer" }, t("Couldn’t steer the queued message. Try again.")) }, (0, import_react102.createElement)(ArrowUpIcon))
@@ -66913,6 +66962,10 @@ var QUEUE_CSS = `
 .bt-queue-filesize{flex:none;font-size:10px;color:var(--bt-ink-3);white-space:nowrap}
 .bt-queue-thumb{width:24px;height:24px;border:.5px solid var(--bt-line);border-radius:var(--dsw-radius-xs,4px);background:var(--bt-main);object-fit:cover}
 .bt-queue-preview{min-width:0;flex:auto;font-size:13px;color:var(--bt-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-queue-answer{padding:2px 0;line-height:18px;color:var(--bt-ink)}
+.bt-queue-answer-line{display:block;overflow:hidden;text-overflow:ellipsis}
+.bt-queue-answer span.bt-queue-answer-line,.bt-queue-answer-status{color:var(--bt-ink-3);font-size:12px}
+.bt-queue-answer-status{display:block;white-space:normal}
 .bt-queue-edit{min-width:0;flex:auto;box-sizing:border-box;border:0;outline:none;resize:none;background:none;color:var(--bt-ink);font:inherit;font-size:13px;line-height:20px;max-height:120px;padding:4px 0}
 .bt-queue-actions{flex:none;display:flex;align-items:center;gap:10px}
 .bt-queue-status{flex:none;font-size:13px;color:var(--bt-ink-3);white-space:nowrap}

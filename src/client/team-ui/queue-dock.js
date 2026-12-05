@@ -67,6 +67,46 @@ function Preview({ text, renderFactorySlot }) {
   return h('span', { className: 'bt-queue-preview' }, rendered ?? text)
 }
 
+function answerPreviewLines(text) {
+  let payload
+  try { payload = JSON.parse(text) } catch { return [] }
+  switch (payload?.kind) {
+    case 'answer_to_pending_question': {
+      const answers = Array.isArray(payload.answers) ? payload.answers : []
+      const questions = Array.isArray(payload.questions) ? payload.questions : []
+      return questions.filter(item => typeof item?.id === 'string').map(({ id, question }) => {
+        const answer = answers.find(item => item?.id === id)
+        const selected = Array.isArray(answer?.selected) ? answer.selected : []
+        return {
+          prompt: typeof question === 'string' ? question : '',
+          answer: [...selected, answer?.custom].filter(value => typeof value === 'string' && value.trim()).join(' · '),
+        }
+      })
+    }
+    case 'answer_to_pending_view':
+      return Array.isArray(payload.views) ? payload.views.map(view => ({
+        prompt: typeof view?.title === 'string' ? view.title : '',
+      })) : []
+    case 'answer_to_pending_handoff': {
+      const prompt = typeof payload.note === 'string' && payload.note ? payload.note : payload.reason
+      return typeof prompt === 'string' ? [{ prompt }] : []
+    }
+    default:
+      return []
+  }
+}
+
+function AnswerPreview({ text, running }) {
+  const lines = answerPreviewLines(text).filter(({ answer, prompt }) => answer || prompt)
+  return h('div', { className: 'bt-queue-preview bt-queue-answer' },
+    lines.length > 0
+      ? lines.map(({ answer, prompt }, index) => h('div', { key: index },
+        h('strong', { className: 'bt-queue-answer-line', title: answer || prompt }, answer || prompt),
+        answer && prompt && h('span', { className: 'bt-queue-answer-line', title: prompt }, prompt)))
+      : h('strong', { className: 'bt-queue-answer-line' }, t('Queued answer')),
+    h('span', { className: 'bt-queue-answer-status' }, t(running ? 'Waiting for the current turn' : 'Queued')))
+}
+
 function EditField({ text, onChange, onSave, onCancel }) {
   const field = useRef(null)
   useEffect(() => {
@@ -158,7 +198,9 @@ export function QueueDock({ useSession, useProjection, updateQueue, loadImage, r
       h('ul', { id: listId, className: 'bt-queue-list', hidden: !listVisible },
         listVisible && queue.map((row) => {
           const attachments = queueAttachments(row.content)
-          const text = textOf(row.content)
+          const cardReply = row.source.kind === 'user-question-reply'
+          const editableText = cardReply ? null : textOf(row.content)
+          const previewText = row.content.filter(block => block.type === 'text').map(block => block.text).join('')
           return h('li', { key: row.id, className: 'bt-queue-row' },
             rowCount === 1 && h('span', { className: 'bt-queue-lead', 'aria-hidden': true }, h(QueueIcon)),
             editing?.id === row.id
@@ -168,14 +210,14 @@ export function QueueDock({ useSession, useProjection, updateQueue, loadImage, r
                   attachments.map((item, index) => item.type === 'image'
                     ? h(QueueThumb, { key: `${item.attachment.attachmentId}:${index}`, attachment: item.attachment, loadImage, label: t('Queued image') })
                     : h(QueueFile, { key: `${item.attachment.attachmentId}:${item.attachment.name}:${index}`, attachment: item.attachment, label: t('Queued file {name}', { name: item.attachment.name }) }))),
-                h(Preview, { text: row.content.filter(block => block.type === 'text').map(block => block.text).join(''), renderFactorySlot })),
+                cardReply ? h(AnswerPreview, { text: previewText, running }) : h(Preview, { text: previewText, renderFactorySlot })),
             queueMutable && h('div', { className: 'bt-queue-actions' },
               editing?.id === row.id
                 ? h(Fragment, null,
                   h(RowButton, { label: t('Save queued message'), disabled: busy !== null || editing.text.trim() === '', onClick: saveEdit }, h(CheckIcon)),
                   h(RowButton, { label: t('Cancel editing'), disabled: busy !== null, onClick: () => setEditing(null) }, h(CloseIcon)))
                 : h(Fragment, null,
-                  h(RowButton, { label: t('Edit queued message'), title: text === null ? t('Contains non-text content, so editing is not supported yet') : undefined, disabled: busy !== null || text === null, onClick: () => { if (text !== null) setEditing({ id: row.id, text }) } }, h(PencilIcon)),
+                  !cardReply && h(RowButton, { label: t('Edit queued message'), title: editableText === null ? t('Contains non-text content, so editing is not supported yet') : undefined, disabled: busy !== null || editableText === null, onClick: () => { if (editableText !== null) setEditing({ id: row.id, text: editableText }) } }, h(PencilIcon)),
                   h(RowButton, { label: t('Delete queued message'), disabled: busy !== null, onClick: () => applyAction(row.id, { kind: 'remove' }, t('Couldn’t delete the queued message — it may have started already.')) }, h(TrashIcon)),
                   h(RowButton, { label: t('Steer queued message'), title: running ? undefined : t('Only while a turn is running'), disabled: busy !== null || !running, onClick: () => applyAction(row.id, { kind: 'steer' }, t('Couldn’t steer the queued message. Try again.')) }, h(ArrowUpIcon)))))
         }),
@@ -215,6 +257,10 @@ export const QUEUE_CSS = `
 .bt-queue-filesize{flex:none;font-size:10px;color:var(--bt-ink-3);white-space:nowrap}
 .bt-queue-thumb{width:24px;height:24px;border:.5px solid var(--bt-line);border-radius:var(--dsw-radius-xs,4px);background:var(--bt-main);object-fit:cover}
 .bt-queue-preview{min-width:0;flex:auto;font-size:13px;color:var(--bt-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-queue-answer{padding:2px 0;line-height:18px;color:var(--bt-ink)}
+.bt-queue-answer-line{display:block;overflow:hidden;text-overflow:ellipsis}
+.bt-queue-answer span.bt-queue-answer-line,.bt-queue-answer-status{color:var(--bt-ink-3);font-size:12px}
+.bt-queue-answer-status{display:block;white-space:normal}
 .bt-queue-edit{min-width:0;flex:auto;box-sizing:border-box;border:0;outline:none;resize:none;background:none;color:var(--bt-ink);font:inherit;font-size:13px;line-height:20px;max-height:120px;padding:4px 0}
 .bt-queue-actions{flex:none;display:flex;align-items:center;gap:10px}
 .bt-queue-status{flex:none;font-size:13px;color:var(--bt-ink-3);white-space:nowrap}

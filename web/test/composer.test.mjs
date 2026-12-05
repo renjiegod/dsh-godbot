@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { QueueDock } from '../../src/client/team-ui/queue-dock.js'
 import { createSource, EMPTY_ROSTER, indexRoster } from '../../src/client/team-ui/sources.js'
 import {
   approvalsFor,
@@ -202,6 +203,47 @@ test('the queue projection and pending sends follow session/state and the chat',
   ]
   const left = settleSubmissions(pending, { queue: inbox['next-turn'], items: [{ kind: 'user', text: 'shown', time: 2000 }] })
   assert.deepEqual(left.map(entry => entry.requestId), ['r0', 'r3'])
+})
+
+function renderQueueRow(kind, text, running) {
+  return renderToStaticMarkup(h(QueueDock, {
+    useSession: select => select({ running, pendingSubmissions: [] }),
+    useProjection: () => ({
+      'next-turn': [{ id: 'q1', source: { kind }, content: [{ type: 'text', text }] }],
+    }),
+  }))
+}
+
+const cardReply = JSON.stringify({
+  kind: 'answer_to_pending_question',
+  questions: [{ id: 'q1', question: 'Which checks should run?' }],
+  answers: [
+    { id: 'elsewhere', selected: ['Another question'] },
+    { id: 'q1', selected: ['Unit tests', 'Browser test'], custom: 'Check mobile too' },
+  ],
+})
+
+test('a queued question reply previews the submitted choices and has no text editor', () => {
+  const html = renderQueueRow('user-question-reply', cardReply, true)
+  assert.match(html, /Unit tests · Browser test · Check mobile too/)
+  assert.match(html, /Which checks should run\?/)
+  assert.match(html, /Waiting for the current turn/)
+  assert.doesNotMatch(html, /answer_to_pending_question|Another question|Edit queued message/)
+  assert.match(html, /Delete queued message/)
+  assert.match(html, /Steer queued message/)
+})
+
+test('the queue only interprets card replies identified by the host', () => {
+  const html = renderQueueRow('user', cardReply, true)
+  assert.match(html, /answer_to_pending_question/)
+  assert.match(html, /Edit queued message/)
+  assert.doesNotMatch(html, /bt-queue-answer/)
+})
+
+test('a malformed stored card reply falls back to a queue label', () => {
+  const html = renderQueueRow('user-question-reply', '{broken reply', false)
+  assert.match(html, /Queued answer/)
+  assert.doesNotMatch(html, /broken reply|Edit queued message/)
 })
 
 test('createLiveSession reads the queue and changes it through the session controller methods', async () => {

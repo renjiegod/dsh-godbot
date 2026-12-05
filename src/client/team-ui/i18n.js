@@ -1478,6 +1478,7 @@ const ZH = {
 
   // Bot exchange
   'Queued': '已入队',
+  'Queued answer': '答复已排队',
   'Engine accepted': '引擎已接收',
   'Delivery blocked': '投递受阻',
   'Bot exchange': 'Bot 间对话',
