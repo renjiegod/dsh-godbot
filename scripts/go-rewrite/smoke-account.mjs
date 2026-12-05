@@ -162,19 +162,24 @@ async function openWorkbench(browser, host, width) {
 }
 
 async function withBrowser(browser, controller, target, credentials) {
-  const { context, page } = await openWorkbench(browser, controller, 1440)
+  const launcher = page => button(page.locator('.bt-leftcol-foot'), 'Account')
+  const checkLauncher = async page => {
+    const entry = launcher(page)
+    await entry.waitFor()
+    assert.equal((await entry.textContent()).trim(), '')
+    assert.equal(await entry.getAttribute('title'), 'Account')
+    assert.equal(await entry.locator('svg').count(), 1)
+  }
+  const desktop = await openWorkbench(browser, controller, 1440)
   try {
-    const launcher = button(page.locator('.bt-leftcol-foot'), 'Account')
-    const checkLauncher = async () => {
-      await launcher.waitFor()
-      assert.equal((await launcher.textContent()).trim(), '')
-      assert.equal(await launcher.getAttribute('title'), 'Account')
-      assert.equal(await launcher.locator('svg').count(), 1)
-    }
-    await checkLauncher()
-    await page.setViewportSize({ width: 390, height: 900 })
-    await checkLauncher()
-    await launcher.click()
+    await checkLauncher(desktop.page)
+  } finally {
+    await desktop.context.close()
+  }
+  const { context, page } = await openWorkbench(browser, controller, 390)
+  try {
+    await checkLauncher(page)
+    await launcher(page).click()
     const dialog = page.getByRole('dialog', { name: 'Account', exact: true })
     const account = dialog.getByRole('region', { name: 'Relay account', exact: true })
     await account.getByLabel('Relay server', { exact: true }).fill(credentials.server)
