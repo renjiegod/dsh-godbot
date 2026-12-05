@@ -51,7 +51,7 @@ async function startFakeGoogle() {
   }
 }
 
-export async function startRelay(dir, note) {
+export async function startRelay(dir, note, relayEnv = {}) {
   const bin = process.env.GODBOT_RELAY_BIN
   if (!bin) throw new EnvironmentError('Set GODBOT_RELAY_BIN to a godbot-relay binary to run PHONE')
   const google = await startFakeGoogle()
@@ -72,6 +72,7 @@ export async function startRelay(dir, note) {
         PATH: process.env.PATH, HOME: dir,
         GODBOT_RELAY_HOST: '127.0.0.1', GODBOT_RELAY_PORT: String(port), GODBOT_RELAY_DATA: join(dir, 'relay.db'),
         GODBOT_RELAY_FCM_CREDENTIALS: credentials, GODBOT_RELAY_FCM_ENDPOINT: google.url, GODBOT_RELAY_FCM_TOKEN_URL: google.url + '/token',
+        ...relayEnv,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })

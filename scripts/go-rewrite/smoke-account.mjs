@@ -1,6 +1,7 @@
 // Run against built Godbot and relay binaries. The relay, host homes, and
 // credentials are disposable. --browser adds the Web UI flow at 390px.
 // --companion checks desktop signaling with the JS host and a display fixture.
+// --github requires a relay fixture with a test GitHub HTTP transport.
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -13,8 +14,8 @@ import { openBrowser, until } from '../../test/e2e/host.mjs'
 import { startRelay } from '../../test/e2e/phone-relay.mjs'
 
 const [godbotPath, relayPath, ...modes] = process.argv.slice(2)
-if (!godbotPath || !relayPath || modes.some(mode => !['--browser', '--companion'].includes(mode))) {
-  throw Error('Usage: smoke-account.mjs GODBOT_BIN RELAY_BIN [--browser] [--companion]')
+if (!godbotPath || !relayPath || modes.some(mode => !['--browser', '--companion', '--github'].includes(mode))) {
+  throw Error('Usage: smoke-account.mjs GODBOT_BIN RELAY_BIN [--browser] [--companion] [--github]')
 }
 const godbot = resolve(godbotPath)
 process.env.GODBOT_RELAY_BIN = resolve(relayPath)
@@ -75,6 +76,76 @@ const cards = board => board.columns.flatMap(column => column.items)
 const title = () => 'Account smoke ' + randomUUID()
 const button = (view, name) => view.getByRole('button', { name, exact: true })
 
+function githubCallback(authorizationURL, server, fields) {
+  const authorization = new URL(authorizationURL)
+  assert.equal(authorization.origin, 'https://github.com')
+  assert.equal(authorization.pathname, '/login/oauth/authorize')
+  assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256')
+  const state = authorization.searchParams.get('state')
+  assert.ok(state)
+  const callback = new URL('/v1/account/github/callback', server)
+  callback.protocol = callback.protocol === 'wss:' ? 'https:' : 'http:'
+  callback.search = new URLSearchParams({ state, ...fields }).toString()
+  return callback
+}
+
+async function githubSignIn(host, server, code) {
+  assert.equal((await host.account('providers', { server })).github, true)
+  const { flowToken, authorizationURL } = await host.account('github-start', { server, name: host.name })
+  const complete = () => host.account('github-complete', { flowToken })
+  assert.equal((await complete()).pending, true)
+  assert.ok((await fetch(githubCallback(authorizationURL, server, { code }))).ok)
+  return until(async () => {
+    const view = await complete()
+    if (!view.pending) {
+      assert.equal(view.provider, 'github')
+      return view
+    }
+  }, 'the GitHub sign-in on ' + host.name)
+}
+
+async function githubBrowserSignIn(context, page, account, server, code) {
+  let fields = { error: 'access_denied' }
+  await context.route('https://github.com/login/oauth/authorize?**', route => {
+    const callback = githubCallback(route.request().url(), server, fields)
+    const href = callback.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+    return route.fulfill({ contentType: 'text/html', body: '<title>GitHub test fixture</title><a href="' + href + '">Finish authorization</a>' })
+  })
+  const signIn = button(account, 'Sign in with GitHub')
+  const nextPopup = async trigger => {
+    const expected = page.waitForEvent('popup')
+    await trigger()
+    return expected
+  }
+  const finish = popup => popup.getByRole('link', { name: 'Finish authorization', exact: true }).click()
+  const denied = await nextPopup(() => signIn.click())
+  await finish(denied)
+  await account.getByRole('alert').filter({ hasText: /authorization was denied/i }).waitFor()
+
+  const canceled = await nextPopup(() => signIn.click())
+  await canceled.waitForURL('https://github.com/login/oauth/authorize?**')
+  const abandoned = githubCallback(canceled.url(), server, { code })
+  const canceledRequest = page.waitForResponse(response =>
+    response.url().endsWith('/api/godbot/rpc/account') && response.request().postDataJSON()?.action === 'github-cancel')
+  await button(account, 'Cancel').click()
+  await signIn.waitFor()
+  assert.ok((await (await canceledRequest).json()).ok)
+  assert.equal((await fetch(abandoned)).ok, false)
+  if (!canceled.isClosed()) await canceled.close()
+
+  // The same safe authorization URL remains actionable when window.open is blocked.
+  await page.evaluate(() => { window.open = () => null })
+  fields = { code }
+  await signIn.click()
+  const fallback = account.getByRole('link', { name: 'Open GitHub sign-in', exact: true })
+  assert.equal(await fallback.getAttribute('rel'), 'noopener noreferrer')
+  const approved = await nextPopup(() => fallback.click())
+  await finish(approved)
+  await button(account, 'Sign out').waitFor()
+  await approved.close()
+  console.log('PASS browser GitHub denial, cancellation, blocked-popup fallback, and approval')
+}
+
 async function openRemote(browser, host, width) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'en-US' })
   try {
@@ -95,9 +166,13 @@ async function withBrowser(browser, controller, target, credentials) {
   try {
     const account = remote.getByRole('region', { name: 'Relay account', exact: true })
     await account.getByLabel('Relay server', { exact: true }).fill(credentials.server)
-    await account.getByLabel('Username', { exact: true }).fill(credentials.username)
-    await account.getByLabel('Password', { exact: true }).fill(credentials.password)
-    await button(account, 'Sign in').click()
+    if (credentials.githubCode) {
+      await githubBrowserSignIn(context, page, account, credentials.server, credentials.githubCode)
+    } else {
+      await account.getByLabel('Username', { exact: true }).fill(credentials.username)
+      await account.getByLabel('Password', { exact: true }).fill(credentials.password)
+      await button(account, 'Sign in').click()
+    }
     await button(account, 'Sign out').waitFor()
     assert.ok(await remote.evaluate(element => {
       const box = element.getBoundingClientRect()
@@ -228,21 +303,38 @@ async function startCompanion(controller, target, other, targetId, server) {
 
 let relay, browser, companion
 try {
-  relay = await startRelay(root, () => {})
+  const usingGithub = modes.includes('--github')
+  relay = await startRelay(root, () => {}, usingGithub ? {
+    GODBOT_RELAY_GITHUB_CLIENT_ID: 'fixture-client',
+    GODBOT_RELAY_GITHUB_CLIENT_SECRET: 'fixture-secret',
+    GODBOT_RELAY_GITHUB_CALLBACK_URL: 'https://relay.fixture.test/v1/account/github/callback',
+  } : undefined)
   const [a, b, c, d] = await Promise.all(['account-a', 'account-b', 'account-c', 'account-d'].map(startHost))
+  await Promise.all([a, b, c, d].map(host => host.team('phone-set', { server: relay.url, on: false })))
   const auth = { server: relay.url, username: 'fixture-' + randomUUID(), password: 'fixture-' + randomUUID() }
-  const statusA = await a.account('register', { ...auth, name: a.name })
+  const statusA = usingGithub
+    ? await githubSignIn(a, relay.url, 'user-one')
+    : await a.account('register', { ...auth, name: a.name })
   if (modes.includes('--browser')) {
     browser = (await openBrowser()).browser
-    await withBrowser(browser, b, a, auth)
+    await withBrowser(browser, b, a, usingGithub ? { server: relay.url, githubCode: 'user-one-renamed' } : auth)
+  } else if (usingGithub) {
+    await githubSignIn(b, relay.url, 'user-one-renamed')
   } else {
     await b.account('login', { ...auth, name: b.name })
   }
   const statusB = await b.account('status')
-  const statusC = await c.account('register', { ...auth, username: 'isolated-' + randomUUID(), name: c.name })
-  const statusD = await d.account('login', { ...auth, name: d.name })
+  const statusC = usingGithub
+    ? await githubSignIn(c, relay.url, 'user-two')
+    : await c.account('register', { ...auth, username: 'isolated-' + randomUUID(), name: c.name })
+  const statusD = usingGithub
+    ? await githubSignIn(d, relay.url, 'user-one')
+    : await d.account('login', { ...auth, name: d.name })
   assert.notEqual(statusA.deviceId, statusB.deviceId)
-  assert.equal(statusB.username, auth.username)
+  if (usingGithub) {
+    assert.equal(statusB.provider, 'github')
+    assert.notEqual(statusB.username, statusA.username, 'GitHub account discovery survives a login rename')
+  } else assert.equal(statusB.username, auth.username)
   for (const status of [statusA, statusB, statusC]) {
     assert.ok(!/"(?:password|loginProof|token|accessToken|accountKey)"\s*:/.test(JSON.stringify(status)),
       'the account RPC returned a private credential')

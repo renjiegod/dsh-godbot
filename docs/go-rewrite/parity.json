@@ -1032,6 +1032,13 @@
       "behavior": "GitHub authorizes a device in the browser. The relay verifies the immutable GitHub user ID and signs the originating device's declared identity keys. The devices then use the existing protected workbench and computer connections.",
       "dataFormat": "The existing private relay account file can store the github provider marker. The OAuth browser callback carries no relay session credential and no GitHub token is retained.",
       "goTask": "GB-263 verify PKCE, cancellation, retry, same-account discovery, rename, revocation and password compatibility with a disposable upstream and real relay."
+    },
+    {
+      "delta": "ec60c6047311c84e1c85610dd455400c8a70a4bf2a03e01767c62d819e65354e",
+      "contract": "The isolated relay launcher accepts fixture configuration for the GitHub OAuth smoke.",
+      "behavior": "The browser smoke can authorize a test profile and verify discovered workbenches alongside the existing password smoke.",
+      "dataFormat": "The smoke uses temporary credentials and workspaces and reads the normal account HTTP and WebSocket responses.",
+      "goTask": "GB-263 run the isolated GitHub and password browser flows and check denial, cancel, identity rename, approval and revocation."
     }
   ]
 }

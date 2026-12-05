@@ -20,7 +20,7 @@ func TestGitHubPersistsTheOriginatingDevice(t *testing.T) {
 	}
 	session := Session{
 		AccountID: "10000000-0000-4000-8000-000000000000", DeviceID: "20000000-0000-4000-8000-000000000000",
-		Username: "Fixture-User", Provider: "github", Token: token, AccountKey: wireEncoding.EncodeToString(make([]byte, 32)),
+		Username: "Fixture-User_octo", Provider: "github", Token: token, AccountKey: wireEncoding.EncodeToString(make([]byte, 32)),
 	}
 	relayFlow, err := linkproto.RandomToken(32)
 	if err != nil {

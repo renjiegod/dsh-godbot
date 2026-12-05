@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var githubLoginPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
+var githubLoginPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$`)
 
 type GitHubStart struct {
 	FlowToken        string `json:"flowToken"`
