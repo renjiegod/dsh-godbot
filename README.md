@@ -66,7 +66,7 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 ## Android 与远程访问
 
-在 Web 的 **远程访问** 或 **设置 → 手机** 中打开 **中继账号** 并创建账号。其他宿主和 Android 设备登录同一中继的同一账号后，即可选择设备，继续聊天和使用它的工作看板。Android 也支持处理审批和使用已有的一次性二维码连接。[Android 使用指南](https://github.com/renjiegod/godbot-app#readme)
+在 Web 的 **远程访问** 或 **设置 → 手机** 中打开 **中继账号**，创建用户名密码账号，或在支持的中继上选择 **使用 GitHub 登录**。其他宿主和 Android 设备登录同一中继的同一账号后，即可选择设备，继续聊天和使用它的工作看板。Android 也支持处理审批和使用一次性二维码连接。[Android 使用指南](https://github.com/renjiegod/godbot-app#readme)
 
 其他宿主上线后会自动出现在 **远程访问**，也可以通过邀请共享工作台。要在其他宿主上执行任务，可在 **远程访问 → 工作节点** 邀请并授权节点，再从看板卡片选择 **派给节点**。[远程工作台与工作节点指南](docs/go-rewrite/computer-cluster.md)
 

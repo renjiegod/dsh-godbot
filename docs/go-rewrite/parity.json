@@ -1025,6 +1025,13 @@
       "behavior": "Same-account devices use their signed directory entries and keep the normal terminal and desktop consent. Existing workbench, phone and computer invitations continue to work.",
       "dataFormat": "The Go host saves the revocable account session and scoped link identities in private files. The relay returns membership proofs and never receives Noise private keys or application plaintext.",
       "goTask": "GB-261 verify the three-host account smoke, Android and Web write readback, account revocation, relay and host recovery, and existing manual pairing."
+    },
+    {
+      "delta": "dbf2fe032581bed08a0cb5fc83aa388eb40df35d9d31a5be1362d841f9a91aed",
+      "contract": "The signed-in Web owner can start GitHub OAuth on a configured relay and finish its one-time sign-in from the same host. Android can use the equivalent relay account API.",
+      "behavior": "GitHub authorizes a device in the browser. The relay verifies the immutable GitHub user ID and signs the originating device's declared identity keys. The devices then use the existing protected workbench and computer connections.",
+      "dataFormat": "The existing private relay account file can store the github provider marker. The OAuth browser callback carries no relay session credential and no GitHub token is retained.",
+      "goTask": "GB-263 verify PKCE, cancellation, retry, same-account discovery, rename, revocation and password compatibility with a disposable upstream and real relay."
     }
   ]
 }

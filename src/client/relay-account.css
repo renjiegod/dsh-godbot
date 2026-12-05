@@ -23,7 +23,16 @@
 .gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }
 .gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .gb-account-form label { display: grid; min-width: 0; gap: 5px; }
-.gb-account-form :is(.gb-account-relay, .gb-account-actions) { grid-column: 1 / -1; }
+.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) { grid-column: 1 / -1; }
+.gb-account-github { display: grid; gap: 8px; }
+.gb-account :is(.gb-account-github-button, .gb-account-signed-in strong) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.gb-account-github-button > svg, .gb-account-signed-in strong > svg { flex-shrink: 0; }
+.gb-account-github a { color: var(--bt-ink); text-decoration: underline; text-underline-offset: 3px; }
 .gb-account :is(input, button) {
   min-width: 0;
   min-height: 38px;
