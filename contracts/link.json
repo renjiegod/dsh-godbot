@@ -2,7 +2,7 @@
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
     "generatedBy": "node scripts/contracts/check.mjs --write",
-    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+    "appCallersFrom": "renjiegod/godbot-app@9f42043"
   },
   "source": "src/link",
   "constants": {
@@ -70,7 +70,7 @@
     "TIMEOUT"
   ],
   "fingerprints": {
-    "src/link/account.ts": "50d52e9cc9c2afc9",
+    "src/link/account.ts": "4a1b7520a41e18ed",
     "src/link/frames.ts": "1cfad9a43a5a6d14",
     "src/link/host.ts": "bfa4699678fd1dd8",
     "src/link/index.ts": "9f7ad8b2016306b8",

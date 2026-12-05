@@ -365,8 +365,9 @@ export function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   }
   const choices = [...(peers.value || [])]
   if (peer && !choices.some(item => item.id === peer.id)) choices.push(peer)
+  const selectedPeer = peer && choices.find(item => item.id === peer.id)
   return h(GodbotModal, { title: launchDesktop || launchCluster ? m('Remote Access') : t('Remote workbenches'), close, closeLabel: t('Close'), wide: true },
     h('style', null, style), h('div', { className: 'gb-workbenches' }, peer
-      ? h(Target, { key: peer.id, peer, peers: choices, tab, setTab, manage, local: close, opening, open, error })
+      ? h(Target, { key: peer.id, peer: selectedPeer, peers: choices, tab, setTab, manage, local: close, opening, open, error })
       : h(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster })))
 }

@@ -102,7 +102,7 @@ export function relayAccountServer(server: string): string {
 export async function relayAccountRequest<T>(
   server: string,
   path: string,
-  options: { method?: 'GET' | 'POST' | 'DELETE'; token?: string; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; token?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   if (!/^\/v1\/account\/(register|login|providers|github\/(?:start|complete|flow)|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error('Invalid account endpoint.')
   const url = new URL(relayAccountServer(server))
