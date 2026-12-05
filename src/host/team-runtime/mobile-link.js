@@ -9719,6 +9719,18 @@ async function scryptAsync(password, salt, opts) {
 }
 
 // account.ts
+function relayGitHubAuthorizationURL(value) {
+  const invalid = () => new Error("The relay returned an invalid GitHub authorization address.");
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw invalid();
+  }
+  const query = url.searchParams;
+  if (url.origin !== "https://github.com" || url.pathname !== "/login/oauth/authorize" || url.username || url.password || url.hash || query.has("scope") || ["state", "client_id", "code_challenge", "code_challenge_method"].some((key) => query.getAll(key).length !== 1 || !query.get(key)) || query.get("code_challenge_method") !== "S256") throw invalid();
+  return url.href;
+}
 var utf8 = new TextEncoder();
 var usernamePattern = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 var uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -9759,7 +9771,7 @@ function relayAccountServer(server) {
   return url.toString();
 }
 async function relayAccountRequest(server, path, options = {}) {
-  if (!/^\/v1\/account\/(register|login|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error("Invalid account endpoint.");
+  if (!/^\/v1\/account\/(register|login|providers|github\/(?:start|complete|flow)|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error("Invalid account endpoint.");
   const url = new URL(relayAccountServer(server));
   url.protocol = url.protocol === "wss:" ? "https:" : "http:";
   url.pathname = path;
@@ -9782,7 +9794,9 @@ async function relayAccountRequest(server, path, options = {}) {
       409: "That username or device is already in use.",
       429: "Too many account requests. Try again shortly."
     };
-    throw Object.assign(new Error(messages[response.status] ?? "The relay could not complete the account request."), { status: response.status });
+    const failure = await response.json().catch(() => null);
+    const code = typeof failure?.code === "string" && /^[A-Z_]{1,64}$/.test(failure.code) ? failure.code : void 0;
+    throw Object.assign(new Error(messages[response.status] ?? "The relay could not complete the account request."), { status: response.status, code });
   }
   return await response.json();
 }
@@ -9843,6 +9857,7 @@ export {
   randomToken,
   relayAccountRequest,
   relayAccountServer,
+  relayGitHubAuthorizationURL,
   signRelayAccountLink,
   toBase64Url,
   verifyRelayAccountLink,

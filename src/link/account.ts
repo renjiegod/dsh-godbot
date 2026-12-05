@@ -26,6 +26,30 @@ export interface RelayAccountSession {
   username: string
   token: string
   accountKey: string
+  provider?: 'github'
+}
+
+export interface RelayGitHubFlow {
+  flowToken: string
+  authorizationURL: string
+  expiresInMs: number
+  pollAfterMs: number
+}
+
+export type RelayGitHubPoll =
+  | { status: 'pending' }
+  | { status: 'complete'; session: RelayAccountSession }
+
+export function relayGitHubAuthorizationURL(value: string): string {
+  const invalid = () => new Error('The relay returned an invalid GitHub authorization address.')
+  let url: URL
+  try { url = new URL(value) } catch { throw invalid() }
+  const query = url.searchParams
+  if (url.origin !== 'https://github.com' || url.pathname !== '/login/oauth/authorize' ||
+      url.username || url.password || url.hash || query.has('scope') ||
+      ['state', 'client_id', 'code_challenge', 'code_challenge_method'].some(key => query.getAll(key).length !== 1 || !query.get(key)) ||
+      query.get('code_challenge_method') !== 'S256') throw invalid()
+  return url.href
 }
 
 const utf8 = new TextEncoder()
@@ -80,7 +104,7 @@ export async function relayAccountRequest<T>(
   path: string,
   options: { method?: 'GET' | 'POST' | 'DELETE'; token?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
-  if (!/^\/v1\/account\/(register|login|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error('Invalid account endpoint.')
+  if (!/^\/v1\/account\/(register|login|providers|github\/(?:start|complete|flow)|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error('Invalid account endpoint.')
   const url = new URL(relayAccountServer(server))
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
   url.pathname = path
@@ -100,7 +124,9 @@ export async function relayAccountRequest<T>(
       409: 'That username or device is already in use.',
       429: 'Too many account requests. Try again shortly.',
     }
-    throw Object.assign(new Error(messages[response.status] ?? 'The relay could not complete the account request.'), { status: response.status })
+    const failure = await response.json().catch(() => null)
+    const code = typeof failure?.code === 'string' && /^[A-Z_]{1,64}$/.test(failure.code) ? failure.code : undefined
+    throw Object.assign(new Error(messages[response.status] ?? 'The relay could not complete the account request.'), { status: response.status, code })
   }
   return await response.json() as T
 }

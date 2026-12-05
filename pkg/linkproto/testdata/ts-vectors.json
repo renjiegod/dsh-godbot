@@ -1,6 +1,6 @@
 {
   "source": "src/link (scripts/build-link.mjs)",
-  "bundleSha256": "a942ab525153bdf7c21c21355d0746da080d6769d7065d30a54c33fe4c6a0a25",
+  "bundleSha256": "afb88c361b213f93ee1dec3bf99541bdf343653aefc318a2fb3f576a38e335a1",
   "protocol": {
     "aliceDeviceId": "d-MAyclgO5Kks57TlYv5JAEQ",
     "zeroDeviceId": "d-Zmh6rfhivXdsj8GLjp-OIA"

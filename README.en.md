@@ -66,7 +66,7 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 ## Android and Remote Access
 
-Open **Relay account** in **Remote Access** or **Settings → Phone** to create your account on the relay. Sign in to the same account and relay on your other hosts and Android devices. Choose a host to continue conversations and use its work board. Android can still connect with a one-time QR code and respond to approvals. [Android setup](https://github.com/renjiegod/godbot-app#readme)
+Open **Relay account** in **Remote Access** or **Settings → Phone** to create a password account, or select **Sign in with GitHub** when your relay offers it. Sign in to the same account and relay on your other hosts and Android devices. Choose a host to continue conversations and use its work board. Android also supports QR pairing and responding to approvals. [Android setup](https://github.com/renjiegod/godbot-app#readme)
 
 In **Remote Access**, your other hosts appear as soon as they connect. You can still share a workbench by invitation. To run tasks on other hosts, enroll workers in **Remote Access → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
 

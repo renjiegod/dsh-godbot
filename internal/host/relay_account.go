@@ -16,12 +16,13 @@ import (
 const defaultAccountRelay = "wss://123.57.160.164/v1/link"
 
 type relayAccountRequest struct {
-	Action   string `json:"action"`
-	Server   string `json:"server"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Name     string `json:"name"`
-	DeviceID string `json:"deviceId"`
+	Action    string `json:"action"`
+	Server    string `json:"server"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	Name      string `json:"name"`
+	DeviceID  string `json:"deviceId"`
+	FlowToken string `json:"flowToken"`
 }
 
 func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Reply {
@@ -35,6 +36,13 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 	if err := json.Unmarshal(args, &req); err != nil {
 		return team.Failure("bot/invalid", "Choose a relay account action.")
 	}
+	if req.Action == "providers" {
+		server := req.Server
+		if server == "" {
+			server = r.accountRelay()
+		}
+		return team.Success(map[string]bool{"github": relayaccount.GitHubAvailable(ctx, server)})
+	}
 	r.relayAccountMu.Lock()
 	defer r.relayAccountMu.Unlock()
 	current := r.relayAccount.Session()
@@ -45,22 +53,34 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 		if req.Server == "" {
 			req.Server = r.accountRelay()
 		}
-		name := strings.TrimSpace(req.Name)
-		if name == "" {
-			name, _ = os.Hostname()
-		}
-		if name == "" {
-			name = "Godbot Workbench"
-		}
-		for len(name) > 128 {
-			_, size := utf8.DecodeLastRuneInString(name)
-			name = name[:len(name)-size]
-		}
-		session, err := r.relayAccount.Login(ctx, req.Action, req.Server, req.Username, req.Password, name)
+		session, err := r.relayAccount.Login(ctx, req.Action, req.Server, req.Username, req.Password, accountDeviceName(req.Name))
 		if err != nil {
 			return team.Failure("bot/refused", err.Error())
 		}
 		current, warning = session, r.applyRelayAccount(session)
+	case "github-start":
+		if req.Server == "" {
+			req.Server = r.accountRelay()
+		}
+		start, err := r.relayAccount.BeginGitHub(ctx, req.Server, accountDeviceName(req.Name))
+		if err != nil {
+			return team.Failure("bot/refused", err.Error())
+		}
+		return team.Success(start)
+	case "github-complete":
+		session, err := r.relayAccount.CompleteGitHub(ctx, req.FlowToken)
+		if err != nil {
+			return team.Failure("bot/refused", err.Error())
+		}
+		if session.Token == "" {
+			return team.Success(map[string]bool{"pending": true})
+		}
+		current, warning = session, r.applyRelayAccount(session)
+	case "github-cancel":
+		if err := r.relayAccount.CancelGitHub(ctx, req.FlowToken); err != nil {
+			return team.Failure("bot/refused", err.Error())
+		}
+		return team.Success(map[string]bool{"cancelled": true})
 	case "logout", "revoke":
 		if req.Action == "logout" || req.DeviceID == current.DeviceID {
 			if err := r.relayAccount.Logout(ctx); err != nil {
@@ -75,6 +95,21 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 		return team.Failure("bot/invalid", "Unknown relay account action.")
 	}
 	return team.Success(r.accountView(ctx, current, warning))
+}
+
+func accountDeviceName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name, _ = os.Hostname()
+	}
+	if name == "" {
+		name = "Godbot Workbench"
+	}
+	for len(name) > 128 {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return name
 }
 
 func (r *Runtime) applyRelayAccount(session relayaccount.Session) string {
@@ -109,6 +144,9 @@ func (r *Runtime) accountView(ctx context.Context, session relayaccount.Session,
 		return view
 	}
 	view["server"], view["username"], view["deviceId"] = session.Server, session.Username, session.DeviceID
+	if session.Provider != "" {
+		view["provider"] = session.Provider
+	}
 	devices, err := session.Devices(ctx)
 	if err != nil {
 		view["error"] = err.Error()

@@ -2297,6 +2297,18 @@ var JA = {
   "Read and send email over IMAP and SMTP": "IMAP と SMTP でメールを送受信",
   "IMAP host": "IMAP サーバー",
   "SMTP host": "SMTP サーバー",
+  "Sign in with GitHub": "GitHub でサインイン",
+  "this relay has not enabled GitHub login": "このリレーでは GitHub サインインが有効になっていません。",
+  "the relay returned an invalid GitHub sign-in request": "リレーから無効な GitHub サインイン要求が返されました。",
+  "start a new GitHub sign-in": "GitHub サインインをやり直してください。",
+  "the GitHub sign-in has expired": "GitHub サインインの有効期限が切れました。",
+  "the GitHub authorization was denied": "GitHub の認証が拒否されました。",
+  "GitHub could not finish signing in": "GitHub サインインを完了できませんでした。",
+  "the relay returned an invalid GitHub account": "リレーから無効な GitHub アカウントが返されました。",
+  "Open GitHub sign-in": "GitHub サインインページを開く",
+  "GitHub sign-in expired. Try again.": "GitHub サインインの有効期限が切れました。もう一度お試しください。",
+  "Could not start signing in with GitHub.": "GitHub サインインを開始できませんでした。",
+  "Could not finish signing in with GitHub.": "GitHub サインインを完了できませんでした。",
   "Sign in with Google": "Google でサインイン",
   "Add account": "アカウントを追加",
   "Add an account": "アカウントを追加",
@@ -4860,6 +4872,18 @@ var KO = {
   "Read and send email over IMAP and SMTP": "IMAP 및 SMTP로 이메일 읽기 및 보내기",
   "IMAP host": "IMAP 서버",
   "SMTP host": "SMTP 서버",
+  "Sign in with GitHub": "GitHub로 로그인",
+  "this relay has not enabled GitHub login": "이 릴레이에서 GitHub 로그인이 활성화되지 않았습니다.",
+  "the relay returned an invalid GitHub sign-in request": "릴레이가 잘못된 GitHub 로그인 요청을 반환했습니다.",
+  "start a new GitHub sign-in": "GitHub 로그인을 다시 시작하세요.",
+  "the GitHub sign-in has expired": "GitHub 로그인이 만료되었습니다.",
+  "the GitHub authorization was denied": "GitHub 인증이 거부되었습니다.",
+  "GitHub could not finish signing in": "GitHub에서 로그인을 완료하지 못했습니다.",
+  "the relay returned an invalid GitHub account": "릴레이가 잘못된 GitHub 계정을 반환했습니다.",
+  "Open GitHub sign-in": "GitHub 로그인 페이지 열기",
+  "GitHub sign-in expired. Try again.": "GitHub 로그인이 만료되었습니다. 다시 시도하세요.",
+  "Could not start signing in with GitHub.": "GitHub 로그인을 시작할 수 없습니다.",
+  "Could not finish signing in with GitHub.": "GitHub 로그인을 완료할 수 없습니다.",
   "Sign in with Google": "Google로 로그인",
   "Add account": "계정 추가",
   "Add an account": "계정 추가",
@@ -7426,6 +7450,18 @@ var ES = {
   "Read and send email over IMAP and SMTP": "Leer y enviar correo mediante IMAP y SMTP",
   "IMAP host": "Servidor IMAP",
   "SMTP host": "Servidor SMTP",
+  "Sign in with GitHub": "Iniciar sesión con GitHub",
+  "this relay has not enabled GitHub login": "Este relé no ha activado el inicio de sesión con GitHub.",
+  "the relay returned an invalid GitHub sign-in request": "El relé ha devuelto una solicitud de inicio de sesión con GitHub no válida.",
+  "start a new GitHub sign-in": "Vuelve a iniciar sesión con GitHub.",
+  "the GitHub sign-in has expired": "El inicio de sesión con GitHub ha caducado.",
+  "the GitHub authorization was denied": "Se ha denegado la autorización de GitHub.",
+  "GitHub could not finish signing in": "GitHub no pudo completar el inicio de sesión.",
+  "the relay returned an invalid GitHub account": "El relé ha devuelto una cuenta de GitHub no válida.",
+  "Open GitHub sign-in": "Abrir la página de inicio de sesión de GitHub",
+  "GitHub sign-in expired. Try again.": "El inicio de sesión con GitHub ha caducado. Inténtalo de nuevo.",
+  "Could not start signing in with GitHub.": "No se pudo iniciar sesión con GitHub.",
+  "Could not finish signing in with GitHub.": "No se pudo completar el inicio de sesión con GitHub.",
   "Sign in with Google": "Iniciar sesión con Google",
   "Add account": "Añadir cuenta",
   "Add an account": "Añadir una cuenta",
@@ -9950,6 +9986,18 @@ var FR = {
   "Read and send email over IMAP and SMTP": "Lire et envoyer des e-mails via IMAP et SMTP",
   "IMAP host": "Serveur IMAP",
   "SMTP host": "Serveur SMTP",
+  "Sign in with GitHub": "Se connecter avec GitHub",
+  "this relay has not enabled GitHub login": "Ce relais n’a pas activé la connexion avec GitHub.",
+  "the relay returned an invalid GitHub sign-in request": "Le relais a renvoyé une demande de connexion GitHub non valide.",
+  "start a new GitHub sign-in": "Relancez la connexion avec GitHub.",
+  "the GitHub sign-in has expired": "La connexion avec GitHub a expiré.",
+  "the GitHub authorization was denied": "L’autorisation GitHub a été refusée.",
+  "GitHub could not finish signing in": "GitHub n’a pas pu terminer la connexion.",
+  "the relay returned an invalid GitHub account": "Le relais a renvoyé un compte GitHub non valide.",
+  "Open GitHub sign-in": "Ouvrir la page de connexion GitHub",
+  "GitHub sign-in expired. Try again.": "La connexion avec GitHub a expiré. Réessayez.",
+  "Could not start signing in with GitHub.": "Impossible de démarrer la connexion avec GitHub.",
+  "Could not finish signing in with GitHub.": "Impossible de terminer la connexion avec GitHub.",
   "Sign in with Google": "Se connecter avec Google",
   "Add account": "Ajouter un compte",
   "Add an account": "Ajouter un compte",
@@ -12513,6 +12561,18 @@ var DE = {
   "Read and send email over IMAP and SMTP": "E-Mails über IMAP und SMTP lesen und senden",
   "IMAP host": "IMAP-Server",
   "SMTP host": "SMTP-Server",
+  "Sign in with GitHub": "Mit GitHub anmelden",
+  "this relay has not enabled GitHub login": "Dieses Relay hat die GitHub-Anmeldung nicht aktiviert.",
+  "the relay returned an invalid GitHub sign-in request": "Das Relay hat eine ungültige GitHub-Anmeldeanfrage zurückgegeben.",
+  "start a new GitHub sign-in": "Starte eine neue GitHub-Anmeldung.",
+  "the GitHub sign-in has expired": "Die GitHub-Anmeldung ist abgelaufen.",
+  "the GitHub authorization was denied": "Die GitHub-Autorisierung wurde abgelehnt.",
+  "GitHub could not finish signing in": "GitHub konnte die Anmeldung nicht abschließen.",
+  "the relay returned an invalid GitHub account": "Das Relay hat ein ungültiges GitHub-Konto zurückgegeben.",
+  "Open GitHub sign-in": "GitHub-Anmeldeseite öffnen",
+  "GitHub sign-in expired. Try again.": "Die GitHub-Anmeldung ist abgelaufen. Versuche es erneut.",
+  "Could not start signing in with GitHub.": "Die GitHub-Anmeldung konnte nicht gestartet werden.",
+  "Could not finish signing in with GitHub.": "Die GitHub-Anmeldung konnte nicht abgeschlossen werden.",
   "Sign in with Google": "Mit Google anmelden",
   "Add account": "Konto hinzufügen",
   "Add an account": "Konto hinzufügen",
@@ -15750,6 +15810,18 @@ var ZH = {
   "Read and send email over IMAP and SMTP": "通过 IMAP 和 SMTP 收发邮件",
   "IMAP host": "IMAP 服务器",
   "SMTP host": "SMTP 服务器",
+  "Sign in with GitHub": "使用 GitHub 登录",
+  "this relay has not enabled GitHub login": "此中继未启用 GitHub 登录。",
+  "the relay returned an invalid GitHub sign-in request": "中继返回的 GitHub 登录请求无效。",
+  "start a new GitHub sign-in": "请重新发起 GitHub 登录。",
+  "the GitHub sign-in has expired": "GitHub 登录已过期。",
+  "the GitHub authorization was denied": "GitHub 授权已被拒绝。",
+  "GitHub could not finish signing in": "GitHub 无法完成登录。",
+  "the relay returned an invalid GitHub account": "中继返回的 GitHub 账号无效。",
+  "Open GitHub sign-in": "打开 GitHub 登录页",
+  "GitHub sign-in expired. Try again.": "GitHub 登录已过期，请重试。",
+  "Could not start signing in with GitHub.": "无法开始 GitHub 登录。",
+  "Could not finish signing in with GitHub.": "无法完成 GitHub 登录。",
   "Sign in with Google": "使用 Google 登录",
   "Add account": "添加账户",
   "Add an account": "添加账户",
@@ -48707,7 +48779,7 @@ var stringToBytes = qrcode.stringToBytes;
 var import_react54 = require("react");
 
 // src/client/relay-account.css
-var relay_account_default = ".gb-account {\n  display: grid;\n  gap: 10px;\n  min-width: 0;\n  padding: 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  color: var(--bt-ink);\n  background: var(--bt-card);\n}\n.gb-account h3 { margin: 0; font-size: 16px; }\n.gb-account p { margin: 0; }\n.gb-account-heading, .gb-account-actions, .gb-account-device-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n.gb-account-heading, .gb-account-device-row { justify-content: space-between; }\n.gb-account-device-row > div, .gb-account-signed-in { min-width: 0; overflow-wrap: anywhere; }\n.gb-account-signed-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }\n.gb-account-hint { color: var(--bt-ink-2); font-size: 12px; }\n.gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }\n.gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }\n.gb-account-form label { display: grid; min-width: 0; gap: 5px; }\n.gb-account-form :is(.gb-account-relay, .gb-account-actions) { grid-column: 1 / -1; }\n.gb-account :is(input, button) {\n  min-width: 0;\n  min-height: 38px;\n  padding: 7px 11px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 8px;\n  background: var(--bt-card);\n  color: inherit;\n  font: inherit;\n}\n.gb-account button { cursor: pointer; }\n.gb-account button:hover:not(:disabled) { background: var(--bt-hover); }\n.gb-account button:disabled { opacity: .55; cursor: default; }\n.gb-account button.gb-account-primary { background: var(--bt-accent); color: var(--bt-accent-ink); border-color: var(--bt-accent); }\n.gb-account button.gb-account-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink)); }\n.gb-account-devices > summary { cursor: pointer; padding-block: 4px; }\n.gb-account-devices ul { list-style: none; padding: 0; margin: 5px 0 0; }\n.gb-account-devices li { border-top: 1px solid var(--bt-line); padding-block: 8px; }\n.gb-account-confirm { display: grid; gap: 8px; margin-top: 6px; }\n@media (max-width: 530px) {\n  .gb-account-form { grid-template-columns: 1fr; }\n  .gb-account :is(input, button) { min-height: 42px; }\n}\n";
+var relay_account_default = ".gb-account {\n  display: grid;\n  gap: 10px;\n  min-width: 0;\n  padding: 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  color: var(--bt-ink);\n  background: var(--bt-card);\n}\n.gb-account h3 { margin: 0; font-size: 16px; }\n.gb-account p { margin: 0; }\n.gb-account-heading, .gb-account-actions, .gb-account-device-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n.gb-account-heading, .gb-account-device-row { justify-content: space-between; }\n.gb-account-device-row > div, .gb-account-signed-in { min-width: 0; overflow-wrap: anywhere; }\n.gb-account-signed-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }\n.gb-account-hint { color: var(--bt-ink-2); font-size: 12px; }\n.gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }\n.gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }\n.gb-account-form label { display: grid; min-width: 0; gap: 5px; }\n.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) { grid-column: 1 / -1; }\n.gb-account-github { display: grid; gap: 8px; }\n.gb-account :is(.gb-account-github-button, .gb-account-signed-in strong) {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n}\n.gb-account-github-button > svg, .gb-account-signed-in strong > svg { flex-shrink: 0; }\n.gb-account-github a { color: var(--bt-ink); text-decoration: underline; text-underline-offset: 3px; }\n.gb-account :is(input, button) {\n  min-width: 0;\n  min-height: 38px;\n  padding: 7px 11px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 8px;\n  background: var(--bt-card);\n  color: inherit;\n  font: inherit;\n}\n.gb-account button { cursor: pointer; }\n.gb-account button:hover:not(:disabled) { background: var(--bt-hover); }\n.gb-account button:disabled { opacity: .55; cursor: default; }\n.gb-account button.gb-account-primary { background: var(--bt-accent); color: var(--bt-accent-ink); border-color: var(--bt-accent); }\n.gb-account button.gb-account-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink)); }\n.gb-account-devices > summary { cursor: pointer; padding-block: 4px; }\n.gb-account-devices ul { list-style: none; padding: 0; margin: 5px 0 0; }\n.gb-account-devices li { border-top: 1px solid var(--bt-line); padding-block: 8px; }\n.gb-account-confirm { display: grid; gap: 8px; margin-top: 6px; }\n@media (max-width: 530px) {\n  .gb-account-form { grid-template-columns: 1fr; }\n  .gb-account :is(input, button) { min-height: 42px; }\n}\n";
 
 // src/client/relay-account.js
 function hasRelayAccountUI() {
@@ -48727,6 +48799,25 @@ async function request(action2, fields, signal) {
   return reply.value;
 }
 var button = (label2, onClick, props) => (0, import_react54.createElement)("button", { type: "button", onClick, ...props }, label2);
+function githubAuthorizationURL(value) {
+  try {
+    const url = new URL(value);
+    if (url.origin === "https://github.com" && url.pathname === "/login/oauth/authorize" && !url.username && !url.password && !url.hash) return url.href;
+  } catch {
+  }
+  return "";
+}
+function closeGithubFlow(flow, cancel) {
+  if (!flow) return;
+  flow.controller.abort();
+  clearTimeout(flow.timer);
+  try {
+    flow.window.close();
+  } catch {
+  }
+  if (cancel && flow.token) void request("github-cancel", { flowToken: flow.token }).catch(() => {
+  });
+}
 function Devices({ account, busy, onRevoke }) {
   const [confirm2, setConfirm] = (0, import_react54.useState)(null);
   const devices = account.devices ?? [];
@@ -48786,11 +48877,36 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
   const [error, setError] = (0, import_react54.useState)("");
   const [loadError, setLoadError] = (0, import_react54.useState)("");
   const [revision, setRevision] = (0, import_react54.useState)(0);
+  const [providers, setProviders] = (0, import_react54.useState)(null);
+  const [authorizationURL, setAuthorizationURL] = (0, import_react54.useState)("");
   const operation = (0, import_react54.useRef)(null);
+  const githubFlow = (0, import_react54.useRef)(null);
   const read = (0, import_react54.useRef)(null);
   const signedIn = !!account?.username;
   const server = editingServer ?? (account?.server || initialServer);
-  (0, import_react54.useEffect)(() => () => operation.current?.abort(), []);
+  const serverAddress = server.trim();
+  const accountReady = !!account;
+  const githubAvailable = providers?.server === serverAddress && providers.github;
+  (0, import_react54.useEffect)(() => () => {
+    operation.current?.abort();
+    closeGithubFlow(githubFlow.current, true);
+  }, []);
+  (0, import_react54.useEffect)(() => {
+    if (!accountReady || signedIn || !serverAddress) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const result = await request("providers", { server: serverAddress }, controller.signal);
+        if (!controller.signal.aborted) setProviders({ server: serverAddress, github: result?.github === true });
+      } catch {
+        if (!controller.signal.aborted) setProviders({ server: serverAddress, github: false });
+      }
+    }, 300);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [accountReady, signedIn, serverAddress]);
   (0, import_react54.useEffect)(() => {
     if (busy) return;
     const controller = new AbortController();
@@ -48815,7 +48931,7 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
     };
   }, [signedIn, busy, revision]);
   async function mutate(action2, fields) {
-    if (operation.current) return false;
+    if (operation.current || githubFlow.current) return false;
     const controller = new AbortController();
     operation.current = controller;
     read.current?.abort();
@@ -48834,6 +48950,65 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
     } finally {
       operation.current = null;
       if (!controller.signal.aborted) setBusy("");
+    }
+  }
+  function finishGithub(flow, result, failure) {
+    if (!flow || githubFlow.current !== flow || flow.controller.signal.aborted) return;
+    githubFlow.current = null;
+    closeGithubFlow(flow, !result);
+    setAuthorizationURL("");
+    setBusy("");
+    if (failure) setError(failure.message);
+    if (result) {
+      setAccount(result);
+      setLoadError("");
+      onChanged?.();
+    }
+  }
+  async function pollGithub(flow) {
+    if (flow.controller.signal.aborted) return;
+    if (Date.now() >= flow.deadline) {
+      finishGithub(flow, null, new Error(t("GitHub sign-in expired. Try again.")));
+      return;
+    }
+    try {
+      const result = await request("github-complete", { flowToken: flow.token }, flow.controller.signal);
+      if (flow.controller.signal.aborted) return;
+      if (result?.pending === true) {
+        flow.timer = setTimeout(() => void pollGithub(flow), flow.interval);
+        return;
+      }
+      if (result?.provider !== "github" || !result.username) throw new Error(t("Could not finish signing in with GitHub."));
+      finishGithub(flow, result);
+    } catch (failure) {
+      finishGithub(flow, null, failure);
+    }
+  }
+  async function startGithub() {
+    if (!githubAvailable || operation.current || githubFlow.current) return;
+    const flow = { controller: new AbortController(), window: reserveWindow() };
+    githubFlow.current = flow;
+    read.current?.abort();
+    setBusy("github");
+    setError("");
+    try {
+      const result = await request("github-start", { server: serverAddress }, flow.controller.signal);
+      if (flow.controller.signal.aborted) return;
+      flow.token = result?.flowToken;
+      const url = githubAuthorizationURL(result?.authorizationURL);
+      if (!flow.token || !url || !Number.isFinite(result.expiresInMs) || result.expiresInMs <= 0) {
+        throw new Error(t("Could not start signing in with GitHub."));
+      }
+      flow.deadline = Date.now() + result.expiresInMs;
+      flow.interval = Math.max(500, result.pollAfterMs || 1e3);
+      setAuthorizationURL(url);
+      try {
+        flow.window.go(url);
+      } catch {
+      }
+      flow.timer = setTimeout(() => void pollGithub(flow), flow.interval);
+    } catch (failure) {
+      finishGithub(flow, null, failure);
     }
   }
   const submit2 = (event) => {
@@ -48861,7 +49036,11 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
       (0, import_react54.createElement)(
         "div",
         { className: "gb-account-signed-in" },
-        (0, import_react54.createElement)("strong", null, account.username),
+        (0, import_react54.createElement)(
+          "strong",
+          null,
+          account.provider === "github" ? (0, import_react54.createElement)(import_react54.Fragment, null, (0, import_react54.createElement)(GitHubMark), "@" + account.username) : account.username
+        ),
         (0, import_react54.createElement)("span", { className: "gb-account-hint" }, account.server)
       ),
       (0, import_react54.createElement)(Devices, { key: account.deviceId, account, busy: !!busy, onRevoke: (deviceId) => mutate("revoke", { deviceId }) })
@@ -48881,6 +49060,28 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
           disabled: !!busy,
           onChange: (event) => setEditingServer(event.target.value)
         })),
+        (githubAvailable || busy === "github") && (0, import_react54.createElement)(
+          "div",
+          { className: "gb-account-github" },
+          busy === "github" ? (0, import_react54.createElement)(
+            import_react54.Fragment,
+            null,
+            (0, import_react54.createElement)("p", { role: "status", className: "gb-account-hint" }, t("Finish signing in in your browser.")),
+            (0, import_react54.createElement)(
+              "div",
+              { className: "gb-account-actions" },
+              authorizationURL && (0, import_react54.createElement)("a", {
+                href: authorizationURL,
+                target: "_blank",
+                rel: "noopener noreferrer"
+              }, t("Open GitHub sign-in")),
+              button(t("Cancel"), () => finishGithub(githubFlow.current, null))
+            )
+          ) : button((0, import_react54.createElement)(import_react54.Fragment, null, (0, import_react54.createElement)(GitHubMark), t("Sign in with GitHub")), () => void startGithub(), {
+            className: "gb-account-github-button",
+            disabled: !!busy
+          })
+        ),
         (0, import_react54.createElement)("label", null, t("Username"), (0, import_react54.createElement)("input", {
           type: "text",
           value: username,

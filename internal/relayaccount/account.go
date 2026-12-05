@@ -52,7 +52,7 @@ type Link struct {
 	IdentityKey string `json:"identityKey"`
 	Role        string `json:"role"`
 	Kind        string `json:"kind"`
-	Signature   string `json:"signature"`
+	Signature   string `json:"signature,omitempty"`
 	Online      bool   `json:"online,omitempty"`
 }
 
@@ -74,6 +74,7 @@ type Session struct {
 	DeviceID   string                 `json:"deviceId"`
 	Token      string                 `json:"token"`
 	AccountKey string                 `json:"accountKey"`
+	Provider   string                 `json:"provider,omitempty"`
 	Server     string                 `json:"server"`
 	Links      map[string]Credentials `json:"links,omitempty"`
 }
@@ -82,6 +83,7 @@ type Manager struct {
 	mu      sync.Mutex
 	dir     string
 	session Session
+	github  *gitHubFlow
 }
 
 func New(dir string) (*Manager, error) {
@@ -158,11 +160,22 @@ func validID(id string) bool {
 	return err == nil && value.String() == id
 }
 
+func (s Session) validUsername() bool {
+	switch s.Provider {
+	case "":
+		return usernamePattern.MatchString(s.Username)
+	case "github":
+		return githubLoginPattern.MatchString(s.Username)
+	default:
+		return false
+	}
+}
+
 func (s Session) valid() bool {
 	server, err := linkproto.MachineRelayURL(s.Server)
 	key, keyErr := wireEncoding.DecodeString(s.AccountKey)
 	return err == nil && server == s.Server && keyErr == nil && len(key) == ed25519.PublicKeySize &&
-		validID(s.AccountID) && validID(s.DeviceID) && usernamePattern.MatchString(s.Username) && len(s.Token) >= 32 && len(s.Token) <= 256
+		validID(s.AccountID) && validID(s.DeviceID) && s.validUsername() && len(s.Token) >= 32 && len(s.Token) <= 256
 }
 
 // ServerURL matches URL serialization in the Android client for secure
@@ -349,7 +362,7 @@ func (m *Manager) Login(ctx context.Context, action, server, username, password,
 		return Session{}, err
 	}
 	session.Server = server
-	if !session.valid() || session.Username != username || session.AccountKey != publicKey {
+	if !session.valid() || session.Provider != "" || session.Username != username || session.AccountKey != publicKey {
 		return Session{}, errors.New("the relay account key did not match the password")
 	}
 	session.Links = map[string]Credentials{}
@@ -365,26 +378,39 @@ func (m *Manager) Login(ctx context.Context, action, server, username, password,
 	return session, nil
 }
 
-func enroll(ctx context.Context, session *Session, key ed25519.PrivateKey) error {
-	type binding struct {
-		Link
-		AccessToken string `json:"accessToken"`
-	}
+type binding struct {
+	Link
+	AccessToken string `json:"accessToken"`
+}
+
+func prepareLinks() ([]binding, map[string]Credentials, error) {
 	links := make([]binding, 0, 4)
+	identities := make(map[string]Credentials, 4)
 	for _, kind := range []string{TeamHost, WorkbenchClient, ComputerHost, ComputerClient} {
 		credentials, err := newCredentials()
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		role := "client"
 		if kind == TeamHost || kind == ComputerHost {
 			role = "host"
 		}
 		link := Link{DeviceID: credentials.DeviceID, IdentityKey: credentials.PublicKey, Role: role, Kind: kind}
-		link.Signature = wireEncoding.EncodeToString(ed25519.Sign(key, linkMessage(session.AccountID, session.DeviceID, link)))
-		session.Links[kind] = credentials
+		identities[kind] = credentials
 		links = append(links, binding{Link: link, AccessToken: credentials.AccessToken})
 	}
+	return links, identities, nil
+}
+
+func enroll(ctx context.Context, session *Session, key ed25519.PrivateKey) error {
+	links, identities, err := prepareLinks()
+	if err != nil {
+		return err
+	}
+	for i, link := range links {
+		links[i].Signature = wireEncoding.EncodeToString(ed25519.Sign(key, linkMessage(session.AccountID, session.DeviceID, link.Link)))
+	}
+	session.Links = identities
 	return request(ctx, session.Server, session.Token, http.MethodPost, "devices/links", map[string]any{"links": links}, nil)
 }
 
