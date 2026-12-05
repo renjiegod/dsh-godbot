@@ -11,17 +11,19 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
 // ClientOptions name the exact peer and Noise identity the controller trusts.
 type ClientOptions struct {
-	URL         string
-	Identity    linkproto.DeviceIdentity
-	AccessToken string
-	PeerID      string
-	PeerKey     string
-	Hello       linkproto.HandshakeHello
+	URL          string
+	Identity     linkproto.DeviceIdentity
+	AccessToken  string
+	AccountToken string
+	PeerID       string
+	PeerKey      string
+	Hello        linkproto.HandshakeHello
 }
 
 // Client is one authenticated Noise initiator over the shared relay protocol.
@@ -46,6 +48,13 @@ type Client struct {
 func DialClient(ctx context.Context, opts ClientOptions) (*Client, error) {
 	if id, err := linkproto.DeviceIDFor(opts.PeerKey); err != nil || id != opts.PeerID {
 		return nil, errors.New("the paired computer identity is invalid")
+	}
+	if opts.AccountToken != "" {
+		relay, err := relayaccount.ServerURL(opts.URL)
+		if err != nil {
+			return nil, err
+		}
+		opts.URL = relay
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -72,10 +81,16 @@ func DialClient(ctx context.Context, opts ClientOptions) (*Client, error) {
 
 func (c *Client) handshake(ctx context.Context) error {
 	offered := []string{linkproto.RelayCapability}
-	if err := c.sendControl(ctx, "hello", map[string]any{
+	greeting := map[string]any{
 		"role": "client", "deviceId": c.opts.Identity.DeviceID, "identityKey": c.opts.Identity.PublicKey,
-		"accessToken": c.opts.AccessToken, "protocols": []int{linkproto.ProtocolVersion}, "capabilities": offered,
-	}); err != nil {
+		"accessToken": c.opts.AccessToken, "protocols": []int{linkproto.ProtocolVersion},
+	}
+	if c.opts.AccountToken != "" {
+		greeting["accountToken"] = c.opts.AccountToken
+		offered = append(offered, linkproto.AccountCapability)
+	}
+	greeting["capabilities"] = offered
+	if err := c.sendControl(ctx, "hello", greeting); err != nil {
 		return err
 	}
 	ack, err := c.expect(ctx, "hello.ack")
@@ -84,15 +99,22 @@ func (c *Client) handshake(ctx context.Context) error {
 	}
 	protocol, _ := ack.Num("protocol")
 	selected, valid := ack.Strings("capabilities")
-	if protocol != linkproto.ProtocolVersion ||
-		!slices.Contains(linkproto.AcceptNegotiatedCapabilities(offered, selected, valid), linkproto.RelayCapability) {
+	negotiated := linkproto.AcceptNegotiatedCapabilities(offered, selected, valid)
+	if protocol != linkproto.ProtocolVersion || !slices.Contains(negotiated, linkproto.RelayCapability) {
 		return errors.New("the relay does not support the computer protocol")
 	}
 	c.limits = linkproto.Limits{
 		Control: linkproto.LimitOf(ack["maxControlFrameBytes"], ack.Has("maxControlFrameBytes")),
 		Relay:   linkproto.LimitOf(ack["maxRelayFrameBytes"], ack.Has("maxRelayFrameBytes")),
 	}
-	if err := c.sendControl(ctx, "connect.request", map[string]string{"hostDeviceId": c.opts.PeerID}); err != nil {
+	request := map[string]any{"hostDeviceId": c.opts.PeerID}
+	if c.opts.AccountToken != "" {
+		if !slices.Contains(negotiated, linkproto.AccountCapability) {
+			return errors.New("the relay did not authenticate this account device")
+		}
+		request["account"] = true
+	}
+	if err := c.sendControl(ctx, "connect.request", request); err != nil {
 		return err
 	}
 	accepted, err := c.expect(ctx, "connect.accepted")

@@ -32,7 +32,9 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/computercontrol"
+	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/schedule"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/session"
@@ -67,6 +69,7 @@ type Config struct {
 	ComputerHostHome string
 	// ComputerService enables lifecycle operations for the configured home.
 	ComputerService LocalComputerService
+	AccountPhone    *link.Phone
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.
@@ -165,6 +168,8 @@ type Runtime struct {
 	browsers         *browserViews
 	computers        *computercontrol.Controller
 	workbenches      *workbench.Controller
+	relayAccount     *relayaccount.Manager
+	relayAccountMu   sync.Mutex
 	desktopApprovals desktopApprovals
 	windowPolicy     nativeWindowPolicy // guarded by mu
 	windowControlMu  sync.Mutex         // serializes owner takeover and settlement
@@ -258,6 +263,16 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	}
 	r.computers = computercontrol.New(r.ctx, r.home.Dir)
 	r.workbenches = workbench.New(r.home.Dir)
+	if cfg.AccountPhone != nil {
+		account, err := relayaccount.New(r.home.Dir)
+		if err != nil {
+			r.warn("godbot: could not read the relay account")
+		} else {
+			r.relayAccount = account
+			r.computers.Account, r.workbenches.Account = account.Session, account.Session
+			r.applyRelayAccount(account.Session())
+		}
+	}
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))
 	r.files = session.NewAttachments(cfg.Home)
 	r.memory = newMemoryStore(r)

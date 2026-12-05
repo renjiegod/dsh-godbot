@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/httpapi"
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
@@ -96,20 +97,23 @@ type Phone struct {
 	opts PhoneOptions
 	log  *slog.Logger
 
-	mu         sync.Mutex
-	loaded     bool
-	data       map[string]any
-	registry   *Registry
-	link       *HostLink
-	linkServer string
-	blocked    string
-	pairing    *pairingView
-	lastPush   map[string]lastPush
-	team       Team
-	feed       Feed
-	ctx        context.Context
-	tap        *feedTap
-	stopping   []*HostLink
+	mu          sync.Mutex
+	loaded      bool
+	data        map[string]any
+	registry    *Registry
+	link        *HostLink
+	linkServer  string
+	blocked     string
+	pairing     *pairingView
+	lastPush    map[string]lastPush
+	team        Team
+	feed        Feed
+	ctx         context.Context
+	tap         *feedTap
+	stopping    []*HostLink
+	account     relayaccount.Session
+	accountLink *HostLink
+	accountTap  *feedTap
 }
 
 // NewPhone builds the phone link; Serve starts it.
@@ -132,6 +136,7 @@ func NewPhone(opts PhoneOptions) *Phone {
 func (p *Phone) Serve(ctx context.Context, team Team, feed Feed) {
 	p.mu.Lock()
 	p.team, p.feed, p.ctx = team, feed, ctx
+	p.startAccountLocked()
 	p.mu.Unlock()
 	p.reconcile(ctx)
 }
@@ -142,7 +147,12 @@ func (p *Phone) Close() {
 	running := p.link
 	p.link = nil
 	p.untapLocked()
-	stopping := append(p.stopping, running)
+	if p.accountTap != nil {
+		p.accountTap.close()
+		p.accountTap = nil
+	}
+	stopping := append(p.stopping, running, p.accountLink)
+	p.accountLink = nil
 	p.stopping = nil
 	p.mu.Unlock()
 	for _, l := range stopping {
@@ -437,7 +447,13 @@ func (p *Phone) untapLocked() {
 
 // handle runs one call from a phone.
 func (p *Phone) handle(ctx context.Context, method string, params json.RawMessage, request Request) (any, error) {
-	scope, paired := p.registryOf().peerScope(request.DeviceID)
+	scope, paired := "", request.AccountKind != ""
+	switch request.AccountKind {
+	case "":
+		scope, paired = p.registryOf().peerScope(request.DeviceID)
+	case relayaccount.WorkbenchClient:
+		scope = team.WorkbenchScope
+	}
 	if !paired {
 		return nil, &CallError{"DEVICE_REVOKED", "This device is no longer paired"}
 	}
@@ -458,7 +474,10 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 	case "bot":
 		return p.callBot(team.WithPhoneDevice(ctx, request.DeviceID), params)
 	case linkproto.PushKeyMethod:
-		return p.setPushKey(request.DeviceID, params)
+		if request.AccountKind == "" {
+			return p.setPushKey(request.DeviceID, params)
+		}
+		return nil, &CallError{"METHOD_NOT_FOUND", "Push setup is unavailable for account connections"}
 	}
 	return nil, &CallError{"METHOD_NOT_FOUND", "Unknown method " + method}
 }

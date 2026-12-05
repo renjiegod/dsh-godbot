@@ -3,6 +3,7 @@ import { GodbotModal } from './modal.js'
 import { Icon } from './chat-ui.js'
 import { MachineConfirmation } from './machine-confirm.js'
 import { RemoteWorkbenches } from './remote-workbenches.js'
+import { hasRelayAccountUI } from './relay-account.js'
 import { t } from './team-ui/i18n.js'
 import { MachineTerminal } from './machine-terminal.js'
 import { LocalMachineHost } from './machine-local-host.js'
@@ -68,6 +69,7 @@ export function RemoteComputerSessions({ client, close, back }) {
   const [drawer, setDrawer] = useState(false)
   const [workbenches, setWorkbenches] = useState(false)
   const heading = useRef(null)
+  const listRequest = useRef(0)
   const live = useRef(true),
     current = useRef(view),
     run = useRef(0)
@@ -81,15 +83,28 @@ export function RemoteComputerSessions({ client, close, back }) {
     [client, viewId],
   )
   const refresh = useCallback(async () => {
+    const version = ++listRequest.current
     const machines = await local('list')
-    update({ machines })
+    if (version === listRequest.current) update({ machines })
   }, [local, update])
   useEffect(() => {
     live.current = true
-    void refresh().catch((e) => update({ status: message(e) }))
+    let active = true
+    let timer
+    const poll = async initial => {
+      if (!current.current.busy) {
+        try { await refresh() }
+        catch (error) { if (active && initial) update({ status: message(error) }) }
+      }
+      if (active && hasRelayAccountUI()) timer = setTimeout(poll, 8000)
+    }
+    void poll(true)
     return () => {
+      active = false
       live.current = false
       run.current++
+      listRequest.current++
+      clearTimeout(timer)
       void local('leave').catch(() => {})
     }
   }, [refresh, local, update])
@@ -406,14 +421,16 @@ export function RemoteComputerSessions({ client, close, back }) {
       h('p', null, machine.server),
       h('p', null, m('Host fingerprint') + ' · ', machine.fingerprint),
       machine.lastSeen && h('p', null, m('Last connected') + ' · ' + new Date(machine.lastSeen).toLocaleString()),
-      h('p', null, m('To revoke this controller, remove it from Paired controllers on the computer.')),
+      h('p', null, machine.account === true
+        ? t('Manage access to this device in your Godbot account.')
+        : m('To revoke this controller, remove it from Paired controllers on the computer.')),
       h(
         'label',
         null,
         h('input', { type: 'checkbox', checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
         ' ' + m('Require TURN for desktop video'),
       ),
-      h(
+      machine.account !== true && h(
         'div',
         null,
         button(m('Forget device'), () =>
@@ -439,7 +456,7 @@ export function RemoteComputerSessions({ client, close, back }) {
               void drop(m('Request canceled'))
               void local('leave').catch(() => {})
             })
-          : view.recovery?.unpaired
+          : view.recovery?.unpaired && machine.account !== true
             ? button(m('Pair again'), pairPage, { disabled: busy })
             : view.recovery?.mode === 'desktop'
               ? button(m('Retry desktop'), () => start('desktop', true), { disabled: busy })
@@ -589,16 +606,18 @@ export function RemoteComputerSessions({ client, close, back }) {
         const reachability =
           currentHello && session && !exited
             ? m('Connected')
-            : item.lastSeen
-              ? m('Last connected') + ' · ' + new Date(item.lastSeen).toLocaleString()
-              : m('Check availability')
+            : item.account === true
+              ? t(item.online ? 'On your account · online' : 'On your account · offline')
+              : item.lastSeen
+                ? m('Last connected') + ' · ' + new Date(item.lastSeen).toLocaleString()
+                : m('Check availability')
         return h(
           'button',
           {
             key: item.id,
             className: id === item.id ? 'selected' : '',
             'aria-current': id === item.id ? 'true' : undefined,
-            disabled: busy,
+            disabled: busy || item.account === true && !item.online,
             onClick: () => switchMachine(item),
           },
           h(Icon, { name: 'monitor' }),

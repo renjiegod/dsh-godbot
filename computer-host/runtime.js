@@ -22,6 +22,7 @@ import {
   identityFingerprint,
   machinePairingUri,
   randomToken,
+  verifyRelayAccountLink,
 } from '../src/host/team-runtime/mobile-link.js'
 import { claimComputerInput } from '../src/host/computer-input-lock.js'
 import { MachineSessions } from './sessions.js'
@@ -130,6 +131,24 @@ function loadConfig(directory, options) {
   if (options.name) cfg.name = options.name.slice(0, 64)
   saveConfig(directory, cfg)
   return cfg
+}
+
+function readRelayAccount(directory, relay) {
+  let fd
+  try {
+    fd = openSync(join(directory, 'computer-relay-account.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const stat = fstatSync(fd)
+    if (!stat.isFile() || stat.size > 64 * 1024 || stat.uid !== process.getuid() || (stat.mode & 0o077)) return
+    const account = JSON.parse(readFileSync(fd, 'utf8'))
+    const identity = account.links?.['computer-host']
+    if (relayUrl(account.server) === relay && typeof account.token === 'string' &&
+        identity?.deviceId === deviceIdFor(identity?.publicKey) &&
+        typeof identity.privateKey === 'string' && typeof identity.accessToken === 'string') return account
+  } catch {
+    // A missing or unreadable account file grants no access.
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
 }
 
 function networkConfig(directory) {
@@ -283,13 +302,16 @@ export async function startComputerHost(options = {}) {
     portalMemory,
     sessions,
     stopping = false
+  let accountLink, accountToken, accountTimer
+  const accountPeers = new Map()
   const device = (id) => {
     const d = registry.list().find((d) => d.deviceId === id)
     if (!d) throw new Error('Unknown paired controller')
     return d
   }
+  const sessionDevice = (id) => accountPeers.get(id) ?? device(id)
   const claimInput = options.claimInput ?? claimComputerInput
-  const grants = (id) => cfg.grants[id] ?? []
+  const grants = (id) => accountPeers.has(id) ? [] : cfg.grants[id] ?? []
   const managers = new Map()
   let maintenance
   const maintaining = () => Boolean(maintenance && maintenance.expiresAt > Date.now())
@@ -454,7 +476,7 @@ export async function startComputerHost(options = {}) {
           state: s.state,
           control: s.control,
           controlPending: Boolean(s.controlPending),
-          controller: describePeer(device(s.peerId)).name,
+          controller: describePeer(sessionDevice(s.peerId)).name,
           deviceId: s.peerId,
           account: sessions.account,
           expiresAt: s.expiresAt,
@@ -510,12 +532,12 @@ export async function startComputerHost(options = {}) {
       localPrivate: privateActive,
       maintaining,
       claimInput,
-      peerName: (id) => describePeer(device(id)).name,
+      peerName: (id) => describePeer(sessionDevice(id)).name,
       issueIce: iceProvider(networkConfig(directory)),
       ask: options.noPrompts
         ? undefined
         : (s, scope, signal) => {
-            const controller = describePeer(device(s.peerId))
+            const controller = describePeer(sessionDevice(s.peerId))
             return askLocal(
               { name: controller.name + ' (' + controller.fingerprint + ')', account: sessions.account },
               scope,
@@ -547,6 +569,42 @@ export async function startComputerHost(options = {}) {
       onTunnelClosed: (id, tunnel) => sessions.drop(id, tunnel),
     })
     link.start()
+    const refreshAccount = () => {
+      if (stopping) return
+      const account = readRelayAccount(directory, cfg.relay)
+      if (account?.token === accountToken) return
+      void accountLink?.stop()
+      accountLink = undefined
+      accountPeers.clear()
+      accountToken = account?.token
+      if (!account) return
+      const identity = account.links['computer-host']
+      accountLink = new HostLink({
+        url: cfg.relay,
+        identity,
+        accessToken: identity.accessToken,
+        accountToken,
+        name: cfg.name,
+        admits: () => false,
+        authorize: () => false,
+        accountAdmits: (deviceId, identityKey, peer) => {
+          if (peer.kind !== 'computer-client' || !verifyRelayAccountLink(account.accountKey, account.accountId, peer.deviceId, {
+            deviceId, identityKey, role: 'client', kind: 'computer-client', signature: peer.signature,
+          })) return false
+          accountPeers.set(deviceId, { deviceId, identityKey, name: 'Account device' })
+          return true
+        },
+        handle: (method, params, peer) => sessions.call(method, params, peer),
+        onTunnelClosed: (id, tunnel) => {
+          accountPeers.delete(id)
+          sessions.drop(id, tunnel)
+        },
+      })
+      accountLink.start()
+    }
+    refreshAccount()
+    accountTimer = setInterval(refreshAccount, 2000)
+    accountTimer.unref()
     return {
       link,
       sessions,
@@ -555,10 +613,12 @@ export async function startComputerHost(options = {}) {
       async close() {
         if (stopping) return
         stopping = true
+        clearInterval(accountTimer)
         registry.closePairing()
         managers.clear()
         privateActive()
         await sessions.stop()
+        await accountLink?.stop()
         await link.stop()
         await new Promise((resolve) => management.close(resolve))
       },

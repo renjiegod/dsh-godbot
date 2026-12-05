@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/link"
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/pkg/linkproto"
@@ -30,18 +31,24 @@ type Request struct {
 }
 
 type target struct {
-	ID       string                   `json:"id"`
-	Name     string                   `json:"name"`
-	Server   string                   `json:"relay"`
-	Key      string                   `json:"key"`
-	Identity linkproto.DeviceIdentity `json:"controller"`
-	Token    string                   `json:"accessToken"`
-	Paired   bool                     `json:"paired"`
+	ID           string                   `json:"id"`
+	Name         string                   `json:"name"`
+	Server       string                   `json:"relay"`
+	Key          string                   `json:"key"`
+	Identity     linkproto.DeviceIdentity `json:"controller"`
+	Token        string                   `json:"accessToken"`
+	Paired       bool                     `json:"paired"`
+	accountToken string
+	online       bool
 }
 
-func (t target) public() map[string]string {
+func (t target) public() map[string]any {
 	fingerprint, _ := linkproto.IdentityFingerprint(t.Key)
-	return map[string]string{"id": t.ID, "name": t.Name, "fingerprint": fingerprint}
+	out := map[string]any{"id": t.ID, "name": t.Name, "fingerprint": fingerprint}
+	if t.accountToken != "" {
+		out["account"], out["online"] = true, t.online
+	}
+	return out
 }
 
 type hello struct {
@@ -56,6 +63,7 @@ type hello struct {
 type connection struct {
 	client *link.Client
 	hello  hello
+	target target
 }
 
 type peer struct {
@@ -64,11 +72,13 @@ type peer struct {
 }
 
 type Controller struct {
-	lifetime sync.RWMutex // Close waits for in-flight pairing or connection setup.
-	mu       sync.Mutex
-	dir      string
-	peers    map[string]*peer
-	closed   bool
+	lifetime    sync.RWMutex // Close waits for in-flight pairing or connection setup.
+	mu          sync.Mutex
+	dir         string
+	peers       map[string]*peer
+	Account     func() relayaccount.Session
+	accountPeer peer
+	closed      bool
 }
 
 func New(home string) *Controller {
@@ -138,8 +148,8 @@ func newTarget(offer linkproto.PairingOffer) (target, error) {
 	return target{ID: offer.HostDeviceID, Key: offer.HostKey, Server: offer.Server, Name: offer.Name, Identity: linkproto.DeviceIdentity{DeviceID: id, PrivateKey: keys.PrivateKey, PublicKey: keys.PublicKey}, Token: token}, err
 }
 
-func (c *Controller) list(root *os.Root) ([]map[string]string, error) {
-	out := []map[string]string{}
+func (c *Controller) list(root *os.Root) ([]map[string]any, error) {
+	out := []map[string]any{}
 	entries, err := os.ReadDir(c.dir)
 	if err != nil {
 		return nil, err
@@ -160,7 +170,7 @@ func (c *Controller) list(root *os.Root) ([]map[string]string, error) {
 			out = append(out, t.public())
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i]["name"] < out[j]["name"] })
+	sort.SliceStable(out, func(i, j int) bool { return out[i]["name"].(string) < out[j]["name"].(string) })
 	return out, nil
 }
 
@@ -176,7 +186,7 @@ func (p *peer) connect(ctx context.Context, t target, code string) (connection, 
 		select {
 		case <-p.conn.client.Done():
 		default:
-			if code == "" {
+			if code == "" && p.conn.target.ID == t.ID && p.conn.target.accountToken == t.accountToken {
 				return p.conn, nil
 			}
 		}
@@ -189,11 +199,11 @@ func (p *peer) connect(ctx context.Context, t target, code string) (connection, 
 	if code != "" {
 		greeting.PairingCode = &code
 	}
-	client, err := link.DialClient(ctx, link.ClientOptions{URL: t.Server, Identity: t.Identity, AccessToken: t.Token, PeerID: t.ID, PeerKey: t.Key, Hello: greeting})
+	client, err := link.DialClient(ctx, link.ClientOptions{URL: t.Server, Identity: t.Identity, AccessToken: t.Token, AccountToken: t.accountToken, PeerID: t.ID, PeerKey: t.Key, Hello: greeting})
 	if err != nil {
 		return connection{}, err
 	}
-	conn := connection{client: client}
+	conn := connection{client: client, target: t}
 	raw, err := client.Call(ctx, "bot", map[string]any{"endpoint": "hello", "payload": map[string]any{"api": []int{1}}})
 	var reply struct {
 		OK    bool  `json:"ok"`
@@ -239,8 +249,13 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, connection, 
 		}
 	}
 	root, err := os.OpenRoot(c.dir)
-	if errors.Is(err, os.ErrNotExist) && req.Action == "list" {
-		return []map[string]string{}, empty, nil
+	if errors.Is(err, os.ErrNotExist) {
+		switch req.Action {
+		case "list":
+			return c.addAccountTargets(ctx, []map[string]any{}), empty, nil
+		case "open", "call":
+			return c.manageAccount(ctx, req)
+		}
 	}
 	if err != nil {
 		return nil, empty, errors.New("no saved workbench is available")
@@ -248,11 +263,17 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, connection, 
 	defer root.Close()
 	if req.Action == "list" {
 		list, err := c.list(root)
+		if err == nil {
+			list = c.addAccountTargets(ctx, list)
+		}
 		return list, empty, err
 	}
 	// Only enrolled identities and explicit one-time invitations own a dial lock.
 	if req.Action != "pair" {
 		if _, err := root.Stat(req.ID + ".json"); err != nil {
+			if errors.Is(err, os.ErrNotExist) && (req.Action == "open" || req.Action == "call") {
+				return c.manageAccount(ctx, req)
+			}
 			return nil, empty, errors.New("no saved workbench is available")
 		}
 	}
@@ -346,6 +367,7 @@ func (c *Controller) Close() {
 	c.lifetime.Lock()
 	defer c.lifetime.Unlock()
 	c.closed = true
+	c.AccountChanged()
 	for _, p := range c.peers {
 		p.close()
 	}

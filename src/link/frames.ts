@@ -5,6 +5,7 @@ export const LINK_PATH = '/v1/link'
 // Godbot's push extension (godbot-server docs/protocol.md §9). Only sides that offered it in
 // hello and saw it in hello.ack send or receive the push.* frames.
 export const PUSH_CAPABILITY = 'push.fcm.v1'
+export const ACCOUNT_CAPABILITY = 'account.devices.v1'
 export const MAX_PUSH_CIPHERTEXT = 3072
 export const MAX_PUSH_HOSTS = 32
 export const MAX_CONTROL_FRAME_BYTES = 64 * 1024
@@ -61,6 +62,7 @@ export interface HelloPayload {
   protocols: number[]
   capabilities: string[]
   clientVersion?: string
+  accountToken?: string
 }
 
 export interface HelloAckPayload {
@@ -75,12 +77,14 @@ export interface HelloAckPayload {
 
 export interface ConnectRequestPayload {
   hostDeviceId: string
+  account?: true
 }
 
 export interface ConnectIncomingPayload {
   connectionId: string
   clientDeviceId: string
   clientIdentityKey: string
+  account?: { deviceId: string; kind: string; signature: string }
 }
 
 export interface ConnectAcceptedPayload {

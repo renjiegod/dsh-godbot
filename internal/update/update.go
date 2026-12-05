@@ -30,6 +30,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -417,14 +418,26 @@ func binaryFrom(archive []byte) ([]byte, error) {
 func checkVersion(ctx context.Context, path, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "--version").Output()
-	if err != nil {
-		return fmt.Errorf("%w: the downloaded godbot does not run: %v", ErrRefused, err)
+	for attempt := 0; ; attempt++ {
+		out, err := exec.CommandContext(ctx, path, "--version").Output()
+		// A concurrent fork can hold a copy of the staging writer until its
+		// exec closes the descriptor, even after this process closes it.
+		if errors.Is(err, syscall.ETXTBSY) && attempt < 10 {
+			select {
+			case <-time.After(50 * time.Millisecond):
+				continue
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("%w: the downloaded godbot does not run: %v", ErrRefused, err)
+		}
+		if got := strings.TrimSpace(string(out)); got != "godbot "+version {
+			return fmt.Errorf("%w: the downloaded godbot reports %q, the release is %s", ErrRefused, got, version)
+		}
+		return nil
 	}
-	if got := strings.TrimSpace(string(out)); got != "godbot "+version {
-		return fmt.Errorf("%w: the downloaded godbot reports %q, the release is %s", ErrRefused, got, version)
-	}
-	return nil
 }
 
 // State records which installed versions activation moved between.

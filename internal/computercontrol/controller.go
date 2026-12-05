@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/renjiegod/godbot/internal/link"
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
@@ -37,9 +38,10 @@ type viewer struct {
 }
 
 type connection struct {
-	device  string
-	client  *link.Client
-	viewers map[string]*viewer
+	device       string
+	accountToken string
+	client       *link.Client
+	viewers      map[string]*viewer
 }
 
 // Controller shares one connection, with separately owned sessions per tab.
@@ -48,8 +50,9 @@ type Controller struct {
 	cancel context.CancelFunc
 	path   string
 
-	edit sync.Mutex // protects saved records and serializes connect, pair, and forget
-	data *saved
+	edit    sync.Mutex // protects saved records and serializes connect, pair, and forget
+	data    *saved
+	Account func() relayaccount.Session
 
 	mu      sync.Mutex
 	current *connection
@@ -120,6 +123,13 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, error) {
 		for _, device := range c.data.Machines {
 			machines = append(machines, device.public())
 		}
+		if c.Account != nil {
+			session := c.Account()
+			targets, _ := session.Targets(ctx, relayaccount.ComputerHost)
+			for _, target := range targets {
+				machines = append(machines, fromAccount(session, target).public())
+			}
+		}
 		return machines, nil
 	}
 
@@ -130,6 +140,19 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, error) {
 			if req.ID == device.DeviceID {
 				selected = device
 				break
+			}
+		}
+		if selected.DeviceID == "" && req.Action == "connect" && c.Account != nil {
+			session := c.Account()
+			targets, err := session.Targets(ctx, relayaccount.ComputerHost)
+			if err != nil {
+				return nil, err
+			}
+			for _, target := range targets {
+				if target.DeviceID == req.ID {
+					selected = fromAccount(session, target)
+					break
+				}
 			}
 		}
 		if selected.DeviceID == "" {
@@ -158,6 +181,9 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, error) {
 	raw, hello, err := c.connect(ctx, selected, req.ViewID, offered.Code)
 	if err != nil {
 		return nil, err
+	}
+	if selected.accountToken != "" {
+		return raw, nil
 	}
 	if hello.Name != "" {
 		selected.Name = hello.Name
@@ -199,7 +225,7 @@ func (c *Controller) connect(ctx context.Context, machine machine, owner, code s
 		now := time.Now().UnixMilli()
 		if channelClosed(current.client.Done()) {
 			c.current, current = nil, nil
-		} else if current.device != machine.DeviceID || code != "" {
+		} else if current.device != machine.DeviceID || current.accountToken != machine.accountToken || code != "" {
 			for key, viewer := range current.viewers {
 				if key != owner && (viewer.opening > 0 || viewer.hasLiveSession(now)) {
 					c.mu.Unlock()
@@ -224,6 +250,9 @@ func (c *Controller) connect(ctx context.Context, machine machine, owner, code s
 		dial := link.ClientOptions{URL: machine.Server, Identity: c.data.Identity.DeviceIdentity,
 			AccessToken: c.data.Identity.AccessToken, PeerID: machine.DeviceID, PeerKey: machine.Key,
 			Hello: linkproto.HandshakeHello{Name: &name}}
+		if machine.accountToken != "" {
+			dial.Identity, dial.AccessToken, dial.AccountToken = machine.accountIdentity.DeviceIdentity, machine.accountIdentity.AccessToken, machine.accountToken
+		}
 		if code != "" {
 			dial.Hello.PairingCode = &code
 		}
@@ -231,7 +260,7 @@ func (c *Controller) connect(ctx context.Context, machine machine, owner, code s
 		if err != nil {
 			return nil, hello, err
 		}
-		current = &connection{device: machine.DeviceID, client: client, viewers: make(map[string]*viewer)}
+		current = &connection{device: machine.DeviceID, accountToken: machine.accountToken, client: client, viewers: make(map[string]*viewer)}
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	raw, err := current.client.Call(callCtx, "computer.hello", map[string]any{})
@@ -438,4 +467,16 @@ func (c *Controller) Close() {
 		c.current = nil
 	}
 	c.mu.Unlock()
+}
+
+// AccountChanged drops only the account connection and any sessions it owned.
+func (c *Controller) AccountChanged() {
+	c.edit.Lock()
+	defer c.edit.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.current != nil && c.current.accountToken != "" {
+		c.current.client.Close()
+		c.current = nil
+	}
 }

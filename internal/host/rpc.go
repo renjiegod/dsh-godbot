@@ -27,6 +27,8 @@ func (r *Runtime) RPC(ctx context.Context, method string, args json.RawMessage) 
 		return team.Failure("bot/refused", "Godbot is restarting after an update."), true
 	}
 	switch method {
+	case "account":
+		return r.accountRPC(ctx, args), true
 	case "clusterManage":
 		return r.clusterManage(ctx, args), true
 	case "workbench":

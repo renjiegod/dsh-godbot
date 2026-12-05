@@ -150,7 +150,7 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 	lifetime, cancel := context.WithCancel(context.Background())
 	s := &session{peer: peer, id: uuid.NewString(), requestID: p.RequestID, state: "pending",
 		expires: now.Add(approval), lifetime: lifetime, cancel: cancel}
-	if slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
+	if peer.AccountKind == "" && slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
 		s.state, s.expires = "approved", now.Add(lease)
 	}
 	h.sessions[s.id] = s

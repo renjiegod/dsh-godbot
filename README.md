@@ -66,11 +66,11 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 ## Android 与远程访问
 
-在 Web 的 **设置 → 手机** 输入 Godbot Server 的中继地址并开启手机访问。用 Android App 扫描一次性配对码，即可继续聊天、处理审批和查看同一张工作看板。Bot 继续在 Godbot 宿主上运行。[Android 配对指南](https://github.com/renjiegod/godbot-app#readme)
+在 Web 的 **远程访问** 或 **设置 → 手机** 中打开 **中继账号** 并创建账号。其他宿主和 Android 设备登录同一中继的同一账号后，即可选择设备，继续聊天和使用它的工作看板。Android 也支持处理审批和使用已有的一次性二维码连接。[Android 使用指南](https://github.com/renjiegod/godbot-app#readme)
 
-打开 **远程访问**，配对后即可使用其他工作台的会话和看板。要在其他宿主上执行任务，可在 **远程访问 → 工作节点** 邀请并授权节点，再从看板卡片选择 **派给节点**。[远程工作台与工作节点指南](docs/go-rewrite/computer-cluster.md)
+其他宿主上线后会自动出现在 **远程访问**，也可以通过邀请共享工作台。要在其他宿主上执行任务，可在 **远程访问 → 工作节点** 邀请并授权节点，再从看板卡片选择 **派给节点**。[远程工作台与工作节点指南](docs/go-rewrite/computer-cluster.md)
 
-要远程打开 Apple 芯片 Mac 的终端或桌面，打开 **远程访问 → 终端与桌面 → 本机** 并选择 **开启远程访问**。Linux 目标设备需安装 Godbot Computer Host。终端与桌面访问有单独的配对流程。[Godbot Computer Host](computer-host/README.md)
+在目标设备开启 Computer Host 后，同账号设备即可在 **远程访问 → 终端与桌面** 选中它。目标设备所有者仍需批准远程会话并按系统提示授权。[Godbot Computer Host](computer-host/README.md)
 
 ## 更新
 

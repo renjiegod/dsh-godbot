@@ -13,6 +13,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
@@ -51,8 +53,9 @@ const (
 // Request identifies the tunnel a call came through.
 type Request struct {
 	// TunnelID is valid only for this authenticated tunnel instance.
-	TunnelID string
-	DeviceID string
+	TunnelID    string
+	DeviceID    string
+	AccountKind string
 }
 
 // CallError is an RPC failure with a code the phone sees.
@@ -81,6 +84,9 @@ type HostOptions struct {
 	URL         string
 	Identity    linkproto.DeviceIdentity
 	AccessToken string
+	// AccountToken makes this listener accept only signed account connections.
+	AccountToken  string
+	AccountAdmits func(deviceID, identityKey, kind, accountDeviceID, signature string) bool
 	// Name goes to phones inside the encrypted handshake; nil sends none.
 	Name *string
 	// Admits reports whether a device may start a handshake.
@@ -124,6 +130,7 @@ type tunnel struct {
 	connectionID string
 	deviceID     string
 	identityKey  string
+	accountKind  string
 	noise        *linkproto.NoiseSession
 	conn         *relayConn
 	ctx          context.Context
@@ -179,6 +186,20 @@ func NewHostLink(opts HostOptions) (*HostLink, error) {
 	id, err := linkproto.DeviceIDFor(opts.Identity.PublicKey)
 	if err != nil || id != opts.Identity.DeviceID {
 		return nil, errors.New("the computer's device id does not match its identity key")
+	}
+	if opts.AccountToken != "" {
+		relay, err := relayaccount.ServerURL(opts.URL)
+		if err != nil {
+			return nil, err
+		}
+		opts.URL = relay
+		// The account token may only be sent to the selected relay.
+		accountHTTP := &http.Client{}
+		if opts.HTTPClient != nil {
+			*accountHTTP = *opts.HTTPClient
+		}
+		accountHTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		opts.HTTPClient = accountHTTP
 	}
 	if opts.MaxTunnels <= 0 {
 		opts.MaxTunnels = defaultMaxTunnels
@@ -305,7 +326,7 @@ func (h *HostLink) Emit(event string, data json.RawMessage) {
 		return
 	}
 	for _, t := range h.tunnelsWhere(func(t *tunnel) bool { return t.stage == stageReady }) {
-		if h.opts.FeedAllowed != nil && !h.opts.FeedAllowed(t.deviceID) {
+		if t.accountKind == relayaccount.WorkbenchClient || h.opts.FeedAllowed != nil && !h.opts.FeedAllowed(t.deviceID) {
 			continue
 		}
 		t.mu.Lock()
@@ -479,10 +500,14 @@ func (h *HostLink) connectOnce(ctx context.Context) bool {
 		h.settlePushes("CONNECTION_FAILED")
 	}()
 
-	if _, err := h.sendControl("hello", map[string]any{
+	greeting := map[string]any{
 		"role": "host", "deviceId": h.opts.Identity.DeviceID, "identityKey": h.opts.Identity.PublicKey,
 		"accessToken": h.opts.AccessToken, "protocols": []int{linkproto.ProtocolVersion}, "capabilities": h.offered(),
-	}, nil); err != nil {
+	}
+	if h.opts.AccountToken != "" {
+		greeting["accountToken"] = h.opts.AccountToken
+	}
+	if _, err := h.sendControl("hello", greeting, nil); err != nil {
 		h.setError("The Server did not answer the connection.")
 		return false
 	}
@@ -511,10 +536,14 @@ func (h *HostLink) setError(message string) {
 }
 
 func (h *HostLink) offered() []string {
+	capabilities := []string{linkproto.RelayCapability}
 	if h.opts.Push {
-		return []string{linkproto.RelayCapability, linkproto.PushCapability}
+		capabilities = append(capabilities, linkproto.PushCapability)
 	}
-	return []string{linkproto.RelayCapability}
+	if h.opts.AccountToken != "" {
+		capabilities = append(capabilities, linkproto.AccountCapability)
+	}
+	return capabilities
 }
 
 // receive handles one frame from the relay. It returns why the connection must end
@@ -559,6 +588,9 @@ func (h *HostLink) acceptHello(p linkproto.Payload) string {
 	}
 	if !relay {
 		return "The Server does not relay."
+	}
+	if h.opts.AccountToken != "" && !slices.Contains(negotiated, linkproto.AccountCapability) {
+		return "The relay did not authenticate this account device."
 	}
 	control, hasControl := p["maxControlFrameBytes"]
 	relayLimit, hasRelay := p["maxRelayFrameBytes"]
@@ -700,7 +732,20 @@ func (h *HostLink) incoming(p linkproto.Payload) {
 		reject("HOST_BUSY")
 		return
 	}
-	if !h.opts.Admits(clientID, clientKey) {
+	accountKind := ""
+	if h.opts.AccountToken != "" {
+		var account struct {
+			DeviceID  string `json:"deviceId"`
+			Kind      string `json:"kind"`
+			Signature string `json:"signature"`
+		}
+		if json.Unmarshal(p["account"], &account) != nil ||
+			h.opts.AccountAdmits == nil || !h.opts.AccountAdmits(clientID, clientKey, account.Kind, account.DeviceID, account.Signature) {
+			reject("NOT_PAIRED")
+			return
+		}
+		accountKind = account.Kind
+	} else if !h.opts.Admits(clientID, clientKey) {
 		reject("NOT_PAIRED")
 		return
 	}
@@ -719,7 +764,7 @@ func (h *HostLink) incoming(p linkproto.Payload) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &tunnel{
-		id: uuid.NewString(), connectionID: connectionID, deviceID: clientID, identityKey: clientKey,
+		id: uuid.NewString(), connectionID: connectionID, deviceID: clientID, identityKey: clientKey, accountKind: accountKind,
 		noise: session, conn: conn, ctx: ctx, cancel: cancel, stage: stageAccepted, lastCounter: -1,
 		calls: map[string]bool{}, signal: make(chan struct{}, 1),
 	}
@@ -760,7 +805,11 @@ func (h *HostLink) handshake(t *tunnel, p linkproto.Payload) error {
 	if err != nil {
 		return failed
 	}
-	allowed := h.opts.Authorize(t.deviceID, t.identityKey, hello)
+	// Noise verified possession of the same device key admitted above.
+	allowed := t.accountKind != ""
+	if !allowed {
+		allowed = h.opts.Authorize(t.deviceID, t.identityKey, hello)
+	}
 	if !h.current(t) {
 		return nil
 	}
@@ -887,7 +936,7 @@ func (h *HostLink) call(t *tunnel, method string, params json.RawMessage) (resul
 			result, err = nil, &CallError{"HOST_ERROR", "The computer could not answer the call."}
 		}
 	}()
-	return h.opts.Handle(t.ctx, method, params, Request{TunnelID: t.id, DeviceID: t.deviceID})
+	return h.opts.Handle(t.ctx, method, params, Request{TunnelID: t.id, DeviceID: t.deviceID, AccountKind: t.accountKind})
 }
 
 func (h *HostLink) reply(t *tunnel, typ string, payload any) {
