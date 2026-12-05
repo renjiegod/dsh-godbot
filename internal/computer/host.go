@@ -23,14 +23,15 @@ import (
 )
 
 type Host struct {
-	dir     string
-	account *user.User
-	link    *link.HostLink
-	trust   *link.Registry
-	control *net.UnixListener
-	lock    *os.File
-	cancel  context.CancelFunc
-	done    sync.Once
+	dir         string
+	account     *user.User
+	link        *link.HostLink
+	trust       *link.Registry
+	control     *net.UnixListener
+	lock        *os.File
+	cancel      context.CancelFunc
+	done        sync.Once
+	accountDone chan struct{}
 
 	mu               sync.Mutex
 	closed           bool
@@ -168,6 +169,8 @@ func Start(ctx context.Context, opts Options) (*Host, error) {
 	h.link.Start(ctx)
 	go h.serveControl()
 	go h.expireSessions(ctx)
+	h.accountDone = make(chan struct{})
+	go h.serveAccount(ctx)
 	ok = true
 	return h, nil
 }
@@ -186,6 +189,7 @@ func (h *Host) Close() {
 		h.cancel()
 		h.control.Close()
 		h.link.Stop()
+		<-h.accountDone
 		h.terminalClosures.Wait()
 		h.lock.Close()
 	})

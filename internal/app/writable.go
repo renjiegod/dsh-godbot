@@ -12,6 +12,7 @@ import (
 	"github.com/renjiegod/godbot/internal/cluster"
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/host"
+	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
@@ -43,6 +44,7 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 		// (sandbox-exec or bwrap), as dsh-bash-sandbox ran them.
 		Sandbox: tools.DetectRunner(),
 	}
+	hc.AccountPhone, _ = phone.(*link.Phone)
 	hc.AutomationListen = cfg.automationListen
 	if cfg.shareListener != nil {
 		hc.ShareListener = cfg.shareListener.Addr().String()
@@ -52,6 +54,7 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	if computerHome == "" {
 		computerHome = filepath.Join(cfg.home, "computer-host")
 	}
+	hc.ComputerHostHome = computerHome
 	if binary, err := os.Executable(); err == nil {
 		var managed *computer.WebService
 		prepared := strings.TrimSpace(os.Getenv("GODBOT_COMPUTER_PREPARED_DESKTOP"))

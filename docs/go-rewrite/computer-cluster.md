@@ -1,14 +1,24 @@
 # Remote workbenches and cluster workers
 
-Use **Remote Access** to open another team's workbench, connect to a terminal or desktop, or dispatch tasks to workers. Each direction of workbench access and each cluster worker requires its own invitation. Each host connects outward to the Godbot relay.
+Use **Remote Access** to open another workbench, connect to a terminal or desktop, or dispatch tasks to workers. Each host connects outward to the Godbot relay.
 
-## Open another workbench
+## Connect devices on one account
 
-On the target host, configure the relay in **Settings → Phone** and enable access. Open **Remote Access** and create an invitation under **Access to this workbench**. On the controller, open **Remote Access**, choose **Pair another workbench**, paste the invitation and confirm the target identity.
+Create an account in **Remote Access → Relay account** on a relay with account support. Sign in on each other device with the same relay address and account. Connected Godbot hosts appear in **Remote Access**. Choose **Open workbench** to read conversations, send messages, create board cards and post comments on a target. Use **Switch workbench** to choose another workbench or **This device** to return to your local workspace. Open **Relay account → Manage devices** to remove a device and end its account connections.
 
-Select **Open workbench** on a paired workbench to read conversations, send messages, create board cards and post comments there. Use **Switch workbench** to choose another workbench or **This device** to return to your local workspace. Generate a second invitation on the initiating host for reciprocal access. Remove an incoming peer on the target to revoke its access.
+To offer terminal or desktop access, enable Computer Host on the target. In **Remote Access → Terminal & desktop → This device** an Apple silicon Mac can enable remote access from its workbench. For a Linux or WSL target with a headless Computer Host, run the following from the same Linux user account as Godbot, using its workspace directory and relay.
 
-Open **Remote Access → Terminal & desktop** for an interactive terminal or a desktop on a target with graphical support. The independently paired Computer Host determines whether it can offer a terminal, desktop viewing or input.
+```sh
+godbot computer serve --headless --home "${GODBOT_HOME:-$HOME/.godbot}/computer-host" --relay wss://relay.example.org/v1/link
+```
+
+Open **Remote Access → Terminal & desktop** on a signed-in controller and select the target. Computer Host determines which terminal, desktop viewing, or input modes are available. The target owner approves requests when prompted. On a headless host, use `godbot computer sessions --home DIR` and `godbot computer approve --home DIR SESSION_ID`.
+
+## Share by invitation
+
+For manual workbench access, configure the target relay in **Settings → Phone** and enable access. On the target, open **Remote Access → Access to this workbench** and create an invitation. On the controller, open **Remote Access → Pair another workbench**, paste the invitation and confirm the target identity. Generate a second invitation for reciprocal access. Remove an incoming peer on the target to revoke its access.
+
+Manual terminal and desktop invitations come from Computer Host. Open **Remote Access → Terminal & desktop** and use the add button to accept one.
 
 ## Run tasks on workers
 
@@ -47,3 +57,5 @@ The coordinator keeps the board, worker grants, attempts and receipts in its own
 Closing the browser leaves the work running. After receiving authorization to start, a worker can finish its bounded local action during a transient outage, then replay its receipt when the relay is available. If a worker process dies during execution, check its workspace and any external effects before issuing another attempt. Cancelling an attempt or revoking a worker prevents the coordinator from accepting its late result. An offline worker learns of revocation when it reconnects.
 
 To run the isolated three-computer smoke test, build the host and relay, then run `node scripts/go-rewrite/smoke-cluster.mjs /path/to/godbot /path/to/godbot-relay`. The test uses three temporary workspaces and its own loopback relay. Add `--browser` to verify the controls in Chromium on desktop and at a narrow width.
+
+To verify account sign-in, account isolation, revocation, and the approved headless terminal, run `node scripts/go-rewrite/smoke-account.mjs /path/to/godbot /path/to/godbot-relay --browser`. Add `--companion` to exercise desktop approval and signaling with the JS Computer Host and a display fixture.

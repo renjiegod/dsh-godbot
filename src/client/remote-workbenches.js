@@ -5,6 +5,7 @@ import { m } from './machine-copy.js'
 import { call as localTeam } from './team-ui/api.js'
 import { writeClipboard } from '#godbot-client-primitives'
 import { t } from './team-ui/i18n.js'
+import { hasRelayAccountUI, RelayAccountPanel } from './relay-account.js'
 import style from './remote-workbenches.css'
 
 const button = (label, action, props) => h('button', { type: 'button', onClick: action, ...props }, label)
@@ -185,7 +186,7 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error 
         value: peer.id, disabled: !!opening, onChange: e => open(e.target.value),
       }, peers.map(item => {
         const duplicateName = item.name && peers.some(other => other.id !== item.id && item.name === other.name)
-        return choice(item.id, duplicateName ? `${item.name} · ${item.fingerprint.slice(-6)}` : item.name)
+        return choice(item.id, duplicateName ? `${item.name} · ${(item.fingerprint || item.id).slice(-6)}` : item.name)
       }))),
       h('div', { className: 'gb-wb-nav' },
         button(t('Manage access'), manage),
@@ -259,21 +260,24 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
           h('strong', null, m('This device'))),
         button(t('Return to workbench'), close, { disabled })),
-        h('h3', null, t('Paired workbenches')),
+        hasRelayAccountUI() && h(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers }),
+        h('h3', null, t(hasRelayAccountUI() ? 'Remote workbenches' : 'Paired workbenches')),
         h(Status, { result: peers }),
         peers.error && button(t('Refresh'), refreshPeers),
-        peers.value?.length === 0 && h('p', { className: 'gb-wb-empty' }, t('No paired workbenches yet.')),
+        peers.value?.length === 0 && h('p', { className: 'gb-wb-empty' }, t(hasRelayAccountUI() ? 'No remote workbenches yet.' : 'No paired workbenches yet.')),
         h('ul', { className: 'gb-wb-peer-list' }, peers.value?.map(peer => {
           const name = peer.name || peer.id
           return h('li', { key: peer.id },
             h('div', { className: 'gb-wb-peer-row' }, h('div', { className: 'gb-wb-identity' },
               h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
-              h('div', null, h('strong', null, name), h('code', null, peer.fingerprint))),
+              h('div', null, h('strong', null, name), peer.account
+                ? h('span', { className: 'gb-wb-muted' }, t(peer.online ? 'On your account · online' : 'On your account · offline'))
+                : h('code', null, peer.fingerprint))),
             h('div', { className: 'gb-wb-nav' },
               button(t(opening?.id === peer.id ? 'Connecting…' : 'Open workbench'), () => open(peer.id), {
-                className: 'gb-wb-peer-open gb-wb-primary', disabled, 'aria-label': t('Open workbench: {name}', { name }),
+                className: 'gb-wb-peer-open gb-wb-primary', disabled: disabled || peer.account && !peer.online, 'aria-label': t('Open workbench: {name}', { name }),
               }),
-              button(t('Forget'), () => setConfirm({ peer, incoming: false }), { className: 'gb-wb-subtle', disabled,
+              !peer.account && button(t('Forget'), () => setConfirm({ peer, incoming: false }), { className: 'gb-wb-subtle', disabled,
                 'aria-label': t('Forget {name}', { name }),
               }))),
             !confirm?.incoming && confirmation(peer))
@@ -324,7 +328,7 @@ export function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   const [error, setError] = useState('')
   const pending = useRef(null)
   const list = useCallback(signal => request({ action: 'list' }, signal), [])
-  const peers = useRemoteRead(list, refresh)
+  const peers = useRemoteRead(list, refresh, hasRelayAccountUI() ? 8000 : 0)
   useEffect(() => () => pending.current?.abort(), [])
   const refreshPeers = () => setRefresh(n => n + 1)
   const manage = () => {

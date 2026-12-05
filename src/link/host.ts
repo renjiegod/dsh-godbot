@@ -2,6 +2,7 @@
 import {
   PROTOCOL_VERSION,
   PUSH_CAPABILITY,
+  ACCOUNT_CAPABILITY,
   MAX_PUSH_CIPHERTEXT,
   SecureMessageCodec,
   acceptNegotiatedCapabilities,
@@ -42,6 +43,8 @@ export interface HostLinkOptions {
   url: string
   identity: DeviceIdentity
   accessToken: string
+  accountToken?: string
+  accountAdmits?(deviceId: string, identityKey: string, account: NonNullable<ConnectIncomingPayload['account']>): boolean
   name?: string
   /** Whether a device may start a handshake. */
   admits(deviceId: string, identityKey: string): boolean
@@ -73,6 +76,7 @@ interface Tunnel {
   connectionId: string
   deviceId: string
   identityKey: string
+  account: boolean
   noise: NoiseIkSession
   stage: 'accepted' | 'handshake' | 'ready'
   incoming: SecureMessageCodec
@@ -263,6 +267,7 @@ export class HostLink {
           deviceId: this.options.identity.deviceId,
           identityKey: this.options.identity.publicKey,
           accessToken: this.options.accessToken,
+          accountToken: this.options.accountToken,
           protocols: [PROTOCOL_VERSION],
           capabilities: this.offeredCapabilities(),
         } satisfies HelloPayload)
@@ -312,7 +317,9 @@ export class HostLink {
   }
 
   private offeredCapabilities(): string[] {
-    return this.options.push === true ? [RELAY_CAPABILITY, PUSH_CAPABILITY] : [RELAY_CAPABILITY]
+    const capabilities = this.options.push === true ? [RELAY_CAPABILITY, PUSH_CAPABILITY] : [RELAY_CAPABILITY]
+    if (this.options.accountToken) capabilities.push(ACCOUNT_CAPABILITY)
+    return capabilities
   }
 
   private acceptHello(payload: Partial<HelloAckPayload>): void {
@@ -320,6 +327,9 @@ export class HostLink {
     const negotiated = acceptNegotiatedCapabilities(this.offeredCapabilities(), payload.capabilities)
     if (!negotiated.includes(RELAY_CAPABILITY)) {
       throw new Error('The Server does not relay.')
+    }
+    if (this.options.accountToken && !negotiated.includes(ACCOUNT_CAPABILITY)) {
+      throw new Error('The relay did not authenticate this account device.')
     }
     this.limits = { maxControlFrameBytes: payload.maxControlFrameBytes, maxRelayFrameBytes: payload.maxRelayFrameBytes }
     this.setPushNegotiated(negotiated.includes(PUSH_CAPABILITY))
@@ -379,13 +389,18 @@ export class HostLink {
     try { validKey = typeof clientIdentityKey === 'string' && deviceIdFor(clientIdentityKey) === clientDeviceId } catch {}
     if (!validKey || this.tunnels.has(connectionId)) { reject('INVALID_MESSAGE'); return }
     if (this.tunnels.size >= (this.options.maxTunnels ?? 16)) { reject('HOST_BUSY'); return }
-    if (!this.options.admits(clientDeviceId!, clientIdentityKey!)) { reject('NOT_PAIRED'); return }
+    const account = Boolean(this.options.accountToken)
+    const admitted = account
+      ? payload.account && this.options.accountAdmits?.(clientDeviceId!, clientIdentityKey!, payload.account)
+      : this.options.admits(clientDeviceId!, clientIdentityKey!)
+    if (!admitted) { reject('NOT_PAIRED'); return }
     const { identity } = this.options
     this.tunnels.set(connectionId, {
       tunnelId: crypto.randomUUID(),
       connectionId,
       deviceId: clientDeviceId!,
       identityKey: clientIdentityKey!,
+      account,
       noise: new NoiseIkSession({
         role: 'responder',
         localPrivateKey: identity.privateKey,
@@ -411,7 +426,7 @@ export class HostLink {
       }
       tunnel.stage = 'handshake'
       const hello = decodeHandshakeHello(tunnel.noise.readHandshake(fromBase64Url(payload.data)))
-      const allowed = await this.options.authorize(tunnel.deviceId, tunnel.identityKey, hello)
+      const allowed = tunnel.account || await this.options.authorize(tunnel.deviceId, tunnel.identityKey, hello)
       if (this.tunnels.get(tunnel.connectionId) !== tunnel) return
       if (!allowed) throw new TunnelError('NOT_PAIRED', 'The phone is not paired.')
       const reply = tunnel.noise.writeHandshake(encodeHandshakeHello(this.options.name === undefined ? {} : { name: this.options.name }))

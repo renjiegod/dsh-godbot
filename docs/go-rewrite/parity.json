@@ -1018,6 +1018,13 @@
       "behavior": "The owner panel shows the active-profile notice before opening Ego Browser. The shared viewer reflects native takeover and restores the frame when control returns. Saved Chromium and container targets take precedence.",
       "dataFormat": "The existing Bot browser target and viewer status fields accept ego and external control. Older hosts still advertise their existing browser targets.",
       "goTask": "GB-258 verify the default selection, real Ego Browser tool execution, owner enablement, takeover, and the isolated Chromium regression."
+    },
+    {
+      "delta": "6c27ac66c6eb0df796fcb23c55ddd09ccc2170c60fba97778226b69e9c2954ac",
+      "contract": "The Go workbench owner can sign in to a relay account and discover verified workbench and Computer Host identities. Link v1 negotiates account.devices.v1 for account connections.",
+      "behavior": "Same-account devices use their signed directory entries and keep the normal terminal and desktop consent. Existing workbench, phone and computer invitations continue to work.",
+      "dataFormat": "The Go host saves the revocable account session and scoped link identities in private files. The relay returns membership proofs and never receives Noise private keys or application plaintext.",
+      "goTask": "GB-261 verify the three-host account smoke, Android and Web write readback, account revocation, relay and host recovery, and existing manual pairing."
     }
   ]
 }

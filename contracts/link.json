@@ -9,6 +9,7 @@
     "PROTOCOL_VERSION": 1,
     "LINK_PATH": "/v1/link",
     "PUSH_CAPABILITY": "push.fcm.v1",
+    "ACCOUNT_CAPABILITY": "account.devices.v1",
     "MAX_PUSH_CIPHERTEXT": 3072,
     "MAX_PUSH_HOSTS": 32,
     "MAX_CONTROL_FRAME_BYTES": 65536,
@@ -69,14 +70,15 @@
     "TIMEOUT"
   ],
   "fingerprints": {
-    "src/link/frames.ts": "3bd8fd9e7fb32865",
-    "src/link/host.ts": "2c36343d9e0d87fe",
-    "src/link/index.ts": "00b104d3c0c499aa",
+    "src/link/account.ts": "3c969e428885c247",
+    "src/link/frames.ts": "1cfad9a43a5a6d14",
+    "src/link/host.ts": "bfa4699678fd1dd8",
+    "src/link/index.ts": "9f7ad8b2016306b8",
     "src/link/keys.ts": "c4f3158e885ecdac",
     "src/link/noise.ts": "144c773c359a2d3c",
     "src/link/pairing.ts": "739a1099b0469a34",
     "src/link/push.ts": "fb37ae3fd4cc87cf",
-    "src/link/relay-transport.ts": "9c2d6de2d5291690",
+    "src/link/relay-transport.ts": "f660dad10b697d46",
     "src/link/rpc-client.ts": "deb61e2228bcd526",
     "src/link/secure-transport.ts": "e3f63ab42af622d6",
     "src/link/transport.ts": "40b7f43e72ed614c"

@@ -17,7 +17,8 @@ const (
 	// offered it in hello and saw it in hello.ack send or receive push.* frames.
 	PushCapability = "push.fcm.v1"
 	// RelayCapability is the one capability link v1 requires.
-	RelayCapability = "transport.relay"
+	RelayCapability   = "transport.relay"
+	AccountCapability = "account.devices.v1"
 
 	MaxPushCiphertext        = 3072
 	MaxPushHosts             = 32

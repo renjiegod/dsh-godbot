@@ -3,6 +3,7 @@ import { createElement as h, useEffect, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { Switch } from './bot-settings.js'
 import { dateLocale, t } from './i18n.js'
+import { hasRelayAccountUI, RelayAccountPanel } from '../relay-account.js'
 
 const OFF = { server: '', on: false, status: 'off', phones: [], pairing: null, pushEnabled: true, pushAvailable: false }
 // The quiet zone around a QR code is part of the code: scanners need it to find the edges.
@@ -85,6 +86,7 @@ export function PhonePage({ roster, actions, Section, Row }) {
   const online = phone.on && phone.status === 'online'
   const download = downloadUrl(phone.server)
   return h('div', { className: 'bt-phone' },
+    hasRelayAccountUI() && !roster.readOnly && h(RelayAccountPanel, { initialServer: phone.server }),
     h(Section, { title: t('Connection') },
       h(Row, { label: t('Phone access'), hint: statusText(phone), className: phone.error || phone.status === 'offline' ? 'bt-phone-warn' : '' },
         h(Switch, { on: phone.on, label: t('Phone access'), disabled: busy, onChange: on => void run(actions.phoneSet({ on })) })),

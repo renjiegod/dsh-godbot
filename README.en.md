@@ -66,11 +66,11 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 ## Android and Remote Access
 
-In Web, open **Settings → Phone**, enter the Godbot Server relay URL, and enable phone access. Scan the one-time code in the Android app to continue conversations, answer approvals, and open the same work board. Bots keep running on the Godbot host. [Android pairing guide](https://github.com/renjiegod/godbot-app#readme)
+Open **Relay account** in **Remote Access** or **Settings → Phone** to create your account on the relay. Sign in to the same account and relay on your other hosts and Android devices. Choose a host to continue conversations and use its work board. Android can still connect with a one-time QR code and respond to approvals. [Android setup](https://github.com/renjiegod/godbot-app#readme)
 
-Open **Remote Access** to pair workbenches and use their conversations and boards. To run tasks on other hosts, invite workers under **Remote Access → Worker cluster**. Use **Dispatch to worker** on a board card to queue work for that card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
+In **Remote Access**, your other hosts appear as soon as they connect. You can still share a workbench by invitation. To run tasks on other hosts, enroll workers in **Remote Access → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
 
-For remote terminal or desktop access on an Apple silicon Mac, open **Remote Access → Terminal & desktop → This device** and select **Enable remote access**. On a Linux target, install Godbot Computer Host. Pairing for terminal and desktop access uses a separate invitation. [Godbot Computer Host](computer-host/README.md)
+To offer terminal or desktop sessions, enable Computer Host on the target. Your signed-in devices can select it under **Remote Access → Terminal & desktop**. The target owner approves session requests and grants the required OS permissions. [Godbot Computer Host](computer-host/README.md)
 
 ## Updates
 

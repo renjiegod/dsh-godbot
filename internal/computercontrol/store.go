@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
@@ -17,24 +18,35 @@ type identity struct {
 }
 
 type machine struct {
-	DeviceID string `json:"hostDeviceId"`
-	Key      string `json:"hostKey"`
-	Server   string `json:"server"`
-	Name     string `json:"name"`
-	OS       string `json:"os,omitempty"`
-	Account  string `json:"account,omitempty"`
-	Desktop  *bool  `json:"desktop,omitempty"`
-	Terminal *bool  `json:"terminal,omitempty"`
-	LastSeen int64  `json:"lastSeen,omitempty"`
+	DeviceID        string `json:"hostDeviceId"`
+	Key             string `json:"hostKey"`
+	Server          string `json:"server"`
+	Name            string `json:"name"`
+	OS              string `json:"os,omitempty"`
+	Account         string `json:"account,omitempty"`
+	Desktop         *bool  `json:"desktop,omitempty"`
+	Terminal        *bool  `json:"terminal,omitempty"`
+	LastSeen        int64  `json:"lastSeen,omitempty"`
+	accountToken    string
+	accountIdentity relayaccount.Credentials
+	online          bool
 }
 
 func fromOffer(offer linkproto.PairingOffer) machine {
 	return machine{DeviceID: offer.HostDeviceID, Key: offer.HostKey, Server: offer.Server, Name: offer.Name}
 }
 
+func fromAccount(session relayaccount.Session, target relayaccount.Target) machine {
+	return machine{DeviceID: target.DeviceID, Key: target.IdentityKey, Server: session.Server, Name: target.Name,
+		accountToken: session.Token, accountIdentity: session.Links[relayaccount.ComputerClient], online: target.Online}
+}
+
 func (m machine) public() map[string]any {
 	fingerprint, _ := linkproto.IdentityFingerprint(m.Key)
 	out := map[string]any{"id": m.DeviceID, "name": m.Name, "fingerprint": fingerprint, "server": m.Server}
+	if m.accountToken != "" {
+		out["account"], out["online"] = true, m.online
+	}
 	if m.LastSeen != 0 {
 		out["lastSeen"], out["os"], out["account"] = m.LastSeen, m.OS, m.Account
 	}

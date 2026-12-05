@@ -1,5 +1,6 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import {
+  ACCOUNT_CAPABILITY,
   MAX_PUSH_HOSTS,
   PROTOCOL_VERSION,
   PUSH_CAPABILITY,
@@ -27,6 +28,7 @@ export interface RelayTransportOptions {
   deviceId: string
   identityKey: string
   accessToken: string
+  accountToken?: string
   targetDeviceId: string
   capabilities?: string[]
   handshakeTimeoutMs?: number
@@ -126,6 +128,7 @@ export class RelayTransport extends BaseTransport implements SecureHandshakeTran
           deviceId: this.options.deviceId,
           identityKey: this.options.identityKey,
           accessToken: this.options.accessToken,
+          accountToken: this.options.accountToken,
           protocols: [PROTOCOL_VERSION],
           capabilities: this.offeredCapabilities(),
         } satisfies HelloPayload)
@@ -294,7 +297,8 @@ export class RelayTransport extends BaseTransport implements SecureHandshakeTran
 
   private offeredCapabilities(): string[] {
     const base = this.options.capabilities ?? [RELAY_CAPABILITY]
-    return this.options.push === true && !base.includes(PUSH_CAPABILITY) ? [...base, PUSH_CAPABILITY] : base
+    const capabilities = this.options.push === true && !base.includes(PUSH_CAPABILITY) ? [...base, PUSH_CAPABILITY] : base
+    return this.options.accountToken && !capabilities.includes(ACCOUNT_CAPABILITY) ? [...capabilities, ACCOUNT_CAPABILITY] : capabilities
   }
 
   private handleSocketMessage(raw: unknown): void {
@@ -310,8 +314,11 @@ export class RelayTransport extends BaseTransport implements SecureHandshakeTran
           maxRelayFrameBytes: payload.maxRelayFrameBytes,
         }
         if (!negotiated.includes(RELAY_CAPABILITY)) throw new Error('Server did not negotiate the required Relay capability')
+        if (this.options.accountToken && !negotiated.includes(ACCOUNT_CAPABILITY)) throw new Error('The relay did not authenticate this account device')
         this.pushNegotiated = negotiated.includes(PUSH_CAPABILITY)
-        this.sendControl('connect.request', { hostDeviceId: this.options.targetDeviceId } satisfies ConnectRequestPayload)
+        const request: ConnectRequestPayload = { hostDeviceId: this.options.targetDeviceId }
+        if (this.options.accountToken) request.account = true
+        this.sendControl('connect.request', request)
         return
       }
       if (frame.type === 'push.result') {
