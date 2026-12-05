@@ -73,10 +73,9 @@ func fingerprint(t *testing.T, dir string) string {
 // TestReadOnlyHostRefusesWrites: without --writable the host keeps refusing every
 // write with bot/read-only and leaves the home as it was.
 func TestReadOnlyHostRefusesWrites(t *testing.T) {
+	// seedHome closes its SQLite connections before returning. Starting a writable
+	// host here can leave a WAL checkpoint pending when the baseline is captured.
 	h := newG2Host(t)
-	// Settle the databases' WAL first, as an imported copy is.
-	h.start()
-	h.stop()
 	before := fingerprint(t, h.home)
 	beforeFiles := changedFiles
 	ctx, cancel := context.WithCancel(context.Background())
@@ -101,6 +100,7 @@ func TestReadOnlyHostRefusesWrites(t *testing.T) {
 	if st.ReadOnly != "This Godbot workspace is open read-only." {
 		t.Fatalf("readOnly is %v", st.ReadOnly)
 	}
+	mustEqual(t, "seeded Main Bot", st.MainBotIDs, []string{lead.id})
 	if r := h.rpc("session/prompt", map[string]any{"request": map[string]any{"requestId": "r", "sessionId": lead.id, "mode": "queue",
 		"content": []any{map[string]any{"type": "text", "text": "hi"}}}}, nil); r.OK || r.Error.Code != "bot/not-found" {
 		t.Errorf("session/prompt answered %+v", r)
