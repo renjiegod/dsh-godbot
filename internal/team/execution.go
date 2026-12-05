@@ -113,7 +113,7 @@ func (v *readView) inlineToolDetail(body object, writable bool) Reply {
 	return Failure("bot/refused", "Tool call unavailable")
 }
 
-func (s *Service) execution(v *readView, endpoint string, body object) Reply {
+func (s *Service) execution(v *readView, endpoint string, body object, phoneDelegation bool) Reply {
 	ws := v.workspace()
 	id := str(body["botId"])
 	sessionID := str(body["sessionId"])
@@ -139,8 +139,11 @@ func (s *Service) execution(v *readView, endpoint string, body object) Reply {
 	}
 
 	delegated := str(body["scope"]) == "delegated"
+	// Android opens inline tool rows with an unscoped chat-tool call. Use the same
+	// direct delegation check as the chat page, with the mobile detail response.
+	inlinePhoneTool := phoneDelegation && endpoint == "chat-tool" && str(body["scope"]) == ""
 	if id == "" || !validTurn || ws.ownerOf(sessionID) != id ||
-		(!delegated && v.hiddenTurn(sessionID, turn)) {
+		(!delegated && v.hiddenTurn(sessionID, turn) && !(inlinePhoneTool && v.privateDelegationFromBot(id, sessionID, turn, true))) {
 		if endpoint == "chat-tool" {
 			return Failure("bot/refused", "Tool call unavailable")
 		}

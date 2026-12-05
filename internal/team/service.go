@@ -223,8 +223,15 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	if caller == RemotePeer && request.Endpoint == "folder-pick" {
 		return Failure("bot/refused", "Choosing a folder requires the profile browser.")
 	}
-	if caller != BrowserOwner || !s.writable() {
+	phoneDelegation := caller == PhoneOwner && PhoneDevice(ctx) != "" && s.writable()
+	phoneChat := phoneDelegation && request.Endpoint == "chat"
+	if !s.writable() || (caller != BrowserOwner && !phoneChat) {
 		delete(body, "includeDelegated")
+	} else if phoneChat && body != nil {
+		// Android chat clients use the owner view without sending the Web opt-in.
+		if _, specified := body["includeDelegated"]; !specified {
+			body["includeDelegated"] = true
+		}
 	}
 	if caller != BrowserOwner {
 		delete(body, "showReasoning")
@@ -297,7 +304,9 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	} else if writeAnswers[request.Endpoint] {
 		return Failure("bot/read-only", readOnlyReason)
 	}
-	return s.configuredRead(ctx, func(v *readView) Reply { return s.endpoint(v, caller, request.Endpoint, body) })
+	return s.configuredRead(ctx, func(v *readView) Reply {
+		return s.endpoint(v, caller, request.Endpoint, body, phoneDelegation)
+	})
 }
 
 func (s *Service) configuredRead(ctx context.Context, read func(*readView) Reply) Reply {
@@ -384,7 +393,7 @@ func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) 
 	}
 }
 
-func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body object) Reply {
+func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body object, phoneDelegation bool) Reply {
 	switch endpoint {
 	case "state":
 		return Success(s.state(v, body))
@@ -427,7 +436,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "thinking":
 		return thinking(v, body)
 	case "chat-tool", "turn-process", "turn-restart", "background-output", "run-stats":
-		return s.execution(v, endpoint, body)
+		return s.execution(v, endpoint, body, phoneDelegation)
 	case "file-text":
 		return fileText(v, obj(body["file"]))
 	case "file-download":
