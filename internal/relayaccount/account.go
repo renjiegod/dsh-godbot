@@ -21,6 +21,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/store"
@@ -459,6 +461,24 @@ func (m *Manager) Revoke(ctx context.Context, device string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.session.revoke(ctx, device)
+}
+
+func (m *Manager) Rename(ctx context.Context, device, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 128 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+		return errors.New("use a device name of 1 to 128 UTF-8 bytes without control characters")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	session := m.session
+	if parsed, err := uuid.Parse(device); err != nil || parsed.Version() != 4 || parsed.String() != device || session.Token == "" {
+		return errors.New("choose a device on this account")
+	}
+	err := request(ctx, session.Server, session.Token, http.MethodPatch, "devices/"+device, map[string]string{"name": name}, nil)
+	if err == httpError(http.StatusNotFound) || err == httpError(http.StatusMethodNotAllowed) {
+		return errors.New("this relay does not support renaming devices or the device was removed")
+	}
+	return err
 }
 
 func (m *Manager) Logout(ctx context.Context) error {

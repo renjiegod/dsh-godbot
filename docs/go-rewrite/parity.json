@@ -1067,6 +1067,20 @@
       "behavior": "The new conversation opens idle and accepts its first message immediately. Older active conversations continue in the background. The Web composer distinguishes startup from a message waiting behind an active turn.",
       "dataFormat": "The Go host keeps new conversation divider metadata in a record keyed by session ID. Older session histories keep their legacy divider marker.",
       "goTask": "GB-276 verify the first turn across all Agent routes, automatic handoff in Chromium, and the signed Android client's first send through a paired Go host."
+    },
+    {
+      "delta": "32a44325cd8b9e912e077210470e8aefe612940dcf3ceefe3f2ba932c8461c25",
+      "contract": "The standalone account RPC can rename an enrolled device through the relay directory.",
+      "behavior": "The Web account launcher is icon-only with an accessible label. Owners can edit any device on the account. Remote workbench titles refresh without replacing the active connection.",
+      "dataFormat": "The account directory name changes in place and keeps the same account device ID and signed link identities.",
+      "goTask": "GB-275 verify desktop and narrow launcher, Web and Android rename readback, relay restart, account separation, and retained remote sessions."
+    },
+    {
+      "delta": "30ec0effadcf781f2afe69c32653df5dc7d5fcece6bc879eee75f2d835c421cf",
+      "contract": "The integrated Web client keeps both the account device rename flow and first-message conversation behavior.",
+      "behavior": "The rebuilt browser bundles keep the account launcher controls, update remote workbench names, and send the first message from an idle new conversation.",
+      "dataFormat": "The merge preserves both changes to the relay account and conversation records.",
+      "goTask": "GB-275 and GB-276 verify the integrated account controls and first-message behavior in one signed Go release."
     }
   ]
 }

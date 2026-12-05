@@ -37,26 +37,36 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 		return nil, connection{}, missing
 	}
 	active := p.conn.target
+	var connected bool
 	if active.ID == req.ID && active.accountToken == session.Token {
 		select {
 		case <-p.conn.client.Done():
 		default:
-			return active.public(), p.conn, nil
+			connected = true
 		}
 	} else if req.Action == "call" {
 		// A background refresh from another tab cannot take over the link
 		// used by the selected workbench or interrupt its remote requests.
 		return nil, connection{}, errors.New("open this workbench to switch the account connection")
 	}
+	if connected && req.Action == "call" {
+		return active.public(), p.conn, nil
+	}
 	remotes, err := session.Targets(ctx, relayaccount.TeamHost)
 	if err != nil {
+		if connected {
+			return active.public(), p.conn, nil
+		}
 		return nil, connection{}, err
 	}
 	for _, remote := range remotes {
 		if remote.DeviceID == req.ID {
 			t := accountTarget(session, remote)
-			connected, err := p.connect(ctx, t, "")
-			return t.public(), connected, err
+			conn, err := p.connect(ctx, t, "")
+			if err == nil {
+				p.conn.target.Name = t.Name
+			}
+			return t.public(), conn, err
 		}
 	}
 	return nil, connection{}, missing

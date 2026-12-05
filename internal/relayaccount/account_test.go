@@ -2,6 +2,11 @@ package relayaccount
 
 import (
 	"crypto/ed25519"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -71,5 +76,82 @@ func TestCompanionCredentialsStaySeparate(t *testing.T) {
 	manager, err := New(local)
 	if err != nil || len(manager.Session().Links) != 4 {
 		t.Fatalf("the main host's credentials were overwritten: %v", err)
+	}
+}
+
+func TestRenameUpdatesAccountDiscovery(t *testing.T) {
+	const accountID = "10000000-0000-4000-8000-000000000000"
+	const deviceID = "20000000-0000-4000-8000-000000000000"
+	const localID = "30000000-0000-4000-8000-000000000000"
+	const token = "account-test-token"
+	public, signer, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credentials, err := newCredentials()
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := Link{DeviceID: credentials.DeviceID, IdentityKey: credentials.PublicKey, Kind: TeamHost, Role: "host", Online: true}
+	link.Signature = wireEncoding.EncodeToString(ed25519.Sign(signer, linkMessage(accountID, deviceID, link)))
+	device := Device{ID: deviceID, Name: "Original", Links: []Link{link}, LastSeen: 5}
+	var mu sync.Mutex
+	patches := 0
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			t.Error("request is missing the account bearer token")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodPatch && r.URL.Path == "/v1/account/devices/"+deviceID:
+			var body map[string]string
+			if r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 1 {
+				t.Error("rename request must contain only a JSON name")
+				http.Error(w, "invalid request", http.StatusBadRequest)
+				return
+			}
+			device.Name = body["name"]
+			patches++
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/account/devices":
+			if err := json.NewEncoder(w).Encode(map[string][]Device{"devices": {device}}); err != nil {
+				t.Error(err)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer relay.Close()
+	manager := Manager{session: Session{AccountID: accountID, AccountKey: wireEncoding.EncodeToString(public), DeviceID: localID,
+		Token: token, Server: "ws" + strings.TrimPrefix(relay.URL, "http") + "/v1/link"}}
+	ctx := t.Context()
+	before, err := manager.Session().Targets(ctx, TeamHost)
+	if err != nil || len(before) != 1 || before[0].Name != "Original" {
+		t.Fatalf("original workbench targets = %+v, %v", before, err)
+	}
+	for _, invalid := range []string{"   ", strings.Repeat("界", 43), "two\nlines", "invalid\xff"} {
+		if err := manager.Rename(ctx, deviceID, invalid); err == nil {
+			t.Fatal("invalid device name was accepted")
+		}
+	}
+	const newName = "客厅 Mac"
+	if err := manager.Rename(ctx, deviceID, "  "+newName+"  "); err != nil {
+		t.Fatal(err)
+	}
+	session := manager.Session()
+	if session.Token != token || session.DeviceID != localID {
+		t.Fatal("renaming another device changed the signed-in session")
+	}
+	after, err := session.Targets(ctx, TeamHost)
+	if err != nil || len(after) != 1 || after[0].Name != newName || after[0].Link != before[0].Link {
+		t.Fatalf("renamed workbench targets = %+v, %v", after, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if patches != 1 {
+		t.Fatalf("rename requests received = %d, want 1", patches)
 	}
 }

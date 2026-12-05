@@ -13469,6 +13469,7 @@ var ZH = {
   "Could not reach the Godbot account service.": "无法连接 Godbot 账号服务。",
   "Create an account": "创建账号",
   "Create account": "创建账号",
+  "Device name": "设备名称",
   "Manage access to this device in your Godbot account.": "在 Godbot 账号中管理该设备的访问权限。",
   "Manage devices": "管理设备",
   "No account devices are available.": "暂无可用的账号设备。",
@@ -13480,6 +13481,7 @@ var ZH = {
   "Remove device": "移除设备",
   "Remove device {name}": "移除设备 {name}",
   "Remove {name} from your account? Its account sessions will end.": "从账号中移除 {name}？该设备的账号连接将断开。",
+  "Rename device {name}": "重命名设备 {name}",
   "Sign in on your other devices to access their workbenches and available remote sessions.": "在其他设备登录同一账号，即可打开它们的工作台和可用的远程会话。",
   "Sign out": "退出登录",
   "This device": "此设备",
@@ -13490,7 +13492,10 @@ var ZH = {
   Username: "用户名",
   "the username or password is wrong, or the device has been signed out": "用户名或密码错误，或此设备已退出登录。",
   "the relay denied account access": "中继拒绝了账号访问。",
+  "choose a device on this account": "请选择当前账号下的设备。",
   "this relay does not support accounts or the device was removed": "此中继不支持账号，或设备已被移除。",
+  "this relay does not support renaming devices or the device was removed": "此中继尚不支持重命名设备，或设备已被移除。",
+  "use a device name of 1 to 128 UTF-8 bytes without control characters": "设备名称须为 1–128 个 UTF-8 字节，请移除控制字符。",
   "this username or device is already in use": "用户名或设备已被使用。",
   "too many account requests, try again shortly": "账号请求过多，请稍后重试。",
   "sign out this device before changing accounts": "请先退出此设备上的账号，再切换账号。",
@@ -18431,10 +18436,9 @@ html[data-bt-collapsing] [class*="_frame"]:has(>[class*="_sidebarCol"]){transiti
 .bt-leftcol[data-left=drawer]{background:var(--bt-sidebar);box-shadow:8px 0 24px rgba(0,0,0,.14)}
 .bt-leftcol>.bt-side{width:100%}
 .bt-leftcol-foot{display:flex;align-items:center;gap:9px;padding-top:8px;flex:none}
-.bt-relay-account{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:36px;padding:0 11px;border:1px solid var(--bt-line);border-radius:18px;background:color-mix(in srgb,var(--bt-ink) 5%,var(--bt-sidebar));color:var(--bt-ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.bt-relay-account{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;padding:0;border:1px solid var(--bt-line);border-radius:18px;background:color-mix(in srgb,var(--bt-ink) 5%,var(--bt-sidebar));color:var(--bt-ink);cursor:pointer}
 .bt-relay-account:hover,.bt-relay-account[aria-expanded=true]{background:var(--bt-hover)}
 .bt-relay-account:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
-.bt-leftcol-foot-rail .bt-relay-account{width:36px;padding:0;justify-content:center}
 .bt-rail{align-items:center;gap:6px;padding:0}
 .bt-rail .bt-row{justify-content:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:16px}
 .bt-rail-top{display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:8px}
@@ -20586,7 +20590,7 @@ function reserveWindow() {
 var openPage = (url) => reserveWindow().go(url);
 
 // src/client/relay-account.css
-var relay_account_default = ".gb-account {\n  display: grid;\n  gap: 10px;\n  min-width: 0;\n  padding: 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  color: var(--bt-ink);\n  background: var(--bt-card);\n}\n.gb-account h3 { margin: 0; font-size: 16px; }\n.gb-account p { margin: 0; }\n.gb-account-heading, .gb-account-actions, .gb-account-device-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n.gb-account-heading, .gb-account-device-row { justify-content: space-between; }\n.gb-account-device-row > div, .gb-account-signed-in { min-width: 0; overflow-wrap: anywhere; }\n.gb-account-signed-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }\n.gb-account-hint { color: var(--bt-ink-2); font-size: 12px; }\n.gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }\n.gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }\n.gb-account-form label { display: grid; min-width: 0; gap: 5px; }\n.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) { grid-column: 1 / -1; }\n.gb-account-github { display: grid; gap: 8px; }\n.gb-account :is(.gb-account-github-button, .gb-account-signed-in strong) {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n}\n.gb-account-github-button > svg, .gb-account-signed-in strong > svg { flex-shrink: 0; }\n.gb-account-github a { color: var(--bt-ink); text-decoration: underline; text-underline-offset: 3px; }\n.gb-account :is(input, button) {\n  min-width: 0;\n  min-height: 38px;\n  padding: 7px 11px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 8px;\n  background: var(--bt-card);\n  color: inherit;\n  font: inherit;\n}\n.gb-account button { cursor: pointer; }\n.gb-account button:hover:not(:disabled) { background: var(--bt-hover); }\n.gb-account button:disabled { opacity: .55; cursor: default; }\n.gb-account button.gb-account-primary { background: var(--bt-accent); color: var(--bt-accent-ink); border-color: var(--bt-accent); }\n.gb-account button.gb-account-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink)); }\n.gb-account-devices > summary { cursor: pointer; padding-block: 4px; }\n.gb-account-devices ul { list-style: none; padding: 0; margin: 5px 0 0; }\n.gb-account-devices li { border-top: 1px solid var(--bt-line); padding-block: 8px; }\n.gb-account-confirm { display: grid; gap: 8px; margin-top: 6px; }\n@media (max-width: 530px) {\n  .gb-account-form { grid-template-columns: 1fr; }\n  .gb-account :is(input, button) { min-height: 42px; }\n}\n";
+var relay_account_default = ".gb-account {\n  display: grid;\n  gap: 10px;\n  min-width: 0;\n  padding: 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  color: var(--bt-ink);\n  background: var(--bt-card);\n}\n.gb-account h3 { margin: 0; font-size: 16px; }\n.gb-account p { margin: 0; }\n.gb-account-heading, .gb-account-actions, .gb-account-device-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n.gb-account-heading, .gb-account-device-row { justify-content: space-between; }\n.gb-account-device-row > div, .gb-account-signed-in { min-width: 0; overflow-wrap: anywhere; }\n.gb-account-signed-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }\n.gb-account-hint { color: var(--bt-ink-2); font-size: 12px; }\n.gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }\n.gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }\n.gb-account-form label, .gb-account-device-edit label { display: grid; min-width: 0; gap: 5px; }\n.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) { grid-column: 1 / -1; }\n.gb-account-github { display: grid; gap: 8px; }\n.gb-account :is(.gb-account-github-button, .gb-account-signed-in strong) {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n}\n.gb-account-github-button > svg, .gb-account-signed-in strong > svg { flex-shrink: 0; }\n.gb-account-github a { color: var(--bt-ink); text-decoration: underline; text-underline-offset: 3px; }\n.gb-account :is(input, button) {\n  min-width: 0;\n  min-height: 38px;\n  padding: 7px 11px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 8px;\n  background: var(--bt-card);\n  color: inherit;\n  font: inherit;\n}\n.gb-account button { cursor: pointer; }\n.gb-account button:hover:not(:disabled) { background: var(--bt-hover); }\n.gb-account button:disabled { opacity: .55; cursor: default; }\n.gb-account button.gb-account-primary { background: var(--bt-accent); color: var(--bt-accent-ink); border-color: var(--bt-accent); }\n.gb-account button.gb-account-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink)); }\n.gb-account-devices > summary { cursor: pointer; padding-block: 4px; }\n.gb-account-devices ul { list-style: none; padding: 0; margin: 5px 0 0; }\n.gb-account-devices li { border-top: 1px solid var(--bt-line); padding-block: 8px; }\n.gb-account-confirm, .gb-account-device-edit { display: grid; gap: 8px; margin-top: 6px; }\n@media (max-width: 530px) {\n  .gb-account-form { grid-template-columns: 1fr; }\n  .gb-account :is(input, button) { min-height: 42px; }\n}\n";
 
 // src/client/relay-account.js
 function hasRelayAccountUI() {
@@ -20625,8 +20629,9 @@ function closeGithubFlow(flow, cancel) {
   if (cancel && flow.token) void request("github-cancel", { flowToken: flow.token }).catch(() => {
   });
 }
-function Devices({ account, busy, onRevoke }) {
+function Devices({ account, busy, onRename, onRevoke }) {
   const [confirm2, setConfirm] = (0, import_react6.useState)(null);
+  const [edit, setEdit] = (0, import_react6.useState)(null);
   const devices = account.devices ?? [];
   return (0, import_react6.createElement)(
     "details",
@@ -20637,6 +20642,9 @@ function Devices({ account, busy, onRevoke }) {
       const current2 = account.deviceId === device.id;
       const name = device.name || device.id;
       const selected = confirm2 === device.id;
+      const editing = edit?.id === device.id;
+      const draft = editing ? edit.name.trim() : "";
+      const canSave = !busy && draft && draft !== device.name;
       return (0, import_react6.createElement)(
         "li",
         { key: device.id },
@@ -20653,10 +20661,42 @@ function Devices({ account, busy, onRevoke }) {
               [current2 && t("This device"), t(device.online ? "Online" : "Offline")].filter(Boolean).join(" · ")
             )
           ),
-          !current2 && !selected && button(t("Remove device"), () => setConfirm(device.id), {
+          !editing && !selected && (0, import_react6.createElement)(
+            "div",
+            { className: "gb-account-actions" },
+            button(t("Rename"), () => {
+              setConfirm(null);
+              setEdit({ id: device.id, name: device.name || "" });
+            }, { disabled: busy, "aria-label": t("Rename device {name}", { name }) }),
+            !current2 && button(t("Remove device"), () => {
+              setEdit(null);
+              setConfirm(device.id);
+            }, { disabled: busy, "aria-label": t("Remove device {name}", { name }) })
+          )
+        ),
+        editing && (0, import_react6.createElement)(
+          "form",
+          {
+            className: "gb-account-device-edit",
+            onSubmit: async (event) => {
+              event.preventDefault();
+              if (canSave && await onRename(device.id, draft)) setEdit(null);
+            }
+          },
+          (0, import_react6.createElement)("label", null, t("Device name"), (0, import_react6.createElement)("input", {
+            type: "text",
+            value: edit.name,
+            autoFocus: true,
             disabled: busy,
-            "aria-label": t("Remove device {name}", { name })
-          })
+            required: true,
+            onChange: (event) => setEdit({ id: device.id, name: event.target.value })
+          })),
+          (0, import_react6.createElement)(
+            "div",
+            { className: "gb-account-actions" },
+            button(t("Cancel"), () => setEdit(null), { disabled: busy }),
+            (0, import_react6.createElement)("button", { type: "submit", className: "gb-account-primary", disabled: !canSave }, t("Save"))
+          )
         ),
         selected && (0, import_react6.createElement)(
           "div",
@@ -20850,7 +20890,13 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
         ),
         (0, import_react6.createElement)("span", { className: "gb-account-hint" }, account.server)
       ),
-      (0, import_react6.createElement)(Devices, { key: account.deviceId, account, busy: !!busy, onRevoke: (deviceId) => mutate("revoke", { deviceId }) })
+      (0, import_react6.createElement)(Devices, {
+        key: account.deviceId,
+        account,
+        busy: !!busy,
+        onRename: (deviceId, name) => mutate("rename", { deviceId, name }),
+        onRevoke: (deviceId) => mutate("revoke", { deviceId })
+      })
     ) : account ? (0, import_react6.createElement)(
       import_react6.Fragment,
       null,
@@ -44925,7 +44971,7 @@ function TeamSidebar(props) {
     "aria-haspopup": "dialog",
     "aria-expanded": showingAccount,
     onClick: () => setAccountOpen(true)
-  }, (0, import_react47.createElement)(AccountIcon), wideContent && (0, import_react47.createElement)("span", null, accountLabel));
+  }, (0, import_react47.createElement)(AccountIcon));
   const foot = (0, import_react47.createElement)(
     "div",
     { className: wideContent ? "bt-leftcol-foot" : "bt-leftcol-foot bt-leftcol-foot-rail" },
@@ -75381,11 +75427,12 @@ function RemoteWorkbenches({ close, launchDesktop, launchCluster }) {
   };
   const choices = [...peers.value || []];
   if (peer && !choices.some((item) => item.id === peer.id)) choices.push(peer);
+  const selectedPeer = peer && choices.find((item) => item.id === peer.id);
   return (0, import_react121.createElement)(
     GodbotModal,
     { title: launchDesktop || launchCluster ? m("Remote Access") : t("Remote workbenches"), close, closeLabel: t("Close"), wide: true },
     (0, import_react121.createElement)("style", null, remote_workbenches_default),
-    (0, import_react121.createElement)("div", { className: "gb-workbenches" }, peer ? (0, import_react121.createElement)(Target, { key: peer.id, peer, peers: choices, tab, setTab, manage, local: close, opening, open, error }) : (0, import_react121.createElement)(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster }))
+    (0, import_react121.createElement)("div", { className: "gb-workbenches" }, peer ? (0, import_react121.createElement)(Target, { key: peer.id, peer: selectedPeer, peers: choices, tab, setTab, manage, local: close, opening, open, error }) : (0, import_react121.createElement)(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster }))
   );
 }
 

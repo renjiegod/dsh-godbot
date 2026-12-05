@@ -849,7 +849,7 @@ export function TeamSidebar(props) {
   const accountButton = showAccount && h('button', {
     type: 'button', className: 'bt-relay-account', title: accountLabel, 'aria-label': accountLabel,
     'aria-haspopup': 'dialog', 'aria-expanded': showingAccount, onClick: () => setAccountOpen(true),
-  }, h(AccountIcon), wideContent && h('span', null, accountLabel))
+  }, h(AccountIcon))
   const foot = h('div', { className: wideContent ? 'bt-leftcol-foot' : 'bt-leftcol-foot bt-leftcol-foot-rail' },
     wideContent ? accountButton
       : h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
