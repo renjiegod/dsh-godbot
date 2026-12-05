@@ -46,7 +46,7 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 	} else if req.Action == "call" {
 		// A background refresh from another tab cannot take over the link
 		// used by the selected workbench or interrupt its remote requests.
-		return nil, connection{}, errors.New("Open this workbench to switch the account connection to it.")
+		return nil, connection{}, errors.New("open this workbench to switch the account connection")
 	}
 	remotes, err := session.Targets(ctx, relayaccount.TeamHost)
 	if err != nil {
