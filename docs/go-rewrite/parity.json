@@ -1053,6 +1053,13 @@
       "behavior": "Question and answer lines wrap at narrow viewport widths, including long words.",
       "dataFormat": "This is a Web layout change.",
       "goTask": "Keep queued card replies readable on narrow screens."
+    },
+    {
+      "delta": "03bcf6f49b7c6fd3f1f266163fca55e20de39c36a3573699ccb59bca5bdec4f8",
+      "contract": "Standalone Web owners can open the relay account panel from the bottom of the sidebar.",
+      "behavior": "The expanded sidebar shows Account with a profile icon. The rail shows the icon with an accessible Account label. Both open the existing relay sign-in and device controls.",
+      "dataFormat": "The sidebar entry uses the existing relay account RPC and stored session format.",
+      "goTask": "GB-271 verify desktop and narrow layouts, keyboard dismissal, GitHub provider discovery, and same-account workbench access."
     }
   ]
 }

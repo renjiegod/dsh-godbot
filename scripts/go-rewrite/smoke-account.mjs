@@ -146,15 +146,14 @@ async function githubBrowserSignIn(context, page, account, server, code) {
   console.log('PASS browser GitHub denial, cancellation, blocked-popup fallback, and approval')
 }
 
-async function openRemote(browser, host, width) {
+async function openWorkbench(browser, host, width) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'en-US' })
   try {
     const [name, value] = host.cookie.split('=')
     await context.addCookies([{ url: host.origin, name, value, httpOnly: true }])
     const page = await context.newPage()
     await page.goto(host.origin + '/', { waitUntil: 'domcontentloaded' })
-    await button(page, 'Remote Access').click()
-    return { page, context, remote: page.getByRole('dialog', { name: 'Remote Access', exact: true }) }
+    return { page, context }
   } catch (error) {
     await context.close()
     throw error
@@ -162,9 +161,11 @@ async function openRemote(browser, host, width) {
 }
 
 async function withBrowser(browser, controller, target, credentials) {
-  const { context, page, remote } = await openRemote(browser, controller, 390)
+  const { context, page } = await openWorkbench(browser, controller, 390)
   try {
-    const account = remote.getByRole('region', { name: 'Relay account', exact: true })
+    await button(page.locator('.bt-leftcol-foot'), 'Account').click()
+    const dialog = page.getByRole('dialog', { name: 'Account', exact: true })
+    const account = dialog.getByRole('region', { name: 'Relay account', exact: true })
     await account.getByLabel('Relay server', { exact: true }).fill(credentials.server)
     if (credentials.githubCode) {
       await githubBrowserSignIn(context, page, account, credentials.server, credentials.githubCode)
@@ -174,7 +175,7 @@ async function withBrowser(browser, controller, target, credentials) {
       await button(account, 'Sign in').click()
     }
     await button(account, 'Sign out').waitFor()
-    assert.ok(await remote.evaluate(element => {
+    assert.ok(await dialog.evaluate(element => {
       const box = element.getBoundingClientRect()
       const body = element.querySelector('.gb-modal-body')
       return box.left >= 0 && box.right <= innerWidth && body.scrollWidth <= body.clientWidth
@@ -182,8 +183,13 @@ async function withBrowser(browser, controller, target, credentials) {
     const screenshotDir = process.env.GODBOT_E2E_SCREENSHOTS
     if (screenshotDir) {
       await mkdir(screenshotDir, { recursive: true })
-      await page.screenshot({ path: join(screenshotDir, 'account-remote-access-390.png') })
+      await page.screenshot({ path: join(screenshotDir, 'account-sidebar-dialog-390.png') })
     }
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await button(page, 'Remote Access').click()
+    const remote = page.getByRole('dialog', { name: 'Remote Access', exact: true })
+    await button(remote, 'Sign out').waitFor()
     await button(remote, 'Open workbench: ' + target.name).click()
     await button(remote, 'Work board').click()
     const card = title()
@@ -191,7 +197,7 @@ async function withBrowser(browser, controller, target, credentials) {
     await button(remote, 'Create work item').click()
     await until(async () => cards(await target.team('board-view')).some(item => item.title === card),
       'the browser write on the target workbench')
-    console.log('PASS browser sign-in, automatic discovery, and remote write at 390px')
+    console.log('PASS sidebar account sign-in, automatic discovery, and remote write at 390px')
   } finally {
     await context.close()
   }
@@ -218,8 +224,10 @@ async function checkManualMachine(other, targetName, offer) {
   assert.ok((await other.machine({ action: 'connect', id: saved.id })).terminal)
   await other.machine({ action: 'leave' })
   if (!browser) return
-  const { page, context, remote } = await openRemote(browser, other, 1440)
+  const { page, context } = await openWorkbench(browser, other, 1440)
   try {
+    await button(page, 'Remote Access').click()
+    const remote = page.getByRole('dialog', { name: 'Remote Access', exact: true })
     await button(remote, 'Terminal & desktop').click()
     const pane = page.getByRole('dialog', { name: 'Terminal & desktop', exact: true })
     const row = pane.locator('.gb-machine-wide-nav button').filter({ hasText: targetName })
