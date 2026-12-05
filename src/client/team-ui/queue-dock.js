@@ -101,8 +101,8 @@ function AnswerPreview({ text, running }) {
   return h('div', { className: 'bt-queue-preview bt-queue-answer' },
     lines.length > 0
       ? lines.map(({ answer, prompt }, index) => h('div', { key: index },
-        h('strong', { className: 'bt-queue-answer-line', title: answer || prompt }, answer || prompt),
-        answer && prompt && h('span', { className: 'bt-queue-answer-line', title: prompt }, prompt)))
+        h('strong', { className: 'bt-queue-answer-line' }, answer || prompt),
+        answer && prompt && h('span', { className: 'bt-queue-answer-line' }, prompt)))
       : h('strong', { className: 'bt-queue-answer-line' }, t('Queued answer')),
     h('span', { className: 'bt-queue-answer-status' }, t(running ? 'Waiting for the current turn' : 'Queued')))
 }
@@ -258,7 +258,7 @@ export const QUEUE_CSS = `
 .bt-queue-thumb{width:24px;height:24px;border:.5px solid var(--bt-line);border-radius:var(--dsw-radius-xs,4px);background:var(--bt-main);object-fit:cover}
 .bt-queue-preview{min-width:0;flex:auto;font-size:13px;color:var(--bt-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-queue-answer{padding:2px 0;line-height:18px;color:var(--bt-ink)}
-.bt-queue-answer-line{display:block;overflow:hidden;text-overflow:ellipsis}
+.bt-queue-answer-line{display:block;white-space:normal;overflow-wrap:anywhere}
 .bt-queue-answer span.bt-queue-answer-line,.bt-queue-answer-status{color:var(--bt-ink-3);font-size:12px}
 .bt-queue-answer-status{display:block;white-space:normal}
 .bt-queue-edit{min-width:0;flex:auto;box-sizing:border-box;border:0;outline:none;resize:none;background:none;color:var(--bt-ink);font:inherit;font-size:13px;line-height:20px;max-height:120px;padding:4px 0}

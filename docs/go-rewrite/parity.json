@@ -1046,6 +1046,13 @@
       "behavior": "The Web queue previews the submitted choices, question and wait status. Card replies keep the remove and steer controls. Composer messages still use the normal text preview and editor.",
       "dataFormat": "Queue rows and conversation history retain the existing stored and wire formats.",
       "goTask": "Improve the Go workbench preview of queued card replies."
+    },
+    {
+      "delta": "026f46440b5e84d189ce99d64a0f1c4a560e532fc0a3a60de64e2116dce72978",
+      "contract": "The Web queue reads the same card reply fields.",
+      "behavior": "Question and answer lines wrap at narrow viewport widths, including long words.",
+      "dataFormat": "This is a Web layout change.",
+      "goTask": "Keep queued card replies readable on narrow screens."
     }
   ]
 }
