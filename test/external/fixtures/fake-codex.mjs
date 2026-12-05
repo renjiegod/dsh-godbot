@@ -145,6 +145,57 @@ function runTurn(thread, turnId, text, effort, images = []) {
     return
   }
   const dir = process.env.GODBOT_E2E_GATE_DIR
+  if (dir && text.includes('GODBOT-CODEX-SUBAGENTS')) {
+    const childId = randomUUID()
+    const childTurnId = randomUUID()
+    const modern = text.includes('modern')
+    const late = text.includes('modern-late')
+    const parent = (method, item) => notice(method, { threadId: thread.id, turnId, item })
+    const child = (method, payload) => notice(method, { threadId: childId, turnId: childTurnId, ...payload })
+    const prompt = 'Review the test plan.\nCheck live updates and reload.'
+    const result = 'The test plan covers both cases.'
+    const launch = modern
+      ? { type: 'subAgentActivity', id: 'launch-agent', kind: 'started', agentThreadId: childId, agentPath: '/root/reviewer', model: 'gpt-5.1-codex', reasoningEffort: 'low' }
+      : { type: 'collabAgentToolCall', id: 'launch-agent', tool: 'spawnAgent', senderThreadId: thread.id,
+          receiverThreadIds: [childId], agentsStates: { [childId]: { status: 'running', message: null } }, prompt }
+    parent('item/started', modern ? launch : { ...launch, status: 'inProgress', receiverThreadIds: [], agentsStates: {} })
+    parent('item/completed', { ...launch, ...(!modern && { status: 'completed' }) })
+    if (modern) {
+      child('turn/started', { turn: { id: childTurnId, status: 'inProgress' } })
+      child('item/completed', { item: inboxInput([{ type: 'text', text: prompt, text_elements: [] }]) })
+    }
+    const waitForGate = async (flag, detached = false) => {
+      const deadline = Date.now() + 45_000
+      while ((detached || thread.turn === turnId) && !existsSync(join(dir, flag)) && Date.now() < deadline) await delay(100)
+      return detached || thread.turn === turnId
+    }
+    const completeParent = () => {
+      parent('item/completed', { id: 'parent-answer', type: 'agentMessage', text: 'Agent review finished.' })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    }
+    const finish = async () => {
+      if (late) {
+        if (!await waitForGate('finish-subagent-turn')) return
+        completeParent()
+      }
+      if (!await waitForGate('finish-subagents', late)) return
+      if (modern) {
+        child('item/completed', { item: { id: 'child-answer', type: 'agentMessage', phase: 'final_answer', text: result } })
+        child('turn/completed', { turn: { id: childTurnId, status: 'completed' } })
+        const completed = { ...launch, id: 'agent-completed', kind: 'completed' }
+        parent('item/started', completed)
+        parent('item/completed', completed)
+      } else {
+        const wait = { ...launch, id: 'wait-agent', tool: 'wait', prompt: null }
+        parent('item/started', { ...wait, status: 'inProgress' })
+        parent('item/completed', { ...wait, status: 'completed', agentsStates: { [childId]: { status: 'completed', message: result } } })
+      }
+      if (!late && await waitForGate('finish-subagent-turn')) completeParent()
+    }
+    void finish()
+    return
+  }
   if (dir && text.includes('GODBOT-CODEX-USER-FOLLOWUP')) {
     const emit = (method, payload) => notice(method, { threadId: thread.id, turnId, ...payload })
     const textItem = (id, message) => {

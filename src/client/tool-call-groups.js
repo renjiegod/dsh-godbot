@@ -66,9 +66,10 @@ function createLayout(flow) {
       }
       const [first, ...rest] = run
       const focus = flow.ownerDocument.activeElement
-      // Appending to a run keeps its disclosure open. If a lone call gains a
-      // sibling while someone is interacting with it, keep that call visible.
-      const open = run.some(member => previouslyExpanded.has(member) || (!member.grouped && member.element.contains(focus)))
+      // A lone call that gains a sibling stays visible while its receipt is open,
+      // or while the user is interacting with it.
+      const open = run.some(member => previouslyExpanded.has(member) ||
+        (!member.grouped && (member.element.contains(focus) || member.element.querySelector('.gb-execution-tool[open]'))))
       if (open) expanded.add(first)
       for (const member of run) member.grouped = true
       publish(first, { count, running, open })

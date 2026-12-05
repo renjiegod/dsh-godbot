@@ -362,6 +362,8 @@ func readCodexHistory(ctx context.Context, p *peer, threadID, cwd string) ([]His
 				event = HistoryEvent{Type: "text", Text: text}
 			case "reasoning", "contextCompaction", "":
 				continue
+			case "collabAgentToolCall", "subAgentActivity":
+				event = HistoryEvent{Type: "tool", Tool: codexAgentTool(item, false)}
 			default:
 				var exitCode *int
 				var n int

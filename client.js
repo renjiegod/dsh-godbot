@@ -13795,6 +13795,25 @@ var ZH = {
   "Search the web": "搜索网页",
   "Read a web page": "读取网页",
   "Call an agent": "调用 Agent",
+  "Send input to agent": "向 Agent 发送任务",
+  "Send message to agent": "向 Agent 发送消息",
+  "Send follow-up task": "发送后续任务",
+  "Interrupt agent": "中断 Agent",
+  "List agents": "列出 Agent",
+  "Wait for agents": "等待 Agent",
+  "Close agent": "关闭 Agent",
+  "Resume agent": "恢复 Agent",
+  "Agent prompt": "任务指令",
+  "Agents": "Agent",
+  "Reasoning effort": "推理强度",
+  "Pending": "等待中",
+  "Closed": "已关闭",
+  "Final status unavailable": "终态未记录",
+  "Status not reported": "状态未报告",
+  "Agent not found": "找不到 Agent",
+  "No agent details recorded": "未记录 Agent 调用详情",
+  "Agent details were truncated": "Agent 调用详情已截断",
+  "{count} agents": "{count} 个 Agent",
   "Update plan": "更新计划",
   "Generate image": "生成图片",
   "Context injection": "上下文注入",
@@ -72648,7 +72667,7 @@ function createLayout(flow) {
       }
       const [first, ...rest] = run2;
       const focus = flow.ownerDocument.activeElement;
-      const open = run2.some((member) => previouslyExpanded.has(member) || !member.grouped && member.element.contains(focus));
+      const open = run2.some((member) => previouslyExpanded.has(member) || !member.grouped && (member.element.contains(focus) || member.element.querySelector(".gb-execution-tool[open]")));
       if (open) expanded.add(first);
       for (const member of run2) member.grouped = true;
       publish(first, { count, running, open });
@@ -72707,8 +72726,13 @@ function observeToolGroups(element, turnKey, publish) {
 
 // src/client/execution-tools.js
 var emptyTools = [];
-var emptyToolStore = { read: () => emptyTools, subscribe: () => () => {
-} };
+var emptySnapshot = Object.freeze({ events: emptyTools, running: void 0 });
+var emptyToolStore = {
+  read: () => emptyTools,
+  readWithTurnState: () => emptySnapshot,
+  subscribe: () => () => {
+  }
+};
 var toolStores = /* @__PURE__ */ new WeakMap();
 var SETTLED_TOOL_TURNS = 300;
 function toolPollDelay(quiet, hidden = typeof document !== "undefined" && document.hidden) {
@@ -72758,7 +72782,7 @@ function executionTools(client, botId, sessionId, turn) {
   let turns = toolStores.get(client);
   if (!turns) toolStores.set(client, turns = /* @__PURE__ */ new Map());
   if (turns.has(key)) return turns.get(key);
-  let events = emptyTools, timer, loading = false, failures = 0, settled = false, seen, quiet = 0;
+  let snapshot = emptySnapshot, timer, loading = false, failures = 0, settled = false, seen, quiet = 0;
   const listeners2 = /* @__PURE__ */ new Set();
   const load = async () => {
     if (loading) return;
@@ -72767,15 +72791,16 @@ function executionTools(client, botId, sessionId, turn) {
       const data = await readTools(client, botId, sessionId, turn);
       failures = 0;
       const next = data.events ?? emptyTools;
-      settled = data.running !== true && next.length > 0;
+      const running = data.running === true;
+      settled = !running && next.length > 0;
       const key2 = JSON.stringify(next);
-      if (key2 !== seen) {
+      if (key2 !== seen || running !== snapshot.running) {
+        snapshot = { events: key2 !== seen ? next : snapshot.events, running };
         seen = key2;
         quiet = 0;
-        events = next;
         for (const notify of listeners2) notify();
       } else quiet += 1;
-      if (data.running && listeners2.size) timer = setTimeout(load, toolPollDelay(quiet));
+      if (running && listeners2.size) timer = setTimeout(load, toolPollDelay(quiet));
     } catch {
       if (++failures < 3 && listeners2.size) timer = setTimeout(load, 1400);
     } finally {
@@ -72783,7 +72808,8 @@ function executionTools(client, botId, sessionId, turn) {
     }
   };
   const view = {
-    read: () => events,
+    read: () => snapshot.events,
+    readWithTurnState: () => snapshot,
     subscribe(notify) {
       listeners2.add(notify);
       turns.set(key, view);
@@ -72834,6 +72860,33 @@ var labels3 = {
   interrupted: "已中断"
 };
 var markdownLabels2 = { code: { copyLabel: "复制", copiedLabel: "已复制" }, footnotes: "脚注" };
+var agentActions = {
+  spawnAgent: "Call an agent",
+  sendInput: "Send input to agent",
+  sendMessage: "Send message to agent",
+  followupTask: "Send follow-up task",
+  interruptAgent: "Interrupt agent",
+  listAgents: "List agents",
+  wait: "Wait for agents",
+  closeAgent: "Close agent",
+  resumeAgent: "Resume agent",
+  interacted: "Send input to agent"
+};
+var agentStatuses = {
+  pendingInit: "Pending",
+  pending: "Pending",
+  waiting: "Waiting",
+  running: "Running",
+  completed: "Completed",
+  interrupted: "Interrupted",
+  errored: "Failed",
+  failed: "Failed",
+  declined: "Declined",
+  shutdown: "Closed",
+  closed: "Closed",
+  notFound: "Agent not found"
+};
+var activeAgentStatuses = /* @__PURE__ */ new Set(["pending", "pendingInit", "waiting", "running"]);
 var executionStyle = `
 .gb-execution-inline { align-self: stretch; min-width: 0; margin: 2px 0; color: var(--bt-ink); font-size: 13px; line-height: 1.5; }
 .gb-execution-inline > [hidden],
@@ -73025,13 +73078,16 @@ var executionStyle = `
   line-height: 17px;
   font-weight: 500;
 }
-.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-state {
+.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=running], [data-agent-status=pendingInit], [data-agent-status=waiting]) {
   background: var(--bt-accent-soft, color-mix(in srgb, var(--bt-accent) 12%, transparent));
   color: var(--bt-accent);
 }
-.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state,
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=errored], [data-agent-status=failed], [data-agent-status=interrupted], [data-agent-status=notFound]),
 .gb-execution-error { color: var(--bt-danger); }
-.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state {
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=errored], [data-agent-status=failed], [data-agent-status=interrupted], [data-agent-status=notFound]) {
   background: var(--bt-danger-soft, color-mix(in srgb, var(--bt-danger) 12%, transparent));
 }
 .gb-execution-exit {
@@ -73062,6 +73118,15 @@ var executionStyle = `
   min-width: 0;
 }
 .gb-execution-body h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--bt-ink-2); }
+.gb-execution-agent { display: grid; gap: 8px; min-width: 0; }
+.gb-execution-agents { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.gb-execution-agents > li { min-width: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); }
+.gb-execution-agent-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.gb-execution-agent-heading strong,
+.gb-execution-agent-id { min-width: 0; overflow-wrap: anywhere; }
+.gb-execution-agent-id { display: block; color: var(--bt-ink-2); font-size: 11px; }
+.gb-execution-agent-message { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.gb-execution-agents .gb-execution-agent-message { margin-top: 6px; }
 .gb-execution-code { max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; margin: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); font: 12px/1.5 ui-monospace, monospace; }
 .gb-execution-code [data-diff=add] { color: var(--bt-green, #177246); }
 .gb-execution-code [data-diff=remove] { color: var(--bt-danger); }
@@ -73112,7 +73177,7 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
           quiet = 0;
           setSnapshot({ data });
         } else quiet += 1;
-        const inProgress = toolId == null ? data.running || data.turns?.some((item) => item.running) : data.events?.some((item) => item.status === "running" || item.status === "pending");
+        const inProgress = toolId == null ? data.running || data.turns?.some((item) => item.running) : data.events?.some((item) => item.status === "running" || item.status === "pending" || item.agent?.agents?.some((agent) => activeAgentStatuses.has(agent.status)));
         if (running || live && inProgress) timer = setTimeout(load, toolPollDelay(quiet));
       } catch {
         if (disposed) return;
@@ -73131,10 +73196,10 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
   }, [client, botId, sessionId, turn, toolId, scope, expanded, running, live, refresh]);
   return { ...snapshot, loading, reload: () => setRefresh((count) => count + 1) };
 }
-function useExecutionTools(client, botId, sessionId, turn, enabled) {
+function useExecutionTools(client, botId, sessionId, turn, enabled, withTurnState = false) {
   const key = JSON.stringify([botId, sessionId, turn]);
   const store = (0, import_react117.useMemo)(() => enabled ? executionTools(client, botId, sessionId, turn) : emptyToolStore, [client, key, enabled]);
-  return (0, import_react117.useSyncExternalStore)(store.subscribe, store.read);
+  return (0, import_react117.useSyncExternalStore)(store.subscribe, withTurnState ? store.readWithTurnState : store.read);
 }
 function press(text2, onClick, props) {
   return (0, import_react117.createElement)("button", { type: "button", className: "gb-execution-button", onClick, ...props }, text2);
@@ -73208,10 +73273,47 @@ function ToolOutput({ value, truncated }) {
     Object.keys(rest).length > 0 && (0, import_react117.createElement)(Code, { value: rest })
   ));
 }
+function AgentDetails({ agent, truncated, loaded }) {
+  const { model, reasoningEffort, prompt } = agent ?? {};
+  const agents4 = agent?.agents ?? [];
+  return (0, import_react117.createElement)(
+    "div",
+    { className: "gb-execution-agent" },
+    prompt && (0, import_react117.createElement)(
+      TraceField,
+      { label: t("Agent prompt") },
+      (0, import_react117.createElement)("p", { className: "gb-execution-agent-message" }, prompt)
+    ),
+    model && (0, import_react117.createElement)(TraceField, { label: t("Model") }, (0, import_react117.createElement)("bdi", null, model)),
+    reasoningEffort && (0, import_react117.createElement)(TraceField, { label: t("Reasoning effort") }, reasoningEffort),
+    agents4.length > 0 && (0, import_react117.createElement)(
+      TraceField,
+      { label: t("Agents") },
+      (0, import_react117.createElement)("ul", { className: "gb-execution-agents" }, agents4.map(({ threadId, path: path2, status, message: message2 }) => (0, import_react117.createElement)(
+        "li",
+        { key: threadId },
+        (0, import_react117.createElement)(
+          "div",
+          { className: "gb-execution-agent-heading" },
+          (0, import_react117.createElement)("strong", null, (0, import_react117.createElement)("bdi", null, path2 || threadId)),
+          status && (0, import_react117.createElement)(
+            "span",
+            { className: "gb-execution-state", "data-agent-status": status },
+            Object.hasOwn(agentStatuses, status) ? t(agentStatuses[status]) : status
+          )
+        ),
+        path2 && (0, import_react117.createElement)("bdi", { className: "gb-execution-agent-id" }, threadId),
+        message2 && (0, import_react117.createElement)("p", { className: "gb-execution-agent-message" }, message2)
+      )))
+    ),
+    loaded && !prompt && !model && !reasoningEffort && agents4.length === 0 && !truncated && (0, import_react117.createElement)("p", { className: "gb-execution-note" }, t("No agent details recorded")),
+    truncated && (0, import_react117.createElement)("p", { className: "gb-execution-note" }, t("Agent details were truncated"))
+  );
+}
 function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const [expanded, setExpanded] = (0, import_react117.useState)(initiallyOpen);
   const { client, botId, sessionId, turn, scope, openWorkItem } = target;
-  const live = running && (event.status === "running" || event.status === "pending");
+  const live = running && (event.agent != null || event.status === "running" || event.status === "pending");
   const fetchable = typeof event.id === "string" && event.id !== "";
   const readDetail = visible && fetchable && expanded;
   const info = useExecution(client, botId, sessionId, {
@@ -73219,15 +73321,24 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     toolId: event.id,
     scope,
     expanded: readDetail,
-    running: readDetail && live
+    running: readDetail && live,
+    live: readDetail && event.agent != null
   });
   const detail = { ...event, ...info.data?.events?.[0] };
   const status = event.status ?? detail.status;
-  const statusLabel3 = !running && (status === "running" || status === "pending") ? "终态未记录" : labels3[status] ?? "状态未报告";
   const targetText = targetOf(detail);
   const activityKind = toolKind(detail.name, targetText, detail.activityKind);
+  const agent = detail.agent;
+  const isAgent = activityKind === "agent";
+  const finalStatusMissing = !running && (status === "running" || status === "pending");
+  const reportedAgentStatus = Object.hasOwn(agentStatuses, status) ? agentStatuses[status] : "Status not reported";
+  const statusLabel3 = isAgent ? t(finalStatusMissing ? "Final status unavailable" : reportedAgentStatus) : finalStatusMissing ? "终态未记录" : labels3[status] ?? "状态未报告";
+  const agentAction = agent && Object.hasOwn(agentActions, agent.action) ? t(agentActions[agent.action]) : null;
+  const recipients = agent?.agents ?? [];
+  const agentTarget = recipients.length > 1 ? t("{count} agents", { count: recipients.length }) : recipients[0]?.path || recipients[0]?.threadId;
+  const agentDetails = isAgent && (agent || detail.input == null && detail.output == null);
   const skill = detail.input?.skill ?? detail.input?.name ?? skillNameFromPath(targetText);
-  const toolTarget = activityKind === "skill" ? skill ?? targetText : targetText;
+  const toolTarget = isAgent ? agentTarget ?? detail.target : activityKind === "skill" ? skill ?? targetText : targetText;
   const locations = Array.isArray(detail.locations) ? detail.locations.map(locationText).filter(Boolean) : [];
   const truncated = (key) => detail.truncatedFields?.includes(key);
   const durationLabel = Number.isFinite(detail.durationMs) ? detail.durationMs < 1e3 ? detail.durationMs + " 毫秒" : (detail.durationMs / 1e3).toFixed(1) + " 秒" : null;
@@ -73235,7 +73346,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const output = detail.output ?? detail.outputDelta;
   const changes = detail.changes != null || /^(?:Edit|MultiEdit|Write|WriteFile|ApplyPatch|apply_patch|FileChange)$/iu.test(detail.name ?? "");
   const heading2 = [
-    (0, import_react117.createElement)("span", { key: "action", className: "gb-execution-action" }, (0, import_react117.createElement)(ProcessIcon, { kind: activityKind }), processLabel(activityKind)),
+    (0, import_react117.createElement)("span", { key: "action", className: "gb-execution-action" }, (0, import_react117.createElement)(ProcessIcon, { kind: activityKind }), agentAction ?? processLabel(activityKind)),
     (0, import_react117.createElement)("span", { key: "name", className: "gb-execution-name" }, detail.name || event.id || "工具"),
     typeof toolTarget === "string" && (0, import_react117.createElement)("span", { key: "target", className: "gb-execution-meta gb-execution-target", title: toolTarget }, (0, import_react117.createElement)("bdi", null, toolTarget)),
     (0, import_react117.createElement)(
@@ -73268,8 +73379,8 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
         { label: "位置", truncated: truncated("locations") },
         (0, import_react117.createElement)(Code, { value: Array.isArray(detail.locations) ? locations.join("\n") : detail.locations })
       ),
-      (0, import_react117.createElement)(TraceField, { label: "输入", truncated: truncated("input") }, (0, import_react117.createElement)(Code, { value: detail.input, empty: "未记录工具输入" })),
-      (0, import_react117.createElement)(ToolOutput, { value: output, truncated: truncated("output") }),
+      agentDetails ? (0, import_react117.createElement)(AgentDetails, { agent, truncated: agent?.truncated || truncated("agent"), loaded: Boolean(info.data) }) : (0, import_react117.createElement)(TraceField, { label: "输入", truncated: truncated("input") }, (0, import_react117.createElement)(Code, { value: detail.input, empty: "未记录工具输入" })),
+      (!agentDetails || output != null) && (0, import_react117.createElement)(ToolOutput, { value: output, truncated: truncated("output") }),
       detail.error != null && (0, import_react117.createElement)(TraceField, { label: "错误", truncated: truncated("error") }, (0, import_react117.createElement)(Code, { value: detail.error })),
       changes && (0, import_react117.createElement)(TraceField, { label: "文件变更", truncated: truncated("changes") }, detail.changes == null ? (0, import_react117.createElement)("p", { className: "gb-execution-note" }, "未记录文件差异") : (0, import_react117.createElement)(FileChanges, { changes: detail.changes }))
     )

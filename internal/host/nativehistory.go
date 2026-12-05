@@ -110,6 +110,12 @@ func nativeRow(event cli.HistoryEvent) map[string]any {
 	if tool.Kind != "" {
 		row["activityKind"] = tool.Kind
 	}
+	if agent := nativeAgent(tool.Agent); agent != nil {
+		row["agent"] = agent
+		if tool.Target != "" {
+			row["target"] = tool.Target
+		}
+	}
 	if tool.Cwd != "" {
 		row["cwd"] = tool.Cwd
 	}

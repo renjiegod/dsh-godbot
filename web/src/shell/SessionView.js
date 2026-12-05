@@ -74,12 +74,15 @@ function InlineTools({ client, items, botId, sessionId, openWork, running, writa
   const turn = items[0]?.turn
   const owner = items[0]?.botId ?? botId
   const part = items[0]?.sessionId ?? sessionId
-  const receipts = useExecutionTools(client, owner, part, turn, Boolean(owner && part && Number.isSafeInteger(turn)))
+  const { events: receipts, running: turnRunning } = useExecutionTools(
+    client, owner, part, turn, Boolean(owner && part && Number.isSafeInteger(turn)), true,
+  )
   const receiptById = new Map(receipts.map(receipt => [receipt.id, receipt]))
   const target = { client, botId: owner, sessionId: part, turn, openWorkItem: openWork, scope: writable ? 'inline' : undefined }
   const groups = []
   for (const item of items) {
-    const source = { type: 'tool', id: item.toolId, seq: item.timelineId ?? item.seq, name: item.name, text: item.text, status: item.status, workItemId: item.workItemId }
+    const source = { type: 'tool', id: item.toolId, seq: item.timelineId ?? item.seq, name: item.name, text: item.text,
+      status: item.status, workItemId: item.workItemId, activityKind: item.activityKind, agent: item.agent }
     const receipt = receiptById.get(item.toolId)
     const event = receipt ? { ...source, ...receipt, seq: source.seq } : source
     const peer = item.botTarget?.replace(/^@/, '')
@@ -94,7 +97,7 @@ function InlineTools({ client, items, botId, sessionId, openWork, running, writa
     ? h(ChatRows, { key: `exchange-${index}`, items: [group.message], sessionId: owner, roster, actions })
     : h(InlineExecution, {
       key: group.events[0].id ?? group.events[0].seq ?? index,
-      events: group.events, ...target, running,
+      events: group.events, ...target, running: turnRunning ?? running,
     })))
 }
 

@@ -272,6 +272,10 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			if receipt != nil || (slot.id != "" && len(receipts) == 0 && goSession) {
 				row["toolId"] = slot.id
 			}
+			if agent := agentPreview(receipt); agent != nil {
+				row["activityKind"] = "agent"
+				row["agent"] = agent
+			}
 			text := firstString(formatLocation(first(array(receipt["locations"]))), receipt["text"], slot.text, receipt["target"])
 			if text == "" && array(receipt["locations"]) == nil {
 				text = receiptTarget(receipt)

@@ -1,7 +1,12 @@
 // A turn can render tools in several assistant and host-tool cells. They share the
 // lightweight status poll; full receipts load on demand in execution-history.js.
 const emptyTools = []
-export const emptyToolStore = { read: () => emptyTools, subscribe: () => () => {} }
+const emptySnapshot = Object.freeze({ events: emptyTools, running: undefined })
+export const emptyToolStore = {
+  read: () => emptyTools,
+  readWithTurnState: () => emptySnapshot,
+  subscribe: () => () => {},
+}
 const toolStores = new WeakMap()
 // A settled turn's tool calls do not change, so going back to a chat draws them from here
 // instead of asking the host again for every turn on screen. Only the newest settled
@@ -62,7 +67,7 @@ export function executionTools(client, botId, sessionId, turn) {
   let turns = toolStores.get(client)
   if (!turns) toolStores.set(client, turns = new Map())
   if (turns.has(key)) return turns.get(key)
-  let events = emptyTools, timer, loading = false, failures = 0, settled = false, seen, quiet = 0
+  let snapshot = emptySnapshot, timer, loading = false, failures = 0, settled = false, seen, quiet = 0
   const listeners = new Set()
   const load = async () => {
     if (loading) return
@@ -71,17 +76,18 @@ export function executionTools(client, botId, sessionId, turn) {
       const data = await readTools(client, botId, sessionId, turn)
       failures = 0
       const next = data.events ?? emptyTools
+      const running = data.running === true
       // An empty answer can come before the host has recorded a turn that just
       // started; only a finished list is kept.
-      settled = data.running !== true && next.length > 0
+      settled = !running && next.length > 0
       const key = JSON.stringify(next)
-      if (key !== seen) {
+      if (key !== seen || running !== snapshot.running) {
+        snapshot = { events: key !== seen ? next : snapshot.events, running }
         seen = key
         quiet = 0
-        events = next
         for (const notify of listeners) notify()
       } else quiet += 1
-      if (data.running && listeners.size) timer = setTimeout(load, toolPollDelay(quiet))
+      if (running && listeners.size) timer = setTimeout(load, toolPollDelay(quiet))
     } catch {
       if (++failures < 3 && listeners.size) timer = setTimeout(load, 1400)
     } finally {
@@ -89,7 +95,8 @@ export function executionTools(client, botId, sessionId, turn) {
     }
   }
   const view = {
-    read: () => events,
+    read: () => snapshot.events,
+    readWithTurnState: () => snapshot,
     subscribe(notify) {
       listeners.add(notify)
       turns.set(key, view)

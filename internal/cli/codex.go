@@ -165,8 +165,9 @@ type codexParams struct {
 	TurnID    string `json:"turnId"`
 	WillRetry bool   `json:"willRetry"`
 	Turn      *struct {
-		ID     string `json:"id"`
-		Status string `json:"status"`
+		ID     string          `json:"id"`
+		Status string          `json:"status"`
+		Items  json.RawMessage `json:"items"`
 		Error  *struct {
 			Message string `json:"message"`
 		} `json:"error"`
@@ -193,7 +194,12 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 	c.mu.Lock()
 	thread := c.threadOf(params.ThreadID)
 	if thread == nil {
+		owner, child := c.childOwner(params.ThreadID)
+		event := child.notice(owner, method, params)
 		c.mu.Unlock()
+		if event != nil {
+			owner.push(*event)
+		}
 		return
 	}
 	var events []rawEvent
@@ -255,6 +261,10 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 				delete(thread.thoughts, id)
 			}
 		case "userMessage", "":
+		case "collabAgentToolCall", "subAgentActivity":
+			if event := thread.agentNotice(item, turn, started); event != nil {
+				push(*event)
+			}
 		default:
 			status := "running"
 			var exitCode *int
@@ -420,8 +430,6 @@ func codexToolKind(item map[string]json.RawMessage) (kind, target string) {
 		kind, target = "read", decode[string](item["path"])
 	case "imageGeneration":
 		kind = "image"
-	case "collabAgentToolCall", "subAgentActivity":
-		kind = "agent"
 	}
 	return kind, target
 }
@@ -596,6 +604,7 @@ type codexThread struct {
 	cwd             string
 	deltas          map[string]bool
 	thoughts        map[string]*strings.Builder
+	children        []*codexChild
 	model           string
 	effort          string
 	mode            string
