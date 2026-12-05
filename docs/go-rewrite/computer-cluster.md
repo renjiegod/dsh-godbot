@@ -4,7 +4,7 @@ Use **Remote Access** to open another workbench, connect to a terminal or deskto
 
 ## Connect devices on one account
 
-Open **Remote Access → Relay account** and enter your account-enabled relay address. Create a username and password or select **Sign in with GitHub** when the relay offers it. Complete GitHub authorization in your browser, then return to Godbot. GitHub verifies your identity and the relay signs your device membership. Workbench and remote session traffic is encrypted between devices.
+Select **Account** at the bottom of the Web sidebar and enter your relay address in **Relay account**. Create a username and password or select **Sign in with GitHub** when the relay offers it. Complete GitHub authorization in your browser, then return to Godbot. GitHub verifies your identity and the relay signs your device membership. Workbench and remote session traffic is encrypted between devices.
 
 Use the same relay address and sign-in method on your other devices. Connected Godbot hosts appear in **Remote Access**. Choose **Open workbench** to read conversations, send messages, create board cards and post comments on a target. Use **Switch workbench** to choose another workbench or **This device** to return to your local workspace. Open **Relay account → Manage devices** to remove a device and end its account connections.
 

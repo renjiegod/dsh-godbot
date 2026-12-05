@@ -2,12 +2,14 @@
 import { desktopBridge } from './desktop-bridge.js'
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { GodbotModal } from '../modal.js'
+import { hasRelayAccountUI, RelayAccountPanel } from '../relay-account.js'
 import { WorkspaceMark } from './workspace-mark.js'
 import { inkFill } from './inks.js'
 import { isMainOf } from './sources.js'
 import { currentPart, previewOf, relativeShort } from './text.js'
 import { backgroundRunning, lastActivity } from './bot-sessions.js'
-import { PlusIcon, SearchIcon, SidebarIcon, GearIcon, PinMarkIcon, PlugIcon, SwitchIcon, CloudDownloadIcon, ChevronRightIcon, CloseIcon, DotsIcon, FolderIcon, MemoryIcon } from './icons.js'
+import { AccountIcon, PlusIcon, SearchIcon, SidebarIcon, GearIcon, PinMarkIcon, PlugIcon, SwitchIcon, CloudDownloadIcon, ChevronRightIcon, CloseIcon, DotsIcon, FolderIcon, MemoryIcon } from './icons.js'
 import { botState, BotMark, BotAvatar, RoomAvatar } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
 import { reducedMotion } from './activity-row.js'
@@ -522,6 +524,9 @@ export function TeamSidebar(props) {
   useLayoutEffect(() => { mounted.current = true }, [])
   const listRef = useRef(null)
   const roster = useRoster(value => value)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const showAccount = hasRelayAccountUI() && !roster.readOnly
+  const showingAccount = showAccount && accountOpen
   const markedUnread = useUi(value => value.unread)
   const leftDrawer = useUi(value => value.leftDrawer === true)
   const details = useUi(value => value.details ?? null)
@@ -772,7 +777,7 @@ export function TeamSidebar(props) {
 
   // The drawer closes on a row pick, on Escape and on a press outside it.
   useEffect(() => {
-    if (mode !== 'drawer') return undefined
+    if (mode !== 'drawer' || showingAccount) return undefined
     const onDown = (event) => {
       if (event.target instanceof Element && event.target.closest('.bt-leftcol, .bt-update-pop')) return
       actions.setLeftDrawer?.(false)
@@ -785,7 +790,7 @@ export function TeamSidebar(props) {
     window.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey, true)
     return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true) }
-  }, [mode])
+  }, [mode, showingAccount])
 
   const navigate = (open, id) => {
     const result = open(id)
@@ -839,15 +844,18 @@ export function TeamSidebar(props) {
         h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)),
         main ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : bootFailed ? h(BootFailed, { actions }) : h('div', { className: 'bt-hint' }, t('Setting up your Main Bot…')),
         h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
-  // The foot stands in for the shell's hidden footer: the account avatar, and on
-  // the rail the new-chat button above it.
   const settingsOpen = useUi ? useUi(value => value.settings !== null && value.settings !== undefined) : false
-  const foot = wideContent
-    ? h('div', { className: 'bt-leftcol-foot' }, h(AccountLauncher, { seat: false, actions, settingsOpen }), h(PluginsButton, { actions }))
-    : h('div', { className: 'bt-leftcol-foot bt-leftcol-foot-rail' },
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-        h(AccountLauncher, { seat: false, actions, settingsOpen }),
-        h(PluginsButton, { actions }))
+  const accountLabel = t('Account')
+  const accountButton = showAccount && h('button', {
+    type: 'button', className: 'bt-relay-account', title: accountLabel, 'aria-label': accountLabel,
+    'aria-haspopup': 'dialog', 'aria-expanded': showingAccount, onClick: () => setAccountOpen(true),
+  }, h(AccountIcon), wideContent && h('span', null, accountLabel))
+  const foot = h('div', { className: wideContent ? 'bt-leftcol-foot' : 'bt-leftcol-foot bt-leftcol-foot-rail' },
+    wideContent ? accountButton
+      : h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
+    h(AccountLauncher, { seat: false, actions, settingsOpen }),
+    h(PluginsButton, { actions }),
+    !wideContent && accountButton)
   const content = h('div', { className: wideContent ? 'bt-side' : 'bt-side bt-rail', onKeyDown: typeToSearch },
     top,
     wideContent ? h(UpdateNotice, { wide: true, useUpdate: props.useUpdate, actions, dismissedUpdate, dismissUpdate }) : null,
@@ -883,7 +891,9 @@ export function TeamSidebar(props) {
     foot)
   return h(Fragment, null,
     h(TitleToggle, { hidden: mode === 'hidden', onToggle }),
-    shown === 'hidden' ? null : h(LeftColumn, { mode: shown, width: ourWidth, onGrip: startDrag, leaving, animateOnMount: mounted.current }, content))
+    shown === 'hidden' ? null : h(LeftColumn, { mode: shown, width: ourWidth, onGrip: startDrag, leaving, animateOnMount: mounted.current }, content),
+    showingAccount && h(GodbotModal, { title: accountLabel, close: () => setAccountOpen(false), closeLabel: t('Close') },
+      h(RelayAccountPanel, { initialServer: roster.phone?.server })))
 }
 
 // The wide sidebar shows the notes next to the update status. The rail shows
