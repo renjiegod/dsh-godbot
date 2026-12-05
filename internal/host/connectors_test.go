@@ -164,16 +164,16 @@ func rowOf(t *testing.T, view any, id string) object {
 	return nil
 }
 
-func waitRow(t *testing.T, h *connectorHub, id, state string) object {
+func waitRow(t *testing.T, h *connectorHub, id, want string, matches func(object) bool) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		row := rowOf(t, h.view(), id)
-		if row != nil && str(row["state"]) == state {
-			return row
+		if row != nil && matches(row) {
+			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("%s never became %s: %v", id, state, row)
+			t.Fatalf("%s never became %s: %v", id, want, row)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -288,7 +288,9 @@ func TestConnectorOAuthSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	waitRow(t, h, "fake", "ready")
+	waitRow(t, h, "fake", "ready", func(row object) bool {
+		return row["state"] == "ready"
+	})
 	token, ok := r.secretValue(connectors.TokenSecret("fake"))
 	if !ok || token != "access-token-value-x" {
 		t.Fatalf("token %q %v", token, ok)
@@ -372,10 +374,10 @@ func TestConnectorGitHubDeviceFlow(t *testing.T) {
 	if pending := obj(rowOf(t, view, "github")["pending"]); str(pending["kind"]) != "device" || str(pending["userCode"]) != "WXYZ-0001" {
 		t.Fatalf("device row %v", rowOf(t, view, "github"))
 	}
-	row := waitRow(t, h, "github", "ready")
-	if row["account"] != "octo" {
-		t.Fatalf("account %v", row["account"])
-	}
+	// The view reads saved account metadata and mount state separately.
+	waitRow(t, h, "github", "ready as octo", func(row object) bool {
+		return row["state"] == "ready" && row["account"] == "octo"
+	})
 	if token, _ := r.secretValue("GITHUB_TOKEN"); token != "github-device-token-value" {
 		t.Fatalf("GitHub keeps its token as GITHUB_TOKEN: %q", token)
 	}
