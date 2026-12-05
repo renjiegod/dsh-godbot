@@ -1060,6 +1060,13 @@
       "behavior": "The expanded sidebar shows Account with a profile icon. The rail shows the icon with an accessible Account label. Both open the existing relay sign-in and device controls.",
       "dataFormat": "The sidebar entry uses the existing relay account RPC and stored session format.",
       "goTask": "GB-271 verify desktop and narrow layouts, keyboard dismissal, GitHub provider discovery, and same-account workbench access."
+    },
+    {
+      "delta": "769dc244d0ffccd12bda25b4891cb5a473c1f1e56a84982f1bf24638e6ee7c27",
+      "contract": "The Go host starts a manually opened conversation on its first message. The standalone Web composer can request message IDs in chat reads. Legacy feed and session state response formats are preserved.",
+      "behavior": "The new conversation opens idle and accepts its first message immediately. Older active conversations continue in the background. The Web composer distinguishes startup from a message waiting behind an active turn.",
+      "dataFormat": "The Go host keeps new conversation divider metadata in a record keyed by session ID. Older session histories keep their legacy divider marker.",
+      "goTask": "GB-276 verify the first turn across all Agent routes, automatic handoff in Chromium, and the signed Android client's first send through a paired Go host."
     }
   ]
 }

@@ -121,30 +121,6 @@ var noteCooldown = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minut
 // PauseNote opens the input a switch that did not happen hands back.
 const PauseNote = "Godbot paused your turn for a context check. Go on with it now from where you stopped."
 
-// OpeningPackage opens a part a New session made while the Bot was busy.
-var OpeningPackage = strings.Join([]string{
-	"[Handoff · new conversation]",
-	"The user started a fresh conversation with you while an earlier one was still working. That conversation goes on by itself and is not carried into this one. This message is not from the user.",
-	"Everything earlier stays saved, and read_own_chat finds it.",
-	"",
-	"## Handoff note",
-	"(none: this conversation starts fresh)",
-	"",
-	"Nothing needs an answer now; wait for the next message.",
-}, "\n")
-
-// NewSessionPackage opens a New session the user started while the Bot was idle.
-var NewSessionPackage = strings.Join([]string{
-	"[Handoff · new conversation]",
-	"The user started a fresh conversation with you. The earlier one is not carried into this one. This message is not from the user.",
-	"Everything earlier stays saved, and read_own_chat finds it.",
-	"",
-	"## Handoff note",
-	"(none: this conversation starts fresh)",
-	"",
-	"Nothing needs an answer now; wait for the next message.",
-}, "\n")
-
 // noteSections are the handoff note's sections, in order.
 var noteSections = [][2]string{
 	{"Goals", "the user's goals as they stand now, the first ones and the later ones; quote the user's exact words where they matter"},

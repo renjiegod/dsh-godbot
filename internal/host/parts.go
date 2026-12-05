@@ -8,6 +8,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 )
 
 // parts is agent.Parts over the team state: bot.sessionId, bot.segments and
@@ -107,6 +108,10 @@ func (p parts) Move(ctx context.Context, part, fresh string, segment agent.Segme
 	if err := decode(mustJSON(segment), &raw); err != nil {
 		return err
 	}
+	var effects []func(*store.WriteTx) error
+	if segment.Manual {
+		effects = append(effects, recordConversationStart(fresh, segment.EndedAt, false))
+	}
 	return p.r.registerPart(ctx, fresh, func(st *teamState) error {
 		if bot, i, ok := st.threadOf(part); ok {
 			if i < 0 {
@@ -154,7 +159,7 @@ func (p parts) Move(ctx context.Context, part, fresh string, segment agent.Segme
 		}
 		st.touchEntity("rooms", place.RoomID)
 		return nil
-	})
+	}, effects...)
 }
 
 func listOf(value any) []any {
@@ -165,6 +170,7 @@ func listOf(value any) []any {
 // Open makes fresh the Bot's foreground thread while part goes on in the
 // background (threads.js startOpenPart).
 func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
+	now := p.r.now()
 	err := p.r.registerPart(ctx, fresh, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
@@ -174,7 +180,7 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 			return errNotCurrent
 		}
 		p.r.windowPolicy.revoke(botID)
-		open := object{"sessionId": part, "startedAt": p.r.now()}
+		open := object{"sessionId": part, "startedAt": now}
 		if at := firstNonNil(bot["threadStartedAt"], bot["createdAt"]); at != nil {
 			open["threadStartedAt"] = at
 		}
@@ -187,11 +193,17 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 		bot["threadStartedAt"] = open["startedAt"]
 		st.touchEntity("bots", botID)
 		return nil
-	})
+	}, recordConversationStart(fresh, now, true))
 	if err == nil {
 		p.r.cancelNativeWindows(botID)
 	}
 	return err
+}
+
+func recordConversationStart(sessionID string, time int64, opening bool) func(*store.WriteTx) error {
+	return func(tx *store.WriteTx) error {
+		return tx.PutRecord(store.ConversationStarts, sessionID, mustJSON(object{"time": time, "opening": opening}))
+	}
 }
 
 // Archive archives an earlier part the way dsh's workspace list did. Its

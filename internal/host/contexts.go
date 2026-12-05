@@ -8,6 +8,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -152,6 +153,10 @@ func (r *Runtime) contexts(ctx context.Context, sessionID string, input []turns.
 		wanted = append(wanted, named{"godbot-memory", r.memory.sectionFor(sessionID)})
 	}
 	wanted = append(wanted, named{"godbot-profile", r.profileContext(sessionID)}, named{"godbot-learning", r.learning.context(sessionID)})
+	if owner.Kind == turns.PrivateChat && r.record(store.ConversationStarts, sessionID) != nil {
+		const freshConversation = "This is a fresh conversation. Earlier conversations stay in their own sessions and can be found with read_own_chat."
+		wanted = append(wanted, named{"godbot-new-conversation", "<system-reminder>\n" + sessionReminder + "\n\n" + freshConversation + "\n</system-reminder>"})
+	}
 	shown := r.contextShown(ctx, sessionID)
 	var out []turns.Message
 	r.ctxCache.mu.Lock()

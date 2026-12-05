@@ -297,21 +297,22 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 	if engines, ok := c.engines(); ok && j.engine && place.BotID != "" {
 		engine = engines.BotEngine(place.BotID)
 	}
-	text := NewSessionPackage
-	if !j.manual || resume {
-		text = c.handoffPackage(packageArgs{place: place, segment: segment, lines: *carried, number: number + 1, resume: resume,
-			overflow: j.overflow, cutoff: j.cutoff, failed: j.failed, bare: j.bare, folder: folder, manual: j.manual, engine: engine})
-	}
 	c.mu.Lock()
-	c.fresh[fresh] = EstimateTokens(text)
 	carry := j.carry
 	j.carry = nil
 	c.mu.Unlock()
-	opening := turns.Message{ID: x.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(c.handoffSource(j, resume))}
-	if err := x.engine.Followup(ctx, fresh, opening); err != nil {
-		j.kept = true
-		c.restore(ctx, id, carry)
-		return err
+	if !j.manual || resume {
+		text := c.handoffPackage(packageArgs{place: place, segment: segment, lines: *carried, number: number + 1, resume: resume,
+			overflow: j.overflow, cutoff: j.cutoff, failed: j.failed, bare: j.bare, folder: folder, manual: j.manual, engine: engine})
+		c.mu.Lock()
+		c.fresh[fresh] = EstimateTokens(text)
+		c.mu.Unlock()
+		opening := turns.Message{ID: x.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(c.handoffSource(j, resume))}
+		if err := x.engine.Followup(ctx, fresh, opening); err != nil {
+			j.kept = true
+			c.restore(ctx, id, carry)
+			return err
+		}
 	}
 	if err := c.forward(ctx, j, append(slices.Clone(carry), held...), fresh); err != nil {
 		j.kept = true
@@ -848,8 +849,8 @@ var ErrNotOwnChat = errors.New("only a Bot's own chat can start a fresh part")
 
 // NewSession is New session (parts.js newPart): an idle part with talk in its
 // conversation moves on to a fresh one with nothing carried over; a busy part
-// goes on in the background while a fresh part opens in front. A conversation
-// nobody has said anything in is already fresh, and false is returned.
+// goes on in the background while a fresh part opens in front. The fresh part
+// starts its first turn when it has input. An already empty conversation is reused.
 func (x *Executor) NewSession(ctx context.Context, sessionID string) (bool, error) {
 	c := x.cust
 	place, ok := c.place(sessionID)
@@ -887,13 +888,6 @@ func (x *Executor) NewSession(ctx context.Context, sessionID string) (bool, erro
 	if err := p.Open(ctx, place.BotID, sessionID, fresh); err != nil {
 		_ = p.Archive(ctx, fresh)
 		return false, err
-	}
-	c.mu.Lock()
-	c.fresh[fresh] = EstimateTokens(OpeningPackage)
-	c.mu.Unlock()
-	source := map[string]any{"kind": turns.KindBot, "form": "relay", "role": "handoff", "senderName": "Godbot", "exchangeId": x.cfg.NewID(), "handoff": true, "opening": true}
-	if err := x.engine.Followup(ctx, fresh, turns.Message{ID: x.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(OpeningPackage)}, Source: mustJSON(source)}); err != nil {
-		x.warn("godbot: the new part of %s did not open with its first turn: %s", place.BotID, err)
 	}
 	return true, nil
 }

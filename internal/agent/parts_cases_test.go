@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -659,50 +660,97 @@ func testConversationID(t *testing.T) {
 	}
 }
 
-// SEM-CMP-017: New session.
+// SEM-CMP-017: making a conversation is passive, even when a turn in the old
+// one is still running. The first actual input starts the first turn.
 func testNewSession(t *testing.T) {
-	h := newHarness(t)
-	idle := h.bot("ada")
-	h.prompt(idle, "hello")
-	h.settle()
-	if ok, err := h.x.NewSession(context.Background(), idle); !ok || err != nil {
-		t.Fatalf("New session on an idle part %v %v", ok, err)
-	}
-	fresh := h.moved("ada", idle)
-	if segments := h.segments("ada"); len(segments) != 1 || !segments[0].Manual || segments[0].Fallback != "manual" {
-		t.Fatalf("segments %+v", segments)
-	}
-	if text, _ := h.firstUser(fresh); text != NewSessionPackage {
-		t.Fatalf("fresh part opens with %q", text)
-	}
-	if len(h.model.auxRequests()) != 0 || !slices.Contains(h.parts.archivedList(), idle) {
-		t.Fatal("a New session asked for a note or kept the old part")
-	}
-
-	busy := h.bot("bea")
-	release := make(chan struct{})
-	h.model.say(reply{text: "Still going.", hold: release})
-	h.prompt(busy, "long job")
-	h.waitFor("the turn to call the model", func() bool { return len(h.model.requestsOf(busy)) == 1 })
-	if ok, err := h.x.NewSession(context.Background(), busy); !ok || err != nil {
-		t.Fatalf("New session on a busy part %v %v", ok, err)
-	}
-	opened := h.parts.Chat("bea")
-	if opened == busy || len(h.parts.bot("bea").open) != 1 || h.parts.bot("bea").open[0].SessionID != busy {
-		t.Fatalf("threads %+v", h.parts.bot("bea"))
-	}
-	close(release)
-	h.settle()
-	if text, _ := h.firstUser(opened); text != OpeningPackage {
-		t.Fatalf("opened part opens with %q", text)
-	}
-	if end := lastEnd(t, h.events(busy)); end.Kind != turns.EndCompleted || slices.Contains(h.parts.archivedList(), busy) {
-		t.Fatalf("the busy part ended %+v", end)
-	}
-
-	never := h.bot("cy")
-	if ok, err := h.x.NewSession(context.Background(), never); ok || err != nil {
-		t.Fatalf("New session on a conversation nobody spoke in: %v %v", ok, err)
+	for _, tc := range []struct {
+		name       string
+		busy       bool
+		ownContext bool
+	}{
+		{name: "idle gateway"},
+		{name: "busy gateway", busy: true},
+		{name: "agent-owned context", ownContext: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, withConfig(func(c *Config) {
+				c.AgentOwnsContext = func(string) bool { return tc.ownContext }
+			}))
+			old := h.bot("ada")
+			if ok, err := h.x.NewSession(t.Context(), old); ok || err != nil {
+				t.Fatalf("New session on an empty conversation: %v %v", ok, err)
+			}
+			release := make(chan struct{})
+			finishOldTurn := sync.OnceFunc(func() { close(release) })
+			defer finishOldTurn()
+			if tc.busy {
+				h.model.say(reply{text: "Still going.", hold: release})
+			}
+			const oldText = "a message in the old conversation"
+			h.prompt(old, oldText)
+			if tc.busy {
+				h.waitFor("the old conversation to call the model", func() bool { return len(h.model.requestsOf(old)) == 1 })
+			} else {
+				h.settle()
+			}
+			if ok, err := h.x.NewSession(t.Context(), old); !ok || err != nil {
+				t.Fatalf("New session: %v %v", ok, err)
+			}
+			archiveOld := !tc.busy && !tc.ownContext
+			fresh := h.parts.Chat("ada")
+			if archiveOld {
+				fresh = h.moved("ada", old)
+				if segments := h.segments("ada"); len(segments) != 1 || !segments[0].Manual || segments[0].Fallback != "manual" {
+					t.Fatalf("manual boundary: %+v", segments)
+				}
+			} else if parts := h.parts.bot("ada").open; fresh == old || len(parts) != 1 || parts[0].SessionID != old {
+				t.Fatalf("new front conversation %q, background threads %+v", fresh, parts)
+			}
+			if events := h.events(fresh); h.e.Running(fresh) || len(ofType(events, session.TypeTurnStart)) != 0 || len(h.model.requestsOf(fresh)) != 0 {
+				t.Fatalf("opening the conversation started execution: %v", types(events))
+			}
+			if next := h.pending(fresh); len(next) != 0 {
+				t.Fatalf("opening the conversation queued %q", next)
+			}
+			if ok, err := h.x.NewSession(t.Context(), fresh); ok || err != nil || h.parts.Chat("ada") != fresh {
+				t.Fatalf("opening another empty conversation: %v %v", ok, err)
+			}
+			const first = "the first message in the new conversation"
+			prompt := turns.PromptRequest{RequestID: "new-conversation-first-prompt", SessionID: fresh, Mode: turns.ModeQueue,
+				Content: []llm.Block{llm.Text(first)}}
+			for range 2 {
+				if err := h.e.Prompt(t.Context(), prompt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.waitFor("the first reply in the new conversation", func() bool { return !h.e.Running(fresh) })
+			events := h.events(fresh)
+			requests := h.model.requestsOf(fresh)
+			if len(requests) != 1 || len(ofType(events, session.TypeTurnStart)) != 1 || lastEnd(t, events).Kind != turns.EndCompleted {
+				t.Fatalf("first message used %d model requests and produced %v", len(requests), types(events))
+			}
+			var realInput []string
+			for _, msg := range requests[0].Messages {
+				if msg.Role == llm.RoleUser && decodeSource(msg).Kind == turns.KindUser {
+					realInput = append(realInput, textOf(msg.Content))
+				}
+				if msg.Role == llm.RoleUser && strings.Contains(textOf(msg.Content), oldText) {
+					t.Fatalf("the new conversation received input from the old one: %q", textOf(msg.Content))
+				}
+			}
+			mustEqual(t, "the model's first real input", realInput, []string{first})
+			if tc.busy && !h.e.Running(old) {
+				t.Fatal("the old conversation stopped before the new conversation's first reply")
+			}
+			finishOldTurn()
+			h.settle()
+			if end := lastEnd(t, h.events(old)); end.Kind != turns.EndCompleted || slices.Contains(h.parts.archivedList(), old) != archiveOld {
+				t.Fatalf("old conversation end %+v, archived parts %v", end, h.parts.archivedList())
+			}
+			if len(h.model.auxRequests()) != 0 {
+				t.Fatal("New session asked the model for a handoff note")
+			}
+		})
 	}
 }
 

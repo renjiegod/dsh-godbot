@@ -12,6 +12,10 @@ import (
 // document per (collection, id) in insertion order (seq). dsh_storages holds the
 // dsh storage units Godbot depends on (schedule.json, workspace.json).
 
+// ConversationStarts records when a manually opened chat began and whether its
+// previous foreground conversation stayed open in the background.
+const ConversationStarts = "conversationStarts"
+
 // StoredRecord is one document and its insertion sequence.
 type StoredRecord struct {
 	Seq  int64

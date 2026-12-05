@@ -389,8 +389,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
   const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
-  const running = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().running, () => live.store.getSnapshot().running)
-  const queue = useSyncExternalStore(live.store.subscribe, () => live.store.getSnapshot().inbox, () => live.store.getSnapshot().inbox)
+  const { running, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
   const work = useWork(value => value)
   const approvals = useMemo(() => approvalsFor(work, target), [work, target])
   const owner = target.kind === 'room' ? roster.roomsById?.[target.roomId] : roster.byId?.[target.botId]
@@ -637,7 +636,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     event.preventDefault()
     const current = drafts.get(draftId)
     const input = { phase: 'plain', draft: current.text, attachmentIds: current.images.map(image => image.key), queue: queue?.['next-turn'] ?? [] }
-    if (running && enterSteers(event, input)) {
+    if (waitingForTurn && enterSteers(event, input)) {
       void steer()
       return
     }
@@ -671,7 +670,13 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const empty = draftEmpty(draft)
   const name = owner?.name ?? ''
   const placeholder = name ? t('Message {name}', { name }) : t('Send message')
-  const steerReady = running && empty && (queue?.['next-turn'] ?? []).some(row => row?.source?.kind === 'user')
+  const inChat = pendingSubmissions.filter(entry => entry.placement === 'transcript')
+  const waitingForTurn = running && (queue?.['next-turn'] ?? []).some(row => row?.source?.kind === 'user' &&
+    !inChat.some(entry => entry.requestId === row.source.rpcId))
+  const steerReady = empty && waitingForTurn
+  const sendStatus = waitingForTurn ? t('Waiting for the current turn')
+    : inChat.some(entry => entry.sent) ? t('Message accepted. Starting…')
+      : inChat.length > 0 ? t('Sending…') : null
 
   return h('div', { className: 'gb-cmp-stack' },
     h(ApprovalDock, { approvals, roster, actions }),
@@ -757,7 +762,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           ref: fileRef, type: 'file', accept: [...STAGED_TYPES].join(','), multiple: true, hidden: true,
           onChange: (event) => { void addPhotos(event.target.files); event.target.value = '' },
         }),
-        note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note) : null),
+        note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
+          : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, sendStatus) : null),
       h('div', { className: 'gb-cmp-right' },
         running ? h('button', {
           type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: stopping,

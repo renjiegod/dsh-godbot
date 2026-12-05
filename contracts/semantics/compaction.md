@@ -196,6 +196,7 @@ Everything earlier stays saved: <lookup>
 - 只用于 Bot 私聊的当前分段；正在开新会话或换段 → false。当前对话所有分段都没人说过话（且无 Bot 目标）→ false（已经是新的）。
 - 分段空闲、CLI 无后台工作、无 Bot 目标 → `startSwitch(manual)`：不写说明、不带消息，旧分段归档，`NEW_SESSION_PACKAGE` 开新分段；`segment.manual = true` 结束该对话（`endsConversation`，`core/threads.js:10`）。
 - 分段忙 → `openPartNow`：旧分段保持运行（不写说明、不归档、不停止），新分段成为前台线程，以 `OPENING_PACKAGE` 开启（`core/parts.js:2436-2476`；文案 `core/parts.js:933-959`）。
+- 独立 Go 宿主把手动开场记录写入会话元数据，收到真实输入后才启动首个回合。新会话提示随该回合传入。空闲换段和忙时后台执行沿用上面的会话边界。
 
 ## 7. ID 规则
 

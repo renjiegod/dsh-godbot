@@ -215,16 +215,15 @@ func (r *Runtime) rpcState(ctx context.Context, args json.RawMessage) team.Reply
 	if err != nil {
 		return engineFailure(err)
 	}
-	nextStep, nextTurn, err := r.engine.Pending(ctx, sessionID)
+	snapshot, err := r.engine.SessionState(ctx, sessionID)
 	if err != nil {
 		return engineFailure(err)
 	}
-	view, running := r.engine.Turn(sessionID)
 	state := map[string]any{"sessionId": sessionID, "status": "idle",
-		"queue": map[string]any{"nextStep": nonNil(nextStep), "nextTurn": nonNil(nextTurn)}}
-	if running {
+		"queue": map[string]any{"nextStep": nonNil(snapshot.NextStep), "nextTurn": nonNil(snapshot.NextTurn)}}
+	if snapshot.Running {
 		state["status"] = "running"
-		state["turn"] = view.Turn
+		state["turn"] = snapshot.Turn.Turn
 	}
 	return team.Success(state)
 }

@@ -54,7 +54,7 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
     // A send leaves the pending list once the queue or the chat shows it.
     settle(items) {
       store.set((state) => {
-        const next = settleSubmissions(state.pendingSubmissions, { queue: state.inbox['next-turn'], items })
+        const next = settleSubmissions(state.pendingSubmissions, { items })
         return next.length === state.pendingSubmissions.length ? state : { ...state, pendingSubmissions: next }
       })
     },
@@ -68,7 +68,9 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
         const inbox = queueProjection(result.value)
         store.set((state) => {
           const same = JSON.stringify(state.inbox) === JSON.stringify(inbox)
-          const pendingSubmissions = settleSubmissions(state.pendingSubmissions, { queue: inbox['next-turn'] })
+          const pendingSubmissions = settleSubmissions(state.pendingSubmissions, {
+            queue: inbox['next-turn'], turnRunning: result.value.status === 'running',
+          })
           if (same && pendingSubmissions.length === state.pendingSubmissions.length) return state
           return { ...state, inbox: same ? state.inbox : inbox, pendingSubmissions }
         })
