@@ -89,7 +89,7 @@ export function paginateRequestFor({ target, cursor, includeDelegated = false, s
     payload: {
       botId: target.botId,
       ...(cursor ? { cursor } : {}),
-      ...(!cursor ? { includePartStart: true } : {}),
+      ...(!cursor ? { includePartStart: true, includeRequestIds: true } : {}),
       inlineTools: true,
       turnStatuses: true,
       ...(includeDelegated ? { includeDelegated } : {}),

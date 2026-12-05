@@ -213,6 +213,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
             prevLast?.timelineId === incLast?.timelineId &&
             prevLast?.seq === incLast?.seq &&
             prevLast?.text === incLast?.text &&
+            prevLast?.requestId === incLast?.requestId &&
             prevLast?.status === incLast?.status
           ) {
             return prev
@@ -372,7 +373,9 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         return
       }
       if (topic === 'message' && matchesSessionMessage(cur, payload)) {
-        if (payload?.item) {
+        // While reconciling local sends, read their request IDs from chat.
+        // The legacy feed deliberately omits them.
+        if (payload?.item && !liveRef.current?.store.getSnapshot().pendingSubmissions.length) {
           setStream(null)
           setItems(prev => {
             const item = payload.item

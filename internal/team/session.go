@@ -121,7 +121,7 @@ func chatCursor(body object) object {
 
 type pageOptions struct {
 	inline, statuses, room, steps, delegated, reasoning, durations, background bool
-	privateReplies                                                             bool
+	privateReplies, requestIDs                                                 bool
 }
 
 func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
@@ -201,7 +201,7 @@ func chat(v *readView, body object, privateReplies bool) Reply {
 	page := v.partPage(parts, index, floor, cursor, id,
 		pageOptions{inline: inline, statuses: yes(body["turnStatuses"]), steps: yes(body["steps"]), durations: yes(body["turnDurations"]),
 			delegated: yes(body["includeDelegated"]), reasoning: yes(body["showReasoning"]), background: yes(body["backgroundEvents"]),
-			privateReplies: privateReplies})
+			privateReplies: privateReplies, requestIDs: yes(body["includeRequestIds"])})
 	page["sessionId"] = parts[len(parts)-1].id
 	v.withChatAgentRoute(body, page)
 	if inline {
@@ -409,6 +409,11 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 				continue
 			}
 			if item := projectUser(data); item != nil {
+				if options.requestIDs && item["kind"] == "user" {
+					if requestID := str(obj(data["source"])["rpcId"]); sendRequestID.MatchString(requestID) {
+						item["requestId"] = requestID
+					}
+				}
 				hasUser = hasUser || item["kind"] == "user"
 				if opened, ok := openings[number(event["seq"])]; ok && str(item["kind"]) == "event" && v.hiddenTurn(partID, opened) {
 					item["delegatedTools"] = object{"botId": owner, "sessionId": partID, "turn": opened}
@@ -573,9 +578,6 @@ func projectUser(data object) object {
 	switch kind := str(source["kind"]); kind {
 	case "user":
 		out := object{"kind": "user", "text": text}
-		if requestID := str(source["rpcId"]); sendRequestID.MatchString(requestID) {
-			out["requestId"] = requestID
-		}
 		var images int
 		refs := []object{}
 		for _, block := range objects(data["content"]) {

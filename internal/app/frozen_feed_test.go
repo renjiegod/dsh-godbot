@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,8 @@ func TestFrozenFeedAuthAndPayload(t *testing.T) {
 		}
 		return "bot response on the direct feed"
 	})
-	h.call("send", map[string]any{"sessionId": lead.id, "text": "direct message on the feed"}, nil)
+	const requestID = "direct-feed-request"
+	h.call("send", map[string]any{"sessionId": lead.id, "text": "direct message on the feed", "requestId": requestID}, nil)
 	for _, expected := range []struct{ kind, text string }{{"user", "direct message on the feed"}, {"bot", "bot response on the direct feed"}} {
 		for {
 			name, data := frame()
@@ -108,6 +110,15 @@ func TestFrozenFeedAuthAndPayload(t *testing.T) {
 			}
 			break
 		}
+	}
+	var chat struct {
+		Items []struct{ Kind, RequestID string }
+	}
+	h.call("chat", map[string]any{"botId": lead.id, "includeRequestIds": true}, &chat)
+	if !slices.ContainsFunc(chat.Items, func(item struct{ Kind, RequestID string }) bool {
+		return item.Kind == "user" && item.RequestID == requestID
+	}) {
+		t.Fatal("the opt-in chat response did not echo the message request ID")
 	}
 	var group struct {
 		ID string `json:"id"`
